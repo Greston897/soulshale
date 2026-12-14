@@ -21,10 +21,12 @@ fn variants_construct_with_goals() {
 
 #[test]
 fn finalize_is_deterministic() {
+    let data: Option<&crate::player::play::GameData> = None;
     let run = || {
         let mut m = MobData::new(Kind::Husk, 42);
         let mut ctx = SpawnContext::simple(Difficulty::Hard, SpawnReason::Command);
         kinds::finalize_spawn(
+            data,
             &mut m,
             &mut ctx,
             &mut soulshale_base::random::LegacyRandom::new(1),
@@ -41,16 +43,17 @@ fn finalize_is_deterministic() {
 
 #[test]
 fn spawn_group_shares_baby_status() {
+    let data: Option<&crate::player::play::GameData> = None;
     // `ZombieGroupData`: the first member rolls, the others take it over.
     for seed in 0..40 {
         let mut ctx = SpawnContext::simple(Difficulty::Normal, SpawnReason::Natural);
         let mut random = soulshale_base::random::LegacyRandom::new(seed);
         let mut first = MobData::new(Kind::Zombie, seed);
-        kinds::finalize_spawn(&mut first, &mut ctx, &mut random);
+        kinds::finalize_spawn(data, &mut first, &mut ctx, &mut random);
         assert_eq!(ctx.group, GroupData::Zombie(first.baby));
         for i in 1..4 {
             let mut m = MobData::new(Kind::Zombie, seed * 10 + i);
-            kinds::finalize_spawn(&mut m, &mut ctx, &mut random);
+            kinds::finalize_spawn(data, &mut m, &mut ctx, &mut random);
             assert_eq!(m.baby, first.baby);
         }
     }
@@ -58,9 +61,11 @@ fn spawn_group_shares_baby_status() {
 
 #[test]
 fn zombified_piglins_hold_gold() {
+    let data: Option<&crate::player::play::GameData> = None;
     let mut m = MobData::new(Kind::ZombifiedPiglin, 3);
     let mut ctx = SpawnContext::simple(Difficulty::Normal, SpawnReason::Command);
     kinds::finalize_spawn(
+        data,
         &mut m,
         &mut ctx,
         &mut soulshale_base::random::LegacyRandom::new(1),
@@ -72,11 +77,12 @@ fn zombified_piglins_hold_gold() {
 
 #[test]
 fn nbt_round_trip() {
+    let data: Option<&crate::player::play::GameData> = None;
     let mut m = MobData::new(Kind::ZombieVillager, 9);
-    start_curing(&mut m, Some(5), 4000, Difficulty::Normal);
+    start_curing(data, &mut m, Some(5), 4000, Difficulty::Normal);
     super::super::set_baby(&mut m, true);
     let mut out = Compound::new();
-    save(&m, &mut out);
+    save(data, &m, &mut out);
     let mut n = MobData::new(Kind::ZombieVillager, 10);
     load(&mut n, &out);
     let (a, b) = (zs(&m).cloned().unwrap(), zs(&n).cloned().unwrap());
@@ -143,12 +149,13 @@ fn synched_data_ids() {
 
 #[test]
 fn drowning_conversion_round_trip() {
+    let data: Option<&crate::player::play::GameData> = None;
     let mut m = MobData::new(Kind::Zombie, 1);
     let z = zs_mut(&mut m);
     z.drowning.converting = true;
     z.drowning.time = 123;
     let mut out = Compound::new();
-    save_conversion(&m, &mut out);
+    save_conversion(data, &m, &mut out);
     let mut n = MobData::new(Kind::Zombie, 2);
     load_conversion(&mut n, &out);
     assert!(zs(&n).is_some_and(|z| z.drowning.converting && z.drowning.time == 123));

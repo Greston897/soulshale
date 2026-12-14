@@ -32,9 +32,12 @@ pub fn random_teleport(
     while pos.y > level.min_y() {
         pos = BlockPos::new(pos.x, pos.y - 1, pos.z);
         let state = level.block(pos);
-        if super::spawn::in_block_tag(state, soulshale_data::tags::block::ENTITIES_CAN_TELEPORT_TO)
-        {
-            if super::spawn::in_block_tag(state, avoid) {
+        if super::spawn::in_block_tag(
+            level.game_data(),
+            state,
+            soulshale_data::tags::block::ENTITIES_CAN_TELEPORT_TO,
+        ) {
+            if super::spawn::in_block_tag(level.game_data(), state, avoid) {
                 return false;
             }
             let Some(dims) = ents.store.get(id).map(|e| e.dims()) else {
@@ -57,7 +60,7 @@ pub fn random_teleport(
                 for yy in lo.y..=hi.y {
                     for z in lo.z..=hi.z {
                         let b = level.block(BlockPos::new(x, yy, z));
-                        if super::spawn::in_block_tag(b, avoid) {
+                        if super::spawn::in_block_tag(level.game_data(), b, avoid) {
                             return false;
                         }
                     }

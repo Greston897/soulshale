@@ -349,11 +349,11 @@ impl PotionMatch {
             .map_err(|e| format!("bad potion_contents: {e}"))
     }
 
-    fn test(&self, stack: &ItemStack) -> bool {
+    fn test(&self, data: Option<&crate::player::play::GameData>, stack: &ItemStack) -> bool {
         match self {
             PotionMatch::Any => true,
             PotionMatch::One(p) => potion_of(stack) == Some(*p),
-            PotionMatch::Predicate(p) => p.test(stack, &crate::block::lock::LockWorld),
+            PotionMatch::Predicate(p) => p.test(data, stack, &crate::block::lock::LockWorld(data)),
         }
     }
 }
@@ -969,10 +969,15 @@ impl Recipes {
     }
 
     /// `assemble` of the crafting recipe `index`.
-    pub fn assemble(&self, index: usize, input: &CraftingInput) -> ItemStack {
+    pub fn assemble(
+        &self,
+        data: Option<&crate::player::play::GameData>,
+        index: usize,
+        input: &CraftingInput,
+    ) -> ItemStack {
         self.crafting
             .get(index)
-            .map(|r| r.kind.assemble(input))
+            .map(|r| r.kind.assemble(data, input))
             .unwrap_or_default()
     }
 
@@ -1104,15 +1109,20 @@ impl Recipes {
     }
 
     /// `PotionBrewing.mix`: the brewing recipe for a bottle and a reagent.
-    pub fn brewing_for(&self, bottle: &ItemStack, reagent: &ItemStack) -> Option<&Brewing> {
+    pub fn brewing_for(
+        &self,
+        data: Option<&crate::player::play::GameData>,
+        bottle: &ItemStack,
+        reagent: &ItemStack,
+    ) -> Option<&Brewing> {
         if bottle.is_empty() || reagent.is_empty() {
             return None;
         }
         self.brewing.iter().find(|r| {
             r.input.test(bottle)
-                && r.input_potion.test(bottle)
+                && r.input_potion.test(data, bottle)
                 && r.reagent.test(reagent)
-                && r.reagent_potion.test(reagent)
+                && r.reagent_potion.test(data, reagent)
         })
     }
 

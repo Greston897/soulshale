@@ -95,8 +95,9 @@ fn nether_portal_random_tick(level: &mut Level, _state: BlockState, pos: BlockPo
         crate::mob::fam::SpawnReason::Structure,
     );
     // `mob.playAmbientSound()`.
+    let level_data = level.game_data_arc().cloned();
     if let Some(m) = level.entities.mob_mut(id) {
-        let sound = crate::mob::kinds::ambient_sound(m);
+        let sound = crate::mob::kinds::ambient_sound(level_data.as_deref(), m);
         let a = m.random.next_float();
         let b = m.random.next_float();
         let pitch = if m.baby {

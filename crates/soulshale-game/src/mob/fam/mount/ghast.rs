@@ -542,7 +542,11 @@ fn block_traversal_possible(
     if !careful {
         return no_collisions;
     }
-    if crate::mob::spawn::in_block_tag(state, soulshale_data::tags::block::HAPPY_GHAST_AVOIDS) {
+    if crate::mob::spawn::in_block_tag(
+        t.level.game_data(),
+        state,
+        soulshale_data::tags::block::HAPPY_GHAST_AVOIDS,
+    ) {
         return false;
     }
     let fluid = state.fluid_state();
@@ -717,13 +721,13 @@ pub fn goal_every_tick(g: &GhastGoal) -> bool {
 
 /// The items that tempt a happy ghast: `#happy_ghast_tempt_items` for adults without a
 /// harness, else the food.
-fn tempts(m: &MobData, item: u16) -> bool {
+fn tempts(data: Option<&crate::player::play::GameData>, m: &MobData, item: u16) -> bool {
     let tag = if !harnessed(m) && !m.baby {
         soulshale_data::tags::item::HAPPY_GHAST_TEMPT_ITEMS
     } else {
         soulshale_data::tags::item::HAPPY_GHAST_FOOD
     };
-    crate::player::play::game_data().is_some_and(|d| d.tags.item(item, tag))
+    data.is_some_and(|d| d.tags.item(item, tag))
 }
 
 /// The nearest player within the tempt range (16) holding a tempting item.
@@ -744,7 +748,7 @@ fn tempting_player(t: &Tick<'_, '_>) -> Option<EntityId> {
             .iter()
             .any(|&s| {
                 let st = pd.inventory.equipment(s);
-                !st.is_empty() && tempts(t.mob_ref(), st.item)
+                !st.is_empty() && tempts(t.level.game_data(), t.mob_ref(), st.item)
             });
         if !holds {
             return;

@@ -505,8 +505,9 @@ fn data_merge_reaches_the_kind_data_of_objects() {
         let id = summon(&mut world, kind, "{NoGravity:1b}");
         let target = format!("@e[type={},limit=1]", kind.name());
         run(&mut world, &format!("data merge entity {target} {merge}"));
-        let ents = &world.level().entities;
-        let live = soulshale_game::mob::entity_nbt::save_full(ents, id).unwrap();
+        let level = world.level();
+        let ents = &level.entities;
+        let live = soulshale_game::mob::entity_nbt::save_full(level.game_data(), ents, id).unwrap();
         for (key, value) in shown {
             assert_eq!(live.get(key), Some(value), "{} {key}", kind.name());
         }

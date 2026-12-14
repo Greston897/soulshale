@@ -122,6 +122,7 @@ fn act(
     pos: BlockPos,
     drops: &mut Vec<Drop>,
 ) -> bool {
+    let level_data = level.game_data_arc().cloned();
     let sink = NullSink;
     match rng.next_int_bounded(40) {
         // Close (the client's `container_close`) and reopen if the block is still there.
@@ -152,7 +153,7 @@ fn act(
             let may_build = rng.next_int_bounded(4) != 0;
             super::container::with_view(inv, level, Vec3::default(), None, None, |view| {
                 view.menu.may_build = may_build;
-                if view.button(id, drops) {
+                if view.button(level_data.as_deref(), id, drops) {
                     super::broadcast_changes(view, &sink);
                 }
             });
@@ -195,7 +196,15 @@ fn act(
                     return;
                 }
                 view.menu.state.suppress_remote = true;
-                super::click(view, slot, button, input, SURVIVAL, drops);
+                super::click(
+                    level_data.as_deref(),
+                    view,
+                    slot,
+                    button,
+                    input,
+                    SURVIVAL,
+                    drops,
+                );
                 view.flush_result_updates(&sink);
                 super::receive_predictions(&mut view.menu.state, &changed, &carried);
                 view.menu.state.suppress_remote = false;

@@ -371,19 +371,28 @@ pub fn all() -> impl Iterator<Item = MobEffect> {
 /// Whether an entity type is in an entity type tag of the loaded data packs (`false` before
 /// the game data is installed).
 pub fn entity_in_tag(
+    data: Option<&crate::player::play::GameData>,
     kind: soulshale_data::entity::EntityTypeId,
     tag: soulshale_data::tags::EntityTypeTag,
 ) -> bool {
-    crate::tags::entity_known(kind, tag).unwrap_or(false)
+    crate::tags::entity_known(data, kind, tag).unwrap_or(false)
 }
 
 /// [`entity_in_tag`] of a tag named by data (qualified, without `#`).
-pub fn entity_in_named_tag(kind: soulshale_data::entity::EntityTypeId, tag: &str) -> bool {
-    crate::player::play::with_game_data(|d| d.is_some_and(|d| d.tags.entity_named(kind, tag)))
+pub fn entity_in_named_tag(
+    data: Option<&crate::player::play::GameData>,
+    kind: soulshale_data::entity::EntityTypeId,
+    tag: &str,
+) -> bool {
+    data.is_some_and(|d| d.tags.entity_named(kind, tag))
 }
 
 /// `LivingEntity.canBeAffected`: the `#immune_to_<effect>` entity type tags.
-pub fn can_be_affected(kind: soulshale_data::entity::EntityTypeId, effect: MobEffect) -> bool {
+pub fn can_be_affected(
+    data: Option<&crate::player::play::GameData>,
+    kind: soulshale_data::entity::EntityTypeId,
+    effect: MobEffect,
+) -> bool {
     let tag = match effect {
         MobEffect::INFESTED => soulshale_data::tags::entity_type::IMMUNE_TO_INFESTED,
         MobEffect::FREEZING => soulshale_data::tags::entity_type::IMMUNE_TO_FREEZING,
@@ -394,7 +403,7 @@ pub fn can_be_affected(kind: soulshale_data::entity::EntityTypeId, effect: MobEf
         MobEffect::WEAKNESS => soulshale_data::tags::entity_type::IMMUNE_TO_WEAKNESS,
         _ => return true,
     };
-    !entity_in_tag(kind, tag)
+    !entity_in_tag(data, kind, tag)
 }
 
 /// `WitherBoss.addEffect` and `EnderDragon.addEffect`: these kinds refuse every effect (after
@@ -404,8 +413,12 @@ pub fn refuses_all_effects(kind: soulshale_data::entity::EntityTypeId) -> bool {
 }
 
 /// `isInvertedHealAndHarm`.
-pub fn inverted_heal_and_harm(kind: soulshale_data::entity::EntityTypeId) -> bool {
+pub fn inverted_heal_and_harm(
+    data: Option<&crate::player::play::GameData>,
+    kind: soulshale_data::entity::EntityTypeId,
+) -> bool {
     entity_in_tag(
+        data,
         kind,
         soulshale_data::tags::entity_type::INVERTED_HEALING_AND_HARM,
     )

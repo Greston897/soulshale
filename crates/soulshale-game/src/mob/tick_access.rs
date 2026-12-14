@@ -48,7 +48,7 @@ impl Tick<'_, '_> {
     /// The mob whose navigation and move control the ticking mob uses (`Mob.getNavigation`,
     /// `getMoveControl`): the mob vehicle it steers, down the chain, else itself.
     pub fn nav_owner(&self) -> EntityId {
-        nav_owner(self.ents, self.id)
+        nav_owner(self.level.game_data(), self.ents, self.id)
     }
 
     /// `getNavigation()`: the navigation of [`Self::nav_owner`].

@@ -67,7 +67,6 @@ pub(super) fn spawn_world_thread(
     let global = Arc::clone(global);
     let budget = Arc::clone(budget);
     let body = move || {
-        soulshale_game::player::play::set_thread_game_data(Arc::clone(global.world.game_cell()));
         let result = panic::catch_unwind(AssertUnwindSafe(|| {
             world_loop(
                 &mut world,
@@ -122,6 +121,8 @@ fn world_loop(
         let Some(world) = slot.as_deref_mut() else {
             return;
         };
+        // The level works with the server's current game data (a reload replaces it).
+        world.level_mut().set_game_data(Some(global.world.game()));
         match msg {
             WorldMsg::Tick {
                 tick,

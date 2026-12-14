@@ -11,6 +11,7 @@ pub(super) fn hurt_and_break(ctx: &mut PlayContext<'_>, hand: Hand, amount: i32)
         Hand::OffHand => ctx.inventory.offhand.clone(),
     };
     let damage = crate::durability::change(
+        Some(ctx.data),
         &stack,
         amount,
         ctx.actor.creative(),

@@ -349,7 +349,7 @@ pub fn move_control(t: &mut Tick<'_, '_>) -> bool {
 
 /// The killer bunny's attack sound.
 pub fn do_hurt_target(t: &mut Tick<'_, '_>, target: EntityId) -> Option<bool> {
-    let r = crate::mob::combat::base_mob_attack(t, target);
+    let r = crate::mob::combat::base_mob_attack(t.level.game_data(), t, target);
     if r && t.mob_ref().variant == EVIL {
         let pitch = {
             let r = &mut t.mob().random;

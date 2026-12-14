@@ -956,7 +956,7 @@ fn new_global(
     );
     phases.lap("commands");
     let game = Arc::new(crate::packs::checked_game_data(packs, parts.opened_packs)?);
-    let game_slot = crate::global::GameSlot::new(Arc::clone(&game), parts.harness);
+    let game_slot = crate::global::GameSlot::new(Arc::clone(&game));
     phases.lap("game data");
     let recipes_packet = soulshale_protocol::SharedPacket::of(&game.recipes.update_packet());
     phases.lap("recipe packet");

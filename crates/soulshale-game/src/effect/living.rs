@@ -80,8 +80,8 @@ impl EffectHost for PlayerHost<'_, '_, '_> {
     fn effects(&mut self) -> &mut ActiveEffects {
         &mut self.player.survival.effects
     }
-    fn freeze_for_ticks(&mut self, ticks: i32) {
-        crate::survival::player::freeze_for_ticks(self.entity, self.player, ticks);
+    fn freeze_for_ticks(&mut self, data: Option<&crate::player::play::GameData>, ticks: i32) {
+        crate::survival::player::freeze_for_ticks(data, self.entity, self.player, ticks);
     }
     fn wants_effect_changes(&self) -> bool {
         self.env
@@ -190,7 +190,7 @@ impl EffectHost for PlayerHost<'_, '_, '_> {
             self.entity.mark_data_dirty();
         }
     }
-    fn inverted_heal_and_harm(&self) -> bool {
+    fn inverted_heal_and_harm(&self, _data: Option<&crate::player::play::GameData>) -> bool {
         false
     }
     fn tick_count(&self) -> i32 {
@@ -285,7 +285,7 @@ impl EffectHost for MobHost<'_, '_, '_> {
     fn effects(&mut self) -> &mut ActiveEffects {
         &mut self.t.mob().effects
     }
-    fn freeze_for_ticks(&mut self, ticks: i32) {
+    fn freeze_for_ticks(&mut self, _data: Option<&crate::player::play::GameData>, ticks: i32) {
         crate::mob::living::freeze_for_ticks(self.t, ticks);
     }
     fn wants_effect_changes(&self) -> bool {
@@ -380,8 +380,8 @@ impl EffectHost for MobHost<'_, '_, '_> {
         let amount = amount.clamp(0.0, max as f32);
         m.absorption = amount;
     }
-    fn inverted_heal_and_harm(&self) -> bool {
-        super::inverted_heal_and_harm(self.t.core().kind())
+    fn inverted_heal_and_harm(&self, data: Option<&crate::player::play::GameData>) -> bool {
+        super::inverted_heal_and_harm(data, self.t.core().kind())
     }
     fn tick_count(&self) -> i32 {
         self.t.mob_ref().tick_count
@@ -397,6 +397,7 @@ impl EffectHost for MobHost<'_, '_, '_> {
 
 /// `tickEffects` of a player, with the client sync.
 pub fn tick_player(entity: &mut EntityMut<'_>, player: &mut PlayerData, env: &mut Env<'_>) {
+    let env_data = env.data;
     if player.survival.effects.is_empty() {
         sync_player(entity, player, env);
     } else {
@@ -407,7 +408,7 @@ pub fn tick_player(entity: &mut EntityMut<'_>, player: &mut PlayerData, env: &mu
             players: &[],
             names: &[],
         };
-        active::tick(&mut host);
+        active::tick(env_data, &mut host);
         sync_player(host.entity, host.player, host.env);
     }
 }
@@ -415,7 +416,7 @@ pub fn tick_player(entity: &mut EntityMut<'_>, player: &mut PlayerData, env: &mu
 /// `tickEffects` of the ticking mob, with the sync of its data.
 pub fn tick_mob(t: &mut Tick<'_, '_>) {
     if !t.mob_ref().effects.is_empty() {
-        active::tick(&mut MobHost { t });
+        active::tick(t.level.game_data(), &mut MobHost { t });
     }
     if !t.exists() {
         return;
@@ -1208,6 +1209,7 @@ pub fn apply_potion_to_entity(
     contents: &PotionContents,
     scale: f32,
 ) {
+    let env_data = env.data;
     let Some(kind) = ents.store.get(target).map(|e| e.kind()) else {
         return;
     };
@@ -1217,7 +1219,7 @@ pub fn apply_potion_to_entity(
         owner: drinker,
     };
     with_host_from(level, ents, env, cx, target, source, |host| {
-        super::consume::apply_potion(kind, contents, scale, host, source);
+        super::consume::apply_potion(env_data, kind, contents, scale, host, source);
     });
 }
 
@@ -1462,9 +1464,13 @@ pub fn apply_mob_effect(
 /// attributes and the sound follow with the mob's next tick. Instantaneous effects are kept
 /// and apply with the mob's next effect tick (`InstantenousMobEffect.shouldApplyEffectTickThisTick`),
 /// as `addEffect` does. Returns whether the effect changed.
-pub fn add_to_mob(m: &mut crate::mob::MobData, new: EffectInstance) -> bool {
+pub fn add_to_mob(
+    data: Option<&crate::player::play::GameData>,
+    m: &mut crate::mob::MobData,
+    new: EffectInstance,
+) -> bool {
     let kind = m.kind.type_id();
-    if !super::can_be_affected(kind, new.effect) || super::refuses_all_effects(kind) {
+    if !super::can_be_affected(data, kind, new.effect) || super::refuses_all_effects(kind) {
         return false;
     }
     active::add(

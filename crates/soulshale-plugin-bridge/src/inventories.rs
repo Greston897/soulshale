@@ -204,14 +204,15 @@ pub(super) fn set_menu_stack(
     slot: u32,
     stack: ItemStack,
 ) -> Result<()> {
+    let w_data = crate::game_data_of(&*w);
     let id = player(w.0.entities(), uuid)?;
     let slot = usize::try_from(slot).map_err(|_| Error::invalid("slot out of range"))?;
     let set = container::with_open_menu(w.0.level_mut(), id, |slots, sink| {
         if slot >= slots.slot_count() {
             return false;
         }
-        slots.set_item(slot, stack);
-        slots.set_changed(slot);
+        slots.set_item(w_data.as_deref(), slot, stack);
+        slots.set_changed(w_data.as_deref(), slot);
         let current = slots.item(slot).clone();
         let state = slots.state();
         state.set_remote(slot, &current);
@@ -747,14 +748,16 @@ impl InventoriesWrite for LevelView<'_> {
     }
 
     fn set_menu_slot(&mut self, player: Uuid, slot: u32, stack: Handle) -> Result<()> {
+        let game_data_arc = crate::game_data_of(self);
+        let game_data = game_data_arc.as_deref();
         let stack = self.stacks.get(stack)?;
         let lent = self
             .lent_menu(player.to_u128())
             .ok_or_else(|| Error::code(status::WRONG_OWNER))?;
         let slot = lent_menu_slot(lent, slot)?;
         let slots = lent.slots_mut();
-        slots.set_item(slot, stack);
-        slots.set_changed(slot);
+        slots.set_item(game_data, slot, stack);
+        slots.set_changed(game_data, slot);
         Ok(())
     }
 
@@ -768,6 +771,8 @@ impl InventoriesWrite for LevelView<'_> {
     }
 
     fn set_slots(&mut self, holder: &Holder, first: u32, stacks: &[Handle]) -> Result<()> {
+        let data_arc = crate::game_data_of(self);
+        let data = data_arc.as_deref();
         let holder = holders::checked(holder)?;
         let new = stacks
             .iter()
@@ -799,8 +804,8 @@ impl InventoriesWrite for LevelView<'_> {
                     return Err(Error::invalid("the slots go beyond the holder"));
                 }
                 for (i, stack) in (start..end).zip(new) {
-                    slots.set_item(i, stack);
-                    slots.set_changed(i);
+                    slots.set_item(data, i, stack);
+                    slots.set_changed(data, i);
                 }
                 Ok(())
             }

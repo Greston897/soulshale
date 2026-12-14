@@ -200,7 +200,14 @@ impl Connection {
                 }
                 // Plugins may cancel the click: nothing changes, the client is corrected.
                 let writes = view.level.plugin_writes();
-                if !view.click_events(hooks, actor.uuid, p.slot, p.button, p.input) {
+                if !view.click_events(
+                    Some(play.data),
+                    hooks,
+                    actor.uuid,
+                    p.slot,
+                    p.button,
+                    p.input,
+                ) {
                     crate::menu::send_all(view, sink);
                     return;
                 }
@@ -217,7 +224,15 @@ impl Connection {
                 }
                 let full_resync = p.state_id != view.menu.state.state_id();
                 view.menu.state.suppress_remote = true;
-                crate::menu::container::click(view, p.slot, p.button, p.input, ctx, drops);
+                crate::menu::container::click(
+                    Some(play.data),
+                    view,
+                    p.slot,
+                    p.button,
+                    p.input,
+                    ctx,
+                    drops,
+                );
                 view.flush_result_updates(sink);
                 crate::menu::receive_predictions(&mut view.menu.state, &p.changed, &p.carried);
                 view.menu.state.suppress_remote = false;
@@ -277,7 +292,7 @@ impl Connection {
                 view.menu.may_build = may_build;
                 // `player.hasInfiniteMaterials()` as of now, not of the last slot click.
                 view.menu.state.creative = actor.game_mode == soulshale_config::GameMode::Creative;
-                if view.button(button, drops) {
+                if view.button(Some(play.data), button, drops) {
                     crate::menu::broadcast_changes(view, sink);
                 }
             },
@@ -390,7 +405,7 @@ impl Connection {
         }
         crate::menu::container::with_view(inventory, level, actor.pos, None, None, |view| {
             view.menu.state.creative = actor.game_mode == soulshale_config::GameMode::Creative;
-            view.merchant_select(item);
+            view.merchant_select(Some(play.data), item);
             view.flush_result_updates(sink);
             crate::menu::broadcast_changes(view, sink);
         });
@@ -435,7 +450,7 @@ impl Connection {
             random.as_deref_mut(),
             |view| {
                 view.menu.state.creative = actor.game_mode == soulshale_config::GameMode::Creative;
-                view.rename(name);
+                view.rename(Some(play.data), name);
             },
         );
     }
@@ -478,6 +493,7 @@ impl Connection {
         // Plugins may cancel the click: nothing changes, the client is corrected.
         let world = play.level.hook_world();
         if !play.inventory.click_events(
+            Some(play.data),
             play.hooks,
             world,
             play.actor.uuid,
@@ -494,12 +510,12 @@ impl Connection {
         };
         play.inventory.menu.suppress_remote = true;
         play.inventory
-            .click(p.slot, p.button, p.input, ctx, play.drops);
+            .click(Some(play.data), p.slot, p.button, p.input, ctx, play.drops);
         super::super::play::flush_equips(play);
         let sounds = std::mem::take(&mut play.inventory.menu.sounds);
         play_bundle_sounds(play, sounds);
         play.inventory
-            .craft_prepare_event(play.hooks, play.actor.uuid);
+            .craft_prepare_event(Some(play.data), play.hooks, play.actor.uuid);
         play.inventory.flush_result_updates(sink);
         play.inventory.receive_predictions(&p.changed, &p.carried);
         play.inventory.menu.suppress_remote = false;

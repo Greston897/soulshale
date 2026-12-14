@@ -277,6 +277,7 @@ fn skull_hit_entity(t: &mut SpecialTick<'_, '_>, skull: &Skull, target: EntityId
                 .filter(|&o| t.ents.store.contains(o))
                 .or(Some(id));
             crate::effect::living::add_detached_by(
+                t.level.game_data(),
                 t.ents,
                 target,
                 effect,

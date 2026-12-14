@@ -208,7 +208,7 @@ fn entity_action(
             entity,
             include_data,
         } => {
-            pick_item_from_entity(env.hooks, ents, player, (entity, include_data));
+            pick_item_from_entity(level, env.hooks, ents, player, (entity, include_data));
         }
         EntityAction::OpenVehicleInventory => {
             // `openCustomInventoryScreen` of a chest boat or mount the player
@@ -282,7 +282,7 @@ fn interact(
     // still matches: Vanilla passes the removed entity object).
     let before = used
         .is_some()
-        .then(|| view::snapshot(ents, target))
+        .then(|| view::snapshot(level.game_data(), ents, target))
         .flatten();
     // `Player.interactOn`: a spectator only opens menus.
     let spectator = ents
@@ -312,7 +312,11 @@ fn interact(
         && let Some(used) = used
     {
         view::fire(ents, player, interacted, |ents| {
-            Event::EntityItem(interacted, view::snapshot(ents, target).or(before), used)
+            Event::EntityItem(
+                interacted,
+                view::snapshot(level.game_data(), ents, target).or(before),
+                used,
+            )
         });
     }
     if r == animal::Interaction::Success
@@ -389,9 +393,13 @@ fn eye_of(ents: &Entities, player: EntityId) -> Option<Vec3> {
 }
 
 /// The player's `entityInteractionRange()`.
-fn entity_range(ents: &Entities, player: EntityId) -> f64 {
+fn entity_range(
+    data: Option<&soulshale_game::player::play::GameData>,
+    ents: &Entities,
+    player: EntityId,
+) -> f64 {
     ents.player(player).map_or(3.0, |p| {
-        soulshale_game::player::play::interaction_ranges(&p.inventory, p.game_mode).1
+        soulshale_game::player::play::interaction_ranges(data, &p.inventory, p.game_mode).1
     })
 }
 
@@ -407,9 +415,14 @@ fn in_border(level: &Level, ents: &Entities, target: EntityId) -> bool {
 
 /// The entity with `network_id` if `player` can reach it (`isWithinEntityInteractionRange`
 /// with a buffer of 3: the entity interaction range plus 3 from the eyes to its box).
-fn in_reach(ents: &Entities, player: EntityId, network_id: i32) -> Option<EntityId> {
+fn in_reach(
+    data: Option<&soulshale_game::player::play::GameData>,
+    ents: &Entities,
+    player: EntityId,
+    network_id: i32,
+) -> Option<EntityId> {
     let (target, target_box) = entity_or_part(ents, player, network_id)?;
-    let max = entity_range(ents, player) + 3.0;
+    let max = entity_range(data, ents, player) + 3.0;
     (distance_sqr_to_box(&target_box, eye_of(ents, player)?) < max * max).then_some(target)
 }
 
@@ -420,7 +433,7 @@ fn in_reach_bordered(
     player: EntityId,
     network_id: i32,
 ) -> Option<EntityId> {
-    in_reach(ents, player, network_id).filter(|&t| in_border(level, ents, t))
+    in_reach(level.game_data(), ents, player, network_id).filter(|&t| in_border(level, ents, t))
 }
 
 /// `handleAttack`'s checks: the target is inside the world border and within the main hand's
@@ -442,7 +455,7 @@ fn attack_target(
     let range = soulshale_game::spear::attack_range(
         main_hand,
         // `AttackRange.defaultFor`: the entity interaction range.
-        entity_range(ents, player) as f32,
+        entity_range(level.game_data(), ents, player) as f32,
     );
     let creative = p.game_mode == GameMode::Creative;
     let (min, max) = if creative {
@@ -517,12 +530,13 @@ fn pick_result(ents: &Entities, target: EntityId) -> Option<ItemStack> {
 
 /// `handlePickItemFromEntity` + `tryPickItem`: the entity's item goes to the hotbar.
 fn pick_item_from_entity(
+    level: &Level,
     hooks: &dyn soulshale_game::hooks::GameHooks,
     ents: &mut Entities,
     player: EntityId,
     (network_id, include_data): (i32, bool),
 ) {
-    let Some(target) = in_reach(ents, player, network_id) else {
+    let Some(target) = in_reach(level.game_data(), ents, player, network_id) else {
         return;
     };
     let Some(stack) = pick_result(ents, target) else {

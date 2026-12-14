@@ -325,6 +325,7 @@ fn can_respond(level: &Level, state: BlockState) -> bool {
 /// `tryRespond`: a summoning shrieker that warned answers with a warden (level 4) or the
 /// warden's distant sounds, and darkness around.
 pub fn try_respond(level: &mut Level, pos: BlockPos, state: BlockState) {
+    let level_data = level.game_data_arc().cloned();
     let warning = match level.block_entity(pos) {
         Some(BlockEntity::SculkShrieker(s)) => s.warning_level,
         _ => return,
@@ -336,6 +337,7 @@ pub fn try_respond(level: &mut Level, pos: BlockPos, state: BlockState) {
         play_warden_reply_sound(level, pos, warning);
     }
     crate::mob::boss::warden::apply_darkness_around(
+        level_data.as_deref(),
         &mut level.entities,
         None,
         center(pos),

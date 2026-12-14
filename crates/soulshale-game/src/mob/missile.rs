@@ -538,12 +538,18 @@ pub enum HitWhat {
 
 /// `Entity.deflection(projectile)`: a breeze (`#deflects_projectiles`) reverses every
 /// projectile but wind charges.
-pub fn deflects(ents: &Entities, target: EntityId, projectile: EntityTypeId) -> bool {
+pub fn deflects(
+    data: Option<&crate::player::play::GameData>,
+    ents: &Entities,
+    target: EntityId,
+    projectile: EntityTypeId,
+) -> bool {
     if projectile == ids::WIND_CHARGE || projectile == ids::BREEZE_WIND_CHARGE {
         return false;
     }
     ents.store.get(target).is_some_and(|e| {
         crate::effect::entity_in_tag(
+            data,
             e.kind(),
             soulshale_data::tags::entity_type::DEFLECTS_PROJECTILES,
         )
@@ -763,16 +769,19 @@ pub fn save(core: &EntityRef<'_>, d: &MissileData, owner: Option<u128>) -> Compo
 }
 
 /// A projectile from entity NBT; `None` for other types.
-pub fn load(tag: &Compound) -> Option<(super::nbt::LoadedEntity, MissileData)> {
+pub fn load(
+    data: Option<&crate::player::play::GameData>,
+    tag: &Compound,
+) -> Option<(super::nbt::LoadedEntity, MissileData)> {
     let kind = MissileKind::of(super::nbt::type_of(tag)?)?;
     let e = super::nbt::load_entity_base(tag)?;
     let mut d = MissileData::new(kind);
-    read(&mut d, tag);
+    read(data, &mut d, tag);
     Some((e, d))
 }
 
 /// What [`save`] writes, read into `d`.
-fn read(d: &mut MissileData, tag: &Compound) {
+fn read(data: Option<&crate::player::play::GameData>, d: &mut MissileData, tag: &Compound) {
     d.owner_uuid = tag.get_uuid("Owner");
     d.left_owner = tag.get_bool_or("LeftOwner", false);
     d.has_been_shot = tag.get_bool_or("HasBeenShot", false);
@@ -780,7 +789,7 @@ fn read(d: &mut MissileData, tag: &Compound) {
         Some(Tag::Compound(c)) => crate::inventory::stack_from_nbt(c),
         _ => default_item(d.kind).map_or_else(ItemStack::default, super::equipment::stack),
     };
-    super::fam::missile_load(d, tag);
+    super::fam::missile_load(data, d, tag);
 }
 
 /// `getDefaultItem` of the kinds that read a missing `Item` as it (`ThrowableItemProjectile`,
@@ -802,10 +811,10 @@ fn default_item(kind: MissileKind) -> Option<&'static str> {
 /// `readAdditionalSaveData` into a live projectile (`/data merge`, plugins): what [`save`]
 /// writes. Its random, bobber, removal and deflection state, the fangs' life and spike flag
 /// stay, and the owner and the bullet's target while their UUIDs stay.
-pub fn apply(d: &mut MissileData, tag: &Compound) {
+pub fn apply(data: Option<&crate::player::play::GameData>, d: &mut MissileData, tag: &Compound) {
     let (owner, target) = (d.owner_uuid, d.target_uuid);
     let fangs = (d.kind == MissileKind::EvokerFangs).then_some((d.ints[1], d.ints[2]));
-    read(d, tag);
+    read(data, d, tag);
     if d.owner_uuid != owner {
         d.owner = None;
     }

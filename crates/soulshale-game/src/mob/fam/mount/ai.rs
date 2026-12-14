@@ -857,6 +857,7 @@ mod tests {
             let blocks = LevelBlocks(level);
             let mut env = crate::survival::player::Env {
                 types: &types,
+                data: level.game_data(),
                 facts: &facts,
                 blocks: &blocks,
                 rules: &rules,

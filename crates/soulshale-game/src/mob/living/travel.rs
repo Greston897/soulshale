@@ -99,6 +99,7 @@ fn float_in_liquid_while_ridden(t: &mut Tick<'_, '_>) {
     use super::super::Kind;
     let kind = t.mob_ref().kind;
     let floats = crate::tags::entity_known(
+        t.level.game_data(),
         kind.type_id(),
         soulshale_data::tags::entity_type::CAN_FLOAT_WHILE_RIDDEN,
     )
@@ -180,6 +181,7 @@ fn travel_in_air(t: &mut Tick<'_, '_>, input: Vec3) {
     let snow_climb = t.mob_ref().was_in_powder_snow && {
         let m = t.mob_ref();
         crate::effect::entity_in_tag(
+            t.level.game_data(),
             m.kind.type_id(),
             soulshale_data::tags::entity_type::POWDER_SNOW_WALKABLE_MOBS,
         ) || m.equipment.get(crate::item::EquipmentSlot::Feet).item
@@ -248,6 +250,7 @@ fn travel_in_fluid(t: &mut Tick<'_, '_>, input: Vec3) {
         // Depth Strider on the boots (`getAttributeValue(WATER_MOVEMENT_EFFICIENCY)`).
         let m = t.mob_ref();
         let mut walker = super::super::equipment::attribute(
+            t.level.game_data(),
             m,
             "minecraft:water_movement_efficiency",
             m.attrs.water_movement_efficiency,
@@ -309,7 +312,7 @@ fn travel_in_fluid(t: &mut Tick<'_, '_>, input: Vec3) {
         || t.core()
             .flags()
             .contains(soulshale_world::entity::EntityFlags::SWIMMING)
-        || crate::mob::has_controlling_passenger(t.ents, t.id);
+        || crate::mob::has_controlling_passenger(t.level.game_data(), t.ents, t.id);
     if trying && t.mob_ref().horizontal_collision {
         let probe = t
             .aabb()
@@ -373,7 +376,7 @@ pub(super) fn move_and_collide(t: &mut Tick<'_, '_>, delta: Vec3) {
     let on_ground = t.on_ground();
     let aabb = t.aabb();
     let on_lava = t.mob_ref().nav.stands_on_lava;
-    let snow = snow_collision(t.mob_ref(), aabb);
+    let snow = snow_collision(t.level.game_data(), t.mob_ref(), aabb);
     // `getEntityCollisions(this, box.expandTowards(movement).expandTowards(0, maxUpStep, 0))`.
     let mut solid = Vec::new();
     crate::block::piston::solid_entity_boxes(
@@ -537,11 +540,16 @@ fn restitute_after_collisions(
 
 /// The mob's powder snow collision: falling more than 2.5 blocks lands on it, powder snow
 /// walkers (`#powder_snow_walkable_mobs`, leather boots) stand on it.
-fn snow_collision(m: &super::super::MobData, aabb: Aabb) -> physics::SnowCollision {
+fn snow_collision(
+    data: Option<&crate::player::play::GameData>,
+    m: &super::super::MobData,
+    aabb: Aabb,
+) -> physics::SnowCollision {
     use super::super::Kind;
     if m.fall_distance > 2.5 {
         physics::SnowCollision::Falling
     } else if crate::tags::entity_known(
+        data,
         m.kind.type_id(),
         soulshale_data::tags::entity_type::POWDER_SNOW_WALKABLE_MOBS,
     )

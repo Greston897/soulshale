@@ -1095,7 +1095,7 @@ impl Level {
             return false;
         }
         if modelled(state) {
-            let Some(mut entity) = load(state, nbt) else {
+            let Some(mut entity) = load(self.game_data(), state, nbt) else {
                 return false;
             };
             // `SignBlockEntity.loadAdditional` in a level: `resolveLines`.
@@ -1180,7 +1180,7 @@ impl Level {
             else {
                 continue;
             };
-            if let Some(entity) = load(state, &nbt) {
+            if let Some(entity) = load(self.game_data(), state, &nbt) {
                 let statue = matches!(entity, BlockEntity::CopperGolemStatue(_));
                 self.block_entities.insert(data.pos, entity);
                 if !statue && let Some(kept) = saved_components(&nbt) {

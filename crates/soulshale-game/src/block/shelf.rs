@@ -107,20 +107,21 @@ fn facing(state: BlockState) -> Direction {
 }
 
 /// `isConnectable`: a powered wooden shelf.
-fn connectable(state: BlockState) -> bool {
-    WOODEN_SHELVES.contains(state.block()) && state.flag(POWERED)
+fn connectable(data: Option<&crate::player::play::GameData>, state: BlockState) -> bool {
+    WOODEN_SHELVES.contains(data, state.block()) && state.flag(POWERED)
 }
 
 /// `Neighbors.createNewNeighbor`: the part of a shelf that can join a chain facing `facing`.
 fn neighbor(level: &Level, pos: BlockPos, facing: Direction) -> Option<Part> {
     let state = level.block(pos);
-    (connectable(state) && self::facing(state) == facing).then(|| Part::of(state))
+    (connectable(level.game_data(), state) && self::facing(state) == facing)
+        .then(|| Part::of(state))
 }
 
 /// `getAllBlocksConnectedTo`: the chain through `pos`, from its left end to its right end.
 fn connected(level: &Level, pos: BlockPos) -> Vec<BlockPos> {
     let state = level.block(pos);
-    if !connectable(state) {
+    if !connectable(level.game_data(), state) {
         return Vec::new();
     }
     let facing = facing(state);
@@ -178,11 +179,13 @@ fn powering_down(level: &mut Level, pos: BlockPos, state: BlockState) {
 
 /// `updateSelfAndNeighborsOnPoweringUp`.
 fn powering_up(level: &mut Level, pos: BlockPos, state: BlockState, old: BlockState) {
-    if !connectable(state) {
+    if !connectable(level.game_data(), state) {
         return;
     }
     // `isBeingUpdatedByNeighbor`.
-    if Part::of(state).connected() || (connectable(old) && Part::of(old).connected()) {
+    if Part::of(state).connected()
+        || (connectable(level.game_data(), old) && Part::of(old).connected())
+    {
         return;
     }
     let facing = facing(state);

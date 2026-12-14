@@ -74,13 +74,17 @@ pub fn can_open(level: &Level, pos: BlockPos, main_hand: &ItemStack) -> bool {
         .block_entity(pos)
         .and_then(slot)
         .and_then(Option::as_ref)
-        .is_none_or(|lock| unlocks_with(lock, main_hand))
+        .is_none_or(|lock| unlocks_with(level.game_data(), lock, main_hand))
 }
 
 /// `LockCode.unlocksWith`: `ItemPredicate.test` of the stored predicate. Exact components
 /// are compared with the stack's components (defaults included); the sub-predicates
 /// (`predicates`) are those of the advancement item predicates.
-pub fn unlocks_with(lock: &Tag, stack: &ItemStack) -> bool {
+pub fn unlocks_with(
+    data: Option<&crate::player::play::GameData>,
+    lock: &Tag,
+    stack: &ItemStack,
+) -> bool {
     let Tag::Compound(p) = lock else {
         return false;
     };
@@ -90,7 +94,7 @@ pub fn unlocks_with(lock: &Tag, stack: &ItemStack) -> bool {
         (stack.item, stack.count)
     };
     if let Some(items) = p.get("items")
-        && !holder_set_contains(items, item)
+        && !holder_set_contains(data, items, item)
     {
         return false;
     }
@@ -100,7 +104,7 @@ pub fn unlocks_with(lock: &Tag, stack: &ItemStack) -> bool {
         return false;
     }
     if let Some(Tag::Compound(c)) = p.get("predicates")
-        && !sub_predicates_match(stack, c)
+        && !sub_predicates_match(data, stack, c)
     {
         return false;
     }
@@ -112,11 +116,9 @@ pub fn unlocks_with(lock: &Tag, stack: &ItemStack) -> bool {
 }
 
 /// A holder set of items: `"id"`, `"#tag"` or a list of ids.
-fn holder_set_contains(set: &Tag, item: u16) -> bool {
+fn holder_set_contains(data: Option<&crate::player::play::GameData>, set: &Tag, item: u16) -> bool {
     let one = |name: &str| match HolderSetRef::parse(name) {
-        HolderSetRef::Tag(tag) => {
-            crate::player::play::game_data().is_some_and(|d| d.item_in_tag(item, &tag))
-        }
+        HolderSetRef::Tag(tag) => data.is_some_and(|d| d.item_in_tag(item, &tag)),
         HolderSetRef::Id(id) => soulshale_data::registry::ITEM.id(&id) == Some(item),
     };
     match set {
@@ -163,9 +165,9 @@ fn nbt_to_json(tag: &Tag) -> serde_json::Value {
 }
 
 /// The world as a lock's item predicate sees it: tags of the loaded data packs only.
-pub(crate) struct LockWorld;
+pub(crate) struct LockWorld<'a>(pub(crate) Option<&'a crate::player::play::GameData>);
 
-impl crate::advancements::predicate::World for LockWorld {
+impl crate::advancements::predicate::World for LockWorld<'_> {
     fn dimension(&self) -> &'static str {
         ""
     }
@@ -176,7 +178,7 @@ impl crate::advancements::predicate::World for LockWorld {
         None
     }
     fn in_tag(&self, registry: &str, tag: &str, id: &str) -> bool {
-        let Some(data) = crate::player::play::game_data() else {
+        let Some(data) = self.0 else {
             return false;
         };
         if registry == "minecraft:item" {
@@ -194,10 +196,14 @@ impl crate::advancements::predicate::World for LockWorld {
 
 /// `DataComponentPredicates` (`predicates`): every sub-predicate the advancement item
 /// predicates know (`custom_data`, `enchantments`, `damage`, `potion_contents`, …).
-fn sub_predicates_match(stack: &ItemStack, predicates: &soulshale_nbt::Compound) -> bool {
+fn sub_predicates_match(
+    data: Option<&crate::player::play::GameData>,
+    stack: &ItemStack,
+    predicates: &soulshale_nbt::Compound,
+) -> bool {
     let json = serde_json::json!({ "predicates": nbt_to_json(&Tag::Compound(predicates.clone())) });
     crate::advancements::predicate::ItemPredicate::parse(&json)
-        .is_ok_and(|p| p.is_supported() && p.test(stack, &LockWorld))
+        .is_ok_and(|p| p.is_supported() && p.test(data, stack, &LockWorld(data)))
 }
 
 /// `DataComponentExactPredicate`: the stack's value of `key` (its default included) equals
@@ -227,6 +233,7 @@ mod tests {
 
     #[test]
     fn custom_data_predicate_unlocks() {
+        let game_data: Option<&crate::player::play::GameData> = None;
         let lock = soulshale_nbt::snbt::parse_compound(
             "{items:\"tripwire_hook\",predicates:{\"minecraft:custom_data\":\"{key:1b}\"}}",
         )
@@ -236,13 +243,13 @@ mod tests {
             .id("minecraft:tripwire_hook")
             .expect("hook");
         let plain = ItemStack::new(hook, 1);
-        assert!(!unlocks_with(&lock, &plain));
+        assert!(!unlocks_with(game_data, &lock, &plain));
         let mut keyed = plain.clone();
         let t = soulshale_protocol::components_nbt::type_by_name("minecraft:custom_data")
             .expect("type");
         let data = soulshale_nbt::snbt::parse_compound("{key:1b,other:2}").expect("data");
         let wire = crate::item_nbt::component_from_nbt(t, &Tag::Compound(data)).expect("wire");
         keyed.set_component(t, wire);
-        assert!(unlocks_with(&lock, &keyed));
+        assert!(unlocks_with(game_data, &lock, &keyed));
     }
 }

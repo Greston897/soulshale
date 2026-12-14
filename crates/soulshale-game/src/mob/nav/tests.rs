@@ -27,6 +27,7 @@ impl Blocks for Pillars {
 /// The deferred searches give the paths of inline searches, whatever the number of lanes.
 #[test]
 fn lanes_give_the_inline_paths() {
+    let data: Option<&crate::player::play::GameData> = None;
     let mut random = LegacyRandom::new(328);
     let requests: Vec<PathRequest> = (0..60_u32)
         .map(|i| {
@@ -70,7 +71,7 @@ fn lanes_give_the_inline_paths() {
         .map(|r| {
             let mut finder = path::PathFinder::new();
             let mut random = r.random.clone();
-            let path = finder.find_path(&Pillars, &r.mob, &r.targets, r.search, &mut random);
+            let path = finder.find_path(data, &Pillars, &r.mob, &r.targets, r.search, &mut random);
             (path, finder.take_visited())
         })
         .collect();
@@ -82,7 +83,7 @@ fn lanes_give_the_inline_paths() {
     for threads in [1, 3, 4] {
         let (requests, lanes) = queue.lanes(threads);
         for lane in lanes.iter_mut() {
-            lane.run(requests, &Pillars);
+            lane.run(data, requests, &Pillars);
         }
         let n = lanes.len();
         for (i, expected) in inline.iter().enumerate() {

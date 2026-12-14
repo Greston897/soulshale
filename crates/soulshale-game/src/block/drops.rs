@@ -32,7 +32,8 @@ pub fn drop_resources_by(
     breaker: Option<EntityId>,
     source: Option<BlockPos>,
 ) {
-    let Some(data) = crate::player::play::game_data() else {
+    let level_data = level.game_data_arc().cloned();
+    let Some(data) = level_data.as_deref() else {
         return;
     };
     let tool = ItemStack::EMPTY;
@@ -172,6 +173,7 @@ pub fn break_naturally(
     experience: bool,
     effects: bool,
 ) -> bool {
+    let level_data = level.game_data_arc().cloned();
     let state = level.block(pos);
     if state.is_air() {
         return false;
@@ -180,7 +182,7 @@ pub fn break_naturally(
         destroy_particles(level, pos, state);
     }
     if drop
-        && let Some(data) = crate::player::play::game_data()
+        && let Some(data) = level_data.as_deref()
         && let Some(loot) = loot_state(level, pos, state)
     {
         let mut stacks = Vec::new();
@@ -276,7 +278,8 @@ pub fn explosion_loot(
     source: Option<EntityId>,
     out: &mut Vec<ItemStack>,
 ) {
-    let Some(data) = crate::player::play::game_data() else {
+    let level_data = level.game_data_arc().cloned();
+    let Some(data) = level_data.as_deref() else {
         return;
     };
     let tool = ItemStack::EMPTY;

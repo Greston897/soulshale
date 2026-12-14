@@ -148,19 +148,25 @@ impl Entry {
             .collect()
     }
 
-    fn has_block(entries: &[Entry], block: u16) -> bool {
+    fn has_block(
+        data: Option<&crate::player::play::GameData>,
+        entries: &[Entry],
+        block: u16,
+    ) -> bool {
         entries.iter().any(|e| match e {
             Entry::Id(id) => *id == block,
-            Entry::Tag(tag) => {
-                crate::player::play::game_data().is_some_and(|d| d.block_in_tag(block, tag))
-            }
+            Entry::Tag(tag) => data.is_some_and(|d| d.block_in_tag(block, tag)),
         })
     }
 
-    fn has_fluid(entries: &[Entry], fluid: u16) -> bool {
+    fn has_fluid(
+        data: Option<&crate::player::play::GameData>,
+        entries: &[Entry],
+        fluid: u16,
+    ) -> bool {
         entries.iter().any(|e| match e {
             Entry::Id(id) => *id == fluid,
-            Entry::Tag(tag) => crate::player::play::game_data().is_some_and(|d| {
+            Entry::Tag(tag) => data.is_some_and(|d| {
                 d.holder_set("minecraft:fluid", &format!("#{tag}"))
                     .contains(&u32::from(fluid))
             }),
@@ -264,10 +270,13 @@ impl BlockTest {
         use soulshale_protocol::components_nbt::RegistryNames;
         match self {
             BlockTest::True => true,
-            BlockTest::MatchingBlocks(o, entries) => {
-                Entry::has_block(entries, level.block(offset(pos, *o)).block().0)
-            }
+            BlockTest::MatchingBlocks(o, entries) => Entry::has_block(
+                level.game_data(),
+                entries,
+                level.block(offset(pos, *o)).block().0,
+            ),
             BlockTest::MatchingFluids(o, entries) => Entry::has_fluid(
+                level.game_data(),
                 entries,
                 level.block(offset(pos, *o)).fluid_state().info().fluid,
             ),
@@ -303,7 +312,7 @@ impl BlockTest {
                 else {
                     return false;
                 };
-                let Some(d) = crate::player::play::game_data() else {
+                let Some(d) = level.game_data() else {
                     return false;
                 };
                 let id = soulshale_protocol::item::InstalledRegistries
@@ -1067,7 +1076,7 @@ fn apply_summon(level: &mut Level, a: &EnchantAction, summon: &Summon) -> Option
     if !in_bounds {
         return None;
     }
-    let types: Vec<String> = crate::player::play::game_data().map_or_else(Vec::new, |d| {
+    let types: Vec<String> = level.game_data().map_or_else(Vec::new, |d| {
         summon
             .entities
             .iter()
@@ -1170,7 +1179,7 @@ fn apply_explode(level: &mut Level, a: &EnchantAction, e: &Explode) {
         Interaction::Trigger => BlockInteraction::TriggerBlock,
     };
     let immune = e.immune.as_ref().map(|entries| {
-        let mut ids: Vec<u16> = crate::player::play::game_data().map_or_else(Vec::new, |d| {
+        let mut ids: Vec<u16> = level.game_data().map_or_else(Vec::new, |d| {
             entries
                 .iter()
                 .flat_map(|x| d.holder_set("minecraft:block", x))

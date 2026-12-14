@@ -583,13 +583,13 @@ fn knockback_amount(
         ents.mob(attacker)
             .map_or(0.0, |m| m.attrs.attack_knockback as f32)
     };
-    let combat = combat_data();
+    let combat = combat_data(env.data);
     let (enchants, tags): (
         &crate::enchant::Enchantments,
         &dyn crate::predicate::EntityTags,
     ) = (&combat.enchants, &*combat);
-    let ecx = damage_context(ents, env.types, tags, target, source);
-    enchants.modify_knockback(weapon, &ecx, env.random, base) / 2.0
+    let ecx = damage_context(env.data, ents, env.types, tags, target, source);
+    enchants.modify_knockback(env.data, weapon, &ecx, env.random, base) / 2.0
 }
 
 /// `causeExtraKnockback(target, amount, ...)`: the player's version also stops sprinting and
@@ -667,14 +667,14 @@ pub fn stab_attack(
         dismounts,
     } = stab;
     let source = weapon_source(ents, env, a.id, weapon);
-    let combat = combat_data();
+    let combat = combat_data(env.data);
     let (enchants, tags): (
         &crate::enchant::Enchantments,
         &dyn crate::predicate::EntityTags,
     ) = (&combat.enchants, &*combat);
     let damage = {
-        let ecx = damage_context(ents, env.types, tags, target, &source);
-        enchants.modify_damage(weapon, &ecx, env.random, base_damage)
+        let ecx = damage_context(env.data, ents, env.types, tags, target, &source);
+        enchants.modify_damage(env.data, weapon, &ecx, env.random, base_damage)
     };
     let old_movement = ents.store.get(target).map(|e| e.velocity());
     let dealt = deals_damage && combat::hurt(level, ents, env, cx, target, source, damage);
@@ -686,6 +686,7 @@ pub fn stab_attack(
     }
     let dismountable = ents.store.get(target).is_some_and(|e| {
         !crate::effect::entity_in_tag(
+            env.data,
             e.kind(),
             soulshale_data::tags::entity_type::CANNOT_BE_DISMOUNTED_BY_ITEM_USAGE,
         )
@@ -747,14 +748,14 @@ fn player_stab_attack(
         }
     });
     let source = weapon_source(ents, env, a.id, weapon);
-    let combat = combat_data();
+    let combat = combat_data(env.data);
     let (enchants, tags): (
         &crate::enchant::Enchantments,
         &dyn crate::predicate::EntityTags,
     ) = (&combat.enchants, &*combat);
     let mut magic_boost = {
-        let ecx = damage_context(ents, env.types, tags, target, &source);
-        enchants.modify_damage(&main, &ecx, env.random, base_damage) - base_damage
+        let ecx = damage_context(env.data, ents, env.types, tags, target, &source);
+        enchants.modify_damage(env.data, &main, &ecx, env.random, base_damage) - base_damage
     };
     let mut base_damage = base_damage;
     if !using_slot {
@@ -780,6 +781,7 @@ fn player_stab_attack(
     }
     let dismountable = ents.store.get(target).is_some_and(|e| {
         !crate::effect::entity_in_tag(
+            env.data,
             e.kind(),
             soulshale_data::tags::entity_type::CANNOT_BE_DISMOUNTED_BY_ITEM_USAGE,
         )

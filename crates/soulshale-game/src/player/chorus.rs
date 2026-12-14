@@ -25,8 +25,9 @@ impl physics::Blocks for EnvBlocks<'_> {
 
 /// `#entities_can_teleport_to` (without loaded tags: `blocksMotion`, solid and not cobweb or
 /// bamboo sapling).
-fn can_teleport_onto(state: BlockState) -> bool {
+fn can_teleport_onto(data: Option<&crate::player::play::GameData>, state: BlockState) -> bool {
     crate::tags::block_known(
+        data,
         state.block().0,
         soulshale_data::tags::block::ENTITIES_CAN_TELEPORT_TO,
     )
@@ -86,7 +87,7 @@ pub fn teleport_randomly(
         let mut landed = false;
         while !landed && pos.y > env.min_y {
             let below = BlockPos::new(pos.x, pos.y.saturating_sub(1), pos.z);
-            if can_teleport_onto(blocks.state(below)) {
+            if can_teleport_onto(env.data, blocks.state(below)) {
                 landed = true;
             } else {
                 y -= 1.0;

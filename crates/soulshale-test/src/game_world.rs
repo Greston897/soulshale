@@ -152,6 +152,8 @@ pub(crate) const FLAT_SEA_LEVEL: i32 = -63;
 const OVERWORLD_SEA_LEVEL: i32 = 63;
 /// The Vanilla data pack, for the noise generator of snapshot worlds.
 static PACKS: OnceLock<soulshale_datapack::LoadedPacks> = OnceLock::new();
+/// The game data of the Vanilla packs (loot tables, recipes, tags) the levels get.
+static GAME_DATA: OnceLock<Arc<soulshale_game::player::play::GameData>> = OnceLock::new();
 
 /// The sea level of a scenario world.
 fn sea_level(spec: &WorldSpec) -> i32 {
@@ -309,9 +311,7 @@ pub(crate) fn install() {
             soulshale_game::mob::spawn::install_table(Arc::new(table));
         }
         // Loot tables and item tags (block drops), as the server installs them.
-        soulshale_game::player::play::install_game_data(Arc::new(soulshale_server::game_data(
-            Some(&packs),
-        )));
+        let _ = GAME_DATA.set(Arc::new(soulshale_server::game_data(Some(&packs))));
         let _ = PACKS.set(packs);
     });
 }
@@ -571,6 +571,7 @@ impl GameWorld {
             let names = |name: &str, _| soulshale_protocol::text::Component::text(name.to_owned());
             let mut env = Env {
                 types,
+                data: level.game_data(),
                 facts,
                 blocks: &blocks,
                 rules: &self.rules,
@@ -753,6 +754,7 @@ impl GameWorld {
     fn detail(&self, id: EntityId) -> Option<Map<String, Value>> {
         let name_of = |id| self.name_of(id).map(str::to_owned);
         entity_detail(
+            self.level.game_data(),
             &self.level.entities,
             id,
             &name_of,
@@ -842,6 +844,7 @@ fn open_level(
         spec.seed,
     );
     level.set_tree_features(Arc::clone(TREES.get().expect("installed")));
+    level.set_game_data(GAME_DATA.get().cloned());
     level.entities.minecart_improvements = spec
         .features
         .iter()

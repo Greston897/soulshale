@@ -89,7 +89,7 @@ pub fn finalize_in_group(
         ride: None,
         own_state: 0,
     };
-    kinds::finalize_spawn(mob, &mut ctx, random);
+    kinds::finalize_spawn(level.game_data(), mob, &mut ctx, random);
     *group = ctx.group;
     if let Some(vehicle) = ctx.ride {
         ctx.extra.push(ExtraMob {

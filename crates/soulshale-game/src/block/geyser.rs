@@ -94,6 +94,7 @@ fn gas_source(level: &Level, origin: BlockPos) -> Option<BlockPos> {
 /// `SERVER_NAUSEA_EFFECT_TICKER`: every 10 ticks the living entities in reach of the gas get
 /// nausea for 4 seconds.
 fn nausea_tick(level: &mut Level, pos: BlockPos) {
+    let level_data = level.game_data_arc().cloned();
     if level.game_time() % 10 != 0 {
         return;
     }
@@ -124,7 +125,9 @@ fn nausea_tick(level: &mut Level, pos: BlockPos) {
                 true,
                 true,
             );
-            level.entities.add_effect(id, effect, true);
+            level
+                .entities
+                .add_effect(level_data.as_deref(), id, effect, true);
         }
     }
 }
@@ -225,6 +228,7 @@ fn countdown_tick(level: &mut Level, pos: BlockPos, state: BlockState) {
 /// `LAUNCH_ENTITY_TICKER`: the entities in the free column above the block (6 blocks per
 /// water block) are pushed up until they rise fast enough.
 fn launch_tick(level: &mut Level, pos: BlockPos) {
+    let level_data = level.game_data_arc().cloned();
     let Some(source) = gas_source(level, pos) else {
         return;
     };
@@ -253,7 +257,7 @@ fn launch_tick(level: &mut Level, pos: BlockPos) {
         .for_each_in(&area, false, |id| found.push(id));
     let threshold = f64::from(0.3_f32) + f64::from(water_blocks) * 0.1;
     let immune = |kind| {
-        crate::player::play::game_data().is_some_and(|d| {
+        level_data.as_deref().is_some_and(|d| {
             d.tags.entity(
                 kind,
                 soulshale_data::tags::entity_type::NOT_AFFECTED_BY_GEYSERS,

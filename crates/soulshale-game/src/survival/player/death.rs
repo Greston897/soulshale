@@ -145,7 +145,7 @@ pub(super) fn die_drops(
             _ => 1.62,
         };
         let eye_y = pos.y + f64::from(eye);
-        let drops = kept::take_drops(&mut player.inventory);
+        let drops = kept::take_drops(env.data, &mut player.inventory);
         // `getBaseExperienceReward`.
         let amount = player.survival.xp.level.saturating_mul(7).min(100);
         let from = Vec3::new(pos.x, eye_y - f64::from(0.3_f32), pos.z);

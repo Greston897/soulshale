@@ -104,12 +104,16 @@ impl Furnace {
     }
 
     /// Sets Paper's cook speed multiplier; a running cooking keeps its progress ratio.
-    pub fn set_cook_speed(&mut self, multiplier: f64) {
+    pub fn set_cook_speed(
+        &mut self,
+        game_data: Option<&crate::player::play::GameData>,
+        multiplier: f64,
+    ) {
         self.cook_speed = multiplier;
         if self.items[0].is_empty() {
             return;
         }
-        if let Some(data) = crate::player::play::game_data() {
+        if let Some(data) = game_data {
             let total = self.total_cook_time_for_input(&data.recipes);
             if self.cooking_total_time > 0 {
                 let ratio = f64::from(self.cooking_timer) / f64::from(self.cooking_total_time);
@@ -128,7 +132,12 @@ impl Furnace {
     }
 
     /// `setItem(slot, stack)`: a new kind of input restarts the cooking.
-    pub fn set_item(&mut self, slot: usize, mut stack: ItemStack) {
+    pub fn set_item(
+        &mut self,
+        game_data: Option<&crate::player::play::GameData>,
+        slot: usize,
+        mut stack: ItemStack,
+    ) {
         let Some(old) = self.items.get(slot) else {
             return;
         };
@@ -143,7 +152,7 @@ impl Furnace {
         }
         if slot == 0
             && !same
-            && let Some(data) = crate::player::play::game_data()
+            && let Some(data) = game_data
         {
             self.cooking_total_time = self.total_cook_time_for_input(&data.recipes);
             self.cooking_timer = 0;
@@ -245,7 +254,8 @@ fn can_burn(items: &[ItemStack; 3], result: &ItemStack) -> bool {
 
 /// `AbstractFurnaceBlockEntity.serverTick`.
 pub fn server_tick(level: &mut Level, pos: BlockPos, state: BlockState) {
-    let Some(data) = crate::player::play::game_data() else {
+    let level_data = level.game_data_arc().cloned();
+    let Some(data) = level_data.as_deref() else {
         return;
     };
     // Unlit, not cooking and missing input or fuel: the tick changes nothing. Read only, so
@@ -472,8 +482,9 @@ fn smelt_event(
 /// The experience the furnace at `pos` gives when its result is taken or it is removed: one
 /// reward per used recipe, each awarded on its own.
 pub fn pop_experience(level: &mut Level, pos: BlockPos) -> Vec<i32> {
+    let level_data = level.game_data_arc().cloned();
     let mut out = Vec::new();
-    let Some(data) = crate::player::play::game_data() else {
+    let Some(data) = level_data.as_deref() else {
         return out;
     };
     let mut furnace = match level.block_entity_mut(pos) {
@@ -501,7 +512,8 @@ fn experience_reward(count: i32, experience: f32, random: &mut dyn FnMut() -> f3
 /// `getRecipesToAwardAndPopExperience(level, at)`: per used recipe its reward (the level's
 /// random) and then its orbs (`ExperienceOrb.award`), in turn.
 pub fn award_experience(level: &mut Level, pos: BlockPos, at: Vec3) {
-    let Some(data) = crate::player::play::game_data() else {
+    let level_data = level.game_data_arc().cloned();
+    let Some(data) = level_data.as_deref() else {
         return;
     };
     let used = match level.block_entity_mut(pos) {

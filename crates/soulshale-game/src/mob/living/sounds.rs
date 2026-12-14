@@ -124,6 +124,7 @@ fn walking_step_sound(t: &mut Tick<'_, '_>, pos: BlockPos, state: BlockState) {
     let m = t.mob_ref();
     if m.tick_count >= m.last_crystal_tick.saturating_add(20)
         && super::super::spawn::in_block_tag(
+            t.level.game_data(),
             state,
             soulshale_data::tags::block::CRYSTAL_SOUND_BLOCKS,
         )
@@ -154,7 +155,8 @@ fn play_step_sound(t: &mut Tick<'_, '_>, pos: BlockPos, state: BlockState) {
         Kind::Wolf => Some((V::Wolf, super::super::fam::companion::st(m).sound_variant)),
         _ => None,
     };
-    let data = variant.and_then(|(v, i)| super::super::variants::sound(v, i, baby, "step"));
+    let data = variant
+        .and_then(|(v, i)| super::super::variants::sound(t.level.game_data(), v, i, baby, "step"));
     let (sound, volume) = match m.kind {
         _ if data.is_some() => (data.unwrap_or_default(), 0.15),
         Kind::Cod
@@ -184,6 +186,7 @@ fn play_step_sound(t: &mut Tick<'_, '_>, pos: BlockPos, state: BlockState) {
         Kind::Parrot => ("minecraft:entity.parrot.step", 0.15),
         Kind::Camel | Kind::CamelHusk => {
             let sand = super::super::spawn::in_block_tag(
+                t.level.game_data(),
                 state,
                 soulshale_data::tags::block::CAMEL_SAND_STEP_SOUND_BLOCKS,
             );

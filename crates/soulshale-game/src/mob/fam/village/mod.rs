@@ -169,14 +169,17 @@ impl FamilyHooks for Hooks {
     fn jump_in_liquid(t: &mut Tick<'_, '_>) -> bool {
         by_kind!(t.mob_ref().kind, jump_in_liquid(t))
     }
-    fn ambient_sound(m: &mut MobData) -> Option<&'static str> {
-        by_kind!(m.kind, ambient_sound(m))
+    fn ambient_sound(
+        data: Option<&crate::player::play::GameData>,
+        m: &mut MobData,
+    ) -> Option<&'static str> {
+        by_kind!(m.kind, ambient_sound(data, m))
     }
-    fn hurt_sound(m: &MobData) -> &'static str {
-        by_kind!(m.kind, hurt_sound(m))
+    fn hurt_sound(data: Option<&crate::player::play::GameData>, m: &MobData) -> &'static str {
+        by_kind!(m.kind, hurt_sound(data, m))
     }
-    fn death_sound(m: &MobData) -> &'static str {
-        by_kind!(m.kind, death_sound(m))
+    fn death_sound(data: Option<&crate::player::play::GameData>, m: &MobData) -> &'static str {
+        by_kind!(m.kind, death_sound(data, m))
     }
     fn experience_reward(m: &mut MobData) -> i32 {
         by_kind!(m.kind, experience_reward(m))
@@ -221,8 +224,8 @@ impl FamilyHooks for Hooks {
             rider_jump(ents, env, vehicle, strength)
         );
     }
-    fn is_food(kind: Kind, item: u16) -> bool {
-        by_kind!(kind, is_food(kind, item))
+    fn is_food(game_data: Option<&crate::player::play::GameData>, kind: Kind, item: u16) -> bool {
+        by_kind!(kind, is_food(game_data, kind, item))
     }
     fn init(m: &mut MobData) {
         by_kind!(m.kind, init(m));
@@ -233,8 +236,12 @@ impl FamilyHooks for Hooks {
     fn created(m: &mut MobData, game_time: i64, day_time: i64) {
         by_kind!(m.kind, created(m, game_time, day_time));
     }
-    fn finalize_spawn(m: &mut MobData, ctx: &mut SpawnContext<'_>) {
-        by_kind!(m.kind, finalize_spawn(m, ctx));
+    fn finalize_spawn(
+        data: Option<&crate::player::play::GameData>,
+        m: &mut MobData,
+        ctx: &mut SpawnContext<'_>,
+    ) {
+        by_kind!(m.kind, finalize_spawn(data, m, ctx));
     }
     fn before_tick(t: &mut Tick<'_, '_>) {
         by_kind!(t.mob_ref().kind, before_tick(t));
@@ -327,12 +334,16 @@ impl FamilyHooks for Hooks {
         by_kind!(m.kind, rider_controls_mob(m))
     }
     fn breed_offspring(
+        data: Option<&crate::player::play::GameData>,
         parent: &MobData,
         partner: &MobData,
         child: &mut MobData,
         random: &mut LegacyRandom,
     ) {
-        by_kind!(parent.kind, breed_offspring(parent, partner, child, random));
+        by_kind!(
+            parent.kind,
+            breed_offspring(data, parent, partner, child, random)
+        );
     }
     fn encode_data(w: &mut DataWriter<'_>, m: &MobData) {
         by_kind!(m.kind, encode_data(w, m));
@@ -346,8 +357,8 @@ impl FamilyHooks for Hooks {
     fn living_flags(m: &MobData) -> u8 {
         by_kind!(m.kind, living_flags(m))
     }
-    fn save(m: &MobData, out: &mut Compound) {
-        by_kind!(m.kind, save(m, out));
+    fn save(data: Option<&crate::player::play::GameData>, m: &MobData, out: &mut Compound) {
+        by_kind!(m.kind, save(data, m, out));
     }
     fn load(m: &mut MobData, tag: &Compound) {
         by_kind!(m.kind, load(m, tag));

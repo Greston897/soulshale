@@ -769,14 +769,19 @@ impl Enchanting {
     }
 
     /// `ItemStack.isValidRepairItem(addition)`: the `repairable` component.
-    pub fn is_valid_repair_item(&self, stack: &ItemStack, addition: &ItemStack) -> bool {
+    pub fn is_valid_repair_item(
+        &self,
+        data: Option<&crate::player::play::GameData>,
+        stack: &ItemStack,
+        addition: &ItemStack,
+    ) -> bool {
         if addition.is_empty() {
             return false;
         }
         match crate::item::patched_repairable(stack) {
             Some(Some(crate::consumable::HolderSet::Ids(ids))) => ids.contains(&addition.item),
             Some(Some(crate::consumable::HolderSet::Tag(tag))) => {
-                crate::player::play::game_data().is_some_and(|d| d.item_in_tag(addition.item, &tag))
+                data.is_some_and(|d| d.item_in_tag(addition.item, &tag))
             }
             Some(None) => false,
             None => self

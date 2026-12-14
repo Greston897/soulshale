@@ -140,7 +140,7 @@ pub fn has_required_logs(level: &Level, state: BlockState, pos: BlockPos) -> boo
         .into_iter()
         .all(|d| {
             let n = level.block(pos.relative(d));
-            tags::PALE_OAK_LOGS.has(n) && n.get(AXIS) == Some(axis)
+            tags::PALE_OAK_LOGS.has(level.game_data(), n) && n.get(AXIS) == Some(axis)
         })
 }
 
@@ -601,10 +601,11 @@ fn spawn_protector(level: &mut Level, pos: BlockPos) -> Option<EntityId> {
             crate::mob::fam::SpawnReason::Spawner,
         );
         // `playAmbientSound`.
+        let data = level.game_data_arc().cloned();
         if let Some(sound) = level
             .entities
             .mob_mut(id)
-            .and_then(crate::mob::kinds::ambient_sound)
+            .and_then(|m| crate::mob::kinds::ambient_sound(data.as_deref(), m))
         {
             creaking_sound(level, id, sound);
         }
@@ -625,7 +626,7 @@ fn spawn_position(level: &Level, search: BlockPos) -> Option<BlockPos> {
         pos = pos.offset(0, -1, 0);
         let current = level.block(pos);
         if above.collision_shape().is_empty()
-            && !tags::LEAVES.has(current)
+            && !tags::LEAVES.has(level.game_data(), current)
             && util::face_full(current.collision_shape(), Direction::Up)
         {
             return Some(pos.offset(0, 1, 0));
@@ -695,7 +696,7 @@ fn spread_resin(level: &mut Level, start: BlockPos) -> Option<BlockPos> {
             continue;
         }
         // The node processor.
-        if tags::PALE_OAK_LOGS.has(level.block(current)) {
+        if tags::PALE_OAK_LOGS.has(level.game_data(), level.block(current)) {
             for dir in shuffled_directions(level) {
                 let n = current.relative(dir);
                 let mut neighbour = level.block(n);
@@ -720,7 +721,7 @@ fn spread_resin(level: &mut Level, start: BlockPos) -> Option<BlockPos> {
             // The neighbour provider: the logs around, in a shuffled order.
             for dir in shuffled_directions(level) {
                 let n = current.relative(dir);
-                if tags::PALE_OAK_LOGS.has(level.block(n)) {
+                if tags::PALE_OAK_LOGS.has(level.game_data(), level.block(n)) {
                     nodes.push_back((n, depth + 1));
                 }
             }
@@ -809,7 +810,11 @@ pub fn remove_protector(level: &mut Level, pos: BlockPos, death: Option<HeartDea
 
 /// `Creaking.tearDown` from the level: the death sound, then the creaking is discarded.
 fn tear_down(level: &mut Level, id: EntityId) {
-    if let Some(sound) = level.entities.mob(id).map(crate::mob::kinds::death_sound) {
+    if let Some(sound) = level
+        .entities
+        .mob(id)
+        .map(|m| crate::mob::kinds::death_sound(level.game_data(), m))
+    {
         creaking_sound(level, id, sound);
     }
     level.entities.despawn(id);

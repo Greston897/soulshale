@@ -157,7 +157,11 @@ pub fn load_special(
 }
 
 /// A mob as entity NBT.
-pub fn save_mob(core: &EntityRef<'_>, m: &MobData) -> Compound {
+pub fn save_mob(
+    data: Option<&crate::player::play::GameData>,
+    core: &EntityRef<'_>,
+    m: &MobData,
+) -> Compound {
     let mut out = Compound::new();
     save_entity(core, &mut out);
     out.insert("fall_distance", m.fall_distance);
@@ -223,7 +227,7 @@ pub fn save_mob(core: &EntityRef<'_>, m: &MobData) -> Compound {
         Kind::Zombie => {
             out.insert("IsBaby", m.baby);
             out.insert("CanBreakDoors", m.can_break_doors);
-            super::fam::undead::zombies::save_conversion(m, &mut out);
+            super::fam::undead::zombies::save_conversion(data, m, &mut out);
             super::fam::undead::zombies::save_attributes(m, &mut out);
         }
         Kind::Creeper => {
@@ -280,7 +284,7 @@ pub fn save_mob(core: &EntityRef<'_>, m: &MobData) -> Compound {
             super::common::save_anger(m, &mut out);
         }
         Kind::Spider => {}
-        _ => super::fam::save(m, &mut out),
+        _ => super::fam::save(data, m, &mut out),
     }
     // `LivingEntity.addAdditionalSaveData`: every living entity writes its brain (empty
     // without memories), its attribute instances and the impulse grace time.

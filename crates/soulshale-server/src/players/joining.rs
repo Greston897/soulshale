@@ -334,11 +334,10 @@ impl WorldPlayers {
                 .unwrap_or_else(std::sync::PoisonError::into_inner),
         );
         info.sink.send_shared(&recipes);
-        if let Some(d) = soulshale_game::player::play::game_data() {
-            let (settings, book) = player.recipe_book.initial(&d.recipes.book);
-            info.sink.send(&settings);
-            info.sink.send(&book);
-        }
+        let game = global.world.game();
+        let (settings, book) = player.recipe_book.initial(Some(&game), &game.recipes.book);
+        info.sink.send(&settings);
+        info.sink.send(&book);
         player.inventory.send_all(info.sink.as_ref());
         for (last, slot) in player.last_equipment.iter_mut().zip(EQUIPMENT_SLOTS) {
             *last = player.inventory.equipment(slot).clone();
@@ -347,6 +346,7 @@ impl WorldPlayers {
         player.survival.equipment_modifiers =
             soulshale_game::effect::attribute::Modifiers::default();
         if let Some(update) = soulshale_game::effect::living::player_equipment_update(
+            Some(&*global.world.game()),
             info.network_id,
             player,
             true,
@@ -1112,7 +1112,7 @@ fn load_progress(
         saved
             .and_then(|saved| saved.other.get("recipeBook"))
             .and_then(soulshale_nbt::Tag::as_compound),
-        soulshale_game::player::play::game_data(),
+        Some(&*global.world.game()),
     ) {
         (Some(c), Some(d)) => {
             soulshale_game::recipe::book::PlayerRecipeBook::load(c, &d.recipes.book)

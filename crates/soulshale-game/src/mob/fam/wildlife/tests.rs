@@ -61,10 +61,12 @@ fn bat_starts_resting_and_squid_has_a_tentacle_speed() {
 
 #[test]
 fn finalize_spawn_rolls_variants_like_the_seed() {
+    let data: Option<&crate::player::play::GameData> = None;
     let roll = |kind, seed| {
         let mut m = MobData::new(kind, seed);
         let mut ctx = SpawnContext::simple(Difficulty::Normal, SpawnReason::Natural);
         crate::mob::kinds::finalize_spawn(
+            data,
             &mut m,
             &mut ctx,
             &mut soulshale_base::random::LegacyRandom::new(1),
@@ -138,9 +140,9 @@ fn iron_golem_flings_by_resistance() {
     assert_eq!(golem::crackiness(0.1), 3);
 }
 
-fn round_trip(m: &MobData) -> MobData {
+fn round_trip(data: Option<&crate::player::play::GameData>, m: &MobData) -> MobData {
     let mut out = Compound::new();
-    Hooks::save(m, &mut out);
+    Hooks::save(data, m, &mut out);
     let mut n = MobData::new(m.kind, 99);
     Hooks::load(&mut n, &out);
     n
@@ -148,22 +150,26 @@ fn round_trip(m: &MobData) -> MobData {
 
 #[test]
 fn nbt_round_trips() {
+    let data: Option<&crate::player::play::GameData> = None;
     let mut salmon = MobData::new(Kind::Salmon, 1);
     st_mut(&mut salmon).variant = 2;
     st_mut(&mut salmon).from_bucket = true;
-    let n = round_trip(&salmon);
+    let n = round_trip(data, &salmon);
     assert_eq!(st(&n).variant, 2);
     assert!(st(&n).from_bucket);
 
     let mut fish = MobData::new(Kind::TropicalFish, 1);
     st_mut(&mut fish).variant = fish::common_variant(5);
-    assert_eq!(st(&round_trip(&fish)).variant, fish::common_variant(5));
+    assert_eq!(
+        st(&round_trip(data, &fish)).variant,
+        fish::common_variant(5)
+    );
 
     let mut bee = MobData::new(Kind::Bee, 1);
     st_mut(&mut bee).bee_flags = 4 | 8;
     st_mut(&mut bee).flower_pos = Some(soulshale_base::BlockPos::new(1, 64, -3));
     bee.age = -100;
-    let n = round_trip(&bee);
+    let n = round_trip(data, &bee);
     assert_eq!(st(&n).bee_flags, 12);
     assert_eq!(
         st(&n).flower_pos,
@@ -174,14 +180,14 @@ fn nbt_round_trips() {
     let mut turtle = MobData::new(Kind::Turtle, 1);
     st_mut(&mut turtle).home_pos = soulshale_base::BlockPos::new(10, 62, 10);
     st_mut(&mut turtle).has_egg = true;
-    let n = round_trip(&turtle);
+    let n = round_trip(data, &turtle);
     assert_eq!(st(&n).home_pos, soulshale_base::BlockPos::new(10, 62, 10));
     assert!(st(&n).has_egg);
 
     let mut cow = MobData::new(Kind::Mooshroom, 1);
     st_mut(&mut cow).variant = 1;
     st_mut(&mut cow).stew_effects = Some((crate::effect::MobEffect::POISON, 220));
-    let n = round_trip(&cow);
+    let n = round_trip(data, &cow);
     assert_eq!(st(&n).variant, 1);
     assert_eq!(
         st(&n).stew_effects,
@@ -190,15 +196,15 @@ fn nbt_round_trips() {
 
     let mut golem = MobData::new(Kind::IronGolem, 1);
     st_mut(&mut golem).player_created = true;
-    assert!(st(&round_trip(&golem)).player_created);
+    assert!(st(&round_trip(data, &golem)).player_created);
 
     let mut snow = MobData::new(Kind::SnowGolem, 1);
     st_mut(&mut snow).pumpkin = false;
-    assert!(!st(&round_trip(&snow)).pumpkin);
+    assert!(!st(&round_trip(data, &snow)).pumpkin);
 
     let mut bat = MobData::new(Kind::Bat, 1);
     st_mut(&mut bat).resting = false;
-    assert!(!st(&round_trip(&bat)).resting);
+    assert!(!st(&round_trip(data, &bat)).resting);
 }
 
 #[test]

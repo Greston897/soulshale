@@ -37,30 +37,38 @@ pub fn fire(
 }
 
 /// The view of an entity with its vehicle (and the vehicle's passengers).
-pub fn snapshot(ents: &Entities, id: EntityId) -> Option<Snapshot> {
-    let mut view = base(ents, id)?;
+pub fn snapshot(
+    data: Option<&crate::player::play::GameData>,
+    ents: &Entities,
+    id: EntityId,
+) -> Option<Snapshot> {
+    let mut view = base(data, ents, id)?;
     if let Some(vehicle) = ents.vehicle_of(id)
-        && let Some(mut v) = base(ents, vehicle)
+        && let Some(mut v) = base(data, ents, vehicle)
     {
         v.passengers = ents
             .passengers_of(vehicle)
             .iter()
-            .filter_map(|&p| base(ents, p))
+            .filter_map(|&p| base(data, ents, p))
             .collect();
         view.vehicle = Some(Box::new(v));
     }
     view.passengers = ents
         .passengers_of(id)
         .iter()
-        .filter_map(|&p| base(ents, p))
+        .filter_map(|&p| base(data, ents, p))
         .collect();
     Some(Box::new(view))
 }
 
 /// The views of entities (`createContext` of each).
-pub fn snapshots(ents: &Entities, ids: &[EntityId]) -> Vec<EntityView<'static>> {
+pub fn snapshots(
+    data: Option<&crate::player::play::GameData>,
+    ents: &Entities,
+    ids: &[EntityId],
+) -> Vec<EntityView<'static>> {
     ids.iter()
-        .filter_map(|&id| snapshot(ents, id).map(|b| *b))
+        .filter_map(|&id| snapshot(data, ents, id).map(|b| *b))
         .collect()
 }
 
@@ -107,17 +115,30 @@ fn has_variant_component(kind: Kind) -> bool {
 }
 
 /// The view of a mob's target (without its own target, vehicle or passengers).
-fn target_view(ents: &Entities, id: EntityId) -> Option<Box<EntityView<'static>>> {
-    base_inner(ents, id, false).map(Box::new)
+fn target_view(
+    data: Option<&crate::player::play::GameData>,
+    ents: &Entities,
+    id: EntityId,
+) -> Option<Box<EntityView<'static>>> {
+    base_inner(data, ents, id, false).map(Box::new)
 }
 
 /// The view of one entity without vehicle and passengers.
-fn base(ents: &Entities, id: EntityId) -> Option<EntityView<'static>> {
-    base_inner(ents, id, true)
+fn base(
+    data: Option<&crate::player::play::GameData>,
+    ents: &Entities,
+    id: EntityId,
+) -> Option<EntityView<'static>> {
+    base_inner(data, ents, id, true)
 }
 
 /// [`base`]; `with_target` follows a mob's target one level.
-fn base_inner(ents: &Entities, id: EntityId, with_target: bool) -> Option<EntityView<'static>> {
+fn base_inner(
+    data: Option<&crate::player::play::GameData>,
+    ents: &Entities,
+    id: EntityId,
+    with_target: bool,
+) -> Option<EntityView<'static>> {
     let e = ents.store.get(id)?;
     let flags = e.flags();
     let mut v = EntityView::new(e.kind().name(), e.pos());
@@ -134,13 +155,13 @@ fn base_inner(ents: &Entities, id: EntityId, with_target: bool) -> Option<Entity
                 .hit_entities
                 .iter()
                 .filter(|&&h| crate::lightning::alive(ents, h))
-                .filter_map(|&h| base_inner(ents, h, false))
+                .filter_map(|&h| base_inner(data, ents, h, false))
                 .collect();
         }
     }
     v.tags = ents.tags_of(id).to_vec();
     let nbt = super::predicate::entity_nbt_wanted()
-        .then(|| crate::mob::entity_nbt::save_full(ents, id))
+        .then(|| crate::mob::entity_nbt::save_full(data, ents, id))
         .flatten();
     if let Some(villager) = nbt
         .as_ref()
@@ -175,8 +196,8 @@ fn base_inner(ents: &Entities, id: EntityId, with_target: bool) -> Option<Entity
         if m.kind.is_raider() {
             use crate::mob::fam::illager::{raider, st};
             let s = st(m);
-            let captain =
-                s.patrol_leader && raider::is_ominous_banner(m.equipment.get(EquipmentSlot::Head));
+            let captain = s.patrol_leader
+                && raider::is_ominous_banner(data, m.equipment.get(EquipmentSlot::Head));
             // `hasRaid`: its own raid, or an active raid within 96 blocks (`getRaidAt`).
             let has_raid = crate::raid::current_raid(ents, m).is_some() || {
                 let p = e.pos();
@@ -187,7 +208,7 @@ fn base_inner(ents: &Entities, id: EntityId, with_target: bool) -> Option<Entity
             v.raider = Some((has_raid, captain));
         }
         if with_target {
-            v.target = m.target.and_then(|t| target_view(ents, t));
+            v.target = m.target.and_then(|t| target_view(data, ents, t));
         }
         v.on_fire = m.is_on_fire();
         for (slot, s) in v.equipment.iter_mut().zip(VIEW_SLOTS) {
@@ -195,7 +216,7 @@ fn base_inner(ents: &Entities, id: EntityId, with_target: bool) -> Option<Entity
         }
         v.effects = effects_of(ents, id);
         if has_variant_component(m.kind) {
-            let tag = crate::mob::nbt::save_mob(&e, m);
+            let tag = crate::mob::nbt::save_mob(data, &e, m);
             if let Some(variant) = tag.get("variant").and_then(soulshale_nbt::Tag::as_str) {
                 let name: &'static str = match m.kind {
                     Kind::Cat => "minecraft:cat/variant",
@@ -242,13 +263,18 @@ fn base_inner(ents: &Entities, id: EntityId, with_target: bool) -> Option<Entity
 }
 
 /// `DamageSource` as the damage source predicates see it.
-pub fn damage_view(ents: &Entities, types: &DamageTypes, source: &DamageSource) -> DamageView {
+pub fn damage_view(
+    data: Option<&crate::player::play::GameData>,
+    ents: &Entities,
+    types: &DamageTypes,
+    source: &DamageSource,
+) -> DamageView {
     let t = types.get(source.kind);
     DamageView {
         kind: t.id.clone(),
         tags: t.tags,
-        direct: source.direct.and_then(|d| snapshot(ents, d)),
-        cause: source.cause.and_then(|c| snapshot(ents, c)),
+        direct: source.direct.and_then(|d| snapshot(data, ents, d)),
+        cause: source.cause.and_then(|c| snapshot(data, ents, c)),
         is_direct: source.cause == source.direct,
         position: source.position,
     }
@@ -256,6 +282,7 @@ pub fn damage_view(ents: &Entities, types: &DamageTypes, source: &DamageSource) 
 
 /// A damage event (`DamagePredicate.matches` arguments).
 pub fn damage_event(
+    data: Option<&crate::player::play::GameData>,
     ents: &Entities,
     types: &DamageTypes,
     source: &DamageSource,
@@ -264,7 +291,7 @@ pub fn damage_event(
     blocked: bool,
 ) -> Box<DamageEvent> {
     Box::new(DamageEvent {
-        source: damage_view(ents, types, source),
+        source: damage_view(data, ents, types, source),
         dealt,
         taken,
         blocked,
@@ -293,7 +320,12 @@ pub enum PendingCombat {
 }
 
 /// Fires the triggers of a player's [`PendingCombat`] with the entities as they are now.
-pub fn resolve_combat(ents: &mut Entities, types: &DamageTypes, player: EntityId) {
+pub fn resolve_combat(
+    data: Option<&crate::player::play::GameData>,
+    ents: &mut Entities,
+    types: &DamageTypes,
+    player: EntityId,
+) {
     let pending = match ents.player_mut(player) {
         Some(p) if !p.advancements.combat.is_empty() => std::mem::take(&mut p.advancements.combat),
         _ => return,
@@ -303,7 +335,7 @@ pub fn resolve_combat(ents: &mut Entities, types: &DamageTypes, player: EntityId
         match p {
             PendingCombat::EffectsChanged { source } => {
                 fire(ents, player, TriggerKind::EFFECTS_CHANGED, |ents| {
-                    Event::EffectsChanged(snapshot(ents, source))
+                    Event::EffectsChanged(snapshot(data, ents, source))
                 });
             }
             PendingCombat::Hurt {
@@ -313,16 +345,16 @@ pub fn resolve_combat(ents: &mut Entities, types: &DamageTypes, player: EntityId
             } => {
                 fire(ents, player, TriggerKind::ENTITY_HURT_PLAYER, |ents| {
                     Event::EntityHurtPlayer(damage_event(
-                        ents, types, &source, damage, damage, blocked,
+                        data, ents, types, &source, damage, damage, blocked,
                     ))
                 });
                 if let Some(cause) = source.cause.filter(|&c| is_player(ents, c))
                     && listens(ents, cause, TriggerKind::PLAYER_HURT_ENTITY)
-                    && let Some(victim) = snapshot(ents, player)
+                    && let Some(victim) = snapshot(data, ents, player)
                 {
                     let event = Event::PlayerHurtEntity(
                         victim,
-                        damage_event(ents, types, &source, damage, damage, blocked),
+                        damage_event(data, ents, types, &source, damage, damage, blocked),
                     );
                     if let Some(p) = ents.player_mut(cause) {
                         p.advancements.trigger(event);
@@ -332,12 +364,12 @@ pub fn resolve_combat(ents: &mut Entities, types: &DamageTypes, player: EntityId
             PendingCombat::Died { source, killer } => {
                 // `Entity.awardKillScore`: `ENTITY_KILLED_PLAYER` of the victim.
                 if listens(ents, player, TriggerKind::ENTITY_KILLED_PLAYER)
-                    && let Some(k) = snapshot(ents, killer)
+                    && let Some(k) = snapshot(data, ents, killer)
                 {
                     let event = Event::Killed(
                         TriggerKind::ENTITY_KILLED_PLAYER,
                         k,
-                        Box::new(damage_view(ents, types, &source)),
+                        Box::new(damage_view(data, ents, types, &source)),
                     );
                     if let Some(p) = ents.player_mut(player) {
                         p.advancements.trigger(event);
@@ -347,12 +379,12 @@ pub fn resolve_combat(ents: &mut Entities, types: &DamageTypes, player: EntityId
                 if killer != player
                     && is_player(ents, killer)
                     && listens(ents, killer, TriggerKind::PLAYER_KILLED_ENTITY)
-                    && let Some(victim) = snapshot(ents, player)
+                    && let Some(victim) = snapshot(data, ents, player)
                 {
                     let event = Event::Killed(
                         TriggerKind::PLAYER_KILLED_ENTITY,
                         victim,
-                        Box::new(damage_view(ents, types, &source)),
+                        Box::new(damage_view(data, ents, types, &source)),
                     );
                     if let Some(p) = ents.player_mut(killer) {
                         p.advancements.trigger(event);

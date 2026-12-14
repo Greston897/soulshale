@@ -197,7 +197,10 @@ fn every_damage_path_event_reads_the_hurt_player() {
 /// air change, a swim and a glide toggle, a jump with its statistic, a nether portal it stands
 /// in (the inside and enter events), then a beacon's effect from outside its tick. The events
 /// seen, with whether the player was readable.
-fn tick_path(kind: Option<crate::hooks::EventKind>) -> Vec<(crate::hooks::EventKind, bool)> {
+fn tick_path(
+    game_data: Option<&crate::player::play::GameData>,
+    kind: Option<crate::hooks::EventKind>,
+) -> Vec<(crate::hooks::EventKind, bool)> {
     use soulshale_world::entity::EntityFlags;
     let mut level = crate::level::tests::flat_level();
     let id = crate::block::spawner_tests::add_player(&mut level, AT, GameMode::Survival);
@@ -251,7 +254,7 @@ fn tick_path(kind: Option<crate::hooks::EventKind>) -> Vec<(crate::hooks::EventK
             },
         );
         let speed = crate::effect::EffectInstance::new(crate::effect::MobEffect::SPEED, 100, 0);
-        crate::effect::living::add_to_player(ents, id, speed);
+        crate::effect::living::add_to_player(game_data, ents, id, speed);
     });
     std::mem::take(&mut *hooks.seen.lock().unwrap())
 }
@@ -260,8 +263,10 @@ fn tick_path(kind: Option<crate::hooks::EventKind>) -> Vec<(crate::hooks::EventK
 /// it alone (the world is lent per kind, [`super::lends`]): no event misses the player.
 #[test]
 fn every_tick_path_event_reads_the_ticking_player() {
+    let data: Option<&crate::player::play::GameData> = None;
     use crate::gameplay_actions::{action, kind_of};
-    let mut fired: Vec<crate::hooks::EventKind> = tick_path(None).iter().map(|(k, _)| *k).collect();
+    let mut fired: Vec<crate::hooks::EventKind> =
+        tick_path(data, None).iter().map(|(k, _)| *k).collect();
     fired.sort_unstable();
     fired.dedup();
     for kind in [
@@ -279,7 +284,7 @@ fn every_tick_path_event_reads_the_ticking_player() {
         );
     }
     for &kind in &fired {
-        let seen = tick_path(Some(kind));
+        let seen = tick_path(data, Some(kind));
         assert!(!seen.is_empty(), "kind {kind:?} alone fired nothing");
         let blind: Vec<_> = seen.iter().filter(|(_, readable)| !readable).collect();
         assert!(

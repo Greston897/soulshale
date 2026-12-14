@@ -8,9 +8,17 @@ use soulshale_base::random::RandomSource;
 
 /// `LivingEntity.decreaseAirSupply`: with `OXYGEN_BONUS` (Respiration) a tick may keep the air,
 /// drawing from the player's random.
-pub(super) fn decrease(player: &mut PlayerData, air: i32) -> i32 {
-    let bonus =
-        crate::player::play::equipment_attribute(&player.inventory, "minecraft:oxygen_bonus", 0.0);
+pub(super) fn decrease(
+    data: Option<&crate::player::play::GameData>,
+    player: &mut PlayerData,
+    air: i32,
+) -> i32 {
+    let bonus = crate::player::play::equipment_attribute(
+        data,
+        &player.inventory,
+        "minecraft:oxygen_bonus",
+        0.0,
+    );
     if bonus > 0.0 && player.survival.random.next_double() >= 1.0 / (bonus + 1.0) {
         air
     } else {

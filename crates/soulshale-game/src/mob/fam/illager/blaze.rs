@@ -120,7 +120,7 @@ pub fn attack_tick(t: &mut Tick<'_, '_>, a: &mut Attack) {
         }
         if a.attack_time <= 0 {
             a.attack_time = 20;
-            combat::mob_attack(t, target);
+            combat::mob_attack(t.level.game_data(), t, target);
             if !t.exists() {
                 return;
             }

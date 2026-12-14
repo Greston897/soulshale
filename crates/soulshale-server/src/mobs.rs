@@ -317,6 +317,7 @@ impl WorldMobs {
         frame: &std::sync::Arc<crate::frame::Frame>,
         dimension: &str,
     ) {
+        let level_data = level.game_data_arc().cloned();
         self.flush_dragon_events(level, survival, global, frame, dimension);
         let Some(fight) = &mut self.fight else {
             self.cx.dragon_fight = None;
@@ -334,6 +335,7 @@ impl WorldMobs {
         // random is the unseeded `RandomSource.create()` of the spikes and gateways.
         let mut random = LegacyRandom::new(soulshale_game::mob::new_unique_seed());
         let mut env = survival.env(
+            level_data.as_deref(),
             &mut random,
             state,
             &rules,
@@ -364,6 +366,7 @@ impl WorldMobs {
         global: &Global,
         dimension: &str,
     ) {
+        let level_data = level.game_data_arc().cloned();
         let events = std::mem::take(&mut self.cx.dragon_events);
         let Some(fight) = &mut self.fight else {
             return;
@@ -379,6 +382,7 @@ impl WorldMobs {
         // As in `tick_dragon_fight`: the fight draws the level random from the level.
         let mut random = LegacyRandom::new(soulshale_game::mob::new_unique_seed());
         let mut env = survival.env(
+            level_data.as_deref(),
             &mut random,
             state,
             &rules,
@@ -488,6 +492,7 @@ impl WorldMobs {
                 |name: &str, uuid| crate::scoreboard::display_name(&global.parts(), name, uuid);
             let teams = |holder: &str| crate::scoreboard::entity_team(&global.parts(), holder);
             let mut env = survival.env(
+                level.game_data(),
                 &mut random,
                 state,
                 &rules,
@@ -855,7 +860,7 @@ impl WorldMobs {
         };
         let mut ents = std::mem::take(&mut level.entities);
         let mut walk = std::mem::take(&mut self.ride_walk);
-        while let Some(step) = walk.next(&mut ents, &mut cursor) {
+        while let Some(step) = walk.next(level.game_data(), &mut ents, &mut cursor) {
             match step {
                 Walk::Tick { id, .. } => {
                     let queued = self.cx.travel.len();
@@ -1066,6 +1071,7 @@ impl WorldMobs {
                 |name: &str, uuid| crate::scoreboard::display_name(&global.parts(), name, uuid);
             let teams = |holder: &str| crate::scoreboard::entity_team(&global.parts(), holder);
             let mut env = survival.env(
+                level.game_data(),
                 &mut random,
                 state,
                 &rules,
@@ -1099,6 +1105,7 @@ impl WorldMobs {
         frame: &std::sync::Arc<crate::frame::Frame>,
         dimension: &str,
     ) {
+        let level_data = level.game_data_arc().cloned();
         if level.output().explosion_hurts.is_empty() && level.output().falling_hurts.is_empty() {
             level.finish_explosion();
             return;
@@ -1115,6 +1122,7 @@ impl WorldMobs {
         let teams = |holder: &str| crate::scoreboard::entity_team(&global.parts(), holder);
         let mut random = level.lend_random();
         let mut env = survival.env(
+            level_data.as_deref(),
             &mut random,
             state,
             &rules,
@@ -1252,6 +1260,7 @@ impl WorldMobs {
                 |name: &str, uuid| crate::scoreboard::display_name(&global.parts(), name, uuid);
             let teams = |holder: &str| crate::scoreboard::entity_team(&global.parts(), holder);
             let mut env = survival.env(
+                level.game_data(),
                 &mut random,
                 state,
                 &rules,
@@ -1280,6 +1289,7 @@ impl WorldMobs {
         global: &Global,
         dimension: &str,
     ) {
+        let level_data = level.game_data_arc().cloned();
         if level.output().magic_hurts.is_empty() {
             return;
         }
@@ -1294,6 +1304,7 @@ impl WorldMobs {
         let teams = |holder: &str| crate::scoreboard::entity_team(&global.parts(), holder);
         let mut random = level.lend_random();
         let mut env = survival.env(
+            level_data.as_deref(),
             &mut random,
             state,
             &rules,
@@ -1351,6 +1362,7 @@ impl WorldMobs {
                     |name: &str, uuid| crate::scoreboard::display_name(&global.parts(), name, uuid);
                 let teams = |holder: &str| crate::scoreboard::entity_team(&global.parts(), holder);
                 let mut env = survival.env(
+                    level.game_data(),
                     &mut random,
                     state,
                     &rules,

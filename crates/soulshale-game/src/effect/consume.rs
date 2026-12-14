@@ -11,18 +11,24 @@ use crate::item::ItemStack;
 pub use crate::consumable::ConsumeEffect;
 
 /// `addEffect` with `canBeAffected` for the entity type `kind`.
-pub fn add_effect(kind: EntityTypeId, new: EffectInstance, host: &mut dyn EffectHost) -> bool {
-    add_effect_by(kind, new, host, active::effect_cause::UNKNOWN)
+pub fn add_effect(
+    data: Option<&crate::player::play::GameData>,
+    kind: EntityTypeId,
+    new: EffectInstance,
+    host: &mut dyn EffectHost,
+) -> bool {
+    add_effect_by(data, kind, new, host, active::effect_cause::UNKNOWN)
 }
 
 /// [`add_effect`] for a plugin `cause` (`effect_cause`).
 pub fn add_effect_by(
+    data: Option<&crate::player::play::GameData>,
     kind: EntityTypeId,
     new: EffectInstance,
     host: &mut dyn EffectHost,
     cause: u32,
 ) -> bool {
-    if !super::can_be_affected(kind, new.effect) {
+    if !super::can_be_affected(data, kind, new.effect) {
         return false;
     }
     if host.wants_effect_changes() {
@@ -34,6 +40,7 @@ pub fn add_effect_by(
 /// `PotionContents.applyToLivingEntity(entity, durationScale)`: instant effects act at once
 /// (with the drinker as source), the others are added.
 pub fn apply_potion(
+    data: Option<&crate::player::play::GameData>,
     kind: EntityTypeId,
     contents: &PotionContents,
     scale: f32,
@@ -42,9 +49,9 @@ pub fn apply_potion(
 ) {
     for e in contents.scaled_effects(scale) {
         if e.effect.is_instantaneous() {
-            active::apply_instantaneous(e.effect, host, e.amplifier(), 1.0, source);
+            active::apply_instantaneous(data, e.effect, host, e.amplifier(), 1.0, source);
         } else {
-            add_effect_by(kind, e, host, active::effect_cause::POTION_DRINK);
+            add_effect_by(data, kind, e, host, active::effect_cause::POTION_DRINK);
         }
     }
 }
@@ -53,6 +60,7 @@ pub fn apply_potion(
 /// potion contents, stew effects and the ominous bottle amplifier. `drinker` is the source of
 /// instant potion damage.
 pub fn listeners(
+    data: Option<&crate::player::play::GameData>,
     stack: &ItemStack,
     kind: EntityTypeId,
     host: &mut dyn EffectHost,
@@ -64,15 +72,23 @@ pub fn listeners(
         direct: drinker,
         owner: drinker,
     };
-    apply_potion(kind, &contents, potion::duration_scale(stack), host, source);
+    apply_potion(
+        data,
+        kind,
+        &contents,
+        potion::duration_scale(stack),
+        host,
+        source,
+    );
     for e in potion::stew_effects(stack) {
-        add_effect_by(kind, e, host, active::effect_cause::FOOD);
+        add_effect_by(data, kind, e, host, active::effect_cause::FOOD);
     }
     // `OminousBottleAmplifier`: the stack's component, else the item's default.
     let amplifier = crate::item_nbt::effective_component(stack, ids::OMINOUS_BOTTLE_AMPLIFIER)
         .and_then(|b| soulshale_protocol::codec::Reader::new(&b).varint().ok());
     if let Some(amplifier) = amplifier {
         add_effect_by(
+            data,
             kind,
             EffectInstance::with_flags(MobEffect::BAD_OMEN, 120_000, amplifier, false, false, true),
             host,
@@ -85,16 +101,18 @@ pub fn listeners(
 /// `remove_effects`, `clear_all_effects`); the others need the world and do nothing here.
 /// `random` is the entity's `nextFloat` for the probability.
 pub fn apply_status(
+    data: Option<&crate::player::play::GameData>,
     effect: &ConsumeEffect,
     kind: EntityTypeId,
     host: &mut dyn EffectHost,
     random: &mut dyn FnMut() -> f32,
 ) {
-    apply_status_by(effect, kind, host, random, None);
+    apply_status_by(data, effect, kind, host, random, None);
 }
 
 /// [`apply_status`] for a plugin `cause` (`effect_cause`; `None`: food, milk for clearing).
 pub fn apply_status_by(
+    data: Option<&crate::player::play::GameData>,
     effect: &ConsumeEffect,
     kind: EntityTypeId,
     host: &mut dyn EffectHost,
@@ -109,7 +127,7 @@ pub fn apply_status_by(
                 return;
             }
             for e in list {
-                add_effect_by(kind, e.clone(), host, food);
+                add_effect_by(data, kind, e.clone(), host, food);
             }
         }
         ConsumeEffect::Remove(list) => {
@@ -129,15 +147,16 @@ pub fn apply_status_by(
 /// `random` is the entity's `nextFloat` for the probabilities; `drinker` is the source of
 /// instant potion damage.
 pub fn on_consume(
+    data: Option<&crate::player::play::GameData>,
     stack: &ItemStack,
     kind: EntityTypeId,
     host: &mut dyn EffectHost,
     random: &mut dyn FnMut() -> f32,
     drinker: Option<soulshale_world::entity::EntityId>,
 ) {
-    listeners(stack, kind, host, drinker);
-    for effect in crate::consumable::consumable(stack).map_or_else(Vec::new, |c| c.effects) {
-        apply_status(&effect, kind, host, random);
+    listeners(data, stack, kind, host, drinker);
+    for effect in crate::consumable::consumable(data, stack).map_or_else(Vec::new, |c| c.effects) {
+        apply_status(data, &effect, kind, host, random);
     }
 }
 
@@ -171,7 +190,7 @@ mod tests {
         fn set_absorption(&mut self, amount: f32) {
             self.absorption = amount;
         }
-        fn inverted_heal_and_harm(&self) -> bool {
+        fn inverted_heal_and_harm(&self, _data: Option<&crate::player::play::GameData>) -> bool {
             false
         }
         fn tick_count(&self) -> i32 {
@@ -185,10 +204,12 @@ mod tests {
 
     #[test]
     fn golden_apple_then_milk() {
+        let game_data: Option<&crate::player::play::GameData> = None;
         let player = soulshale_data::entity::ids::PLAYER;
         let mut host = Host::default();
         let mut never = || 0.99_f32;
         on_consume(
+            game_data,
             &stack("minecraft:golden_apple"),
             player,
             &mut host,
@@ -199,6 +220,7 @@ mod tests {
         assert_eq!(host.absorption, 4.0);
         // Rotten flesh: 80 % chance, the roll 0.99 misses.
         on_consume(
+            game_data,
             &stack("minecraft:rotten_flesh"),
             player,
             &mut host,
@@ -207,6 +229,7 @@ mod tests {
         );
         assert!(!host.fx.has(MobEffect::HUNGER));
         on_consume(
+            game_data,
             &stack("minecraft:milk_bucket"),
             player,
             &mut host,
@@ -218,6 +241,7 @@ mod tests {
 
     #[test]
     fn potion_effects_are_added() {
+        let data: Option<&crate::player::play::GameData> = None;
         let player = soulshale_data::entity::ids::PLAYER;
         let mut host = Host::default();
         let mut potion = stack("minecraft:potion");
@@ -229,7 +253,7 @@ mod tests {
             PotionContents::of(swiftness).encode(),
         );
         let mut roll = || 0.0_f32;
-        on_consume(&potion, player, &mut host, &mut roll, None);
+        on_consume(data, &potion, player, &mut host, &mut roll, None);
         let speed = host.fx.get(MobEffect::SPEED).cloned();
         assert_eq!(speed.map(|s| (s.duration, s.amplifier)), Some((1800, 1)));
     }

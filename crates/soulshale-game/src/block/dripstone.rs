@@ -233,7 +233,7 @@ fn icicle_would_melt(level: &Level, pos: BlockPos) -> bool {
     );
     let melts = |p: BlockPos| {
         let s = level.block(p);
-        crate::player::play::game_data().map_or(s.is(ids::MAGMA_BLOCK), |d| {
+        level.game_data().map_or(s.is(ids::MAGMA_BLOCK), |d| {
             d.tags
                 .block(s.block().0, soulshale_data::tags::block::MELTS_ICICLE_ABOVE)
         })

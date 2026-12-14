@@ -132,7 +132,7 @@ pub fn read(target: &DataTarget, env: &Env<'_>) -> Result<Compound, CommandError
             .unwrap_or_default()),
         DataTarget::Entity { uuid, id, world } => env
             .level_ref(*world)
-            .and_then(|l| entity_nbt(&l.entities, *id))
+            .and_then(|l| entity_nbt(env.level.game_data(), &l.entities, *id))
             .map(|mut c| {
                 crate::command_state::WaypointIcon::save_into(env.global, *uuid, &mut c);
                 c
@@ -193,6 +193,7 @@ fn metadata_last(mut c: Compound) -> Compound {
 
 /// `DataAccessor.setData`.
 pub fn write(target: &DataTarget, env: &mut Env<'_>, data: Compound) -> Result<(), CommandError> {
+    let level_data = env.level.game_data_arc().cloned();
     match target {
         DataTarget::Storage(id) => {
             env.global.systems.game.storage().set(id.clone(), data);
@@ -202,7 +203,7 @@ pub fn write(target: &DataTarget, env: &mut Env<'_>, data: Compound) -> Result<(
             let level = env
                 .level_of(*world)
                 .ok_or_else(|| CommandError::new("argument.entity.notfound.entity", vec![]))?;
-            apply_entity_nbt(&mut level.entities, *id, &data)?;
+            apply_entity_nbt(level_data.as_deref(), &mut level.entities, *id, &data)?;
             join_team(env.global, *uuid, &data);
             Ok(())
         }
@@ -243,14 +244,19 @@ pub fn read_source(
 
 /// `Entity.saveWithoutId` for the data the server keeps for every entity, with the kind's own
 /// data for players and items.
-pub fn entity_nbt(entities: &Entities, id: EntityId) -> Option<Compound> {
-    soulshale_game::mob::entity_nbt::save_full(entities, id)
+pub fn entity_nbt(
+    data: Option<&soulshale_game::player::play::GameData>,
+    entities: &Entities,
+    id: EntityId,
+) -> Option<Compound> {
+    soulshale_game::mob::entity_nbt::save_full(data, entities, id)
 }
 
 /// `Entity.load` of a whole entity compound: position, motion, rotation, tags, the common
 /// keys ([`soulshale_game::mob::entity_nbt::load_base`]) and the kind's data. Players
 /// cannot be changed (`commands.data.entity.invalid`).
 pub fn apply_entity_nbt(
+    game_data: Option<&soulshale_game::player::play::GameData>,
     entities: &mut Entities,
     id: EntityId,
     data: &Compound,
@@ -269,7 +275,7 @@ pub fn apply_entity_nbt(
         _ => Vec::new(),
     };
     entities.set_tags(id, tags);
-    if soulshale_game::decoration::apply_nbt(entities, id, data) {
+    if soulshale_game::decoration::apply_nbt(game_data, entities, id, data) {
         return Ok(());
     }
     // `readAdditionalSaveData` of mobs, minecarts, boats, primed TNT and the other kinds
@@ -308,7 +314,7 @@ pub fn apply_entity_nbt(
             tnt.owner = owner;
         }
     } else {
-        apply_object_nbt(entities, id, data);
+        apply_object_nbt(game_data, entities, id, data);
     }
     if data.get("angry_at").is_some() {
         soulshale_game::mob::common::target_anger_on_load(entities, id);
@@ -378,7 +384,12 @@ pub fn apply_entity_nbt(
 /// `readAdditionalSaveData` of the entities that are no mob, vehicle or TNT: experience
 /// orbs, arrows, area effect clouds (a new radius resizes it), falling blocks, projectiles
 /// and special entities.
-fn apply_object_nbt(entities: &mut Entities, id: EntityId, data: &Compound) {
+fn apply_object_nbt(
+    game_data: Option<&soulshale_game::player::play::GameData>,
+    entities: &mut Entities,
+    id: EntityId,
+    data: &Compound,
+) {
     let Some(kind) = entities.store.get(id).map(|e| e.kind()) else {
         return;
     };
@@ -393,9 +404,9 @@ fn apply_object_nbt(entities: &mut Entities, id: EntityId, data: &Compound) {
             e.set_dims(dims);
         }
     } else if let Some(f) = entities.falling_block_mut(id) {
-        soulshale_game::block::falling::load_data(f, data);
+        soulshale_game::block::falling::load_data(game_data, f, data);
     } else if let Some(m) = entities.missile_mut(id) {
-        soulshale_game::mob::missile::apply(m, data);
+        soulshale_game::mob::missile::apply(game_data, m, data);
     } else if let Some(s) = entities.special_mut(id) {
         soulshale_game::mob::boss::special::apply(s, kind, data);
     }

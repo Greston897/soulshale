@@ -84,6 +84,7 @@ impl Raid {
     /// The victory of `Raid.tick`: the raid is won and its heroes get Hero of the Village.
     #[inline]
     pub(super) fn tick_victory(&mut self, level: &mut Level, raid_id: i32) {
+        let level_data = level.game_data_arc().cloned();
         self.status = RaidStatus::Victory;
         self.finish_event(&level.entities, raid_id);
         for &hero in &self.heroes {
@@ -98,6 +99,7 @@ impl Raid {
                 continue;
             }
             crate::effect::living::add_detached(
+                level_data.as_deref(),
                 &mut level.entities,
                 pid,
                 EffectInstance::with_flags(

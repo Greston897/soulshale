@@ -410,7 +410,12 @@ pub fn tick(t: &mut MissileTick<'_, '_>) {
     let mut exploded = false;
     // `hitTargetOrDeflectSelf`: a breeze turns the rocket back (once in a row) instead.
     if let Hit::Entity(target, _) = hit
-        && missile::deflects(t.ents, target, soulshale_data::entity::ids::FIREWORK_ROCKET)
+        && missile::deflects(
+            t.level.game_data(),
+            t.ents,
+            target,
+            soulshale_data::entity::ids::FIREWORK_ROCKET,
+        )
     {
         if d.last_deflected != Some(target) {
             let mut own = soulshale_base::random::LegacyRandom::from_state(d.random_state);

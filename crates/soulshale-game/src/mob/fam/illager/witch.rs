@@ -80,7 +80,7 @@ pub fn ai_step_start(t: &mut Tick<'_, '_>) {
                 && crate::item::item_id(&held).name() == "minecraft:potion"
             {
                 for e in p.effects() {
-                    crate::effect::living::add_to_mob(t.mob(), e);
+                    crate::effect::living::add_to_mob(t.level.game_data(), t.mob(), e);
                 }
             }
             let at = t.pos();
@@ -163,7 +163,7 @@ pub fn drink(t: &mut Tick<'_, '_>, stack: crate::item::ItemStack) -> bool {
         return false;
     }
     if !stack.is_empty() {
-        let duration = crate::player::using::use_duration(&stack);
+        let duration = crate::player::using::use_duration(t.level.game_data(), &stack);
         start_drinking(t, stack, duration);
         return true;
     }

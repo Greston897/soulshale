@@ -680,11 +680,12 @@ impl Entities {
     /// attributes follow with the entity's next tick. Returns whether it was added or changed.
     pub fn add_effect(
         &mut self,
+        game_data: Option<&crate::player::play::GameData>,
         id: EntityId,
         effect: crate::effect::EffectInstance,
         can_be_affected: bool,
     ) -> bool {
-        can_be_affected && crate::effect::living::add_detached(self, id, effect)
+        can_be_affected && crate::effect::living::add_detached(game_data, self, id, effect)
     }
 
     /// The active effects of a living entity (player or mob), mutably (`removeEffect`,

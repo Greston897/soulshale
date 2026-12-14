@@ -19,7 +19,14 @@ pub fn hurt_equipment(t: &mut Tick<'_, '_>, slot: crate::item::EquipmentSlot, am
             t.id,
         )
     });
-    let change = crate::durability::change_by(&s, amount, false, &mut *t.env.random, owner);
+    let change = crate::durability::change_by(
+        t.level.game_data(),
+        &s,
+        amount,
+        false,
+        &mut *t.env.random,
+        owner,
+    );
     if change == 0 {
         return;
     }

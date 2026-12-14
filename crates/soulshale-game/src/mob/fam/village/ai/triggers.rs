@@ -558,7 +558,7 @@ pub(crate) fn door(
     *last_node = Some(next);
     if let Some(from) = prev {
         let state = t.level.block(from);
-        if is_mob_door(state) {
+        if is_mob_door(t.level.game_data(), state) {
             if !is_open(state) {
                 set_door(t, from, true);
             }
@@ -566,7 +566,7 @@ pub(crate) fn door(
         }
     }
     let state = t.level.block(next);
-    if is_mob_door(state) && !is_open(state) {
+    if is_mob_door(t.level.game_data(), state) && !is_open(state) {
         set_door(t, next, true);
         remember_door(t, next);
     }
@@ -595,8 +595,9 @@ fn validate_poi(t: &mut Tick<'_, '_>, memory: M) -> bool {
         return true;
     }
     let state = t.level.block(pos);
-    let occupied =
-        v::is_villager_bed(state) && state.flag(OCCUPIED) && !v::is_sleeping(t.mob_ref());
+    let occupied = v::is_villager_bed(t.level.game_data(), state)
+        && state.flag(OCCUPIED)
+        && !v::is_sleeping(t.mob_ref());
     if occupied {
         brain(t).erase(memory);
         // `bedIsOccupiedByVillager`: a sleeping villager in the bed's block.
@@ -682,7 +683,7 @@ fn acquire_poi(t: &mut Tick<'_, '_>, which: Acquire, next_start: &mut i64, now: 
     if which == Acquire::Home {
         picked.retain(|&(_, pos)| {
             let s = t.level.block(pos);
-            v::is_villager_bed(s) && !s.flag(OCCUPIED)
+            v::is_villager_bed(t.level.game_data(), s) && !s.flag(OCCUPIED)
         });
     }
     let reach = picked

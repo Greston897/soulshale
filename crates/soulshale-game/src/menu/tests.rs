@@ -26,8 +26,8 @@ use crate::recipe::{CookingKind, CraftingInput, Recipes};
 
 /// Installs gameplay data with the Vanilla recipes and item tags (once per test binary).
 pub(crate) fn install_data() -> std::sync::Arc<GameData> {
-    static DONE: OnceLock<()> = OnceLock::new();
-    DONE.get_or_init(|| {
+    static DATA: OnceLock<Arc<GameData>> = OnceLock::new();
+    let data = DATA.get_or_init(|| {
         let cache = std::env::var_os("SOULSHALE_CACHE").map_or_else(
             || PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../target/vanilla-cache"),
             PathBuf::from,
@@ -122,7 +122,7 @@ pub(crate) fn install_data() -> std::sync::Arc<GameData> {
             String,
             std::collections::HashMap<String, Vec<u32>>,
         > = registry_tags;
-        crate::player::play::install_game_data(Arc::new(GameData {
+        Arc::new(GameData {
             trades: Arc::new(trades),
             loot: Arc::new(crate::loot::LootTables::empty()),
             recipes: Arc::new(recipes),
@@ -131,9 +131,9 @@ pub(crate) fn install_data() -> std::sync::Arc<GameData> {
             tags: crate::tags::GameTags::build(&registry_tags),
             registry_tags: Arc::new(registry_tags),
             ..GameData::default()
-        }));
+        })
     });
-    crate::player::play::game_data().expect("game data installed")
+    Arc::clone(data)
 }
 
 pub(super) fn item(name: &str) -> u16 {
@@ -162,6 +162,8 @@ fn recipes_load_every_type() {
 
 #[test]
 fn shaped_recipes_match_anywhere_and_mirrored() {
+    let installed = crate::menu::tests::install_data();
+    let data: Option<&crate::player::play::GameData> = Some(&installed);
     let r = &install_data().recipes;
     // Four planks make a crafting table in any corner of the 3×3 grid.
     let p = stack("oak_planks", 1);
@@ -183,7 +185,10 @@ fn shaped_recipes_match_anywhere_and_mirrored() {
         (1, 1, 2, 2)
     );
     let found = r.crafting_for(&input).expect("crafting table");
-    assert_eq!(r.assemble(found, &input).item, items::CRAFTING_TABLE.0);
+    assert_eq!(
+        r.assemble(data, found, &input).item,
+        items::CRAFTING_TABLE.0
+    );
     // An axe pattern works mirrored.
     let s = stack("stick", 1);
     let c = stack("cobblestone", 1);
@@ -212,17 +217,19 @@ fn shaped_recipes_match_anywhere_and_mirrored() {
     for grid in [axe, mirrored] {
         let input = CraftingInput::of(3, 3, &grid);
         let found = r.crafting_for(&input).expect("stone axe");
-        assert_eq!(r.assemble(found, &input).item, item("stone_axe"));
+        assert_eq!(r.assemble(data, found, &input).item, item("stone_axe"));
     }
     // Sticks need the planks above each other.
     let sideways = [p.clone(), p.clone(), e.clone(), e.clone()];
     let input = CraftingInput::of(2, 2, &sideways);
-    let result = r.crafting_for(&input).map(|i| r.assemble(i, &input));
+    let result = r.crafting_for(&input).map(|i| r.assemble(data, i, &input));
     assert!(result.is_none_or(|s| s.item != item("stick")));
 }
 
 #[test]
 fn shapeless_and_transmute_recipes() {
+    let installed = crate::menu::tests::install_data();
+    let data: Option<&crate::player::play::GameData> = Some(&installed);
     let r = &install_data().recipes;
     let log = [
         stack("oak_log", 1),
@@ -231,7 +238,7 @@ fn shapeless_and_transmute_recipes() {
         ItemStack::EMPTY,
     ];
     let input = CraftingInput::of(2, 2, &log);
-    let planks = r.assemble(r.crafting_for(&input).expect("planks"), &input);
+    let planks = r.assemble(data, r.crafting_for(&input).expect("planks"), &input);
     assert_eq!((planks.item, planks.count), (item("oak_planks"), 4));
     // Dyeing a shulker box keeps its components.
     let mut boxed = stack("shulker_box", 1);
@@ -246,7 +253,7 @@ fn shapeless_and_transmute_recipes() {
         ItemStack::EMPTY,
     ];
     let input = CraftingInput::of(2, 2, &grid);
-    let dyed = r.assemble(r.crafting_for(&input).expect("dyed box"), &input);
+    let dyed = r.assemble(data, r.crafting_for(&input).expect("dyed box"), &input);
     assert_eq!(dyed.item, item("red_shulker_box"));
     assert_eq!(dyed.patch(), boxed.patch());
 }
@@ -282,28 +289,30 @@ fn fuel_and_cooking_times() {
 
 #[test]
 fn inventory_crafting_takes_ingredients_once() {
+    let installed = crate::menu::tests::install_data();
+    let data: Option<&crate::player::play::GameData> = Some(&installed);
     install_data();
     let mut inv = PlayerInventory::default();
     let mut drops = Vec::new();
     // A log into the 2×2 grid (menu slot 1).
     inv.menu.carried = stack("oak_log", 2);
-    inv.click(1, 0, ContainerInput::Pickup, SURVIVAL, &mut drops);
+    inv.click(data, 1, 0, ContainerInput::Pickup, SURVIVAL, &mut drops);
     assert_eq!(inv.craft[0].count, 2);
     assert_eq!(inv.craft_result.item, item("oak_planks"));
     // Taking the result uses one log.
-    inv.click(0, 0, ContainerInput::Pickup, SURVIVAL, &mut drops);
+    inv.click(data, 0, 0, ContainerInput::Pickup, SURVIVAL, &mut drops);
     assert_eq!(
         (inv.menu.carried.item, inv.menu.carried.count),
         (item("oak_planks"), 4)
     );
     assert_eq!(inv.craft[0].count, 1);
     // A second click stacks onto the carried planks.
-    inv.click(0, 0, ContainerInput::Pickup, SURVIVAL, &mut drops);
+    inv.click(data, 0, 0, ContainerInput::Pickup, SURVIVAL, &mut drops);
     assert_eq!(inv.menu.carried.count, 8);
     assert!(inv.craft[0].is_empty());
     assert!(inv.craft_result.is_empty());
     // Nothing can be put into the result slot.
-    inv.click(0, 0, ContainerInput::Pickup, SURVIVAL, &mut drops);
+    inv.click(data, 0, 0, ContainerInput::Pickup, SURVIVAL, &mut drops);
     assert_eq!(inv.menu.carried.count, 8);
     assert!(drops.is_empty(), "{drops:?}");
 }
@@ -312,18 +321,20 @@ fn inventory_crafting_takes_ingredients_once() {
 /// whole result, so none of it is lost.
 #[test]
 fn result_slot_hands_out_the_whole_result() {
+    let installed = crate::menu::tests::install_data();
+    let data: Option<&crate::player::play::GameData> = Some(&installed);
     install_data();
     let mut inv = PlayerInventory::default();
     let mut drops = Vec::new();
     inv.menu.carried = stack("oak_log", 2);
-    inv.click(1, 0, ContainerInput::Pickup, SURVIVAL, &mut drops);
-    inv.click(0, 1, ContainerInput::Pickup, SURVIVAL, &mut drops);
+    inv.click(data, 1, 0, ContainerInput::Pickup, SURVIVAL, &mut drops);
+    inv.click(data, 0, 1, ContainerInput::Pickup, SURVIVAL, &mut drops);
     assert_eq!(
         (inv.menu.carried.item, inv.menu.carried.count),
         (item("oak_planks"), 4)
     );
     inv.menu.carried = ItemStack::EMPTY;
-    inv.click(0, 0, ContainerInput::Throw, SURVIVAL, &mut drops);
+    inv.click(data, 0, 0, ContainerInput::Throw, SURVIVAL, &mut drops);
     let thrown: i32 = drops.iter().map(|d| d.stack.count).sum();
     assert_eq!(thrown, 4);
     assert!(inv.craft[0].is_empty());
@@ -331,12 +342,14 @@ fn result_slot_hands_out_the_whole_result() {
 
 #[test]
 fn inventory_shift_crafting_crafts_everything() {
+    let installed = crate::menu::tests::install_data();
+    let data: Option<&crate::player::play::GameData> = Some(&installed);
     install_data();
     let mut inv = PlayerInventory::default();
     let mut drops = Vec::new();
     inv.menu.carried = stack("oak_log", 3);
-    inv.click(1, 0, ContainerInput::Pickup, SURVIVAL, &mut drops);
-    inv.click(0, 0, ContainerInput::QuickMove, SURVIVAL, &mut drops);
+    inv.click(data, 1, 0, ContainerInput::Pickup, SURVIVAL, &mut drops);
+    inv.click(data, 0, 0, ContainerInput::QuickMove, SURVIVAL, &mut drops);
     let planks: i32 = inv
         .items
         .iter()
@@ -354,18 +367,20 @@ fn inventory_shift_crafting_crafts_everything() {
 /// recomputes the result, so the dyed bundle no longer holds it.
 #[test]
 fn bundle_changed_in_the_grid_recomputes_the_result() {
+    let installed = crate::menu::tests::install_data();
+    let data: Option<&crate::player::play::GameData> = Some(&installed);
     install_data();
     let mut inv = PlayerInventory::default();
     let mut drops = Vec::new();
     let mut bundle = stack("bundle", 1);
     crate::bundle::set_items(&mut bundle, &[stack("diamond", 8)]);
     inv.menu.carried = bundle;
-    inv.click(1, 0, ContainerInput::Pickup, SURVIVAL, &mut drops);
+    inv.click(data, 1, 0, ContainerInput::Pickup, SURVIVAL, &mut drops);
     inv.menu.carried = stack("red_dye", 1);
-    inv.click(2, 0, ContainerInput::Pickup, SURVIVAL, &mut drops);
+    inv.click(data, 2, 0, ContainerInput::Pickup, SURVIVAL, &mut drops);
     assert_eq!(inv.craft_result.item, item("red_bundle"));
     // A right click with an empty cursor takes the diamonds out of the bundle in the grid.
-    inv.click(1, 1, ContainerInput::Pickup, SURVIVAL, &mut drops);
+    inv.click(data, 1, 1, ContainerInput::Pickup, SURVIVAL, &mut drops);
     assert_eq!(inv.menu.carried.item, item("diamond"));
     let inside = crate::bundle::items(&inv.craft_result).unwrap_or_default();
     assert!(inside.is_empty(), "result still holds {inside:?}");
@@ -450,6 +465,8 @@ pub(super) fn random_click(rng: &mut XoroshiroRandom, slots: i32) -> (i16, i8, C
 
 #[test]
 fn random_inventory_clicks_conserve_items() {
+    let installed = crate::menu::tests::install_data();
+    let data: Option<&crate::player::play::GameData> = Some(&installed);
     install_data();
     let mut rng = XoroshiroRandom::new(40);
     for round in 0..200 {
@@ -467,7 +484,7 @@ fn random_inventory_clicks_conserve_items() {
             if !super::is_valid_slot_index(&inv, slot) {
                 continue;
             }
-            inv.click(slot, button, input, SURVIVAL, &mut drops);
+            inv.click(data, slot, button, input, SURVIVAL, &mut drops);
         }
         assert_eq!(census(&inv, &[], &drops), before, "round {round}");
     }
@@ -476,6 +493,7 @@ fn random_inventory_clicks_conserve_items() {
 /// A flat level with a block at `pos`.
 pub(super) fn level_with(pos: BlockPos, state: soulshale_data::block::BlockState) -> Level {
     let mut level = crate::level::tests::flat_level();
+    level.set_game_data(Some(install_data()));
     level.set_block(pos, state, update::ALL);
     level
 }
@@ -529,6 +547,8 @@ pub(super) fn open(inv: &mut PlayerInventory, level: &mut Level, request: MenuRe
 
 #[test]
 fn random_chest_clicks_conserve_items() {
+    let installed = crate::menu::tests::install_data();
+    let data: Option<&crate::player::play::GameData> = Some(&installed);
     install_data();
     let pos = BlockPos::new(0, 0, 0);
     let mut rng = XoroshiroRandom::new(7);
@@ -568,7 +588,7 @@ fn random_chest_clicks_conserve_items() {
                 None,
                 |view| {
                     if super::is_valid_slot_index(view, slot) {
-                        super::click(view, slot, button, input, SURVIVAL, &mut drops);
+                        super::click(data, view, slot, button, input, SURVIVAL, &mut drops);
                     }
                 },
             );
@@ -586,6 +606,8 @@ fn random_chest_clicks_conserve_items() {
 
 #[test]
 fn result_and_shulker_slots_refuse_items() {
+    let installed = crate::menu::tests::install_data();
+    let data: Option<&crate::player::play::GameData> = Some(&installed);
     install_data();
     let pos = BlockPos::new(0, 0, 0);
     // Furnace: nothing goes into the result slot (2), fuel only into slot 1.
@@ -604,8 +626,24 @@ fn result_and_shulker_slots_refuse_items() {
     let mut drops = Vec::new();
     super::container::with_view(&mut inv, &mut level, Vec3::default(), None, None, |view| {
         view.menu.state.carried = stack("diamond", 5);
-        super::click(view, 2, 0, ContainerInput::Pickup, SURVIVAL, &mut drops);
-        super::click(view, 1, 0, ContainerInput::Pickup, SURVIVAL, &mut drops);
+        super::click(
+            data,
+            view,
+            2,
+            0,
+            ContainerInput::Pickup,
+            SURVIVAL,
+            &mut drops,
+        );
+        super::click(
+            data,
+            view,
+            1,
+            0,
+            ContainerInput::Pickup,
+            SURVIVAL,
+            &mut drops,
+        );
         assert!(view.item(2).is_empty());
         assert!(view.item(1).is_empty());
         assert_eq!(view.menu.state.carried.count, 5);
@@ -626,9 +664,17 @@ fn result_and_shulker_slots_refuse_items() {
     );
     super::container::with_view(&mut inv, &mut level, Vec3::default(), None, None, |view| {
         // Shift click from the hotbar (slot 27 + 27 = 54).
-        super::click(view, 54, 0, ContainerInput::QuickMove, SURVIVAL, &mut drops);
+        super::click(
+            data,
+            view,
+            54,
+            0,
+            ContainerInput::QuickMove,
+            SURVIVAL,
+            &mut drops,
+        );
         // Number key 1 onto container slot 0.
-        super::click(view, 0, 0, ContainerInput::Swap, SURVIVAL, &mut drops);
+        super::click(data, view, 0, 0, ContainerInput::Swap, SURVIVAL, &mut drops);
         assert!((0..27).all(|i| view.item(i).is_empty()));
     });
     assert_eq!(inv.items[0].item, item("shulker_box"));
@@ -636,6 +682,8 @@ fn result_and_shulker_slots_refuse_items() {
 
 #[test]
 fn breaking_a_chest_drops_its_contents_and_closing_returns_the_carried_stack() {
+    let installed = crate::menu::tests::install_data();
+    let data: Option<&crate::player::play::GameData> = Some(&installed);
     install_data();
     let pos = BlockPos::new(0, 0, 0);
     let mut level = level_with(pos, blocks::CHEST.default_state());
@@ -656,7 +704,15 @@ fn breaking_a_chest_drops_its_contents_and_closing_returns_the_carried_stack() {
     assert!(matches!(level.block_entity(pos), Some(BlockEntity::Container(c)) if c.openers == 1));
     let mut drops = Vec::new();
     super::container::with_view(&mut inv, &mut level, Vec3::default(), None, None, |view| {
-        super::click(view, 3, 1, ContainerInput::Pickup, SURVIVAL, &mut drops);
+        super::click(
+            data,
+            view,
+            3,
+            1,
+            ContainerInput::Pickup,
+            SURVIVAL,
+            &mut drops,
+        );
     });
     level.set_block(pos, soulshale_data::block::BlockState::AIR, update::ALL);
     let dropped: i32 = level.entities.all_items().map(|(_, d)| d.stack.count).sum();
@@ -726,11 +782,13 @@ fn removing_a_dead_player_drops_carried_grid_and_open_menu_cursor() {
 
 #[test]
 fn furnace_smelts_in_200_ticks_and_burns_coal() {
+    let installed = crate::menu::tests::install_data();
+    let data: Option<&crate::player::play::GameData> = Some(&installed);
     install_data();
     let pos = BlockPos::new(0, 0, 0);
     let mut level = level_with(pos, blocks::FURNACE.default_state());
     if let Some(BlockEntity::Furnace(f)) = level.block_entity_mut(pos) {
-        f.set_item(0, stack("raw_iron", 2));
+        f.set_item(data, 0, stack("raw_iron", 2));
         f.items[1] = stack("coal", 1);
     }
     // The ticker joins at the next tick.
@@ -786,11 +844,21 @@ fn with_enchantments(name: &str, list: &[(&str, i32)]) -> ItemStack {
 
 #[test]
 fn stonecutter_selects_and_cuts() {
+    let installed = crate::menu::tests::install_data();
+    let game_data: Option<&crate::player::play::GameData> = Some(&installed);
     let (mut inv, mut level) = workstation(MenuKind::Stonecutter, blocks::STONECUTTER);
     let mut drops = Vec::new();
     super::container::with_view(&mut inv, &mut level, Vec3::default(), None, None, |view| {
         view.menu.state.carried = stack("stone", 3);
-        super::click(view, 0, 0, ContainerInput::Pickup, SURVIVAL, &mut drops);
+        super::click(
+            game_data,
+            view,
+            0,
+            0,
+            ContainerInput::Pickup,
+            SURVIVAL,
+            &mut drops,
+        );
         assert!(
             view.menu.recipes.len() > 5,
             "{} stone recipes",
@@ -805,9 +873,17 @@ fn stonecutter_selects_and_cuts() {
             .iter()
             .position(|&r| data.recipes.stonecutting[r].result.item == item("stone_bricks"))
             .expect("stone bricks");
-        assert!(view.button(i32::try_from(index).unwrap(), &mut Vec::new()));
+        assert!(view.button(game_data, i32::try_from(index).unwrap(), &mut Vec::new()));
         assert_eq!(view.item(1).item, item("stone_bricks"));
-        super::click(view, 1, 0, ContainerInput::Pickup, SURVIVAL, &mut drops);
+        super::click(
+            game_data,
+            view,
+            1,
+            0,
+            ContainerInput::Pickup,
+            SURVIVAL,
+            &mut drops,
+        );
         assert_eq!(view.menu.state.carried.item, item("stone_bricks"));
         assert_eq!(view.item(0).count, 2);
         assert_eq!(
@@ -822,6 +898,8 @@ fn stonecutter_selects_and_cuts() {
 /// item's English name costs nothing and adds no custom name.
 #[test]
 fn anvil_name_equal_to_the_item_name_is_free() {
+    let installed = crate::menu::tests::install_data();
+    let game_data: Option<&crate::player::play::GameData> = Some(&installed);
     crate::player::language::install_language(Arc::new(
         soulshale_protocol::text::Language::from_json(
             r#"{"item.minecraft.diamond_sword":"Diamond Sword"}"#,
@@ -844,11 +922,27 @@ fn anvil_name_equal_to_the_item_name_is_free() {
             let mut sword = stack("diamond_sword", 1);
             crate::item::set_damage(&mut sword, 1500);
             view.menu.state.carried = sword;
-            super::click(view, 0, 0, ContainerInput::Pickup, SURVIVAL, &mut drops);
+            super::click(
+                game_data,
+                view,
+                0,
+                0,
+                ContainerInput::Pickup,
+                SURVIVAL,
+                &mut drops,
+            );
             view.menu.state.carried = stack("diamond", 2);
-            super::click(view, 1, 0, ContainerInput::Pickup, SURVIVAL, &mut drops);
+            super::click(
+                game_data,
+                view,
+                1,
+                0,
+                ContainerInput::Pickup,
+                SURVIVAL,
+                &mut drops,
+            );
             assert_eq!(view.menu.data[0], 2);
-            assert!(view.rename("Diamond Sword"));
+            assert!(view.rename(game_data, "Diamond Sword"));
             assert_eq!(view.menu.data[0], 2, "no naming cost");
             assert!(
                 view.item(2)
@@ -861,6 +955,8 @@ fn anvil_name_equal_to_the_item_name_is_free() {
 
 #[test]
 fn anvil_repairs_renames_and_combines() {
+    let installed = crate::menu::tests::install_data();
+    let game_data: Option<&crate::player::play::GameData> = Some(&installed);
     let (mut inv, mut level) = workstation(MenuKind::Anvil, blocks::ANVIL);
     let mut xp = crate::survival::player::Experience {
         level: 30,
@@ -878,17 +974,41 @@ fn anvil_repairs_renames_and_combines() {
             let mut sword = stack("diamond_sword", 1);
             crate::item::set_damage(&mut sword, 1500);
             view.menu.state.carried = sword;
-            super::click(view, 0, 0, ContainerInput::Pickup, SURVIVAL, &mut drops);
+            super::click(
+                game_data,
+                view,
+                0,
+                0,
+                ContainerInput::Pickup,
+                SURVIVAL,
+                &mut drops,
+            );
             view.menu.state.carried = stack("diamond", 2);
-            super::click(view, 1, 0, ContainerInput::Pickup, SURVIVAL, &mut drops);
+            super::click(
+                game_data,
+                view,
+                1,
+                0,
+                ContainerInput::Pickup,
+                SURVIVAL,
+                &mut drops,
+            );
             let result = view.item(2).clone();
             assert_eq!(crate::item::damage(&result), 1500 - 390 - 390);
             assert_eq!(view.menu.data[0], 2, "two repair steps");
             assert_eq!(view.menu.repair_item_count_cost, 2);
             // Renaming adds one level.
-            assert!(view.rename("Blade"));
+            assert!(view.rename(game_data, "Blade"));
             assert_eq!(view.menu.data[0], 3);
-            super::click(view, 2, 0, ContainerInput::Pickup, SURVIVAL, &mut drops);
+            super::click(
+                game_data,
+                view,
+                2,
+                0,
+                ContainerInput::Pickup,
+                SURVIVAL,
+                &mut drops,
+            );
             assert_eq!(view.menu.state.carried.item, item("diamond_sword"));
             assert!(view.item(0).is_empty() && view.item(1).is_empty());
         },
@@ -905,9 +1025,25 @@ fn anvil_repairs_renames_and_combines() {
         |view| {
             let book = with_enchantments("enchanted_book", &[("sharpness", 4)]);
             view.menu.state.carried = book.clone();
-            super::click(view, 0, 0, ContainerInput::Pickup, SURVIVAL, &mut drops);
+            super::click(
+                game_data,
+                view,
+                0,
+                0,
+                ContainerInput::Pickup,
+                SURVIVAL,
+                &mut drops,
+            );
             view.menu.state.carried = book;
-            super::click(view, 1, 0, ContainerInput::Pickup, SURVIVAL, &mut drops);
+            super::click(
+                game_data,
+                view,
+                1,
+                0,
+                ContainerInput::Pickup,
+                SURVIVAL,
+                &mut drops,
+            );
             let result = super::workstation::crafting_enchantments(view.item(2));
             let sharpness = install_data()
                 .enchantment_id("minecraft:sharpness")
@@ -921,24 +1057,44 @@ fn anvil_repairs_renames_and_combines() {
 
 #[test]
 fn grindstone_removes_enchantments_but_curses() {
+    let installed = crate::menu::tests::install_data();
+    let data: Option<&crate::player::play::GameData> = Some(&installed);
     let (mut inv, mut level) = workstation(MenuKind::Grindstone, blocks::GRINDSTONE);
     let mut drops = Vec::new();
     super::container::with_view(&mut inv, &mut level, Vec3::default(), None, None, |view| {
         let sword = with_enchantments("iron_sword", &[("sharpness", 2), ("vanishing_curse", 1)]);
         view.menu.state.carried = sword;
-        super::click(view, 0, 0, ContainerInput::Pickup, SURVIVAL, &mut drops);
+        super::click(
+            data,
+            view,
+            0,
+            0,
+            ContainerInput::Pickup,
+            SURVIVAL,
+            &mut drops,
+        );
         let result = super::workstation::crafting_enchantments(view.item(2));
         let curse = install_data()
             .enchantment_id("minecraft:vanishing_curse")
             .expect("curse");
         assert_eq!(result, vec![(curse, 1)]);
-        super::click(view, 2, 0, ContainerInput::Pickup, SURVIVAL, &mut drops);
+        super::click(
+            data,
+            view,
+            2,
+            0,
+            ContainerInput::Pickup,
+            SURVIVAL,
+            &mut drops,
+        );
         assert!(view.item(0).is_empty());
     });
 }
 
 #[test]
 fn smithing_upgrades_to_netherite() {
+    let installed = crate::menu::tests::install_data();
+    let data: Option<&crate::player::play::GameData> = Some(&installed);
     let (mut inv, mut level) = workstation(MenuKind::Smithing, blocks::SMITHING_TABLE);
     let mut drops = Vec::new();
     super::container::with_view(&mut inv, &mut level, Vec3::default(), None, None, |view| {
@@ -949,12 +1105,28 @@ fn smithing_upgrades_to_netherite() {
             (2, stack("netherite_ingot", 2)),
         ] {
             view.menu.state.carried = s;
-            super::click(view, slot, 0, ContainerInput::Pickup, SURVIVAL, &mut drops);
+            super::click(
+                data,
+                view,
+                slot,
+                0,
+                ContainerInput::Pickup,
+                SURVIVAL,
+                &mut drops,
+            );
         }
         let result = view.item(3).clone();
         assert_eq!(result.item, item("netherite_sword"));
         assert_eq!(super::workstation::crafting_enchantments(&result).len(), 1);
-        super::click(view, 3, 0, ContainerInput::Pickup, SURVIVAL, &mut drops);
+        super::click(
+            data,
+            view,
+            3,
+            0,
+            ContainerInput::Pickup,
+            SURVIVAL,
+            &mut drops,
+        );
         assert!(view.item(0).is_empty() && view.item(1).is_empty());
         assert_eq!(view.item(2).count, 1);
     });
@@ -1005,6 +1177,8 @@ fn brewing_stand_brews_awkward_potions_with_blaze_powder() {
 
 #[test]
 fn enchanting_table_enchants_with_lapis_and_levels() {
+    let installed = crate::menu::tests::install_data();
+    let game_data: Option<&crate::player::play::GameData> = Some(&installed);
     let (mut inv, mut level) = workstation(MenuKind::Enchantment, blocks::ENCHANTING_TABLE);
     // Fifteen bookshelves around the table.
     for x in -2i32..=2 {
@@ -1032,9 +1206,25 @@ fn enchanting_table_enchants_with_lapis_and_levels() {
         None,
         |view| {
             view.menu.state.carried = stack("diamond_sword", 1);
-            super::click(view, 0, 0, ContainerInput::Pickup, SURVIVAL, &mut drops);
+            super::click(
+                game_data,
+                view,
+                0,
+                0,
+                ContainerInput::Pickup,
+                SURVIVAL,
+                &mut drops,
+            );
             view.menu.state.carried = stack("lapis_lazuli", 5);
-            super::click(view, 1, 0, ContainerInput::Pickup, SURVIVAL, &mut drops);
+            super::click(
+                game_data,
+                view,
+                1,
+                0,
+                ContainerInput::Pickup,
+                SURVIVAL,
+                &mut drops,
+            );
             assert_eq!(
                 view.menu.data[2], 30,
                 "16 shelves cap the third option at 30"
@@ -1046,7 +1236,7 @@ fn enchanting_table_enchants_with_lapis_and_levels() {
             );
             // `slotsChanged` (I4-09 of #272): each clue is the next draw of the menu random
             // after `getEnchantmentList` reseeded it with seed + slot and selected from it.
-            let d = crate::player::play::game_data().expect("game data");
+            let d = game_data.expect("game data");
             let seed = view.menu.data[3];
             let item = view.item(0).clone();
             for slot in 0..3usize {
@@ -1069,7 +1259,7 @@ fn enchanting_table_enchants_with_lapis_and_levels() {
                     "clue of option {slot}"
                 );
             }
-            assert!(view.button(2, &mut Vec::new()));
+            assert!(view.button(game_data, 2, &mut Vec::new()));
             assert!(
                 !super::workstation::crafting_enchantments(view.item(0)).is_empty(),
                 "empty"
@@ -1136,7 +1326,12 @@ impl crate::hooks::GameHooks for SetCurrentItem {
         lent: &mut dyn crate::hooks::LentMenu,
     ) {
         let slot = usize::try_from(event.value).unwrap_or(0);
-        lent.slots_mut().set_item(slot, stack("diamond", 1));
+        let data = lent
+            .level()
+            .and_then(crate::level::Level::game_data_arc)
+            .cloned();
+        lent.slots_mut()
+            .set_item(data.as_deref(), slot, stack("diamond", 1));
     }
 }
 
@@ -1144,12 +1339,17 @@ impl crate::hooks::GameHooks for SetCurrentItem {
 /// diamond and the stone that was there is gone (no dupe of the old stack onto the cursor).
 #[test]
 fn click_handler_writes_before_the_click() {
+    let installed = crate::menu::tests::install_data();
+    let game_data: Option<&crate::player::play::GameData> = Some(&installed);
+    let installed = crate::menu::tests::install_data();
+    let data: Option<&crate::player::play::GameData> = Some(&installed);
     install_data();
     let mut inv = PlayerInventory::default();
     let mut drops = Vec::new();
     // Menu slot 36 is the first hotbar slot.
     inv.set(0, stack("stone", 5));
     assert!(inv.click_events(
+        game_data,
         &SetCurrentItem,
         crate::hooks::HookWorld::NONE,
         1,
@@ -1157,7 +1357,7 @@ fn click_handler_writes_before_the_click() {
         0,
         ContainerInput::Pickup
     ));
-    inv.click(36, 0, ContainerInput::Pickup, SURVIVAL, &mut drops);
+    inv.click(data, 36, 0, ContainerInput::Pickup, SURVIVAL, &mut drops);
     assert_eq!(
         (inv.menu.carried.item, inv.menu.carried.count),
         (item("diamond"), 1)
@@ -1196,6 +1396,8 @@ impl crate::hooks::GameHooks for ReadsBlock {
 /// the caller lends, of an open container through its view.
 #[test]
 fn click_handlers_read_the_world() {
+    let installed = crate::menu::tests::install_data();
+    let data: Option<&crate::player::play::GameData> = Some(&installed);
     install_data();
     let pos = BlockPos::new(0, 0, 0);
     let furnace = blocks::FURNACE.default_state();
@@ -1203,7 +1405,7 @@ fn click_handlers_read_the_world() {
     let hooks = ReadsBlock(pos, std::sync::Mutex::default());
     let mut inv = PlayerInventory::default();
     let world = crate::hooks::HookWorld::of(&level);
-    assert!(inv.click_events(&hooks, world, 1, 36, 0, ContainerInput::Pickup));
+    assert!(inv.click_events(data, &hooks, world, 1, 36, 0, ContainerInput::Pickup));
     assert_eq!(hooks.1.lock().unwrap().take(), Some(furnace));
     open(
         &mut inv,
@@ -1216,7 +1418,7 @@ fn click_handlers_read_the_world() {
         ),
     );
     super::container::with_view(&mut inv, &mut level, Vec3::default(), None, None, |view| {
-        assert!(view.click_events(&hooks, 1, 0, 0, ContainerInput::Pickup));
+        assert!(view.click_events(data, &hooks, 1, 0, 0, ContainerInput::Pickup));
     });
     assert_eq!(hooks.1.lock().unwrap().take(), Some(furnace));
 }

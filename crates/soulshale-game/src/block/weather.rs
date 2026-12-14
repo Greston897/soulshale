@@ -334,6 +334,7 @@ pub fn brittle_ice_step_on(
         return;
     }
     let immune = crate::tags::entity_known(
+        level.game_data(),
         kind,
         soulshale_data::tags::entity_type::DOES_NOT_BREAK_BRITTLE_ICE,
     )

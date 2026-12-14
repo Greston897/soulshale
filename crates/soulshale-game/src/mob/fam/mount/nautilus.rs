@@ -123,9 +123,14 @@ pub fn check_spawn_rules(level: &Level, env: &Environment, pos: BlockPos) -> boo
 }
 
 /// `finalizeSpawn`: the attack cooldown memory and the zombie variant by biome.
-pub fn finalize(m: &mut MobData, ctx: &SpawnContext<'_>) {
+pub fn finalize(
+    data: Option<&crate::player::play::GameData>,
+    m: &mut MobData,
+    ctx: &SpawnContext<'_>,
+) {
     if m.kind == Kind::ZombieNautilus
         && let Some(v) = crate::mob::variants::pick(
+            data,
             crate::mob::variants::Variant::ZombieNautilus,
             ctx,
             &mut m.random,
@@ -306,13 +311,13 @@ pub fn handle_start_jump(ents: &mut Entities, env: &mut Env<'_>, id: EntityId, s
 }
 
 /// `isFood`: taming items for wild adults, the food else.
-fn is_food(m: &MobData, item: u16) -> bool {
+fn is_food(data: Option<&crate::player::play::GameData>, m: &MobData, item: u16) -> bool {
     let tag = if !m.tame && !m.baby {
         soulshale_data::tags::item::NAUTILUS_TAMING_ITEMS
     } else {
         soulshale_data::tags::item::NAUTILUS_FOOD
     };
-    crate::player::play::game_data().is_some_and(|d| d.tags.item(item, tag))
+    data.is_some_and(|d| d.tags.item(item, tag))
 }
 
 /// `AbstractNautilus.mobInteract`.
@@ -328,7 +333,7 @@ pub fn interact(ix: &mut Interact<'_, '_>) -> Interaction {
         crate::mob::fam::companion::horse::open_inventory_screen(ix);
         return Interaction::Success;
     }
-    let food = is_food(m, ix.stack.item);
+    let food = is_food(ix.level.game_data(), m, ix.stack.item);
     if !ix.stack.is_empty() {
         if !tame && food {
             use_food(ix);
@@ -366,7 +371,7 @@ pub fn interact(ix: &mut Interact<'_, '_>) -> Interaction {
 
 /// `usePlayerItem`: bucket food leaves a water bucket.
 fn use_food(ix: &mut Interact<'_, '_>) {
-    let bucket = crate::player::play::game_data().is_some_and(|d| {
+    let bucket = ix.level.game_data().is_some_and(|d| {
         d.tags.item(
             ix.stack.item,
             soulshale_data::tags::item::NAUTILUS_BUCKET_FOOD,
@@ -401,7 +406,7 @@ fn try_to_tame(ix: &mut Interact<'_, '_>) {
     {
         crate::mob::tame::tame(m, uuid);
         m.nav.stop();
-        crate::mob::tame::award_tame(ix.ents, ix.target, ix.player);
+        crate::mob::tame::award_tame(ix.level.game_data(), ix.ents, ix.target, ix.player);
     }
     animal::entity_event(ix.ents, ix.env, ix.target, if tamed { 7 } else { 6 });
     let s = ix.ents.mob(ix.target).map(|m| sound(m, "eat"));

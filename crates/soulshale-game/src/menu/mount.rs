@@ -99,9 +99,14 @@ fn can_use_slot(m: &MobData, slot: EquipmentSlot) -> bool {
 
 /// `isEquippableInSlot(stack, slot)`: the item's `equippable` slot, the mount can use it and
 /// the item allows the mount's type.
-pub fn is_equippable(m: &MobData, stack: &ItemStack, slot: EquipmentSlot) -> bool {
+pub fn is_equippable(
+    data: Option<&crate::player::play::GameData>,
+    m: &MobData,
+    stack: &ItemStack,
+    slot: EquipmentSlot,
+) -> bool {
     item::equippable(stack).is_some_and(|e| {
-        e.slot == slot && can_use_slot(m, slot) && e.can_be_equipped_by(m.kind.type_id().0)
+        e.slot == slot && can_use_slot(m, slot) && e.can_be_equipped_by(data, m.kind.type_id().0)
     })
 }
 
@@ -199,20 +204,30 @@ impl ContainerView<'_> {
     }
 
     /// `ArmorSlot.mayPlace`; chest slots take anything.
-    pub(super) fn mount_may_place(&self, id: EntityId, i: usize, stack: &ItemStack) -> bool {
+    pub(super) fn mount_may_place(
+        &self,
+        game_data: Option<&crate::player::play::GameData>,
+        id: EntityId,
+        i: usize,
+        stack: &ItemStack,
+    ) -> bool {
         match equipment_slot(i) {
             Some(slot) => self
                 .level
                 .entities
                 .mob(id)
-                .is_some_and(|m| is_equippable(m, stack, slot)),
+                .is_some_and(|m| is_equippable(game_data, m, stack, slot)),
             None => true,
         }
     }
 
     /// `ArmorSlot.mayPickup`: Curse of Binding keeps the item unless the player is creative.
-    pub(super) fn mount_may_pickup(&self, i: usize) -> bool {
-        equipment_slot(i).is_none() || !self.inv.armor_locked(self.mount_slot_item(i))
+    pub(super) fn mount_may_pickup(
+        &self,
+        data: Option<&crate::player::play::GameData>,
+        i: usize,
+    ) -> bool {
+        equipment_slot(i).is_none() || !self.inv.armor_locked(data, self.mount_slot_item(i))
     }
 
     fn mount_slot_item(&self, i: usize) -> &ItemStack {
@@ -225,6 +240,7 @@ impl ContainerView<'_> {
     /// `AbstractMountInventoryMenu.quickMoveStack`.
     pub(super) fn mount_quick_move(
         &mut self,
+        data: Option<&crate::player::play::GameData>,
         index: usize,
         _ctx: ClickContext,
         _drops: &mut Vec<Drop>,
@@ -238,24 +254,26 @@ impl ContainerView<'_> {
         let player_start = CHEST + inventory;
         let total = self.slot_count();
         if index < player_start {
-            if !super::move_to(self, &mut stack, player_start, total, true) {
+            if !super::move_to(data, self, &mut stack, player_start, total, true) {
                 return ItemStack::EMPTY;
             }
-        } else if self.may_place(BODY, &stack) && self.item(BODY).is_empty() {
-            if !super::move_to(self, &mut stack, BODY, BODY + 1, false) {
+        } else if self.may_place(data, BODY, &stack) && self.item(BODY).is_empty() {
+            if !super::move_to(data, self, &mut stack, BODY, BODY + 1, false) {
                 return ItemStack::EMPTY;
             }
-        } else if self.may_place(SADDLE, &stack) && self.item(SADDLE).is_empty() {
-            if !super::move_to(self, &mut stack, SADDLE, SADDLE + 1, false) {
+        } else if self.may_place(data, SADDLE, &stack) && self.item(SADDLE).is_empty() {
+            if !super::move_to(data, self, &mut stack, SADDLE, SADDLE + 1, false) {
                 return ItemStack::EMPTY;
             }
-        } else if inventory == 0 || !super::move_to(self, &mut stack, CHEST, player_start, false) {
+        } else if inventory == 0
+            || !super::move_to(data, self, &mut stack, CHEST, player_start, false)
+        {
             let container_end = player_start + 27;
             let hotbar_end = container_end + 9;
             if (container_end..hotbar_end).contains(&index) {
-                super::move_to(self, &mut stack, player_start, container_end, false);
+                super::move_to(data, self, &mut stack, player_start, container_end, false);
             } else if (player_start..container_end).contains(&index) {
-                super::move_to(self, &mut stack, container_end, hotbar_end, false);
+                super::move_to(data, self, &mut stack, container_end, hotbar_end, false);
             }
             // Vanilla moved the slot's own stack in place and returns the empty stack, without
             // `setChanged`.
@@ -265,12 +283,12 @@ impl ContainerView<'_> {
             return ItemStack::EMPTY;
         }
         if stack.is_empty() {
-            super::set_by_player(self, index, ItemStack::EMPTY);
+            super::set_by_player(data, self, index, ItemStack::EMPTY);
         } else {
             if let Some(target) = self.item_mut(index) {
                 *target = stack;
             }
-            self.set_changed(index);
+            self.set_changed(data, index);
         }
         original
     }

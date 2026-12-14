@@ -996,7 +996,7 @@ impl Raid {
                     // `setPatrolLeader(true)` also sets `patrolling`.
                     illager::st_mut(&mut mob).patrol_leader = true;
                     illager::st_mut(&mut mob).patrolling = true;
-                    set_leader_banner(&mut mob);
+                    set_leader_banner(level.game_data(), &mut mob);
                     leader_set = true;
                 }
                 let leader = illager::st(&mob).patrol_leader;
@@ -1083,7 +1083,7 @@ impl Raid {
         // `applyRaidBuffs` enchants with the local difficulty at the raider (above `pos`).
         let above = BlockPos::new(pos.x, pos.y + 1, pos.z);
         let special = crate::level::difficulty::at(level, above).special_multiplier();
-        apply_raid_buffs(&mut mob, self, wave, special);
+        apply_raid_buffs(level.game_data(), &mut mob, self, wave, special);
         let id = spawn::add_mob_looking(level, mob, at, look, extra, SpawnReason::Event);
         if !level.entities.store.contains(id) {
             return None;
@@ -1103,15 +1103,21 @@ pub fn can_be_leader(kind: Kind) -> bool {
 }
 
 /// `Raid.setLeader`'s banner: the ominous banner on the head, always dropped.
-fn set_leader_banner(m: &mut MobData) {
+fn set_leader_banner(data: Option<&crate::player::play::GameData>, m: &mut MobData) {
     m.equipment
-        .set(EquipmentSlot::Head, raider::ominous_banner());
+        .set(EquipmentSlot::Head, raider::ominous_banner(data));
     m.equipment.set_drop_chance(EquipmentSlot::Head, 2.0);
 }
 
 /// `applyRaidBuffs(level, wave, isCaptain)`: pillagers may get a quick charge crossbow,
 /// vindicators an iron axe (enchanted with sharpness by chance).
-pub fn apply_raid_buffs(m: &mut MobData, raid: &Raid, wave: i32, special_multiplier: f32) {
+pub fn apply_raid_buffs(
+    data: Option<&crate::player::play::GameData>,
+    m: &mut MobData,
+    raid: &Raid,
+    wave: i32,
+    special_multiplier: f32,
+) {
     match m.kind {
         Kind::Pillager => {
             let enchant = m.random.next_float() <= raid.enchant_odds();
@@ -1125,7 +1131,7 @@ pub fn apply_raid_buffs(m: &mut MobData, raid: &Raid, wave: i32, special_multipl
                 };
                 if let Some(provider) = provider {
                     let mut crossbow = crate::mob::equipment::stack("minecraft:crossbow");
-                    enchant_from(m, &mut crossbow, provider, special_multiplier);
+                    enchant_from(data, m, &mut crossbow, provider, special_multiplier);
                     m.equipment.set(EquipmentSlot::MainHand, crossbow);
                 }
             }
@@ -1139,7 +1145,7 @@ pub fn apply_raid_buffs(m: &mut MobData, raid: &Raid, wave: i32, special_multipl
                 } else {
                     "minecraft:raid/vindicator"
                 };
-                enchant_from(m, &mut axe, provider, special_multiplier);
+                enchant_from(data, m, &mut axe, provider, special_multiplier);
             }
             m.equipment.set(EquipmentSlot::MainHand, axe);
         }
@@ -1150,12 +1156,13 @@ pub fn apply_raid_buffs(m: &mut MobData, raid: &Raid, wave: i32, special_multipl
 /// `EnchantmentHelper.enchantItemFromProvider(stack, provider, difficulty, mob random)` of the
 /// `raid/*` providers.
 fn enchant_from(
+    game_data: Option<&crate::player::play::GameData>,
     m: &mut MobData,
     stack: &mut crate::item::ItemStack,
     provider: &str,
     special_multiplier: f32,
 ) {
-    let Some(data) = crate::player::play::game_data() else {
+    let Some(data) = game_data else {
         return;
     };
     data.enchanting

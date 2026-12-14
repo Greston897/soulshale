@@ -267,7 +267,7 @@ pub fn set_can_break_doors(m: &mut MobData, on: bool) {
 
 /// `hasControllingPassenger`.
 fn has_controlling_passenger(t: &Tick<'_, '_>) -> bool {
-    crate::mob::has_controlling_passenger(t.ents, t.id)
+    crate::mob::has_controlling_passenger(t.level.game_data(), t.ents, t.id)
 }
 
 /// `DoorBlock.isWoodenDoor`: a door that opens by hand.

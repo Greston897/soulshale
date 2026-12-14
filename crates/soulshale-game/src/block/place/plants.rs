@@ -21,6 +21,7 @@ const LOWER: DoubleBlockHalf = DoubleBlockHalf::Lower;
 
 /// `getStateForPlacement` of the kinds of this group (no survival check).
 pub(super) fn state_for_placement(
+    data: Option<&crate::player::play::GameData>,
     block: BlockId,
     ctx: &PlaceContext,
     level: &dyn BlockReader,
@@ -64,7 +65,7 @@ pub(super) fn state_for_placement(
                     .set(FACING, facing),
             )
         }
-        K::BambooStalkBlock => bamboo_placement(block, ctx, level),
+        K::BambooStalkBlock => bamboo_placement(data, block, ctx, level),
         K::SeagrassBlock => full_water(level.state(pos)).then_some(default),
         K::CoralPlantBlock | K::BaseCoralPlantBlock | K::CoralFanBlock | K::BaseCoralFanBlock => {
             Some(coral_placement(default, ctx, level))
@@ -74,7 +75,7 @@ pub(super) fn state_for_placement(
             for direction in ctx.nearest_looking_directions() {
                 if direction.is_horizontal() {
                     state = state.set(FACING, direction.opposite());
-                    if can_survive(state, pos, level) {
+                    if can_survive(data, state, pos, level) {
                         return Some(state);
                     }
                 }
@@ -96,13 +97,18 @@ pub(super) fn state_for_placement(
                 .set(WATERLOGGED, util::is_water_source(level, pos))
                 .set(FACING, ctx.horizontal_direction().opposite()),
         ),
-        K::PotentSulfurBlock => Some(potent_sulfur_state(default, pos, level)),
+        K::PotentSulfurBlock => Some(potent_sulfur_state(data, default, pos, level)),
         _ => Some(util::default_placement(block, ctx, level)),
     }
 }
 
 /// `canSurvive` of the kinds of this group.
-pub(super) fn can_survive(state: BlockState, pos: BlockPos, level: &dyn BlockReader) -> bool {
+pub(super) fn can_survive(
+    data: Option<&crate::player::play::GameData>,
+    state: BlockState,
+    pos: BlockPos,
+    level: &dyn BlockReader,
+) -> bool {
     use BlockKind as K;
     match state.kind() {
         K::BushBlock
@@ -126,57 +132,63 @@ pub(super) fn can_survive(state: BlockState, pos: BlockPos, level: &dyn BlockRea
         | K::SeagrassBlock
         | K::CactusFlowerBlock
         | K::LilyPadBlock
-        | K::FlowerBedBlock => vegetation_survives(state, pos, level),
+        | K::FlowerBedBlock => vegetation_survives(data, state, pos, level),
         // `CropBlock.canSurvive`: sufficient light (taken as met) and `VegetationBlock`'s rule.
         K::CropBlock
         | K::CarrotBlock
         | K::PotatoBlock
         | K::BeetrootBlock
-        | K::TorchflowerCropBlock => vegetation_survives(state, pos, level),
+        | K::TorchflowerCropBlock => vegetation_survives(data, state, pos, level),
         K::MangrovePropaguleBlock => {
             if state.flag(HANGING) {
-                tags::SUPPORTS_HANGING_MANGROVE_PROPAGULE.has(level.state(above(pos)))
+                tags::SUPPORTS_HANGING_MANGROVE_PROPAGULE.has(data, level.state(above(pos)))
             } else {
-                vegetation_survives(state, pos, level)
+                vegetation_survives(data, state, pos, level)
             }
         }
         // `MushroomBlock.canSurvive` (26.4): the block below supports its centre, at any light.
-        K::MushroomBlock => util::can_support_center(level, below(pos), Direction::Up),
+        K::MushroomBlock => util::can_support_center(data, level, below(pos), Direction::Up),
         // `PitcherCropBlock.canSurvive`: the light check of the lower half is taken as met.
         K::DoublePlantBlock | K::TallFlowerBlock | K::PitcherCropBlock => {
-            double_plant_survives(state, pos, level)
+            double_plant_survives(data, state, pos, level)
         }
         K::TallSeagrassBlock => {
             if state.get(DOUBLE_BLOCK_HALF) == Some(UPPER) {
-                double_plant_survives(state, pos, level)
+                double_plant_survives(data, state, pos, level)
             } else {
-                vegetation_survives(state, pos, level) && full_water(level.state(pos))
+                vegetation_survives(data, state, pos, level) && full_water(level.state(pos))
             }
         }
         K::SmallDripleafBlock => {
             if state.get(DOUBLE_BLOCK_HALF) == Some(UPPER) {
-                double_plant_survives(state, pos, level)
+                double_plant_survives(data, state, pos, level)
             } else {
                 let below_pos = below(pos);
-                may_place_on(state.block(), level.state(below_pos), below_pos, level)
+                may_place_on(
+                    data,
+                    state.block(),
+                    level.state(below_pos),
+                    below_pos,
+                    level,
+                )
             }
         }
         K::BigDripleafBlock => {
             let below_state = level.state(below(pos));
             below_state.is(state.block())
                 || below_state.is(ids::BIG_DRIPLEAF_STEM)
-                || tags::SUPPORTS_BIG_DRIPLEAF.has(below_state)
+                || tags::SUPPORTS_BIG_DRIPLEAF.has(data, below_state)
         }
         K::BigDripleafStemBlock => {
             let below_state = level.state(below(pos));
             let above_state = level.state(above(pos));
-            (below_state.is(state.block()) || tags::SUPPORTS_BIG_DRIPLEAF.has(below_state))
+            (below_state.is(state.block()) || tags::SUPPORTS_BIG_DRIPLEAF.has(data, below_state))
                 && (above_state.is(state.block()) || above_state.is(ids::BIG_DRIPLEAF))
         }
-        K::SugarCaneBlock => sugar_cane_survives(state, pos, level),
-        K::CactusBlock => cactus_survives(state, pos, level),
+        K::SugarCaneBlock => sugar_cane_survives(data, state, pos, level),
+        K::CactusBlock => cactus_survives(data, state, pos, level),
         K::BambooStalkBlock | K::BambooSaplingBlock => {
-            tags::SUPPORTS_BAMBOO.has(level.state(below(pos)))
+            tags::SUPPORTS_BAMBOO.has(data, level.state(below(pos)))
         }
         K::CoralPlantBlock | K::BaseCoralPlantBlock | K::CoralFanBlock | K::BaseCoralFanBlock => {
             util::sturdy(level, below(pos), Direction::Up, Support::Full)
@@ -196,11 +208,11 @@ pub(super) fn can_survive(state: BlockState, pos: BlockPos, level: &dyn BlockRea
             let below_pos = below(pos);
             let below_state = level.state(below_pos);
             (below_state.fluid_state().is_source_of(util::fluid::WATER)
-                || tags::SUPPORTS_FROGSPAWN.has(below_state))
+                || tags::SUPPORTS_FROGSPAWN.has(data, below_state))
                 && level.state(pos).fluid_state().is_empty()
         }
         K::LeafLitterBlock => util::sturdy(level, below(pos), Direction::Up, Support::Full),
-        K::ChorusFlowerBlock => chorus_flower_survives(pos, level),
+        K::ChorusFlowerBlock => chorus_flower_survives(data, pos, level),
         _ => true,
     }
 }
@@ -298,6 +310,7 @@ fn full_water(state: BlockState) -> bool {
 /// `VegetationBlock.mayPlaceOn` and its overrides: whether `support` at `support_pos` carries
 /// `block` above it.
 fn may_place_on(
+    data: Option<&crate::player::play::GameData>,
     block: BlockId,
     support: BlockState,
     support_pos: BlockPos,
@@ -305,78 +318,94 @@ fn may_place_on(
 ) -> bool {
     use BlockKind as K;
     match block.info().kind {
-        K::WitherRoseBlock => tags::SUPPORTS_WITHER_ROSE.has(support),
+        K::WitherRoseBlock => tags::SUPPORTS_WITHER_ROSE.has(data, support),
         K::DryVegetationBlock | K::ShortDryGrassBlock | K::TallDryGrassBlock => {
-            tags::SUPPORTS_DRY_VEGETATION.has(support)
+            tags::SUPPORTS_DRY_VEGETATION.has(data, support)
         }
-        K::AzaleaBlock => tags::SUPPORTS_AZALEA.has(support),
-        K::MangrovePropaguleBlock => tags::SUPPORTS_MANGROVE_PROPAGULE.has(support),
+        K::AzaleaBlock => tags::SUPPORTS_AZALEA.has(data, support),
+        K::MangrovePropaguleBlock => tags::SUPPORTS_MANGROVE_PROPAGULE.has(data, support),
         K::MushroomBlock => support.has(flags::SOLID_RENDER),
         K::NetherFungusBlock => {
             if block == ids::WARPED_FUNGUS {
-                tags::SUPPORTS_WARPED_FUNGUS.has(support)
+                tags::SUPPORTS_WARPED_FUNGUS.has(data, support)
             } else {
-                tags::SUPPORTS_CRIMSON_FUNGUS.has(support)
+                tags::SUPPORTS_CRIMSON_FUNGUS.has(data, support)
             }
         }
         K::NetherRootsBlock => {
             if block == ids::WARPED_ROOTS {
-                tags::SUPPORTS_WARPED_ROOTS.has(support)
+                tags::SUPPORTS_WARPED_ROOTS.has(data, support)
             } else {
-                tags::SUPPORTS_CRIMSON_ROOTS.has(support)
+                tags::SUPPORTS_CRIMSON_ROOTS.has(data, support)
             }
         }
-        K::NetherSproutsBlock => tags::SUPPORTS_NETHER_SPROUTS.has(support),
+        K::NetherSproutsBlock => tags::SUPPORTS_NETHER_SPROUTS.has(data, support),
         K::CropBlock
         | K::CarrotBlock
         | K::PotatoBlock
         | K::BeetrootBlock
         | K::TorchflowerCropBlock
-        | K::PitcherCropBlock => tags::SUPPORTS_CROPS.has(support),
+        | K::PitcherCropBlock => tags::SUPPORTS_CROPS.has(data, support),
         K::StemBlock | K::AttachedStemBlock => {
             if block == ids::PUMPKIN_STEM || block == ids::ATTACHED_PUMPKIN_STEM {
-                tags::SUPPORTS_PUMPKIN_STEM.has(support)
+                tags::SUPPORTS_PUMPKIN_STEM.has(data, support)
             } else {
-                tags::SUPPORTS_MELON_STEM.has(support)
+                tags::SUPPORTS_MELON_STEM.has(data, support)
             }
         }
-        K::NetherWartBlock => tags::SUPPORTS_NETHER_WART.has(support),
+        K::NetherWartBlock => tags::SUPPORTS_NETHER_WART.has(data, support),
         K::SeagrassBlock | K::TallSeagrassBlock => {
             support.sturdy(Direction::Up, Support::Full)
-                && !tags::CANNOT_SUPPORT_SEAGRASS.has(support)
+                && !tags::CANNOT_SUPPORT_SEAGRASS.has(data, support)
         }
         K::SmallDripleafBlock => {
-            tags::SUPPORTS_SMALL_DRIPLEAF.has(support)
+            tags::SUPPORTS_SMALL_DRIPLEAF.has(data, support)
                 || (util::is_water_source(level, above(support_pos))
-                    && tags::SUPPORTS_VEGETATION.has(support))
+                    && tags::SUPPORTS_VEGETATION.has(data, support))
         }
         K::CactusFlowerBlock => {
-            tags::SUPPORT_OVERRIDE_CACTUS_FLOWER.has(support)
+            tags::SUPPORT_OVERRIDE_CACTUS_FLOWER.has(data, support)
                 || support.sturdy(Direction::Up, Support::Center)
         }
         K::LilyPadBlock => {
             (support.fluid_state().is_source_of(util::fluid::WATER)
-                || tags::SUPPORTS_LILY_PAD.has(support))
+                || tags::SUPPORTS_LILY_PAD.has(data, support))
                 && level.state(above(support_pos)).fluid_state().is_empty()
         }
-        _ => tags::SUPPORTS_VEGETATION.has(support),
+        _ => tags::SUPPORTS_VEGETATION.has(data, support),
     }
 }
 
 /// `VegetationBlock.canSurvive`: `mayPlaceOn` of the block below.
-fn vegetation_survives(state: BlockState, pos: BlockPos, level: &dyn BlockReader) -> bool {
+fn vegetation_survives(
+    data: Option<&crate::player::play::GameData>,
+    state: BlockState,
+    pos: BlockPos,
+    level: &dyn BlockReader,
+) -> bool {
     let below_pos = below(pos);
-    may_place_on(state.block(), level.state(below_pos), below_pos, level)
+    may_place_on(
+        data,
+        state.block(),
+        level.state(below_pos),
+        below_pos,
+        level,
+    )
 }
 
 /// `DoublePlantBlock.canSurvive`: the lower half follows `VegetationBlock`, the upper half needs
 /// the lower half below.
-fn double_plant_survives(state: BlockState, pos: BlockPos, level: &dyn BlockReader) -> bool {
+fn double_plant_survives(
+    data: Option<&crate::player::play::GameData>,
+    state: BlockState,
+    pos: BlockPos,
+    level: &dyn BlockReader,
+) -> bool {
     if state.get(DOUBLE_BLOCK_HALF) == Some(UPPER) {
         let below_state = level.state(below(pos));
         below_state.is(state.block()) && below_state.get(DOUBLE_BLOCK_HALF) == Some(LOWER)
     } else {
-        vegetation_survives(state, pos, level)
+        vegetation_survives(data, state, pos, level)
     }
 }
 
@@ -394,6 +423,7 @@ fn double_plant_placement(
 
 /// `BambooStalkBlock.getStateForPlacement` (may place a bamboo sapling instead).
 fn bamboo_placement(
+    data: Option<&crate::player::play::GameData>,
     block: BlockId,
     ctx: &PlaceContext,
     level: &dyn BlockReader,
@@ -403,7 +433,7 @@ fn bamboo_placement(
         return None;
     }
     let below_state = level.state(below(pos));
-    if !tags::SUPPORTS_BAMBOO.has(below_state) {
+    if !tags::SUPPORTS_BAMBOO.has(data, below_state) {
         return None;
     }
     let default = block.default_state();
@@ -451,17 +481,22 @@ fn segment_can_be_replaced(state: BlockState, ctx: &PlaceContext, amount: Proper
 }
 
 /// `SugarCaneBlock.canSurvive`.
-fn sugar_cane_survives(state: BlockState, pos: BlockPos, level: &dyn BlockReader) -> bool {
+fn sugar_cane_survives(
+    data: Option<&crate::player::play::GameData>,
+    state: BlockState,
+    pos: BlockPos,
+    level: &dyn BlockReader,
+) -> bool {
     let below_pos = below(pos);
     let below_state = level.state(below_pos);
     if below_state.is(state.block()) {
         return true;
     }
-    if tags::SUPPORTS_SUGAR_CANE.has(below_state) {
+    if tags::SUPPORTS_SUGAR_CANE.has(data, below_state) {
         for direction in util::HORIZONTAL {
             let neighbour = level.state(below_pos.relative(direction));
             if util::fluid_is_water(neighbour)
-                || tags::SUPPORTS_SUGAR_CANE_ADJACENTLY.has(neighbour)
+                || tags::SUPPORTS_SUGAR_CANE_ADJACENTLY.has(data, neighbour)
             {
                 return true;
             }
@@ -471,7 +506,12 @@ fn sugar_cane_survives(state: BlockState, pos: BlockPos, level: &dyn BlockReader
 }
 
 /// `CactusBlock.canSurvive`.
-fn cactus_survives(state: BlockState, pos: BlockPos, level: &dyn BlockReader) -> bool {
+fn cactus_survives(
+    data: Option<&crate::player::play::GameData>,
+    state: BlockState,
+    pos: BlockPos,
+    level: &dyn BlockReader,
+) -> bool {
     for direction in util::HORIZONTAL {
         let neighbour = level.state(pos.relative(direction));
         if neighbour.is_solid() || util::fluid_is_lava(neighbour) {
@@ -479,15 +519,19 @@ fn cactus_survives(state: BlockState, pos: BlockPos, level: &dyn BlockReader) ->
         }
     }
     let below_state = level.state(below(pos));
-    (below_state.is(state.block()) || tags::SUPPORTS_CACTUS.has(below_state))
+    (below_state.is(state.block()) || tags::SUPPORTS_CACTUS.has(data, below_state))
         && !level.state(above(pos)).has(flags::LIQUID)
 }
 
 /// `ChorusFlowerBlock.canSurvive`.
-fn chorus_flower_survives(pos: BlockPos, level: &dyn BlockReader) -> bool {
+fn chorus_flower_survives(
+    data: Option<&crate::player::play::GameData>,
+    pos: BlockPos,
+    level: &dyn BlockReader,
+) -> bool {
     let plant = ids::CHORUS_PLANT;
     let below_state = level.state(below(pos));
-    if below_state.is(plant) || tags::SUPPORTS_CHORUS_FLOWER.has(below_state) {
+    if below_state.is(plant) || tags::SUPPORTS_CHORUS_FLOWER.has(data, below_state) {
         return true;
     }
     if !below_state.is_air() {
@@ -510,16 +554,21 @@ fn chorus_flower_survives(pos: BlockPos, level: &dyn BlockReader) -> bool {
 
 /// `PotentSulfurBlock.validBlockState` (the geyser countdown reset of the block entity is the
 /// caller's).
-fn potent_sulfur_state(state: BlockState, pos: BlockPos, level: &dyn BlockReader) -> BlockState {
+fn potent_sulfur_state(
+    data: Option<&crate::player::play::GameData>,
+    state: BlockState,
+    pos: BlockPos,
+    level: &dyn BlockReader,
+) -> BlockState {
     if !util::is_water_source(level, above(pos)) {
         return state.set(POTENT_SULFUR_STATE, PotentSulfurState::Dry);
     }
     let below_state = level.state(below(pos));
     let fluid = below_state.fluid_state();
     let source_if_fluid = fluid.is_empty() || fluid.info().source;
-    if tags::CAUSES_CONTINUOUS_GEYSER_ERUPTIONS.has(below_state) && source_if_fluid {
+    if tags::CAUSES_CONTINUOUS_GEYSER_ERUPTIONS.has(data, below_state) && source_if_fluid {
         state.set(POTENT_SULFUR_STATE, PotentSulfurState::Continuous)
-    } else if tags::CAUSES_PERIODIC_GEYSER_ERUPTIONS.has(below_state) && source_if_fluid {
+    } else if tags::CAUSES_PERIODIC_GEYSER_ERUPTIONS.has(data, below_state) && source_if_fluid {
         if state.get(POTENT_SULFUR_STATE) == Some(PotentSulfurState::Erupting) {
             state
         } else {
@@ -541,13 +590,14 @@ mod tests {
 
     #[test]
     fn flowers_need_vegetation_support() {
+        let game_data: Option<&crate::player::play::GameData> = None;
         let mut level = TestLevel::new();
         let pos = BlockPos::new(0, 65, 0);
         let poppy = block("poppy").default_state();
         level.set_block(pos.offset(0, -1, 0), "stone");
-        assert!(!can_survive(poppy, pos, &level));
+        assert!(!can_survive(game_data, poppy, pos, &level));
         level.set_block(pos.offset(0, -1, 0), "grass_block");
-        assert!(can_survive(poppy, pos, &level));
+        assert!(can_survive(game_data, poppy, pos, &level));
         let c = ctx(
             &level,
             "poppy",
@@ -556,7 +606,7 @@ mod tests {
             0.0,
             60.0,
         );
-        assert_state(state_for_placement(&c, &level), "poppy", &[]);
+        assert_state(state_for_placement(game_data, &c, &level), "poppy", &[]);
         level.set_block(pos.offset(0, -1, 0), "stone");
         let c = ctx(
             &level,
@@ -566,16 +616,17 @@ mod tests {
             0.0,
             60.0,
         );
-        assert_eq!(state_for_placement(&c, &level), None);
+        assert_eq!(state_for_placement(game_data, &c, &level), None);
     }
 
     #[test]
     fn tall_flowers_place_their_upper_half() {
+        let game_data: Option<&crate::player::play::GameData> = None;
         let mut level = TestLevel::new();
         let ground = BlockPos::new(3, 64, -2);
         level.set_block(ground, "grass_block");
         let c = ctx(&level, "sunflower", ground, Direction::Up, 90.0, 60.0);
-        let lower = state_for_placement(&c, &level);
+        let lower = state_for_placement(game_data, &c, &level);
         assert_state(lower, "sunflower", &[("half", "lower")]);
         let mut out = Vec::new();
         placed_extra(lower.unwrap(), c.pos, &c, &level, &mut out);
@@ -585,7 +636,7 @@ mod tests {
         // No room above: a solid block blocks the upper half.
         level.set_block(c.pos.offset(0, 1, 0), "stone");
         let c = ctx(&level, "sunflower", ground, Direction::Up, 90.0, 60.0);
-        assert_eq!(state_for_placement(&c, &level), None);
+        assert_eq!(state_for_placement(game_data, &c, &level), None);
     }
 
     #[test]
@@ -612,12 +663,13 @@ mod tests {
 
     #[test]
     fn flower_beds_stack_and_face_the_player() {
+        let game_data: Option<&crate::player::play::GameData> = None;
         let mut level = TestLevel::new();
         let ground = BlockPos::new(0, 64, 0);
         level.set_block(ground, "grass_block");
         // Facing south (yaw 0): the bed faces north.
         let c = ctx(&level, "pink_petals", ground, Direction::Up, 0.0, 60.0);
-        let first = state_for_placement(&c, &level);
+        let first = state_for_placement(game_data, &c, &level);
         assert_state(
             first,
             "pink_petals",
@@ -627,7 +679,7 @@ mod tests {
         let c = ctx(&level, "pink_petals", c.pos, Direction::Up, 0.0, 60.0);
         assert!(c.replace_clicked);
         assert_state(
-            state_for_placement(&c, &level),
+            state_for_placement(game_data, &c, &level),
             "pink_petals",
             &[("facing", "north"), ("flower_amount", "2")],
         );
@@ -635,24 +687,31 @@ mod tests {
 
     #[test]
     fn sugar_cane_needs_water_next_to_its_ground() {
+        let game_data: Option<&crate::player::play::GameData> = None;
         let mut level = TestLevel::new();
         let ground = BlockPos::new(0, 64, 0);
         level.set_block(ground, "sand");
         let cane = block("sugar_cane").default_state();
-        assert!(!can_survive(cane, ground.offset(0, 1, 0), &level));
+        assert!(!can_survive(
+            game_data,
+            cane,
+            ground.offset(0, 1, 0),
+            &level
+        ));
         level.set_block(ground.offset(1, 0, 0), "water");
-        assert!(can_survive(cane, ground.offset(0, 1, 0), &level));
+        assert!(can_survive(game_data, cane, ground.offset(0, 1, 0), &level));
     }
 
     #[test]
     fn coral_wall_fans_attach_to_the_clicked_wall() {
+        let game_data: Option<&crate::player::play::GameData> = None;
         let mut level = TestLevel::new();
         let wall = BlockPos::new(0, 64, 0);
         level.set_block(wall, "stone");
         // Clicking the east face of the wall: the fan hangs on it facing east.
         let c = ctx(&level, "tube_coral_fan", wall, Direction::East, 90.0, 0.0);
         assert_state(
-            state_for_placement(&c, &level),
+            state_for_placement(game_data, &c, &level),
             "tube_coral_wall_fan",
             &[("facing", "east"), ("waterlogged", "false")],
         );
@@ -660,10 +719,11 @@ mod tests {
 
     #[test]
     fn bamboo_on_grass_becomes_a_sapling() {
+        let data: Option<&crate::player::play::GameData> = None;
         let mut level = TestLevel::new();
         let ground = BlockPos::new(0, 64, 0);
         level.set_block(ground, "grass_block");
         let c = ctx(&level, "bamboo", ground, Direction::Up, 0.0, 60.0);
-        assert_state(state_for_placement(&c, &level), "bamboo_sapling", &[]);
+        assert_state(state_for_placement(data, &c, &level), "bamboo_sapling", &[]);
     }
 }

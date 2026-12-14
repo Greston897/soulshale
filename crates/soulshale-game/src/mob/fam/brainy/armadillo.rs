@@ -393,7 +393,11 @@ pub fn interact(ix: &mut Interact<'_, '_>) -> Interaction {
     if is_scared(m) {
         return Interaction::Consume;
     }
-    let food = crate::mob::animal::is_food(crate::mob::Kind::Armadillo, ix.stack.item);
+    let food = crate::mob::animal::is_food(
+        ix.level.game_data(),
+        crate::mob::Kind::Armadillo,
+        ix.stack.item,
+    );
     let r = crate::mob::animal::animal_interact_pub(ix);
     if r.consumes() && food {
         let target = ix.target;

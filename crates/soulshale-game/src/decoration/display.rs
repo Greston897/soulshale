@@ -519,11 +519,12 @@ pub fn attack_interaction(
     // `PLAYER_HURT_ENTITY` with generic damage of 1.
     let kind = crate::advancements::trigger::TriggerKind::PLAYER_HURT_ENTITY;
     if crate::advancements::view::listens(ents, player, kind)
-        && let Some(target) = crate::advancements::view::snapshot(ents, id)
+        && let Some(target) = crate::advancements::view::snapshot(env.data, ents, id)
     {
         let source = crate::survival::damage::DamageSource::of(env.types.generic);
-        let damage =
-            crate::advancements::view::damage_event(ents, env.types, &source, 1.0, 1.0, false);
+        let damage = crate::advancements::view::damage_event(
+            env.data, ents, env.types, &source, 1.0, 1.0, false,
+        );
         if let Some(p) = ents.player_mut(player) {
             p.advancements
                 .trigger(crate::advancements::trigger::Event::PlayerHurtEntity(

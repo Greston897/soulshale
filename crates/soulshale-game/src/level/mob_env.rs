@@ -53,6 +53,7 @@ pub fn with_mob_env<R>(
         };
         let mut env = Env {
             types,
+            data: level_ref.game_data(),
             facts,
             blocks: &blocks,
             rules,

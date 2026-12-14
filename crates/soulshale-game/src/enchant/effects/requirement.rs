@@ -242,6 +242,7 @@ impl Requirement {
 
     pub(crate) fn test(
         &self,
+        game_data: Option<&crate::player::play::GameData>,
         cx: &EnchantContext<'_>,
         level: i32,
         random: &mut dyn FloatRandom,
@@ -254,15 +255,15 @@ impl Requirement {
                     Target::DirectAttacker => cx.direct_attacker.as_ref(),
                     Target::AttackingPlayer => cx.attacking_player.as_ref(),
                 };
-                p.test(e, cx.tags)
+                p.test(game_data, e, cx.tags)
             }
             Requirement::DamageSource(p) => cx
                 .source
                 .as_ref()
-                .is_some_and(|s| p.test(s, cx.types, cx.tags)),
-            Requirement::AllOf(l) => l.iter().all(|r| r.test(cx, level, random)),
-            Requirement::AnyOf(l) => l.iter().any(|r| r.test(cx, level, random)),
-            Requirement::Inverted(r) => !r.test(cx, level, random),
+                .is_some_and(|s| p.test(game_data, s, cx.types, cx.tags)),
+            Requirement::AllOf(l) => l.iter().all(|r| r.test(game_data, cx, level, random)),
+            Requirement::AnyOf(l) => l.iter().any(|r| r.test(game_data, cx, level, random)),
+            Requirement::Inverted(r) => !r.test(game_data, cx, level, random),
             Requirement::RandomChance(c) => random.next_float() < c.calculate(level),
             Requirement::WeatherCheck {
                 raining,
@@ -279,15 +280,16 @@ impl Requirement {
                     && blocks
                         .as_deref()
                         .is_none_or(|b| match HolderSetRef::parse(b) {
-                            HolderSetRef::Tag(tag) => crate::player::play::game_data()
-                                .is_some_and(|d| d.block_in_tag(block.block().0, &tag)),
+                            HolderSetRef::Tag(tag) => {
+                                game_data.is_some_and(|d| d.block_in_tag(block.block().0, &tag))
+                            }
                             HolderSetRef::Id(id) => block.block().name() == id,
                         })
             }),
             Requirement::EnchantmentActive(active) => cx.enchantment_active == Some(*active),
             Requirement::MatchBlock(blocks, properties) => cx.block_state.is_some_and(|s| {
                 blocks.as_ref().is_none_or(|entries| {
-                    crate::player::play::game_data().is_some_and(|d| {
+                    game_data.is_some_and(|d| {
                         entries.iter().any(|e| {
                             d.holder_set("minecraft:block", e)
                                 .contains(&u32::from(s.block().0))
@@ -297,9 +299,8 @@ impl Requirement {
                     .iter()
                     .all(|(k, m)| s.value_by_name(k).is_some_and(|v| m.matches(v)))
             }),
-            Requirement::Reference(id) => {
-                Self::referenced(id).is_some_and(|r| r.test(cx, level, random))
-            }
+            Requirement::Reference(id) => Self::referenced(game_data, id)
+                .is_some_and(|r| r.test(game_data, cx, level, random)),
             // `table_bonus` and `match_tool` need the tool: item contexts only.
             Requirement::TableBonus(..) | Requirement::MatchTool(_) | Requirement::Unsupported => {
                 false
@@ -320,14 +321,17 @@ impl Requirement {
 
     /// The requirement of a data pack predicate (a list is `all_of`); `None` for an unknown
     /// one or one nested too deep (a cycle).
-    fn referenced(id: &str) -> Option<Requirement> {
+    fn referenced(
+        game_data: Option<&crate::player::play::GameData>,
+        id: &str,
+    ) -> Option<Requirement> {
         thread_local! {
             static DEPTH: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
         }
         if DEPTH.get() >= 64 {
             return None;
         }
-        let data = crate::player::play::game_data()?;
+        let data = game_data?;
         let json = data.loot.predicate_json(id)?;
         DEPTH.set(DEPTH.get().saturating_add(1));
         let r = match json {
@@ -341,6 +345,7 @@ impl Requirement {
     /// The test in an item context (`Enchantment.itemContext`: only the tool is known).
     pub(super) fn test_item(
         &self,
+        data: Option<&crate::player::play::GameData>,
         tool: Option<&ItemStack>,
         level: i32,
         random: &mut dyn FloatRandom,
@@ -349,20 +354,19 @@ impl Requirement {
             Requirement::MatchTool(items) => tool.is_some_and(|t| {
                 !t.is_empty()
                     && items.iter().any(|entry| match HolderSetRef::parse(entry) {
-                        HolderSetRef::Tag(tag) => crate::player::play::game_data()
-                            .is_some_and(|d| d.item_in_tag(t.item, &tag)),
+                        HolderSetRef::Tag(tag) => data.is_some_and(|d| d.item_in_tag(t.item, &tag)),
                         HolderSetRef::Id(id) => crate::item::item_id(t).name() == id,
                     })
             }),
-            Requirement::AllOf(l) => l.iter().all(|r| r.test_item(tool, level, random)),
-            Requirement::AnyOf(l) => l.iter().any(|r| r.test_item(tool, level, random)),
-            Requirement::Inverted(r) => !r.test_item(tool, level, random),
+            Requirement::AllOf(l) => l.iter().all(|r| r.test_item(data, tool, level, random)),
+            Requirement::AnyOf(l) => l.iter().any(|r| r.test_item(data, tool, level, random)),
+            Requirement::Inverted(r) => !r.test_item(data, tool, level, random),
             Requirement::RandomChance(c) => random.next_float() < c.calculate(level),
             Requirement::Reference(id) => {
-                Self::referenced(id).is_some_and(|r| r.test_item(tool, level, random))
+                Self::referenced(data, id).is_some_and(|r| r.test_item(data, tool, level, random))
             }
             Requirement::TableBonus(enchantment, chances) => {
-                let tool_level = match (tool, crate::player::play::game_data()) {
+                let tool_level = match (tool, data) {
                     (Some(t), Some(d)) => d.enchantment_level(t, enchantment),
                     _ => 0,
                 };

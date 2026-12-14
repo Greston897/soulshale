@@ -41,17 +41,17 @@ impl Tag {
 
     /// Whether `block` is in the tag.
     #[inline]
-    pub fn contains(&self, block: BlockId) -> bool {
-        crate::player::play::with_game_data(|d| match d {
+    pub fn contains(&self, data: Option<&crate::player::play::GameData>, block: BlockId) -> bool {
+        match data {
             Some(d) => self.contains_in(&d.tags, block),
             None => self.built_in.binary_search(&block.0).is_ok(),
-        })
+        }
     }
 
     /// Whether the block of `state` is in the tag (`BlockState.is(TagKey)`).
     #[inline]
-    pub fn has(&self, state: BlockState) -> bool {
-        self.contains(state.block())
+    pub fn has(&self, data: Option<&crate::player::play::GameData>, state: BlockState) -> bool {
+        self.contains(data, state.block())
     }
 }
 

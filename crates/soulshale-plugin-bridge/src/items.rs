@@ -500,8 +500,7 @@ impl ItemsGlobal for Services {
         seed: i64,
     ) -> Result<Handle> {
         let item = self.stacks.get(stack)?;
-        let data = soulshale_game::player::play::game_data()
-            .ok_or_else(|| Error::new(status::WRONG_PHASE, "no game data"))?;
+        let data = self.game_data()?;
         let mut random = soulshale_base::random::LegacyRandom::new(seed);
         let enchanted = soulshale_game::enchant::enchant_with_levels(
             &data.enchanting,
@@ -520,6 +519,8 @@ impl ItemsGlobal for Services {
         amount: i32,
         infinite: bool,
     ) -> Result<Handle> {
+        let game_data_arc = self.game_data().ok();
+        let game_data = game_data_arc.as_deref();
         let mut item = self.stacks.get(stack)?;
         // `hurtAndBreak` draws from the level's random; any random gives Vanilla's odds.
         let seed = soulshale_platform::time::wall()
@@ -528,7 +529,8 @@ impl ItemsGlobal for Services {
                 i64::from(d.subsec_nanos()) ^ i64::try_from(d.as_secs()).unwrap_or(0)
             });
         let mut random = soulshale_base::random::LegacyRandom::new(seed);
-        let change = soulshale_game::durability::change(&item, amount, infinite, &mut random);
+        let change =
+            soulshale_game::durability::change(game_data, &item, amount, infinite, &mut random);
         if change != 0 {
             let damage = soulshale_game::item::damage(&item).saturating_add(change);
             soulshale_game::durability::apply(&mut item, damage);
@@ -538,8 +540,7 @@ impl ItemsGlobal for Services {
 
     fn fuel_ticks(&self, _caller: &Caller<'_>, stack: Handle) -> Result<i32> {
         let item = self.stacks.get(stack)?;
-        let data = soulshale_game::player::play::game_data()
-            .ok_or_else(|| Error::new(status::WRONG_PHASE, "no game data"))?;
+        let data = self.game_data()?;
         Ok(data.recipes.fuel(&item, false).map_or(0, |f| f.burn_time))
     }
 

@@ -233,6 +233,7 @@ pub fn tick(t: &mut Tick<'_, '_>, s: &mut UseSpell) {
             spell::WOLOLO => wololo(t),
             spell::DISAPPEAR => {
                 effects::living::add_to_mob(
+                    t.level.game_data(),
                     t.mob(),
                     EffectInstance::new(MobEffect::INVISIBILITY, 1200, 0),
                 );
@@ -275,7 +276,7 @@ fn summon_vexes(t: &mut Tick<'_, '_>) {
         let seed = crate::mob::new_entity_seed();
         let mut vex = MobData::new(Kind::Vex, seed);
         let mut ctx = SpawnContext::at(t.level, pos, SpawnReason::MobSummoned);
-        kinds::finalize_spawn(&mut vex, &mut ctx, t.env.random);
+        kinds::finalize_spawn(t.level.game_data(), &mut vex, &mut ctx, t.env.random);
         let life = 20 * (30 + t.mob().random.next_int_bounded(90));
         let s = st_mut(&mut vex);
         s.owner = owner_uuid;

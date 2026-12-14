@@ -288,6 +288,7 @@ pub(super) fn move_to(w: &mut PluginWorld<'_>, mob: u128, to: [f64; 3], speed: f
 
 /// `entity_attack`: `Mob.doHurtTarget` with the swing of the main hand.
 pub(super) fn attack(w: &mut PluginWorld<'_>, mob: u128, target: u128) -> Result<bool> {
+    let w_data = crate::game_data_of(&*w);
     let id = mob_id(w.0.entities(), mob)?;
     let target = any_entity(w.0.entities(), target)?;
     let dimension = w.0.dimension().to_owned();
@@ -305,7 +306,7 @@ pub(super) fn attack(w: &mut PluginWorld<'_>, mob: u128, target: u128) -> Result
                 return false;
             }
             soulshale_game::mob::brain::behavior::swing(&mut t, false);
-            t.exists() && soulshale_game::mob::combat::mob_attack(&mut t, target)
+            t.exists() && soulshale_game::mob::combat::mob_attack(w_data.as_deref(), &mut t, target)
         }),
     )
 }

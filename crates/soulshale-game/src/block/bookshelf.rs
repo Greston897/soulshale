@@ -64,8 +64,8 @@ impl Bookshelf {
 }
 
 /// `acceptsItemType`: `#bookshelf_books`.
-pub fn accepts(stack: &ItemStack) -> bool {
-    crate::player::play::game_data().is_some_and(|d| {
+pub fn accepts(data: Option<&crate::player::play::GameData>, stack: &ItemStack) -> bool {
+    data.is_some_and(|d| {
         d.tags
             .item(stack.item, soulshale_data::tags::item::BOOKSHELF_BOOKS)
     })
@@ -141,7 +141,7 @@ fn use_item_on(
     ) {
         return ItemInteraction::Pass;
     }
-    if !accepts(stack) {
+    if !accepts(level.game_data(), stack) {
         return ItemInteraction::TryWithEmptyHand;
     }
     let Some(slot) = hit_slot(ctx.face, facing(state), pos, ctx.hit) else {
@@ -201,7 +201,7 @@ fn use_without_item(
 
 /// `setItem`: accepted books go in (and update the state); an empty stack removes.
 pub fn set_item(level: &mut Level, pos: BlockPos, slot: usize, stack: ItemStack) {
-    if accepts(&stack) {
+    if accepts(level.game_data(), &stack) {
         if let Some(BlockEntity::ChiseledBookshelf(b)) = level.block_entity_mut(pos)
             && let Some(target) = b.items.get_mut(slot)
         {

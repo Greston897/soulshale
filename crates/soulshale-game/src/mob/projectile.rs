@@ -207,6 +207,7 @@ pub fn shoot(
 /// cancelled the shot.
 #[allow(clippy::too_many_arguments, reason = "split borrows of world state")]
 pub fn shoot_arrow(
+    game_data: Option<&crate::player::play::GameData>,
     ents: &mut Entities,
     level: Option<&Level>,
     network_ids: &soulshale_world::entity::NetworkIds,
@@ -230,7 +231,7 @@ pub fn shoot_arrow(
     data.weapon = weapon.cloned();
     if let Some(w) = weapon {
         // Flame (`onProjectileSpawned`); Power and Punch apply at the hit.
-        if super::attack::combat_data()
+        if super::attack::combat_data(game_data)
             .enchants
             .projectile_ignite(w)
             .is_some()
@@ -253,7 +254,7 @@ pub fn shoot_arrow(
     }
     let id = ents.spawn_arrow(new, data);
     ents.launched(level, id, owner);
-    queue_projectile_spawned(ents, id, ammo, weapon);
+    queue_projectile_spawned(game_data, ents, id, ammo, weapon);
     Some(id)
 }
 
@@ -282,7 +283,8 @@ pub fn skeleton_shoot(t: &mut Tick<'_, '_>, target: EntityId, power: f32) {
         };
         let is_arrow = |s: &crate::item::ItemStack| {
             !s.is_empty()
-                && crate::player::play::game_data()
+                && t.level
+                    .game_data()
                     .is_some_and(|d| d.tags.item(s.item, soulshale_data::tags::item::ARROWS))
         };
         let ammo = if is_arrow(off) {
@@ -320,8 +322,11 @@ pub fn skeleton_shoot(t: &mut Tick<'_, '_>, target: EntityId, power: f32) {
     };
     // The `AbstractArrow` constructor with the weapon: its Piercing level.
     let weapon = (!weapon.is_empty()).then_some(weapon);
-    let pierce = match (&weapon, crate::player::play::game_data()) {
-        (Some(w), Some(d)) => d.enchants.piercing_count(w, &item, t.env.random),
+    let pierce = match (&weapon, t.level.game_data()) {
+        (Some(w), Some(d)) => {
+            d.enchants
+                .piercing_count(t.level.game_data(), w, &item, t.env.random)
+        }
         _ => 0,
     };
     let base_damage =
@@ -349,7 +354,7 @@ pub fn skeleton_shoot(t: &mut Tick<'_, '_>, target: EntityId, power: f32) {
     data.pierce_level = u8::try_from(pierce.clamp(0, 127)).unwrap_or(0);
     if let Some(w) = &weapon {
         // Flame (`onProjectileSpawned`); Power and Punch apply at the hit.
-        if super::attack::combat_data()
+        if super::attack::combat_data(t.level.game_data())
             .enchants
             .projectile_ignite(w)
             .is_some()
@@ -374,7 +379,7 @@ pub fn skeleton_shoot(t: &mut Tick<'_, '_>, target: EntityId, power: f32) {
     let arrow = t.ents.spawn_arrow(new, data);
     t.ents.launched(Some(t.level), arrow, Some(id));
     let weapon = t.ents.arrow(arrow).and_then(|a| a.weapon.clone());
-    queue_projectile_spawned(t.ents, arrow, &ammo, weapon.as_ref());
+    queue_projectile_spawned(t.level.game_data(), t.ents, arrow, &ammo, weapon.as_ref());
     run_projectile_spawned(t.level, t.ents, t.env, t.cx);
     let m = t.mob();
     let pitch = 1.0 / (m.random.next_float() * 0.4 + 0.8);
@@ -947,7 +952,7 @@ fn weapon_hit_values(
     target: EntityId,
     base_damage: f64,
 ) -> (f64, f32) {
-    let combat = super::attack::combat_data();
+    let combat = super::attack::combat_data(env.data);
     let (enchants, tags): (
         &crate::enchant::Enchantments,
         &dyn crate::predicate::EntityTags,
@@ -959,8 +964,8 @@ fn weapon_hit_values(
     let cx = crate::enchant::EnchantContext {
         types: env.types,
         tags,
-        this: super::attack::facts(ents, target),
-        attacker: super::attack::facts(ents, owner),
+        this: super::attack::facts(env.data, ents, target),
+        attacker: super::attack::facts(env.data, ents, owner),
         direct_attacker: Some(arrow),
         attacking_player: None,
         source: None,
@@ -970,7 +975,7 @@ fn weapon_hit_values(
         enchantment_active: None,
         block_state: None,
     };
-    let damage = enchants.modify_damage(weapon, &cx, env.random, base_damage as f32);
-    let knockback = enchants.modify_knockback(weapon, &cx, env.random, 0.0);
+    let damage = enchants.modify_damage(env.data, weapon, &cx, env.random, base_damage as f32);
+    let knockback = enchants.modify_knockback(env.data, weapon, &cx, env.random, 0.0);
     (f64::from(damage), knockback)
 }

@@ -201,7 +201,7 @@ pub fn tick_crystal(t: &mut SpecialTick<'_, '_>) {
     if t.level.block(pos).is_air() {
         // `BaseFireBlock.getState`: soul fire on soul fire bases, else fire facing its
         // flammable neighbours.
-        let fire = crate::block::place::base_fire_state(t.level, pos);
+        let fire = crate::block::place::base_fire_state(t.level.game_data(), t.level, pos);
         t.cx.actions
             .push(WorldAction::SetBlock(pos, fire, crate::level::update::ALL));
     }

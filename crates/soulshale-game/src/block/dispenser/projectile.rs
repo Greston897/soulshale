@@ -59,6 +59,7 @@ pub fn spawn_projectile_item(
         // `new Arrow(level, x, y, z, stack, null)` with `pickup = ALLOWED`.
         return level.with_spawn_world(|entities, level, network_ids| {
             crate::mob::projectile::shoot_arrow(
+                level.and_then(crate::level::Level::game_data),
                 entities,
                 level,
                 network_ids,

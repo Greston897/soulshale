@@ -60,13 +60,18 @@ pub fn tame_event(ents: &Entities, animal: EntityId, owner: u128) -> bool {
 
 /// The `tame_animal` trigger of `TamableAnimal.tame(player)` and
 /// `AbstractHorse.tameWithName(player)`.
-pub fn award_tame(ents: &mut Entities, animal: EntityId, player: EntityId) {
+pub fn award_tame(
+    data: Option<&crate::player::play::GameData>,
+    ents: &mut Entities,
+    animal: EntityId,
+    player: EntityId,
+) {
     use crate::advancements::trigger::{Event, TriggerKind};
     use crate::advancements::view;
     if !view::listens(ents, player, TriggerKind::TAME_ANIMAL) {
         return;
     }
-    if let Some(e) = view::snapshot(ents, animal)
+    if let Some(e) = view::snapshot(data, ents, animal)
         && let Some(p) = ents.player_mut(player)
     {
         p.advancements
@@ -531,8 +536,7 @@ fn shear_equipment(
                 .filter(|e| e.can_be_sheared)?
                 .shearing_sound;
             // `PREVENT_ARMOR_CHANGE` (Curse of Binding) keeps it, unless creative.
-            let bound =
-                crate::player::play::game_data().is_some_and(|d| d.prevents_armor_change(s));
+            let bound = env.data.is_some_and(|d| d.prevents_armor_change(s));
             (!s.is_empty() && (!bound || creative)).then(|| (slot, s.clone(), sound))
         });
     let Some((slot, stack, sound)) = found else {
@@ -583,7 +587,7 @@ fn shear_equipment(
         crate::advancements::view::fire(ents, player, sheared, |ents| {
             crate::advancements::trigger::Event::EntityItem(
                 sheared,
-                crate::advancements::view::snapshot(ents, target),
+                crate::advancements::view::snapshot(env.data, ents, target),
                 stack,
             )
         });
@@ -732,8 +736,11 @@ pub fn leash_interact(
 }
 
 /// Whether a block holds leash knots (`#minecraft:fences`).
-pub fn is_knot_block(state: soulshale_data::block::BlockState) -> bool {
-    crate::block::place::tags::FENCES.has(state)
+pub fn is_knot_block(
+    data: Option<&crate::player::play::GameData>,
+    state: soulshale_data::block::BlockState,
+) -> bool {
+    crate::block::place::tags::FENCES.has(data, state)
 }
 
 /// The knot on a fence, created when missing (`LeashFenceKnotEntity.getOrCreateKnot`).
@@ -931,7 +938,7 @@ pub fn tick_leashes(
             k.since_check += 1;
             if k.since_check > 100 {
                 k.since_check = 0;
-                if level.is_loaded(k.pos) && !is_knot_block(level.block(k.pos)) {
+                if level.is_loaded(k.pos) && !is_knot_block(env.data, level.block(k.pos)) {
                     gone.push(id);
                 }
             }
@@ -999,7 +1006,7 @@ fn restore_holder(level: &Level, ents: &mut Entities, leash: super::LeashRef) ->
             .copied()
             .or_else(|| ents.store.by_uuid(uuid)),
         super::LeashRef::Knot(pos) => {
-            if level.is_loaded(pos) && is_knot_block(level.block(pos)) {
+            if level.is_loaded(pos) && is_knot_block(level.game_data(), level.block(pos)) {
                 let uuid = crate::mob::new_entity_uuid();
                 Some(knot_at(ents, level.network_ids(), pos, uuid))
             } else {

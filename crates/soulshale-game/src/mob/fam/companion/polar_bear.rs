@@ -181,7 +181,7 @@ fn alert_adults(t: &mut Tick<'_, '_>, by: EntityId) {
 
 /// The bear's strike ends its standing.
 pub fn do_hurt_target(t: &mut Tick<'_, '_>, target: EntityId) -> Option<bool> {
-    let r = crate::mob::combat::base_mob_attack(t, target);
+    let r = crate::mob::combat::base_mob_attack(t.level.game_data(), t, target);
     set_standing(t, false);
     Some(r)
 }

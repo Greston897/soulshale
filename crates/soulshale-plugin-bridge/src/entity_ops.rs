@@ -231,7 +231,9 @@ pub(super) fn entities_near(
 pub(super) fn entity_nbt(w: &impl ReadWorld, entity: u128) -> Result<Compound> {
     let entities = w.entities()?;
     let id = any_entity(entities, entity)?;
-    let mut nbt = soulshale_command_exec::entity_nbt(entities, id).ok_or(status::NOT_FOUND)?;
+    let mut nbt =
+        soulshale_command_exec::entity_nbt(crate::game_data_of(&*w).as_deref(), entities, id)
+            .ok_or(status::NOT_FOUND)?;
     if let Some(global) = w.global() {
         soulshale_command_exec::command_state::WaypointIcon::save_into(
             &global.parts(),
@@ -266,18 +268,20 @@ pub(super) fn merge_entity_nbt(
     entity: u128,
     nbt: &Compound,
 ) -> Result<()> {
+    let w_data = crate::game_data_of(&*w);
     let entities = w.0.entities_mut();
     let id = any_entity(entities, entity)?;
     if entities.player(id).is_some() {
         return merge_player_data(entities, id, nbt);
     }
-    let old = soulshale_command_exec::entity_nbt(entities, id).ok_or(status::NOT_FOUND)?;
+    let old = soulshale_command_exec::entity_nbt(w_data.as_deref(), entities, id)
+        .ok_or(status::NOT_FOUND)?;
     let mut merged = old.clone();
     soulshale_command_exec::merge_compound(&mut merged, nbt);
     if merged == old {
         return Ok(());
     }
-    soulshale_command_exec::apply_entity_nbt(entities, id, &merged)
+    soulshale_command_exec::apply_entity_nbt(w_data.as_deref(), entities, id, &merged)
         .map_err(|_| status::INVALID_ARGUMENT)
 }
 
@@ -381,6 +385,7 @@ pub(super) fn add_effect(
     amplifier: i32,
     flags: u32,
 ) -> Result<()> {
+    let w_data = crate::game_data_of(&*w);
     use soulshale_game::effect::instance::INFINITE;
     let known = effect_flag::AMBIENT | effect_flag::HIDE_PARTICLES | effect_flag::HIDE_ICON;
     if (duration <= 0 && duration != INFINITE)
@@ -394,7 +399,7 @@ pub(super) fn add_effect(
     let id = any_entity(entities, entity)?;
     let kind = entities.store.get(id).ok_or(status::NOT_FOUND)?.kind();
     if entities.effects(id).is_none()
-        || !soulshale_game::effect::can_be_affected(kind, effect)
+        || !soulshale_game::effect::can_be_affected(w_data.as_deref(), kind, effect)
         || soulshale_game::effect::refuses_all_effects(kind)
     {
         return Err(status::INVALID_ARGUMENT);
@@ -407,7 +412,7 @@ pub(super) fn add_effect(
         flags & effect_flag::HIDE_PARTICLES == 0,
         flags & effect_flag::HIDE_ICON == 0,
     );
-    soulshale_game::effect::living::add_queued_by_plugin(entities, id, instance);
+    soulshale_game::effect::living::add_queued_by_plugin(w_data.as_deref(), entities, id, instance);
     Ok(())
 }
 

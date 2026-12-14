@@ -41,13 +41,14 @@ pub fn ignite_self(t: &mut Tick<'_, '_>, ticks: i32, by: Combuster) {
     let Some(ticks) = crate::hook_events::combust_of(Some(t.level), t.ents, id, ticks, by) else {
         return;
     };
-    if crate::mob::attack::ignite_mob(t.mob(), ticks) {
+    if crate::mob::attack::ignite_mob(t.level.game_data(), t.mob(), ticks) {
         t.core_mut().mark_data_dirty();
     }
 }
 
 /// `igniteForTicks` of `id` set by the entity `by` (Bukkit's `EntityCombustByEntityEvent`).
 pub fn ignite_by(
+    data: Option<&crate::player::play::GameData>,
     ents: &mut crate::entities::Entities,
     id: EntityId,
     ticks: i32,
@@ -55,7 +56,7 @@ pub fn ignite_by(
 ) {
     let by = Combuster::of(ents, by);
     if let Some(ticks) = crate::hook_events::combust_of(None, ents, id, ticks, by) {
-        crate::mob::attack::ignite(ents, id, ticks);
+        crate::mob::attack::ignite(data, ents, id, ticks);
     }
 }
 

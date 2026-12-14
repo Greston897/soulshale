@@ -388,7 +388,7 @@ pub fn on_die(h: &mut Hurt<'_, '_>) {
     let inv = std::mem::take(&mut allay_mut(m).inventory);
     let mut held = m.equipment.get(EquipmentSlot::MainHand).clone();
     // The held item is guaranteed (`dropEquipment`), not by chance, unless it vanishes.
-    if crate::mob::equipment::prevents_drop(&held) {
+    if crate::mob::equipment::prevents_drop(h.level.game_data(), &held) {
         held = ItemStack::default();
     } else {
         m.equipment
@@ -528,7 +528,7 @@ pub fn interact(ix: &mut Interact<'_, '_>) -> Interaction {
     };
     let a = allay(m);
     let held = m.equipment.get(EquipmentSlot::MainHand).clone();
-    let duplicates = crate::player::play::game_data().is_some_and(|d| {
+    let duplicates = ix.level.game_data().is_some_and(|d| {
         d.tags
             .item(ix.stack.item, soulshale_data::tags::item::DUPLICATES_ALLAYS)
     });

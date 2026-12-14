@@ -337,10 +337,10 @@ impl Kind {
     }
 
     /// `#burn_in_daylight` (the built-in lists without data packs).
-    pub fn burns_in_daylight(self) -> bool {
+    pub fn burns_in_daylight(self, game_data: Option<&crate::player::play::GameData>) -> bool {
         use crate::tags::entity_known as has;
         use soulshale_data::tags::entity_type as bit;
-        if let Some(b) = has(self.type_id(), bit::BURN_IN_DAYLIGHT) {
+        if let Some(b) = has(game_data, self.type_id(), bit::BURN_IN_DAYLIGHT) {
             return b;
         }
         if matches!(self, Kind::ZombieHorse | Kind::ZombieNautilus) {
@@ -353,10 +353,10 @@ impl Kind {
     }
 
     /// `#can_breathe_under_water` (the built-in lists without data packs).
-    pub fn breathes_underwater(self) -> bool {
+    pub fn breathes_underwater(self, game_data: Option<&crate::player::play::GameData>) -> bool {
         use crate::tags::entity_known as has;
         use soulshale_data::tags::entity_type as bit;
-        if let Some(b) = has(self.type_id(), bit::CAN_BREATHE_UNDER_WATER) {
+        if let Some(b) = has(game_data, self.type_id(), bit::CAN_BREATHE_UNDER_WATER) {
             return b;
         }
         if !self.classic() {
@@ -374,10 +374,10 @@ impl Kind {
     }
 
     /// `#fall_damage_immune` (the built-in lists without data packs).
-    pub fn fall_damage_immune(self) -> bool {
+    pub fn fall_damage_immune(self, data: Option<&crate::player::play::GameData>) -> bool {
         use crate::tags::entity_known as has;
         use soulshale_data::tags::entity_type as bit;
-        if let Some(b) = has(self.type_id(), bit::FALL_DAMAGE_IMMUNE) {
+        if let Some(b) = has(data, self.type_id(), bit::FALL_DAMAGE_IMMUNE) {
             return b;
         }
         if !self.classic() {
@@ -569,8 +569,12 @@ pub fn classic_sound_variant(kind: Kind) -> u8 {
 }
 
 /// The sound event of a pig, cow or chicken of its sound variant.
-pub fn farm_sound(m: &MobData, sound: DefaultSound) -> &'static str {
-    let set = farm_sound_set(m);
+pub fn farm_sound(
+    data: Option<&crate::player::play::GameData>,
+    m: &MobData,
+    sound: DefaultSound,
+) -> &'static str {
+    let set = farm_sound_set(data, m);
     match sound {
         DefaultSound::Ambient => set[0],
         DefaultSound::Hurt => set[1],
@@ -579,16 +583,19 @@ pub fn farm_sound(m: &MobData, sound: DefaultSound) -> &'static str {
 }
 
 /// `playEatingSound` of a pig: the eat sound of its sound variant.
-pub fn pig_eat_sound(m: &MobData) -> &'static str {
-    farm_sound_set(m)[3]
+pub fn pig_eat_sound(data: Option<&crate::player::play::GameData>, m: &MobData) -> &'static str {
+    farm_sound_set(data, m)[3]
 }
 
-pub fn ambient_sound(m: &mut MobData) -> Option<&'static str> {
+pub fn ambient_sound(
+    data: Option<&crate::player::play::GameData>,
+    m: &mut MobData,
+) -> Option<&'static str> {
     if !m.kind.classic() {
-        return fam::ambient_sound(m);
+        return fam::ambient_sound(data, m);
     }
     if matches!(m.kind, Kind::Pig | Kind::Cow | Kind::Chicken) {
-        return Some(farm_sound(m, DefaultSound::Ambient));
+        return Some(farm_sound(data, m, DefaultSound::Ambient));
     }
     if m.kind == Kind::Enderman && classic::enderman(m).creepy {
         return Some("minecraft:entity.enderman.scream");
@@ -600,6 +607,7 @@ pub fn ambient_sound(m: &mut MobData) -> Option<&'static str> {
 /// parrot draws its imitation chance from the level's `random`, the others are
 /// [`ambient_sound`].
 pub fn ambient_sound_with(
+    data: Option<&crate::player::play::GameData>,
     m: &mut MobData,
     difficulty: crate::survival::rules::Difficulty,
     random: &mut impl soulshale_base::random::RandomSource,
@@ -607,28 +615,28 @@ pub fn ambient_sound_with(
     if m.kind == Kind::Parrot {
         return Some(super::fam::companion::parrot::ambient(difficulty, random));
     }
-    ambient_sound(m)
+    ambient_sound(data, m)
 }
 
 /// `getHurtSound` of a mob.
-pub fn hurt_sound(m: &MobData) -> &'static str {
+pub fn hurt_sound(data: Option<&crate::player::play::GameData>, m: &MobData) -> &'static str {
     if matches!(m.kind, Kind::Pig | Kind::Cow | Kind::Chicken) {
-        farm_sound(m, DefaultSound::Hurt)
+        farm_sound(data, m, DefaultSound::Hurt)
     } else if m.kind.classic() {
         m.kind.hurt_sound()
     } else {
-        fam::hurt_sound(m)
+        fam::hurt_sound(data, m)
     }
 }
 
 /// `getDeathSound` of a mob.
-pub fn death_sound(m: &MobData) -> &'static str {
+pub fn death_sound(data: Option<&crate::player::play::GameData>, m: &MobData) -> &'static str {
     if matches!(m.kind, Kind::Pig | Kind::Cow | Kind::Chicken) {
-        farm_sound(m, DefaultSound::Death)
+        farm_sound(data, m, DefaultSound::Death)
     } else if m.kind.classic() {
         m.kind.death_sound()
     } else {
-        fam::death_sound(m)
+        fam::death_sound(data, m)
     }
 }
 
@@ -789,7 +797,7 @@ pub fn play_ambient_sound(t: &mut Tick<'_, '_>) {
         combat::mob_sound(t.ents, t.env, id, sound);
         return;
     }
-    if let Some(sound) = ambient_sound(t.mob()) {
+    if let Some(sound) = ambient_sound(t.level.game_data(), t.mob()) {
         let id = t.id;
         combat::mob_sound(t.ents, t.env, id, sound);
     }
@@ -1090,20 +1098,26 @@ pub fn after_attack(t: &mut Tick<'_, '_>, target: EntityId) {
     }
     let diff = crate::level::difficulty::at(t.level, t.block_pos()).effective;
     if t.mob().random.next_float() < diff * 0.3 {
-        super::living::ignite_by(t.ents, target, 2 * diff as i32 * 20, Some(t.id));
+        super::living::ignite_by(
+            t.level.game_data(),
+            t.ents,
+            target,
+            2 * diff as i32 * 20,
+            Some(t.id),
+        );
     }
 }
 
 /// `#edible_for_sheep`.
-pub fn edible_for_sheep(state: BlockState) -> bool {
-    crate::block::place::tags::EDIBLE_FOR_SHEEP.has(state)
+pub fn edible_for_sheep(data: Option<&crate::player::play::GameData>, state: BlockState) -> bool {
+    crate::block::place::tags::EDIBLE_FOR_SHEEP.has(data, state)
 }
 
 /// `EatBlockGoal.tick` at the bite: grass becomes dirt, tall grass disappears.
 pub fn eat_block(t: &mut Tick<'_, '_>) {
     let pos = t.block_pos();
     let griefing = t.env.rules.bool(Rule::MOB_GRIEFING);
-    if edible_for_sheep(t.level.block(pos)) {
+    if edible_for_sheep(t.level.game_data(), t.level.block(pos)) {
         if griefing && t.may_change_block(pos, BlockState::AIR) {
             t.cx.actions.push(WorldAction::DestroyBlock(pos, false));
         }

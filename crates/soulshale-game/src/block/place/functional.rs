@@ -27,6 +27,7 @@ use super::{BlockReader, PlaceContext};
     reason = "same signature as its siblings; Vanilla's counterpart may return null"
 )]
 pub(super) fn state_for_placement(
+    game_data: Option<&crate::player::play::GameData>,
     block: BlockId,
     ctx: &PlaceContext,
     level: &dyn BlockReader,
@@ -138,7 +139,7 @@ pub(super) fn state_for_placement(
         K::ShulkerBoxBlock => default.set(FACING, ctx.face),
         K::FireBlock => fire_state(level, pos),
         // `BaseFireBlock.getStateForPlacement` → `BaseFireBlock.getState`.
-        K::SoulFireBlock => base_fire_state(level, pos),
+        K::SoulFireBlock => base_fire_state(game_data, level, pos),
         // No `getStateForPlacement` of their own (`Block.defaultBlockState()`); the test block's
         // mode from the item's block state component is the caller's.
         _ => default,
@@ -147,7 +148,12 @@ pub(super) fn state_for_placement(
 }
 
 /// `canSurvive` of the kinds of this group.
-pub(super) fn can_survive(state: BlockState, pos: BlockPos, level: &dyn BlockReader) -> bool {
+pub(super) fn can_survive(
+    data: Option<&crate::player::play::GameData>,
+    state: BlockState,
+    pos: BlockPos,
+    level: &dyn BlockReader,
+) -> bool {
     use BlockKind as K;
     let below = util::below(pos);
     match state.kind() {
@@ -161,7 +167,7 @@ pub(super) fn can_survive(state: BlockState, pos: BlockPos, level: &dyn BlockRea
         }
         K::PressurePlateBlock | K::WeightedPressurePlateBlock => {
             util::can_support_rigid_block(level, below)
-                || util::can_support_center(level, below, Direction::Up)
+                || util::can_support_center(data, level, below, Direction::Up)
         }
         K::PistonHeadBlock => {
             let Some(facing) = state.get(FACING) else {
@@ -175,12 +181,12 @@ pub(super) fn can_survive(state: BlockState, pos: BlockPos, level: &dyn BlockRea
             util::sturdy(level, below, Direction::Up, Support::Full)
                 || is_valid_fire_location(level, pos)
         }
-        K::SoulFireBlock => tags::SOUL_FIRE_BASE_BLOCKS.has(level.state(below)),
+        K::SoulFireBlock => tags::SOUL_FIRE_BASE_BLOCKS.has(data, level.state(below)),
         K::BubbleColumnBlock => {
             let below_state = level.state(below);
             below_state.is(ids::BUBBLE_COLUMN)
-                || tags::ENABLES_BUBBLE_COLUMN_PUSH_UP.has(below_state)
-                || tags::ENABLES_BUBBLE_COLUMN_DRAG_DOWN.has(below_state)
+                || tags::ENABLES_BUBBLE_COLUMN_PUSH_UP.has(data, below_state)
+                || tags::ENABLES_BUBBLE_COLUMN_DRAG_DOWN.has(data, below_state)
         }
         _ => true,
     }
@@ -349,8 +355,12 @@ fn fire_state(level: &dyn BlockReader, pos: BlockPos) -> BlockState {
 }
 
 /// `BaseFireBlock.getState(level, pos)`: soul fire on soul fire bases, else fire.
-pub(crate) fn base_fire_state(level: &dyn BlockReader, pos: BlockPos) -> BlockState {
-    if tags::SOUL_FIRE_BASE_BLOCKS.has(level.state(util::below(pos))) {
+pub(crate) fn base_fire_state(
+    data: Option<&crate::player::play::GameData>,
+    level: &dyn BlockReader,
+    pos: BlockPos,
+) -> BlockState {
+    if tags::SOUL_FIRE_BASE_BLOCKS.has(data, level.state(util::below(pos))) {
         ids::SOUL_FIRE.default_state()
     } else {
         fire_state(level, pos)
@@ -541,6 +551,7 @@ mod tests {
 
     #[test]
     fn furnace_faces_the_player() {
+        let game_data: Option<&crate::player::play::GameData> = None;
         let (level, pos) = ground();
         for (yaw, facing) in [
             (0.0, "north"),
@@ -553,7 +564,7 @@ mod tests {
         ] {
             let c = ctx(&level, "furnace", pos, Direction::Up, yaw, 30.0);
             assert_state(
-                state_for_placement(&c, &level),
+                state_for_placement(game_data, &c, &level),
                 "furnace",
                 &[("facing", facing), ("lit", "false")],
             );
@@ -562,18 +573,19 @@ mod tests {
 
     #[test]
     fn piston_faces_the_player() {
+        let game_data: Option<&crate::player::play::GameData> = None;
         let (level, pos) = ground();
         // Looking down: the nearest direction is down, the piston faces up.
         let c = ctx(&level, "piston", pos, Direction::Up, 10.0, 80.0);
         assert_state(
-            state_for_placement(&c, &level),
+            state_for_placement(game_data, &c, &level),
             "piston",
             &[("facing", "up"), ("extended", "false")],
         );
         // Looking horizontally south: the piston faces north (towards the player).
         let c = ctx(&level, "sticky_piston", pos, Direction::Up, 0.0, 10.0);
         assert_state(
-            state_for_placement(&c, &level),
+            state_for_placement(game_data, &c, &level),
             "sticky_piston",
             &[("facing", "north")],
         );
@@ -581,10 +593,11 @@ mod tests {
 
     #[test]
     fn observer_faces_away() {
+        let game_data: Option<&crate::player::play::GameData> = None;
         let (level, pos) = ground();
         let c = ctx(&level, "observer", pos, Direction::Up, 0.0, 10.0);
         assert_state(
-            state_for_placement(&c, &level),
+            state_for_placement(game_data, &c, &level),
             "observer",
             &[("facing", "south")],
         );
@@ -592,11 +605,12 @@ mod tests {
 
     #[test]
     fn redstone_wire_connects_to_wire() {
+        let game_data: Option<&crate::player::play::GameData> = None;
         let (mut level, pos) = ground();
         // A lone wire is a cross.
         let c = ctx(&level, "redstone", pos, Direction::Up, 0.0, 60.0);
         assert_state(
-            state_for_placement(&c, &level),
+            state_for_placement(game_data, &c, &level),
             "redstone_wire",
             &[
                 ("north", "side"),
@@ -610,7 +624,7 @@ mod tests {
         level.set_block(BlockPos::new(1, 65, 0), "redstone_wire");
         let c = ctx(&level, "redstone", pos, Direction::Up, 0.0, 60.0);
         assert_state(
-            state_for_placement(&c, &level),
+            state_for_placement(game_data, &c, &level),
             "redstone_wire",
             &[
                 ("north", "none"),
@@ -624,7 +638,7 @@ mod tests {
         level.set_block(BlockPos::new(0, 66, -1), "redstone_wire");
         let c = ctx(&level, "redstone", pos, Direction::Up, 0.0, 60.0);
         assert_state(
-            state_for_placement(&c, &level),
+            state_for_placement(game_data, &c, &level),
             "redstone_wire",
             &[("north", "up"), ("east", "side"), ("south", "none")],
         );
@@ -637,15 +651,16 @@ mod tests {
             0.0,
             60.0,
         );
-        assert_eq!(state_for_placement(&c, &level), None);
+        assert_eq!(state_for_placement(game_data, &c, &level), None);
     }
 
     #[test]
     fn repeater_faces_away_and_locks() {
+        let game_data: Option<&crate::player::play::GameData> = None;
         let (mut level, pos) = ground();
         let c = ctx(&level, "repeater", pos, Direction::Up, 90.0, 60.0);
         assert_state(
-            state_for_placement(&c, &level),
+            state_for_placement(game_data, &c, &level),
             "repeater",
             &[("facing", "east"), ("locked", "false")],
         );
@@ -658,7 +673,7 @@ mod tests {
         level.set(BlockPos::new(0, 65, -1), side);
         let c = ctx(&level, "repeater", pos, Direction::Up, 90.0, 60.0);
         assert_state(
-            state_for_placement(&c, &level),
+            state_for_placement(game_data, &c, &level),
             "repeater",
             &[("facing", "east"), ("locked", "true")],
         );
@@ -666,11 +681,12 @@ mod tests {
 
     #[test]
     fn lamp_lit_by_a_redstone_block() {
+        let game_data: Option<&crate::player::play::GameData> = None;
         let (mut level, pos) = ground();
         level.set_block(BlockPos::new(1, 65, 0), "redstone_block");
         let c = ctx(&level, "redstone_lamp", pos, Direction::Up, 0.0, 60.0);
         assert_state(
-            state_for_placement(&c, &level),
+            state_for_placement(game_data, &c, &level),
             "redstone_lamp",
             &[("lit", "true")],
         );
@@ -683,7 +699,7 @@ mod tests {
             60.0,
         );
         assert_state(
-            state_for_placement(&c, &level),
+            state_for_placement(game_data, &c, &level),
             "redstone_lamp",
             &[("lit", "false")],
         );
@@ -691,22 +707,23 @@ mod tests {
 
     #[test]
     fn hopper_rail_campfire_shulker() {
+        let game_data: Option<&crate::player::play::GameData> = None;
         let (mut level, pos) = ground();
         let c = ctx(&level, "hopper", pos, Direction::Up, 0.0, 60.0);
         assert_state(
-            state_for_placement(&c, &level),
+            state_for_placement(game_data, &c, &level),
             "hopper",
             &[("facing", "down")],
         );
         let c = ctx(&level, "hopper", pos, Direction::East, 0.0, 60.0);
         assert_state(
-            state_for_placement(&c, &level),
+            state_for_placement(game_data, &c, &level),
             "hopper",
             &[("facing", "west")],
         );
         let c = ctx(&level, "rail", pos, Direction::Up, 90.0, 60.0);
         assert_state(
-            state_for_placement(&c, &level),
+            state_for_placement(game_data, &c, &level),
             "rail",
             &[("shape", "east_west")],
         );
@@ -720,7 +737,7 @@ mod tests {
             60.0,
         );
         assert_state(
-            state_for_placement(&c, &level),
+            state_for_placement(game_data, &c, &level),
             "campfire",
             &[
                 ("signal_fire", "true"),
@@ -730,7 +747,7 @@ mod tests {
         );
         let c = ctx(&level, "shulker_box", pos, Direction::South, 0.0, 60.0);
         assert_state(
-            state_for_placement(&c, &level),
+            state_for_placement(game_data, &c, &level),
             "shulker_box",
             &[("facing", "south")],
         );
@@ -738,17 +755,18 @@ mod tests {
 
     #[test]
     fn note_block_instrument_from_neighbours() {
+        let data: Option<&crate::player::play::GameData> = None;
         let (mut level, pos) = ground();
         let c = ctx(&level, "note_block", pos, Direction::Up, 0.0, 60.0);
         assert_state(
-            state_for_placement(&c, &level),
+            state_for_placement(data, &c, &level),
             "note_block",
             &[("instrument", "basedrum")],
         );
         level.set_block(BlockPos::new(0, 66, 0), "zombie_head");
         let c = ctx(&level, "note_block", pos, Direction::Up, 0.0, 60.0);
         assert_state(
-            state_for_placement(&c, &level),
+            state_for_placement(data, &c, &level),
             "note_block",
             &[("instrument", "zombie")],
         );

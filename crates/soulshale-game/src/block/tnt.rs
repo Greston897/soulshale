@@ -58,7 +58,7 @@ fn use_item_on(
         return ItemInteraction::TryWithEmptyHand;
     }
     let allowed = ctx.may_build
-        || crate::player::play::game_data().is_some_and(|data| {
+        || level.game_data().is_some_and(|data| {
             crate::player::play::adventure_allows(
                 &data,
                 Some(level),

@@ -41,7 +41,10 @@ impl FamilyHooks for Hooks {
     fn malus(_kind: Kind) -> &'static MalusTable {
         MALUS
     }
-    fn ambient_sound(m: &mut MobData) -> Option<&'static str> {
+    fn ambient_sound(
+        _data: Option<&crate::player::play::GameData>,
+        m: &mut MobData,
+    ) -> Option<&'static str> {
         if is_sleeping(m) {
             None
         } else if state(m).merchant.trading_player.is_some() {
@@ -84,7 +87,11 @@ impl FamilyHooks for Hooks {
         }
     }
 
-    fn finalize_spawn(m: &mut MobData, ctx: &mut SpawnContext<'_>) {
+    fn finalize_spawn(
+        _data: Option<&crate::player::play::GameData>,
+        m: &mut MobData,
+        ctx: &mut SpawnContext<'_>,
+    ) {
         if ctx.reason == SpawnReason::Breeding {
             set_profession(m, profession::NONE);
         }
@@ -114,7 +121,7 @@ impl FamilyHooks for Hooks {
             let kicked = std::mem::take(&mut vs_mut(t.mob()).kicked_out);
             let state = t.level.block(bed);
             if kicked
-                || !is_villager_bed(state)
+                || !is_villager_bed(t.level.game_data(), state)
                 || crate::block::bed::sleep_height(t.level, state, bed).is_none()
             {
                 stop_sleeping(t);
@@ -262,10 +269,10 @@ impl FamilyHooks for Hooks {
     }
 
     fn wants_to_pick_up(t: &Tick<'_, '_>, stack: &ItemStack) -> bool {
-        wants_to_pick_up(t.mob_ref(), stack)
+        wants_to_pick_up(t.level.game_data(), t.mob_ref(), stack)
     }
 
-    fn save(m: &MobData, out: &mut Compound) {
+    fn save(_data: Option<&crate::player::play::GameData>, m: &MobData, out: &mut Compound) {
         out.insert("Age", m.age);
         out.insert("ForcedAge", m.forced_age);
         out.insert("AgeLocked", m.age_locked);

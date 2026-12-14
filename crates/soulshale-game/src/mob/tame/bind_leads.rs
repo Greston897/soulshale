@@ -13,7 +13,7 @@ pub fn use_lead_on_fence(
     player: EntityId,
     pos: BlockPos,
 ) -> bool {
-    if !is_knot_block(level.block(pos)) {
+    if !is_knot_block(env.data, level.block(pos)) {
         return false;
     }
     bind_player_mobs(ents, Some(level), env, level.network_ids(), player, pos)

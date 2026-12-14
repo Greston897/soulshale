@@ -638,6 +638,8 @@ impl RespawnConfig {
 
 /// What the survival logic reads and writes besides the player.
 pub struct Env<'a> {
+    /// The server's game data (loot tables, recipes, tags); `None` without data packs.
+    pub data: Option<&'a crate::player::play::GameData>,
     pub types: &'a DamageTypes,
     pub facts: &'a BlockFacts,
     pub blocks: &'a dyn BlockAccess,
@@ -683,6 +685,7 @@ impl Env<'_> {
     pub fn with_lend<'b>(&'b mut self, lend: &'b mut PlayerLend<'b>) -> Env<'b> {
         Env {
             types: self.types,
+            data: self.data,
             facts: self.facts,
             blocks: self.blocks,
             rules: self.rules,

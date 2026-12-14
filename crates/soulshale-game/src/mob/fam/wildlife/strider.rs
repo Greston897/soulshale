@@ -78,7 +78,11 @@ pub(super) fn spawn_rules(level: &Level, pos: BlockPos) -> bool {
 }
 
 /// `Strider.finalizeSpawn`: jockeys (a zombified piglin or a baby strider) and babies.
-pub(super) fn finalize_spawn(m: &mut MobData, ctx: &mut SpawnContext<'_>) {
+pub(super) fn finalize_spawn(
+    data: Option<&crate::player::play::GameData>,
+    m: &mut MobData,
+    ctx: &mut SpawnContext<'_>,
+) {
     if m.baby {
         return;
     }
@@ -93,7 +97,7 @@ pub(super) fn finalize_spawn(m: &mut MobData, ctx: &mut SpawnContext<'_>) {
             ride: None,
             ..*ctx
         };
-        kinds::finalize_spawn(&mut rider, &mut inner, &mut m.random);
+        kinds::finalize_spawn(data, &mut rider, &mut inner, &mut m.random);
         rider.equipment.set(
             EquipmentSlot::MainHand,
             equipment::stack("minecraft:warped_fungus_on_a_stick"),
@@ -117,7 +121,7 @@ pub(super) fn finalize_spawn(m: &mut MobData, ctx: &mut SpawnContext<'_>) {
             ride: None,
             ..*ctx
         };
-        kinds::finalize_spawn(&mut rider, &mut inner, &mut m.random);
+        kinds::finalize_spawn(data, &mut rider, &mut inner, &mut m.random);
         ctx.extra.push(ExtraMob {
             mob: rider,
             offset: Vec3::ZERO,
@@ -193,7 +197,7 @@ pub(super) fn after_tick(t: &mut Tick<'_, '_>) {
 
 /// `Strider.mobInteract`: get on a saddled strider, feed it, or saddle it.
 pub(super) fn interact(ix: &mut Interact<'_, '_>) -> Interaction {
-    let food = crate::mob::fam::is_food(Kind::Strider, ix.stack.item);
+    let food = crate::mob::fam::is_food(ix.level.game_data(), Kind::Strider, ix.stack.item);
     let Some(m) = ix.ents.mob(ix.target) else {
         return Interaction::Pass;
     };

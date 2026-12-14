@@ -350,7 +350,9 @@ pub fn in_entity_tag(
     let Some(kind) = t.ents.store.get(id).map(|e| e.kind()) else {
         return false;
     };
-    crate::player::play::game_data().is_some_and(|d| d.tags.entity(kind, tag))
+    t.level
+        .game_data()
+        .is_some_and(|d| d.tags.entity(kind, tag))
 }
 
 /// Whether an entity is a baby (players never are).
@@ -407,9 +409,11 @@ fn tempting(t: &mut Tick<'_, '_>, tag: Option<soulshale_data::tags::ItemTag>) {
                 let stack = pd.inventory.equipment(s);
                 !stack.is_empty()
                     && match tag {
-                        Some(tag) => crate::player::play::game_data()
+                        Some(tag) => t
+                            .level
+                            .game_data()
                             .is_some_and(|d| d.tags.item(stack.item, tag)),
-                        None => crate::mob::animal::is_food(kind, stack.item),
+                        None => crate::mob::animal::is_food(t.level.game_data(), kind, stack.item),
                     }
             });
         if !holds || t.ents.passengers_of(t.id).contains(&id) {

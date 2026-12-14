@@ -845,6 +845,7 @@ impl PathFinder {
     /// level's read view, as Vanilla's `PathNavigationRegion`), never the tick view.
     pub fn find_path(
         &mut self,
+        game_data: Option<&crate::player::play::GameData>,
         blocks: &dyn Blocks,
         mob: &PathMob,
         targets: &[BlockPos],
@@ -867,6 +868,7 @@ impl PathFinder {
                 last: std::cell::Cell::new((0, 0)),
             };
             let path = self.find_path_in(
+                game_data,
                 &cached,
                 Some(&states),
                 Some(&view),
@@ -878,7 +880,16 @@ impl PathFinder {
             world.used = view.used.get();
             path
         } else {
-            self.find_path_in(&cached, Some(&states), None, mob, targets, search, random)
+            self.find_path_in(
+                game_data,
+                &cached,
+                Some(&states),
+                None,
+                mob,
+                targets,
+                search,
+                random,
+            )
         };
         self.world = world;
         self.states = states;
@@ -888,6 +899,7 @@ impl PathFinder {
     #[allow(clippy::too_many_arguments, reason = "split borrows of world state")]
     fn find_path_in(
         &mut self,
+        data: Option<&crate::player::play::GameData>,
         blocks: &dyn Blocks,
         statics: Option<&StateCache>,
         world: Option<&WorldView<'_>>,
@@ -914,12 +926,12 @@ impl PathFinder {
             entity_depth: w,
         };
         let from = match mob.evaluator {
-            Evaluator::Walk => self.start(&eval),
+            Evaluator::Walk => self.start(data, &eval),
             Evaluator::Swim { .. } => {
                 let b = mob.aabb;
                 Some(self.node(floor(b.min_x), floor(b.min_y + 0.5), floor(b.min_z)))
             }
-            Evaluator::Fly => Some(self.fly_start(&eval, random)),
+            Evaluator::Fly => Some(self.fly_start(data, &eval, random)),
             Evaluator::Amphibious { frog, .. } => {
                 if mob.in_water {
                     let b = mob.aabb;
@@ -928,9 +940,9 @@ impl PathFinder {
                     } else {
                         floor(b.min_y + 0.5)
                     };
-                    Some(self.start_node(&eval, floor(b.min_x), y, floor(b.min_z)))
+                    Some(self.start_node(data, &eval, floor(b.min_x), y, floor(b.min_z)))
                 } else {
-                    self.start(&eval)
+                    self.start(data, &eval)
                 }
             }
         }?;
@@ -946,7 +958,7 @@ impl PathFinder {
                 reached: false,
             })
             .collect();
-        let path = self.search(&eval, from, &mut tgts);
+        let path = self.search(data, &eval, from, &mut tgts);
         Some(path)
     }
 
@@ -963,7 +975,13 @@ impl PathFinder {
         best
     }
 
-    fn search(&mut self, eval: &Eval<'_>, from: u32, targets: &mut [Target]) -> Path {
+    fn search(
+        &mut self,
+        data: Option<&crate::player::play::GameData>,
+        eval: &Eval<'_>,
+        from: u32,
+        targets: &mut [Target],
+    ) -> Path {
         let max_len = eval.search.max_path_length;
         let h = self.best_h(from, targets);
         {
@@ -1003,7 +1021,7 @@ impl PathFinder {
             if self.n(current).distance_to(fx, fy, fz) >= max_len {
                 continue;
             }
-            let count_n = self.neighbors(eval, &mut neighbors, current);
+            let count_n = self.neighbors(data, eval, &mut neighbors, current);
             for &neighbor in neighbors.iter().take(count_n) {
                 let (cx, cy, cz) = {
                     let c = self.n(current);

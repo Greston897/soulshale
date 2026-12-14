@@ -606,7 +606,7 @@ fn hit_entity(
 ) -> HitEnd {
     let (id, kind, pos) = (h.id, h.kind, h.pos);
     // `hitTargetOrDeflectSelf`: a breeze turns the arrow back, once in a row.
-    if part.is_none() && super::super::missile::deflects(ents, target, kind) {
+    if part.is_none() && super::super::missile::deflects(env.data, ents, target, kind) {
         if h.a.last_deflected != Some(target) {
             (*h.velocity, *h.rot) = super::super::missile::reverse(
                 ents,
@@ -664,7 +664,7 @@ fn hit_entity(
     // A burning arrow sets the target on fire for 5 seconds before the hurt.
     let fire_before = fire_ticks(ents, target);
     if h.a.fire > 0 {
-        super::super::living::ignite_by(ents, target, 100, Some(id));
+        super::super::living::ignite_by(env.data, ents, target, 100, Some(id));
     }
     let hurt = combat::hurt(level, ents, env, cx, target, source, damage as f32);
     // A perched dragon sets the arrow burning (`AbstractDragonSittingPhase.onHurt`).
@@ -789,7 +789,7 @@ fn hit_living(
     } else {
         crate::effect::cloud::arrow_hit(level, ents, env, cx, target, &h.a.item, owner);
     }
-    arrow_kills(ents, h.a, target);
+    arrow_kills(env.data, ents, h.a, target);
     // `PLAY_ARROW_HIT_SOUND` to a player who shot another player.
     if let Some(owner) = h.a.owner
         && owner != target
@@ -817,7 +817,12 @@ fn hit_living(
 /// `KILLED_BY_ARROW`: a piercing arrow keeps what it killed (`piercedAndKilledEntities`); a
 /// player's arrow fires the trigger with that list on every hit, else with what it hit if
 /// that died.
-fn arrow_kills(ents: &mut Entities, a: &mut ArrowData, target: EntityId) {
+fn arrow_kills(
+    data: Option<&crate::player::play::GameData>,
+    ents: &mut Entities,
+    a: &mut ArrowData,
+    target: EntityId,
+) {
     let dead = ents.mob(target).map_or_else(
         || {
             ents.player(target)
@@ -855,7 +860,8 @@ fn arrow_kills(ents: &mut Entities, a: &mut ArrowData, target: EntityId) {
                 let views = victims
                     .iter()
                     .map(|&(id, kind, pos)| {
-                        view::snapshot(ents, id).map_or_else(|| EntityView::new(kind, pos), |v| *v)
+                        view::snapshot(data, ents, id)
+                            .map_or_else(|| EntityView::new(kind, pos), |v| *v)
                     })
                     .collect();
                 trigger::Event::KilledByArrow(

@@ -144,6 +144,7 @@ pub fn ticks(kind: EntityTypeId) -> bool {
 
 /// Adds a decoration entity with its bounding box (`setPos` of the kind).
 pub fn spawn(
+    data: Option<&crate::player::play::GameData>,
     ents: &mut Entities,
     network_ids: &NetworkIds,
     kind: EntityTypeId,
@@ -155,12 +156,16 @@ pub fn spawn(
     let mut new = NewEntity::new(kind, network_ids.next(), uuid, pos);
     new.rot = rot;
     let id = ents.spawn_decor(new, decor);
-    refresh_box(ents, id);
+    refresh_box(data, ents, id);
     id
 }
 
 /// `recalculateBoundingBox` / `refreshDimensions` after the kind data changed.
-pub fn refresh_box(ents: &mut Entities, id: EntityId) {
+pub fn refresh_box(
+    game_data: Option<&crate::player::play::GameData>,
+    ents: &mut Entities,
+    id: EntityId,
+) {
     let Some(e) = ents.store.get(id) else {
         return;
     };
@@ -171,7 +176,7 @@ pub fn refresh_box(ents: &mut Entities, id: EntityId) {
     };
     match &d.data {
         DecorData::Frame(_) | DecorData::Painting(_) => {
-            let Some(aabb) = hanging::bounding_box(kind, &d.data) else {
+            let Some(aabb) = hanging::bounding_box(game_data, kind, &d.data) else {
                 return;
             };
             if let Some(mut e) = ents.store.get_mut(id) {
@@ -776,7 +781,12 @@ fn kind_keys(kind: EntityTypeId) -> &'static [&'static str] {
 
 /// `/data` and `/summon` on a live decoration: the stored data is read again from `tag` (the
 /// whole compound, as `Entity.load`), the entity keeps its id.
-pub fn apply_nbt(ents: &mut Entities, id: EntityId, tag: &Compound) -> bool {
+pub fn apply_nbt(
+    game_data: Option<&crate::player::play::GameData>,
+    ents: &mut Entities,
+    id: EntityId,
+    tag: &Compound,
+) -> bool {
     let Some(kind) = ents.store.get(id).map(|e| e.kind()) else {
         return false;
     };
@@ -836,7 +846,7 @@ pub fn apply_nbt(ents: &mut Entities, id: EntityId, tag: &Compound) -> bool {
         }
         e.mark_data_dirty();
     }
-    refresh_box(ents, id);
+    refresh_box(game_data, ents, id);
     true
 }
 

@@ -838,6 +838,7 @@ fn board_nearby(
             && ents.vehicle_of(o).is_none()
             && fits
             && !crate::effect::entity_in_tag(
+                env.data,
                 m.kind.type_id(),
                 soulshale_data::tags::entity_type::CANNOT_BE_PUSHED_ONTO_BOATS,
             );

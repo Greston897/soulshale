@@ -45,7 +45,7 @@ impl LootRead for PluginWorld<'_> {
         };
         let this = entity(loot_flag::ENTITY, params.entity)?;
         let killer = entity(loot_flag::KILLER, params.killer)?;
-        let facts = |id| soulshale_game::mob::attack::facts(entities, id);
+        let facts = |id| soulshale_game::mob::attack::facts(Some(&data), entities, id);
         // `ATTACKING_ENTITY` is the killer: its Looting counts.
         let killer_equipment = killer
             .map(|k| soulshale_game::mob::attack::equipment(entities, k))
@@ -99,7 +99,8 @@ impl LootRead for PluginWorld<'_> {
                 world: Some(world),
                 ..ctx
             };
-            data.loot.roll(name, &ctx, &mut rng, &mut stacks);
+            data.loot
+                .roll(Some(&data), name, &ctx, &mut rng, &mut stacks);
         });
         for stack in stacks {
             out(&global.plugin().item_stacks.insert(stack)?);

@@ -403,6 +403,7 @@ impl WorldFactory {
             Arc::clone(&global.roster.network_ids),
             seed,
         );
+        level.set_game_data(Some(global.world.game()));
         self.restore_level(&mut level, global, config, &data, dimension, seed);
         let lent_levels = self.attach_level(&mut level, global, frame, id);
         let survival = crate::survival::WorldSurvival::new(

@@ -210,22 +210,34 @@ impl TagIndex {
     }
 }
 
-/// Whether entity type `kind` is in `tag` of the bound game data; `None` without data packs.
+/// Whether entity type `kind` is in `tag` of the game data `data`; `None` without data packs.
 #[inline]
-pub fn entity_known(kind: EntityTypeId, tag: EntityTypeTag) -> Option<bool> {
-    crate::player::play::with_game_data(|d| d?.tags.entity_known(kind, tag))
+pub fn entity_known(
+    data: Option<&crate::player::play::GameData>,
+    kind: EntityTypeId,
+    tag: EntityTypeTag,
+) -> Option<bool> {
+    data?.tags.entity_known(kind, tag)
 }
 
-/// Whether block `block` is in `tag` of the bound game data; `None` without data packs.
+/// Whether block `block` is in `tag` of the game data `data`; `None` without data packs.
 #[inline]
-pub fn block_known(block: u16, tag: BlockTag) -> Option<bool> {
-    crate::player::play::with_game_data(|d| d?.tags.block_known(block, tag))
+pub fn block_known(
+    data: Option<&crate::player::play::GameData>,
+    block: u16,
+    tag: BlockTag,
+) -> Option<bool> {
+    data?.tags.block_known(block, tag)
 }
 
-/// Whether item `item` is in `tag` of the bound game data; `None` without data packs.
+/// Whether item `item` is in `tag` of the game data `data`; `None` without data packs.
 #[inline]
-pub fn item_known(item: u16, tag: ItemTag) -> Option<bool> {
-    crate::player::play::with_game_data(|d| d?.tags.item_known(item, tag))
+pub fn item_known(
+    data: Option<&crate::player::play::GameData>,
+    item: u16,
+    tag: ItemTag,
+) -> Option<bool> {
+    data?.tags.item_known(item, tag)
 }
 
 #[cfg(test)]

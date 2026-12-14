@@ -492,7 +492,7 @@ pub(super) fn tick(t: &mut Tick<'_, '_>, g: &mut Goal) {
 
 /// `hasControllingPassenger`.
 fn has_controlling_passenger(t: &Tick<'_, '_>) -> bool {
-    crate::mob::has_controlling_passenger(t.ents, t.id)
+    crate::mob::has_controlling_passenger(t.level.game_data(), t.ents, t.id)
 }
 
 /// `Villager.wantsToSpawnGolem(gameTime)`: slept within a day and saw no golem recently.
@@ -654,6 +654,7 @@ fn offer_flower_can_use(t: &mut Tick<'_, '_>, target: &mut Option<EntityId>) -> 
             || !t.ents.mob(id).is_some_and(|m| {
                 m.is_alive()
                     && crate::tags::entity_known(
+                        t.level.game_data(),
                         m.kind.type_id(),
                         soulshale_data::tags::entity_type::CANDIDATE_FOR_IRON_GOLEM_GIFT,
                     )
@@ -695,6 +696,7 @@ fn give_flower(t: &mut Tick<'_, '_>, id: EntityId) {
         return;
     };
     let accepts = crate::tags::entity_known(
+        t.level.game_data(),
         m.kind.type_id(),
         soulshale_data::tags::entity_type::ACCEPTS_IRON_GOLEM_GIFT,
     )

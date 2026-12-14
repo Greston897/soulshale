@@ -299,8 +299,9 @@ fn cooldowns_run_on() {
 /// below) let the hopper sleep; the furnace's next result wakes it.
 #[test]
 fn busy_neighbours_let_it_sleep() {
-    crate::menu::tests::install_data();
+    let data = crate::menu::tests::install_data();
     let mut twin = Twin::new();
+    twin.apply(|l| l.set_game_data(Some(std::sync::Arc::clone(&data))));
     twin.apply(|l| {
         place(l, BELOW, ids::SHULKER_BOX);
         place(l, ABOVE, ids::FURNACE);

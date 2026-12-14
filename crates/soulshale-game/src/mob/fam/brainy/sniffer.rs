@@ -419,7 +419,11 @@ pub fn can_mate(m: &MobData) -> bool {
 
 /// `mobInteract`: feeding with the eating sound.
 pub fn interact(ix: &mut Interact<'_, '_>) -> Interaction {
-    let food = crate::mob::animal::is_food(crate::mob::Kind::Sniffer, ix.stack.item);
+    let food = crate::mob::animal::is_food(
+        ix.level.game_data(),
+        crate::mob::Kind::Sniffer,
+        ix.stack.item,
+    );
     let r = crate::mob::animal::animal_interact_pub(ix);
     if r.consumes() && food && ix.ents.store.get(ix.target).is_some() {
         let pitch = 0.8 + ix.env.random.next_float() * 0.4;

@@ -210,8 +210,7 @@ impl Compute {
 
     /// Queues a background job; see [`Scheduler::spawn_background`].
     pub fn spawn_background(&self, priority: u32, job: impl FnOnce() + Send + 'static) {
-        self.scheduler
-            .spawn_background(priority, Self::with_game_data(job));
+        self.scheduler.spawn_background(priority, Self::boxed(job));
     }
 
     /// Runs `job` at once on a thread of its own at the calling thread's OS priority (inline
@@ -220,7 +219,7 @@ impl Compute {
     /// priority, which gets almost no CPU time on a busy host. Without a thread it becomes a
     /// background job.
     pub fn spawn_prompt(&self, name: &str, job: impl FnOnce() + Send + 'static) {
-        let job = Self::with_game_data(job);
+        let job = Self::boxed(job);
         if self.scheduler.workers() == 0 {
             job();
             return;
@@ -244,17 +243,12 @@ impl Compute {
 
     /// Queues a background job that runs plugin code; see [`Scheduler::spawn_plugin`].
     pub fn spawn_plugin(&self, priority: u32, job: impl FnOnce() + Send + 'static) {
-        self.scheduler
-            .spawn_plugin(priority, Self::with_game_data(job));
+        self.scheduler.spawn_plugin(priority, Self::boxed(job));
     }
 
-    /// `job` with the calling thread's game data bound while it runs.
-    fn with_game_data(job: impl FnOnce() + Send + 'static) -> Job {
-        let game = soulshale_game::player::play::bound_game_data();
-        Box::new(move || {
-            let _game = soulshale_game::player::play::bind_game_data(game);
-            job();
-        })
+    /// `job` as a scheduler job.
+    fn boxed(job: impl FnOnce() + Send + 'static) -> Job {
+        Box::new(job)
     }
 
     /// Runs `job(0)`, …, `job(n - 1)` on [`Compute::phase_threads`] threads (the calling
@@ -346,14 +340,11 @@ impl<'scope> Scope<'scope, '_> {
         self.compute.scheduler.spawn_urgent(job);
     }
 
-    /// Wraps `job` as a job of this scope: counted, its panic kept, the game data bound.
+    /// Wraps `job` as a job of this scope: counted, its panic kept.
     fn wrap(&self, job: impl FnOnce() + Send + 'scope) -> Job {
         self.state.pending.fetch_add(1, Ordering::AcqRel);
         let state = Arc::clone(&self.state);
-        // The job reads the game data of the server that forks.
-        let game = soulshale_game::player::play::bound_game_data();
         let job: Box<dyn FnOnce() + Send + 'scope> = Box::new(move || {
-            let _game = soulshale_game::player::play::bind_game_data(game);
             if let Err(payload) = panic::catch_unwind(AssertUnwindSafe(job)) {
                 let mut slot = state.panic.lock().unwrap_or_else(PoisonError::into_inner);
                 slot.get_or_insert(payload);

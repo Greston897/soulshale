@@ -388,24 +388,38 @@ pub fn entry_id(
 }
 
 /// [`Variants::pick`] of the installed game data (`None` without data packs).
-pub fn pick(v: Variant, ctx: &SpawnContext<'_>, random: &mut LegacyRandom) -> Option<i32> {
-    crate::player::play::game_data()?
-        .variants
-        .pick(v, ctx, random)
+pub fn pick(
+    data: Option<&crate::player::play::GameData>,
+    v: Variant,
+    ctx: &SpawnContext<'_>,
+    random: &mut LegacyRandom,
+) -> Option<i32> {
+    data?.variants.pick(v, ctx, random)
 }
 
 /// [`Variants::random_sound`] of the installed game data; without data packs one of
 /// `built_in` entries.
-pub fn random_sound(v: SoundVariant, random: &mut LegacyRandom, built_in: usize) -> u8 {
-    let n = crate::player::play::game_data()
+pub fn random_sound(
+    data: Option<&crate::player::play::GameData>,
+    v: SoundVariant,
+    random: &mut LegacyRandom,
+    built_in: usize,
+) -> u8 {
+    let n = data
         .and_then(|d| d.variants.sound_count(v))
         .unwrap_or(built_in);
     u8::try_from(random.next_int_bounded(i32::try_from(n).unwrap_or(1))).unwrap_or(0)
 }
 
 /// [`Variants::sound`] of the installed game data (`None` without data packs).
-pub fn sound(v: SoundVariant, index: u8, baby: bool, key: &str) -> Option<&'static str> {
-    crate::player::play::game_data()?
+pub fn sound(
+    data: Option<&crate::player::play::GameData>,
+    v: SoundVariant,
+    index: u8,
+    baby: bool,
+    key: &str,
+) -> Option<&'static str> {
+    data?
         .variants
         .sound(v, index, baby, key)
         .filter(|s| !s.is_empty())

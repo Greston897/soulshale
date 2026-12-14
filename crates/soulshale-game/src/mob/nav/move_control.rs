@@ -211,8 +211,8 @@ pub fn tick_move_control(t: &mut Tick<'_, '_>) {
             let top = shape.iter().map(|b| b[4]).fold(f64::NEG_INFINITY, f64::max);
             let blocked = !shape.is_empty()
                 && p.y < top + f64::from(pos.y)
-                && !tags::DOORS.has(state)
-                && !tags::FENCES.has(state);
+                && !tags::DOORS.has(t.level.game_data(), state)
+                && !tags::FENCES.has(t.level.game_data(), state);
             if yd > step && xd * xd + zd * zd < f64::from(width.max(1.0)) || blocked {
                 t.mob().jump = true;
                 t.mob().move_ctl.operation = Operation::Jumping;

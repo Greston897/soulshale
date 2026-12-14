@@ -113,7 +113,7 @@ pub(super) fn one_shot(t: &mut Tick<'_, '_>, b: &mut Behavior, now: i64) -> bool
             }
             brain(t).set(M::LookTarget, MemValue::Look(Tracker::entity(target, true)));
             swing_for_attack(t);
-            crate::mob::combat::mob_attack(t, target);
+            crate::mob::combat::mob_attack(t.level.game_data(), t, target);
             if alive(t) {
                 brain(t).set_with_expiry(
                     M::AttackCoolingDown,

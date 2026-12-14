@@ -11,6 +11,7 @@ use crate::survival::player::Survival;
 /// The player as the packet handlers see it: eye height of its pose, eyes in water, mining
 /// speed effects. The scenario harness builds its packet-level players' actor with it too.
 pub fn player_actor(
+    data: Option<&crate::player::play::GameData>,
     entity: &EntityRef<'_>,
     game_mode: GameMode,
     survival: &Survival,
@@ -77,7 +78,7 @@ pub fn player_actor(
         mining_fatigue: effects.amplifier(crate::effect::MobEffect::MINING_FATIGUE),
         respawn_here: None,
         leads_mobs: false,
-        ranges: crate::player::play::interaction_ranges(inventory, game_mode),
+        ranges: crate::player::play::interaction_ranges(data, inventory, game_mode),
         own_mining: crate::player::play::own_mining(&effects.modifiers),
         #[allow(
             clippy::cast_possible_truncation,

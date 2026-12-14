@@ -23,6 +23,7 @@ use super::{BlockReader, PlaceContext};
 
 /// `getStateForPlacement` of the kinds of this group (no survival check).
 pub(super) fn state_for_placement(
+    data: Option<&crate::player::play::GameData>,
     block: BlockId,
     ctx: &PlaceContext,
     level: &dyn BlockReader,
@@ -33,11 +34,11 @@ pub(super) fn state_for_placement(
     let state = match block.info().kind {
         K::StairBlock | K::WeatheringCopperStairBlock => stairs(default, ctx, level),
         K::SlabBlock | K::WeatheringCopperSlabBlock => slab(block, ctx, level),
-        K::FenceBlock => fence(block, ctx, level),
-        K::FenceGateBlock => fence_gate(default, ctx, level),
-        K::WallBlock => wall(default, ctx, level),
+        K::FenceBlock => fence(data, block, ctx, level),
+        K::FenceGateBlock => fence_gate(data, default, ctx, level),
+        K::WallBlock => wall(data, default, ctx, level),
         K::IronBarsBlock | K::WeatheringCopperBarsBlock | K::StainedGlassPaneBlock => {
-            bars(default, ctx, level)
+            bars(data, default, ctx, level)
         }
         K::DoorBlock | K::WeatheringCopperDoorBlock => return door(default, ctx, level),
         K::TrapDoorBlock | K::WeatheringCopperTrapDoorBlock => trapdoor(default, ctx, level),
@@ -47,9 +48,11 @@ pub(super) fn state_for_placement(
         K::ChainBlock | K::WeatheringCopperChainBlock => {
             util::waterlogged(default.set(AXIS, ctx.face.axis()), ctx, level)
         }
-        K::CreakingHeartBlock => creaking_heart(default.set(AXIS, ctx.face.axis()), pos, level),
+        K::CreakingHeartBlock => {
+            creaking_heart(data, default.set(AXIS, ctx.face.axis()), pos, level)
+        }
         K::GlazedTerracottaBlock => default.set(FACING, ctx.horizontal_direction().opposite()),
-        K::LadderBlock => return ladder(block, ctx, level),
+        K::LadderBlock => return ladder(data, block, ctx, level),
         K::MossyCarpetBlock => mossy_carpet_updated(default, level, pos, true),
         K::ScaffoldingBlock => {
             let distance = scaffolding_distance(level, pos);
@@ -78,7 +81,7 @@ pub(super) fn state_for_placement(
         K::ChestBlock | K::TrappedChestBlock => chest(default, ctx, level, |s| s.is(block)),
         K::CopperChestBlock | K::WeatheringCopperChestBlock => {
             let state = chest(default, ctx, level, |s| {
-                tags::COPPER_CHESTS.has(s) && s.has_property(CHEST_TYPE)
+                tags::COPPER_CHESTS.has(data, s) && s.has_property(CHEST_TYPE)
             });
             least_oxidized_copper_chest(state, pos, level)
         }
@@ -119,14 +122,14 @@ pub(super) fn state_for_placement(
             for direction in ctx.nearest_looking_directions() {
                 if direction.is_vertical() {
                     let state = default.set(HANGING, direction == Direction::Up);
-                    if lantern_survives(state, pos, level) {
+                    if lantern_survives(data, state, pos, level) {
                         return Some(util::waterlogged(state, ctx, level));
                     }
                 }
             }
             return None;
         }
-        _ => state_for_placement_more(block, ctx, level),
+        _ => state_for_placement_more(data, block, ctx, level),
     };
     Some(state)
 }
@@ -134,6 +137,7 @@ pub(super) fn state_for_placement(
 /// `state_for_placement` of huge mushrooms, leaves, chorus plants, anvils, snowy blocks,
 /// farmland, paths, concrete powder and the plain kinds.
 fn state_for_placement_more(
+    data: Option<&crate::player::play::GameData>,
     block: BlockId,
     ctx: &PlaceContext,
     level: &dyn BlockReader,
@@ -162,15 +166,15 @@ fn state_for_placement_more(
         | K::TintedParticleLeavesBlock
         | K::UntintedParticleLeavesBlock => {
             let state = util::waterlogged(default.set(PERSISTENT, true), ctx, level);
-            leaves_distance(state, pos, level)
+            leaves_distance(data, state, pos, level)
         }
-        K::ChorusPlantBlock => chorus_plant_connections(default, pos, level),
+        K::ChorusPlantBlock => chorus_plant_connections(data, default, pos, level),
         K::AnvilBlock => default.set(FACING, ctx.horizontal_direction().clockwise()),
         K::GrassBlock | K::MyceliumBlock | K::SnowyBlock => {
-            default.set(SNOWY, tags::SNOW.has(level.state(above(pos))))
+            default.set(SNOWY, tags::SNOW.has(data, level.state(above(pos))))
         }
         K::FarmlandBlock => {
-            if farmland_survives(pos, level) {
+            if farmland_survives(data, pos, level) {
                 default
             } else {
                 ids::DIRT.default_state()
@@ -197,7 +201,12 @@ fn state_for_placement_more(
 }
 
 /// `canSurvive` of the kinds of this group.
-pub(super) fn can_survive(state: BlockState, pos: BlockPos, level: &dyn BlockReader) -> bool {
+pub(super) fn can_survive(
+    data: Option<&crate::player::play::GameData>,
+    state: BlockState,
+    pos: BlockPos,
+    level: &dyn BlockReader,
+) -> bool {
     use BlockKind as K;
     match state.kind() {
         K::DoorBlock | K::WeatheringCopperDoorBlock => {
@@ -231,19 +240,19 @@ pub(super) fn can_survive(state: BlockState, pos: BlockPos, level: &dyn BlockRea
         K::SnowLayerBlock => {
             let below_pos = below(pos);
             let below_state = level.state(below_pos);
-            if tags::CANNOT_SUPPORT_SNOW_LAYER.has(below_state) {
+            if tags::CANNOT_SUPPORT_SNOW_LAYER.has(data, below_state) {
                 false
-            } else if tags::SUPPORT_OVERRIDE_SNOW_LAYER.has(below_state) {
+            } else if tags::SUPPORT_OVERRIDE_SNOW_LAYER.has(data, below_state) {
                 true
             } else {
                 util::face_full(below_state.collision_shape(), Direction::Up)
                     || (below_state.is(state.block()) && below_state.get(LAYERS).unwrap_or(0) == 8)
             }
         }
-        K::LanternBlock | K::WeatheringLanternBlock => lantern_survives(state, pos, level),
-        K::ChorusPlantBlock => chorus_plant_survives(state.block(), pos, level),
+        K::LanternBlock | K::WeatheringLanternBlock => lantern_survives(data, state, pos, level),
+        K::ChorusPlantBlock => chorus_plant_survives(data, state.block(), pos, level),
         K::CakeBlock => level.state(below(pos)).is_solid(),
-        K::FarmlandBlock => farmland_survives(pos, level),
+        K::FarmlandBlock => farmland_survives(data, pos, level),
         K::PathBlock => path_survives(pos, level),
         _ => true,
     }
@@ -502,12 +511,18 @@ fn neighbour(level: &dyn BlockReader, pos: BlockPos, direction: Direction) -> (B
 }
 
 /// `FenceBlock.getStateForPlacement`.
-fn fence(block: BlockId, ctx: &PlaceContext, level: &dyn BlockReader) -> BlockState {
-    let wooden = tags::WOODEN_FENCES.contains(block);
+fn fence(
+    data: Option<&crate::player::play::GameData>,
+    block: BlockId,
+    ctx: &PlaceContext,
+    level: &dyn BlockReader,
+) -> BlockState {
+    let wooden = tags::WOODEN_FENCES.contains(data, block);
     let connects = |state: BlockState, face_solid: bool, direction: Direction| {
-        let same_fence = tags::FENCES.has(state) && tags::WOODEN_FENCES.has(state) == wooden;
+        let same_fence =
+            tags::FENCES.has(data, state) && tags::WOODEN_FENCES.has(data, state) == wooden;
         let gate = fence_gate_connects(state, direction);
-        (!util::is_exception_for_connection(state) && face_solid) || same_fence || gate
+        (!util::is_exception_for_connection(data, state) && face_solid) || same_fence || gate
     };
     let mut state = block.default_state();
     for direction in [
@@ -526,7 +541,12 @@ fn fence(block: BlockId, ctx: &PlaceContext, level: &dyn BlockReader) -> BlockSt
 }
 
 /// `IronBarsBlock.getStateForPlacement` (also panes and copper bars).
-fn bars(default: BlockState, ctx: &PlaceContext, level: &dyn BlockReader) -> BlockState {
+fn bars(
+    data: Option<&crate::player::play::GameData>,
+    default: BlockState,
+    ctx: &PlaceContext,
+    level: &dyn BlockReader,
+) -> BlockState {
     let mut state = default;
     for direction in [
         Direction::North,
@@ -535,19 +555,24 @@ fn bars(default: BlockState, ctx: &PlaceContext, level: &dyn BlockReader) -> Blo
         Direction::East,
     ] {
         let (other, sturdy) = neighbour(level, ctx.pos, direction);
-        let attaches = (!util::is_exception_for_connection(other) && sturdy)
+        let attaches = (!util::is_exception_for_connection(data, other) && sturdy)
             || is_bars(other)
-            || tags::WALLS.has(other);
+            || tags::WALLS.has(data, other);
         state = state.set(util::direction_property(direction), attaches);
     }
     util::waterlogged(state, ctx, level)
 }
 
 /// `FenceGateBlock.getStateForPlacement`.
-fn fence_gate(default: BlockState, ctx: &PlaceContext, level: &dyn BlockReader) -> BlockState {
+fn fence_gate(
+    data: Option<&crate::player::play::GameData>,
+    default: BlockState,
+    ctx: &PlaceContext,
+    level: &dyn BlockReader,
+) -> BlockState {
     let pos = ctx.pos;
     let direction = ctx.horizontal_direction();
-    let is_wall = |d: Direction| tags::WALLS.has(level.state(pos.relative(d)));
+    let is_wall = |d: Direction| tags::WALLS.has(data, level.state(pos.relative(d)));
     let in_wall = match direction.axis() {
         util::Axis::Z => is_wall(Direction::West) || is_wall(Direction::East),
         util::Axis::X => is_wall(Direction::North) || is_wall(Direction::South),
@@ -578,11 +603,16 @@ fn wall_test_rect(direction: Direction) -> [f64; 4] {
 const WALL_POST_RECT: [f64; 4] = [7.0 / 16.0, 7.0 / 16.0, 9.0 / 16.0, 9.0 / 16.0];
 
 /// `WallBlock.getStateForPlacement`.
-fn wall(default: BlockState, ctx: &PlaceContext, level: &dyn BlockReader) -> BlockState {
+fn wall(
+    data: Option<&crate::player::play::GameData>,
+    default: BlockState,
+    ctx: &PlaceContext,
+    level: &dyn BlockReader,
+) -> BlockState {
     let pos = ctx.pos;
     let connects = |state: BlockState, face_solid: bool, direction: Direction| {
-        tags::WALLS.has(state)
-            || (!util::is_exception_for_connection(state) && face_solid)
+        tags::WALLS.has(data, state)
+            || (!util::is_exception_for_connection(data, state) && face_solid)
             || is_bars(state)
             || fence_gate_connects(state, direction)
     };
@@ -592,12 +622,17 @@ fn wall(default: BlockState, ctx: &PlaceContext, level: &dyn BlockReader) -> Blo
         connected[i] = connects(other, sturdy, direction.opposite());
     }
     let state = util::waterlogged(default, ctx, level);
-    wall_update_shape(state, level.state(above(pos)), connected)
+    wall_update_shape(data, state, level.state(above(pos)), connected)
 }
 
 /// `WallBlock.updateShape(level, state, topPos, topNeighbour, north, east, south, west)`;
 /// `connected` is in [`HORIZONTAL`] order (north, east, south, west).
-fn wall_update_shape(state: BlockState, top: BlockState, connected: [bool; 4]) -> BlockState {
+fn wall_update_shape(
+    data: Option<&crate::player::play::GameData>,
+    state: BlockState,
+    top: BlockState,
+    connected: [bool; 4],
+) -> BlockState {
     let above_shape = top.collision_shape();
     let covered = |rect: [f64; 4]| util::face_covers(above_shape, Direction::Down, rect);
     let mut state = state;
@@ -639,7 +674,7 @@ fn wall_update_shape(state: BlockState, top: BlockState, connected: [bool; 4]) -
         } else {
             let high_wall = (north == WallSide::Tall && south == WallSide::Tall)
                 || (east == WallSide::Tall && west == WallSide::Tall);
-            !high_wall && (tags::WALL_POST_OVERRIDE.has(top) || covered(WALL_POST_RECT))
+            !high_wall && (tags::WALL_POST_OVERRIDE.has(data, top) || covered(WALL_POST_RECT))
         }
     };
     state.set(UP, raise)
@@ -745,7 +780,12 @@ fn trapdoor(default: BlockState, ctx: &PlaceContext, level: &dyn BlockReader) ->
 }
 
 /// `LadderBlock.getStateForPlacement` (survival checked per direction).
-fn ladder(block: BlockId, ctx: &PlaceContext, level: &dyn BlockReader) -> Option<BlockState> {
+fn ladder(
+    data: Option<&crate::player::play::GameData>,
+    block: BlockId,
+    ctx: &PlaceContext,
+    level: &dyn BlockReader,
+) -> Option<BlockState> {
     if !ctx.replace_clicked {
         let behind = level.state(ctx.pos.relative(ctx.face.opposite()));
         if behind.is(block) && behind.get(FACING) == Some(ctx.face) {
@@ -756,7 +796,7 @@ fn ladder(block: BlockId, ctx: &PlaceContext, level: &dyn BlockReader) -> Option
     for direction in ctx.nearest_looking_directions() {
         if direction.is_horizontal() {
             let state = default.set(FACING, direction.opposite());
-            if can_survive(state, ctx.pos, level) {
+            if can_survive(data, state, ctx.pos, level) {
                 return Some(util::waterlogged(state, ctx, level));
             }
         }
@@ -838,12 +878,14 @@ fn chest_connected_direction(state: BlockState) -> Option<Direction> {
 /// `CopperChestBlock.getFromCopperBlock` with the chest block of the copper block: the chest
 /// joins a single copper chest beside it (`getChestType`) as the least oxidized of the pair.
 pub fn copper_chest_from_block(
+    data: Option<&crate::player::play::GameData>,
     chest: BlockId,
     facing: Direction,
     pos: BlockPos,
     level: &dyn BlockReader,
 ) -> BlockState {
-    let can_connect = |s: BlockState| tags::COPPER_CHESTS.has(s) && s.has_property(CHEST_TYPE);
+    let can_connect =
+        |s: BlockState| tags::COPPER_CHESTS.has(data, s) && s.has_property(CHEST_TYPE);
     let kind = if chest_partner_facing(level, pos, facing.clockwise(), &can_connect) == Some(facing)
     {
         ChestType::Left
@@ -898,14 +940,19 @@ fn least_oxidized_copper_chest(
 // --- Lanterns, leaves, chorus plants, creaking hearts ----------------------------------------
 
 /// `LanternBlock.canSurvive`.
-fn lantern_survives(state: BlockState, pos: BlockPos, level: &dyn BlockReader) -> bool {
+fn lantern_survives(
+    data: Option<&crate::player::play::GameData>,
+    state: BlockState,
+    pos: BlockPos,
+    level: &dyn BlockReader,
+) -> bool {
     // `getConnectedDirection(state).getOpposite()`.
     let direction = if state.flag(HANGING) {
         Direction::Up
     } else {
         Direction::Down
     };
-    util::can_support_center(level, pos.relative(direction), direction.opposite())
+    util::can_support_center(data, level, pos.relative(direction), direction.opposite())
 }
 
 fn is_leaves(state: BlockState) -> bool {
@@ -919,11 +966,16 @@ fn is_leaves(state: BlockState) -> bool {
 }
 
 /// `LeavesBlock.updateDistance`.
-fn leaves_distance(state: BlockState, pos: BlockPos, level: &dyn BlockReader) -> BlockState {
+fn leaves_distance(
+    data: Option<&crate::player::play::GameData>,
+    state: BlockState,
+    pos: BlockPos,
+    level: &dyn BlockReader,
+) -> BlockState {
     let mut distance = 7;
     for direction in Direction::ALL {
         let neighbour = level.state(pos.relative(direction));
-        let at = if tags::PREVENTS_NEARBY_LEAF_DECAY.has(neighbour) {
+        let at = if tags::PREVENTS_NEARBY_LEAF_DECAY.has(data, neighbour) {
             0
         } else if is_leaves(neighbour) {
             neighbour.get(DISTANCE).unwrap_or(0)
@@ -940,6 +992,7 @@ fn leaves_distance(state: BlockState, pos: BlockPos, level: &dyn BlockReader) ->
 
 /// `ChorusPlantBlock.getStateWithConnections`.
 fn chorus_plant_connections(
+    data: Option<&crate::player::play::GameData>,
     state: BlockState,
     pos: BlockPos,
     level: &dyn BlockReader,
@@ -947,7 +1000,10 @@ fn chorus_plant_connections(
     let block = state.block();
     let plant = |s: BlockState| s.is(block) || s.is(ids::CHORUS_FLOWER);
     let down = level.state(below(pos));
-    let mut state = state.set(DOWN, plant(down) || tags::SUPPORTS_CHORUS_PLANT.has(down));
+    let mut state = state.set(
+        DOWN,
+        plant(down) || tags::SUPPORTS_CHORUS_PLANT.has(data, down),
+    );
     for direction in [
         Direction::Up,
         Direction::North,
@@ -964,7 +1020,12 @@ fn chorus_plant_connections(
 }
 
 /// `ChorusPlantBlock.canSurvive`.
-fn chorus_plant_survives(block: BlockId, pos: BlockPos, level: &dyn BlockReader) -> bool {
+fn chorus_plant_survives(
+    data: Option<&crate::player::play::GameData>,
+    block: BlockId,
+    pos: BlockPos,
+    level: &dyn BlockReader,
+) -> bool {
     let below_state = level.state(below(pos));
     let above_or_below = !level.state(above(pos)).is_air() && !below_state.is_air();
     for direction in HORIZONTAL {
@@ -974,18 +1035,23 @@ fn chorus_plant_survives(block: BlockId, pos: BlockPos, level: &dyn BlockReader)
                 return false;
             }
             let under = level.state(below(neighbour_pos));
-            if under.is(block) || tags::SUPPORTS_CHORUS_PLANT.has(under) {
+            if under.is(block) || tags::SUPPORTS_CHORUS_PLANT.has(data, under) {
                 return true;
             }
         }
     }
-    below_state.is(block) || tags::SUPPORTS_CHORUS_PLANT.has(below_state)
+    below_state.is(block) || tags::SUPPORTS_CHORUS_PLANT.has(data, below_state)
 }
 
 /// `CreakingHeartBlock.updateState`. Whether the heart is awake depends on the time of day
 /// (`EnvironmentAttributes.CREAKING_ACTIVE`), which is not known here: a heart between logs is
 /// dormant, [`crate::block::creaking_heart::placement_state`] wakes it at night.
-fn creaking_heart(state: BlockState, pos: BlockPos, level: &dyn BlockReader) -> BlockState {
+fn creaking_heart(
+    data: Option<&crate::player::play::GameData>,
+    state: BlockState,
+    pos: BlockPos,
+    level: &dyn BlockReader,
+) -> BlockState {
     let Some(axis) = state.get(AXIS) else {
         return state;
     };
@@ -993,7 +1059,7 @@ fn creaking_heart(state: BlockState, pos: BlockPos, level: &dyn BlockReader) -> 
         .into_iter()
         .all(|d| {
             let n = level.state(pos.relative(d));
-            tags::PALE_OAK_LOGS.has(n) && n.get(AXIS) == Some(axis)
+            tags::PALE_OAK_LOGS.has(data, n) && n.get(AXIS) == Some(axis)
         });
     if has_logs && state.get(CREAKING_HEART_STATE) == Some(CreakingHeartState::Uprooted) {
         state.set(CREAKING_HEART_STATE, CreakingHeartState::Dormant)
@@ -1005,9 +1071,13 @@ fn creaking_heart(state: BlockState, pos: BlockPos, level: &dyn BlockReader) -> 
 // --- Ground blocks -------------------------------------------------------------------------
 
 /// `FarmlandBlock.canSurvive`.
-fn farmland_survives(pos: BlockPos, level: &dyn BlockReader) -> bool {
+fn farmland_survives(
+    data: Option<&crate::player::play::GameData>,
+    pos: BlockPos,
+    level: &dyn BlockReader,
+) -> bool {
     let above_state = level.state(above(pos));
-    !above_state.is_solid() || tags::MAINTAINS_FARMLAND.has(above_state)
+    !above_state.is_solid() || tags::MAINTAINS_FARMLAND.has(data, above_state)
 }
 
 /// `PathBlock.canSurvive`.

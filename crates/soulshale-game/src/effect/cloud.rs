@@ -274,8 +274,8 @@ fn affect_entities_around(
 ) {
     // `extinguishFire`: `playEntityOnFireExtinguishedSound`, then `clearFire`.
     use soulshale_base::random::RandomSource;
-    let hurts = contents.is_in("minecraft:hurts_water_sensitive_entities");
-    let extinguishes = contents.is_in("minecraft:extinguishes_entities");
+    let hurts = contents.is_in(env.data, "minecraft:hurts_water_sensitive_entities");
+    let extinguishes = contents.is_in(env.data, "minecraft:extinguishes_entities");
     let area = potion_box.inflate(4.0, 2.0, 4.0);
     let mut targets = Vec::new();
     if hurts || extinguishes {
@@ -332,7 +332,7 @@ fn affect_entities_around(
         }
     }
     // `#rehydrates_axolotls`: every axolotl in the box gets 1800 air (`rehydrate`).
-    if !contents.is_in("minecraft:rehydrates_axolotls") {
+    if !contents.is_in(env.data, "minecraft:rehydrates_axolotls") {
         return;
     }
     let mut axolotls = Vec::new();
@@ -361,6 +361,7 @@ fn splash(
     potion_box: Aabb,
     margin: f32,
 ) {
+    let env_data = env.data;
     let scale_all = potion::duration_scale(stack);
     let effects = contents.all_effects();
     let area = potion_box.inflate(4.0, 2.0, 4.0);
@@ -394,6 +395,7 @@ fn splash(
                 };
                 with_host_from(level, ents, env, cx, id, source, |host| {
                     active::apply_instantaneous(
+                        env_data,
                         effect.effect,
                         host,
                         effect.amplifier(),
@@ -647,7 +649,7 @@ pub fn tick(
         }
         let eligible: Vec<EntityId> = targets
             .into_iter()
-            .filter(|&t| pass.eligible(ents, t, radius))
+            .filter(|&t| pass.eligible(env.data, ents, t, radius))
             .collect();
         let uuid = |e: Option<EntityId>| e.and_then(|i| ents.store.get(i)).map_or(0, |e| e.uuid());
         let ids: Vec<(EntityId, u128)> = eligible.iter().map(|&t| (t, uuid(Some(t)))).collect();
@@ -671,7 +673,7 @@ pub fn tick(
         return;
     }
     for target in targets {
-        if pass.eligible(ents, target, radius)
+        if pass.eligible(env.data, ents, target, radius)
             && !pass.affect(level, ents, env, cx, target, &mut radius)
         {
             return;
@@ -693,7 +695,13 @@ struct Pass<'a> {
 impl Pass<'_> {
     /// Whether `target` is one the cloud affects now: not a victim yet, affected by potions and
     /// by one of the effects, and within `radius` horizontally.
-    fn eligible(&self, ents: &Entities, target: EntityId, radius: f32) -> bool {
+    fn eligible(
+        &self,
+        data: Option<&crate::player::play::GameData>,
+        ents: &Entities,
+        target: EntityId,
+        radius: f32,
+    ) -> bool {
         let Some((kind, tp)) = ents.store.get(target).map(|e| (e.kind(), e.pos())) else {
             return false;
         };
@@ -705,7 +713,7 @@ impl Pass<'_> {
             || !self
                 .effects
                 .iter()
-                .any(|e| super::can_be_affected(kind, e.effect))
+                .any(|e| super::can_be_affected(data, kind, e.effect))
         {
             return false;
         }
@@ -724,6 +732,7 @@ impl Pass<'_> {
         target: EntityId,
         radius: &mut f32,
     ) -> bool {
+        let env_data = env.data;
         let id = self.id;
         if let Some(c) = ents.cloud_mut(id) {
             c.victims.push((target, self.age + self.delay));
@@ -735,7 +744,14 @@ impl Pass<'_> {
                     owner: self.owner,
                 };
                 with_host_from(level, ents, env, cx, target, source, |host| {
-                    active::apply_instantaneous(e.effect, host, e.amplifier(), 0.5, source);
+                    active::apply_instantaneous(
+                        env_data,
+                        e.effect,
+                        host,
+                        e.amplifier(),
+                        0.5,
+                        source,
+                    );
                 });
             } else {
                 // The cloud is the source (`addEffect(effect, this)`).

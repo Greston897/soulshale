@@ -118,7 +118,11 @@ pub fn stroll(speed: f64, interval: i32) -> MobGoal {
 
 /// `Raider.finalizeSpawn` and `PatrollingMonster.finalizeSpawn`: the raid flag, captains with
 /// the ominous banner, patrolling for patrol spawns.
-pub fn finalize_spawn(m: &mut MobData, ctx: &mut SpawnContext<'_>) {
+pub fn finalize_spawn(
+    data: Option<&crate::player::play::GameData>,
+    m: &mut MobData,
+    ctx: &mut SpawnContext<'_>,
+) {
     let kind = m.kind;
     st_mut(m).can_join_raid = kind != Kind::Witch || ctx.reason != SpawnReason::Natural;
     let can_be_leader = !matches!(kind, Kind::Witch | Kind::Ravager);
@@ -131,7 +135,7 @@ pub fn finalize_spawn(m: &mut MobData, ctx: &mut SpawnContext<'_>) {
         st_mut(m).patrol_leader = true;
     }
     if st(m).patrol_leader {
-        m.equipment.set(EquipmentSlot::Head, ominous_banner());
+        m.equipment.set(EquipmentSlot::Head, ominous_banner(data));
         m.equipment.set_drop_chance(EquipmentSlot::Head, 2.0);
     }
     if ctx.reason == SpawnReason::Patrol {
@@ -154,13 +158,13 @@ const OMINOUS_BANNER_LAYERS: [(&str, i32); 8] = [
 /// `Raid.getOminousBannerInstance`: a white banner with the ominous patterns (`addIfRegistered`:
 /// patterns the loaded registry lacks are left out) hidden from the tooltip, named "Ominous
 /// Banner", uncommon.
-pub fn ominous_banner() -> ItemStack {
+pub fn ominous_banner(game_data: Option<&crate::player::play::GameData>) -> ItemStack {
     let mut s = equipment::stack("minecraft:white_banner");
     if s.is_empty() {
         return s;
     }
     let reg = &soulshale_data::registry::DATA_COMPONENT_TYPE;
-    if let Some(data) = crate::player::play::game_data() {
+    if let Some(data) = game_data {
         for (name, color) in OMINOUS_BANNER_LAYERS {
             let id = data
                 .banner_patterns
@@ -262,7 +266,11 @@ pub fn register_vindicator(m: &mut MobData) {
 }
 
 /// `Vindicator.finalizeSpawn`: doors and the iron axe.
-pub fn finalize_vindicator(m: &mut MobData, ctx: &mut SpawnContext<'_>) {
+pub fn finalize_vindicator(
+    data: Option<&crate::player::play::GameData>,
+    m: &mut MobData,
+    ctx: &mut SpawnContext<'_>,
+) {
     m.nav.can_open_doors = true;
     // `populateDefaultEquipmentSlots`: raiders of a raid get their axe from the raid buffs.
     if st(m).raid.is_none() {
@@ -271,7 +279,7 @@ pub fn finalize_vindicator(m: &mut MobData, ctx: &mut SpawnContext<'_>) {
             equipment::stack("minecraft:iron_axe"),
         );
     }
-    equipment::populate_default_enchantments(m, ctx.special_multiplier);
+    equipment::populate_default_enchantments(data, m, ctx.special_multiplier);
 }
 
 // --- LongDistancePatrolGoal ------------------------------------------------------------------
@@ -510,6 +518,7 @@ pub fn allied(t: &Tick<'_, '_>, other: EntityId) -> bool {
     t.ents.mob(other).is_some_and(|m| {
         is_illager(own)
             && crate::tags::entity_known(
+                t.level.game_data(),
                 m.kind.type_id(),
                 soulshale_data::tags::entity_type::ILLAGER_FRIENDS,
             )
@@ -722,14 +731,15 @@ pub fn ai_step(t: &mut Tick<'_, '_>) {
 }
 
 /// `ItemStack.matches(stack, Raid.getOminousBannerInstance())`.
-pub fn is_ominous_banner(stack: &ItemStack) -> bool {
-    let banner = ominous_banner();
+pub fn is_ominous_banner(data: Option<&crate::player::play::GameData>, stack: &ItemStack) -> bool {
+    let banner = ominous_banner(data);
     !stack.is_empty() && stack.same_item_same_components(&banner) && stack.count == banner.count
 }
 
 /// `Raider.pickUpItem` (`Pillager.pickUpItem` sends banners here): an ominous banner makes a
 /// raider of a raid without a leader its wave's leader; other items are equipped as usual.
 pub fn pick_up_item(t: &mut Tick<'_, '_>, item: EntityId) -> bool {
+    let level_data = t.level.game_data();
     let Some(stack) = t.ents.item(item).map(|d| d.stack.clone()) else {
         return false;
     };
@@ -739,7 +749,7 @@ pub fn pick_up_item(t: &mut Tick<'_, '_>, item: EntityId) -> bool {
     let has_leader = raid_id
         .and_then(|id| t.ents.raids.get(id))
         .is_some_and(|r| r.leader(wave).is_some());
-    if active && !has_leader && is_ominous_banner(&stack) {
+    if active && !has_leader && is_ominous_banner(level_data, &stack) {
         let current = t.mob_ref().equipment.get(EquipmentSlot::Head).clone();
         let chance = t.mob_ref().equipment.drop_chance(EquipmentSlot::Head);
         if !current.is_empty() && (t.mob().random.next_float() - 0.1).max(0.0) < chance {
@@ -767,7 +777,8 @@ pub fn pick_up_item(t: &mut Tick<'_, '_>, item: EntityId) -> bool {
             raid.leaders.push((wave, me));
         }
         // `Raid.setLeader`: the banner and its drop chance.
-        t.mob().equipment.set(EquipmentSlot::Head, ominous_banner());
+        let banner = ominous_banner(level_data);
+        t.mob().equipment.set(EquipmentSlot::Head, banner);
         t.mob().equipment.set_drop_chance(EquipmentSlot::Head, 2.0);
         st_mut(t.mob()).patrol_leader = true;
         st_mut(t.mob()).patrolling = true;
@@ -776,7 +787,7 @@ pub fn pick_up_item(t: &mut Tick<'_, '_>, item: EntityId) -> bool {
     // `Mob.pickUpItem`.
     let rules = if t.mob_ref().kind == Kind::Pillager {
         equipment::PickupRules {
-            wants: |_, s| crate::item::item_id(s).name().ends_with("_banner"),
+            wants: |_, _, s| crate::item::item_id(s).name().ends_with("_banner"),
             preferred_weapon: Some(soulshale_data::tags::item::PILLAGER_PREFERRED_WEAPONS),
         }
     } else {
@@ -799,7 +810,7 @@ fn cannot_pick_up_banner(t: &Tick<'_, '_>) -> bool {
     if raid.is_over() || !crate::raid::can_be_leader(m.kind) {
         return true;
     }
-    if is_ominous_banner(m.equipment.get(EquipmentSlot::Head)) {
+    if is_ominous_banner(t.level.game_data(), m.equipment.get(EquipmentSlot::Head)) {
         return true;
     }
     raid.leader(st(m).wave)
@@ -821,7 +832,9 @@ pub fn banner_can_use(t: &mut Tick<'_, '_>, banner: &mut Option<EntityId>) -> bo
     let mut found = false;
     for &id in &ids {
         let allowed = t.ents.item(id).is_some_and(|d| {
-            d.pickup_delay <= 0 && !t.cx.discarded.contains(&id) && is_ominous_banner(&d.stack)
+            d.pickup_delay <= 0
+                && !t.cx.discarded.contains(&id)
+                && is_ominous_banner(t.level.game_data(), &d.stack)
         });
         if !allowed {
             continue;
@@ -882,7 +895,7 @@ pub fn banner_tick(t: &mut Tick<'_, '_>, banner: &mut Option<EntityId>) {
 
 /// `hasControllingPassenger`.
 fn has_controlling_passenger(t: &Tick<'_, '_>) -> bool {
-    crate::mob::has_controlling_passenger(t.ents, t.id)
+    crate::mob::has_controlling_passenger(t.level.game_data(), t.ents, t.id)
 }
 
 /// `hasActiveRaid() && !getCurrentRaid().isOver()`: the raid id.

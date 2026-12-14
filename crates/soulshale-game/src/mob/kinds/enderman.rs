@@ -38,6 +38,7 @@ fn stared_at_by(t: &Tick<'_, '_>, player: EntityId) -> bool {
         let head = p.inventory.equipment(crate::item::EquipmentSlot::Head);
         !head.is_empty()
             && crate::mob::fam::wildlife::item_in_tag(
+                t.level.game_data(),
                 head.item,
                 soulshale_data::tags::item::GAZE_DISGUISE_EQUIPMENT,
             )
@@ -136,7 +137,7 @@ fn teleport_to(
     while pos.y > level.min_y() {
         pos = BlockPos::new(pos.x, pos.y - 1, pos.z);
         let state = level.block(pos);
-        if can_teleport_onto(state) {
+        if can_teleport_onto(env.data, state) {
             floor = Some(state);
             break;
         }
@@ -146,7 +147,7 @@ fn teleport_to(
         return false;
     };
     // `checkPositionAndTeleport`.
-    if enderman_avoids(floor) {
+    if enderman_avoids(env.data, floor) {
         return false;
     }
     let dest = Vec3::new(clamped.x, y, clamped.z);
@@ -175,7 +176,7 @@ fn teleport_to(
     for bx in lo.x..=hi.x {
         for by in lo.y..=hi.y {
             for bz in lo.z..=hi.z {
-                if enderman_avoids(level.block(BlockPos::new(bx, by, bz))) {
+                if enderman_avoids(env.data, level.block(BlockPos::new(bx, by, bz))) {
                     return false;
                 }
             }
@@ -249,8 +250,9 @@ fn teleport_to(
 }
 
 /// `#entities_can_teleport_to` (`#blocks_motion`).
-fn can_teleport_onto(state: BlockState) -> bool {
+fn can_teleport_onto(data: Option<&crate::player::play::GameData>, state: BlockState) -> bool {
     crate::tags::block_known(
+        data,
         state.block().0,
         soulshale_data::tags::block::ENTITIES_CAN_TELEPORT_TO,
     )
@@ -258,8 +260,9 @@ fn can_teleport_onto(state: BlockState) -> bool {
 }
 
 /// `#enderman_does_not_teleport_to`: `#dangerous_for_teleportation` and bedrock.
-fn enderman_avoids(state: BlockState) -> bool {
+fn enderman_avoids(data: Option<&crate::player::play::GameData>, state: BlockState) -> bool {
     super::super::spawn::in_block_tag(
+        data,
         state,
         soulshale_data::tags::block::ENDERMAN_DOES_NOT_TELEPORT_TO,
     )
@@ -354,7 +357,7 @@ pub fn enderman_take_block(t: &mut Tick<'_, '_>) {
     let z = soulshale_base::math::floor(p.z - 2.0 + m.random.next_double() * 4.0);
     let pos = BlockPos::new(x, y, z);
     let state = t.level.block(pos);
-    let holdable = crate::player::play::game_data().is_some_and(|d| {
+    let holdable = t.level.game_data().is_some_and(|d| {
         d.tags.block(
             state.block().0,
             soulshale_data::tags::block::ENDERMAN_HOLDABLE,

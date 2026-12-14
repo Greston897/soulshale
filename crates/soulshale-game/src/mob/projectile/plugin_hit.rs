@@ -111,7 +111,9 @@ fn missile_hit(t: &mut MissileTick<'_, '_>, kind: MissileKind, target: EntityId,
             | MissileKind::FireworkRocket
             | MissileKind::Trident
     );
-    if deflecting && crate::mob::missile::deflects(t.ents, target, kind.type_id()) {
+    if deflecting
+        && crate::mob::missile::deflects(t.level.game_data(), t.ents, target, kind.type_id())
+    {
         snowball::deflect(t, target);
         return true;
     }

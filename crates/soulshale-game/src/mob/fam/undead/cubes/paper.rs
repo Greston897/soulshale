@@ -49,7 +49,11 @@ pub fn ignite(t: &mut Tick<'_, '_>, imminent: bool) -> bool {
 /// its sound. False for a baby, a lit cube, an item it cannot swallow or the item it holds.
 pub fn swallow(t: &mut Tick<'_, '_>, stack: &ItemStack) -> bool {
     let m = t.mob_ref();
-    if m.kind != Kind::SulfurCube || m.baby || is_primed(m) || !swallowable(stack) {
+    if m.kind != Kind::SulfurCube
+        || m.baby
+        || is_primed(m)
+        || !swallowable(t.level.game_data(), stack)
+    {
         return false;
     }
     if has_body_item(m) && m.equipment.get(EquipmentSlot::Body).item == stack.item {

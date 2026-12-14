@@ -361,7 +361,7 @@ fn apply_step(
     if step.freeze {
         // `InsideBlockEffectType.FREEZE`.
         player.survival.in_powder_snow = true;
-        if player_can_freeze(player) && !freeze::freeze_locked(entity) {
+        if player_can_freeze(env.data, player) && !freeze::freeze_locked(entity) {
             let s = &mut player.survival;
             s.ticks_frozen = (s.ticks_frozen + 1).min(crate::mob::living::TICKS_TO_FREEZE);
         }
@@ -677,14 +677,22 @@ fn combust(
         Some(ticks)
     };
     if let Some(ticks) = ticks {
-        ignite_for_ticks(player, ticks);
+        ignite_for_ticks(env.data, player, ticks);
     }
 }
 
 /// `igniteForTicks`.
-fn ignite_for_ticks(player: &mut PlayerData, ticks: i32) {
-    let burning =
-        crate::player::play::equipment_attribute(&player.inventory, "minecraft:burning_time", 1.0);
+fn ignite_for_ticks(
+    data: Option<&crate::player::play::GameData>,
+    player: &mut PlayerData,
+    ticks: i32,
+) {
+    let burning = crate::player::play::equipment_attribute(
+        data,
+        &player.inventory,
+        "minecraft:burning_time",
+        1.0,
+    );
     let ticks = crate::mob::attack::burning_ticks(ticks, burning);
     let s = &mut player.survival;
     if s.fire_ticks < ticks {

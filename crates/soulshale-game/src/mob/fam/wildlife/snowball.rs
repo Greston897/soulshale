@@ -201,7 +201,7 @@ pub(super) fn fly(t: &mut MissileTick<'_, '_>) -> Flight {
     }
     // `hitTargetOrDeflectSelf`: a breeze turns it back (once in a row) instead of a hit.
     if let Some((target, _)) = hit
-        && crate::mob::missile::deflects(t.ents, target, kind.type_id())
+        && crate::mob::missile::deflects(t.level.game_data(), t.ents, target, kind.type_id())
     {
         deflect(t, target);
         return Flight::Miss;

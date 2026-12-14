@@ -223,7 +223,7 @@ pub(crate) fn shear(
     // `convertTo(COW, ConversionParams.single(this, false, false))`.
     let seed = crate::mob::new_entity_seed();
     let mut cow = MobData::new(Kind::Cow, seed);
-    crate::mob::conversion::copy_data(m, &mut cow, false, false);
+    crate::mob::conversion::copy_data(env.data, m, &mut cow, false, false);
     let flags = crate::mob::conversion::copied_flags(e.flags(), m);
     let velocity = e.velocity();
     let uuid = crate::mob::new_uuid();

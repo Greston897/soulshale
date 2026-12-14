@@ -824,7 +824,7 @@ impl DragonFight {
             self.dragon_killed = false;
             if let Some(dragon) = self.create_new_dragon(level, env) {
                 let players = self.bar.players().to_vec();
-                crate::mob::animal::award_summoned(&mut level.entities, &players, dragon);
+                crate::mob::animal::award_summoned(env.data, &mut level.entities, &players, dragon);
             }
         } else {
             self.respawn_stage = Some(stage);

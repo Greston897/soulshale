@@ -444,6 +444,7 @@ impl WorldSurvival {
     #[allow(clippy::too_many_arguments, reason = "split borrows of world state")]
     pub(crate) fn env<'a>(
         &'a mut self,
+        data: Option<&'a soulshale_game::player::play::GameData>,
         random: &'a mut LegacyRandom,
         level: &'a LevelState,
         rules: &'a GameRules,
@@ -457,6 +458,7 @@ impl WorldSurvival {
     ) -> Env<'a> {
         Env {
             types: &level.damage_types,
+            data,
             facts: &level.block_facts,
             blocks,
             rules,
@@ -526,6 +528,7 @@ impl WorldSurvival {
             let mut lend = player::PlayerLend::new(Some(world), &mut ents, &hooks, &mut spares);
             {
                 let mut env = self.env(
+                    world.game_data(),
                     &mut random,
                     level,
                     &rules,
@@ -718,6 +721,7 @@ impl WorldSurvival {
                 |name: &str, uuid| crate::scoreboard::display_name(&global.parts(), name, uuid);
             let teams = |holder: &str| crate::scoreboard::entity_team(&global.parts(), holder);
             let mut env = Env {
+                data: level.game_data(),
                 hooks: &hooks,
                 // The entities are lent to `f`: plugins read only the level's blocks here
                 // (a command's dismount: the exit event and the teleport).
@@ -840,7 +844,9 @@ impl WorldSurvival {
         let hooks = crate::plugins::hooks(global, dimension);
         let names = |name: &str, uuid| crate::scoreboard::display_name(&global.parts(), name, uuid);
         let teams = |holder: &str| crate::scoreboard::entity_team(&global.parts(), holder);
+        let game = global.world.game();
         let mut env = Env {
+            data: Some(&*game),
             hooks: &hooks,
             hook_world: soulshale_game::hooks::HookWorld::NONE,
             display_name: &names,

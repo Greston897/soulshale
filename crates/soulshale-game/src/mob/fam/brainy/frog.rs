@@ -328,10 +328,17 @@ fn init_memories(m: &mut MobData, random: &mut impl RandomSource) {
 }
 
 /// `finalizeSpawn`: the variant of the biome, then the jump cooldown.
-pub fn finalize_spawn(m: &mut MobData, ctx: &mut SpawnContext<'_>) {
-    if let Some(v) =
-        crate::mob::variants::pick(crate::mob::variants::Variant::Frog, ctx, &mut m.random)
-    {
+pub fn finalize_spawn(
+    data: Option<&crate::player::play::GameData>,
+    m: &mut MobData,
+    ctx: &mut SpawnContext<'_>,
+) {
+    if let Some(v) = crate::mob::variants::pick(
+        data,
+        crate::mob::variants::Variant::Frog,
+        ctx,
+        &mut m.random,
+    ) {
         state_mut(m).variant = v;
     }
     let mut r = m.random.clone();
@@ -489,7 +496,7 @@ fn set_tadpole_age(t: &mut Tick<'_, '_>, age: i32) {
                 BlockPos::containing(p.x, p.y, p.z)
             });
             let mut ctx = SpawnContext::at(t.level, pos, super::SpawnReason::Conversion);
-            crate::mob::kinds::finalize_spawn(m, &mut ctx, t.env.random);
+            crate::mob::kinds::finalize_spawn(t.level.game_data(), m, &mut ctx, t.env.random);
             m.persistent = true;
             m.baby = false;
             m.age = 0;
@@ -819,7 +826,7 @@ fn eat_entity(t: &mut Tick<'_, '_>) {
         return;
     }
     let target_kind = t.ents.mob(target).map(|m| m.kind);
-    crate::mob::combat::mob_attack(t, target);
+    crate::mob::combat::mob_attack(t.level.game_data(), t, target);
     if !t.exists() {
         return;
     }

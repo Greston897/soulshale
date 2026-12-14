@@ -319,7 +319,7 @@ fn free_at(level: &Level, pos: BlockPos) -> bool {
     let full = state.has(soulshale_data::block::flags::COLLISION_FULL_BLOCK);
     !(full
         && !crate::survival::blocks::never_suffocating(block)
-        && crate::player::play::game_data().is_none_or(|d| {
+        && level.game_data().is_none_or(|d| {
             d.tags
                 .block(block.0, soulshale_data::tags::block::CAUSES_SUFFOCATION)
         }))

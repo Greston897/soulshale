@@ -307,6 +307,9 @@ pub struct Level {
     /// Rules and budgets.
     pub settings: LevelSettings,
     behaviours: Arc<Behaviours>,
+    /// The server's game data (loot tables, recipes, tags), replaced by `/reload`; `None`
+    /// without data packs ([`Level::set_game_data`]).
+    game_data: Option<Arc<crate::player::play::GameData>>,
     network_ids: Arc<NetworkIds>,
     climate: Option<Arc<Climate>>,
     /// The trees saplings grow into.
@@ -537,6 +540,7 @@ impl Level {
             updater: NeighborUpdater::new(settings.max_chained_neighbor_updates),
             settings,
             behaviours,
+            game_data: None,
             network_ids,
             climate: None,
             tree_features: None,
@@ -830,6 +834,29 @@ impl Level {
             _ => self.chunks.biome_chunk(at),
         };
         found.map_or(default, |chunk| stored_biome(&chunk.chunk, pos))
+    }
+
+    /// The server's game data (loot tables, recipes, tags); `None` without data packs.
+    #[inline]
+    pub fn game_data(&self) -> Option<&crate::player::play::GameData> {
+        self.game_data.as_deref()
+    }
+
+    /// The server's game data as a shared handle, for work handed to other threads.
+    pub fn game_data_arc(&self) -> Option<&Arc<crate::player::play::GameData>> {
+        self.game_data.as_ref()
+    }
+
+    /// Installs the server's game data (at start and after `/reload`, before the next tick).
+    pub fn set_game_data(&mut self, data: Option<Arc<crate::player::play::GameData>>) {
+        let same = match (&self.game_data, &data) {
+            (Some(a), Some(b)) => Arc::ptr_eq(a, b),
+            (None, None) => true,
+            _ => false,
+        };
+        if !same {
+            self.game_data = data;
+        }
     }
 
     /// The block behaviours.

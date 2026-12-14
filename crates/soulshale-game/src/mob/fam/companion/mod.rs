@@ -235,9 +235,12 @@ pub fn item_name(stack: &ItemStack) -> &'static str {
 }
 
 /// `stack.is(tag)` for an item tag.
-pub fn in_tag(stack: &ItemStack, tag: soulshale_data::tags::ItemTag) -> bool {
-    !stack.is_empty()
-        && crate::player::play::game_data().is_some_and(|d| d.tags.item(stack.item, tag))
+pub fn in_tag(
+    data: Option<&crate::player::play::GameData>,
+    stack: &ItemStack,
+    tag: soulshale_data::tags::ItemTag,
+) -> bool {
+    !stack.is_empty() && data.is_some_and(|d| d.tags.item(stack.item, tag))
 }
 
 /// The `DyeColor` id of a stack's `dye` component (`DataComponents.DYE`, patched or the
@@ -467,7 +470,10 @@ pub fn bright_enough(level: &Level, pos: BlockPos, reason: SpawnReason) -> bool 
 
 /// Whether the block below is in a block tag (the `*_spawnable_on` tags).
 pub fn below_is(level: &Level, pos: BlockPos, tag: &crate::block::place::tags::Tag) -> bool {
-    tag.has(level.block(BlockPos::new(pos.x, pos.y - 1, pos.z)))
+    tag.has(
+        level.game_data(),
+        level.block(BlockPos::new(pos.x, pos.y - 1, pos.z)),
+    )
 }
 
 impl FamilyHooks for Hooks {
@@ -562,11 +568,14 @@ impl FamilyHooks for Hooks {
         }
     }
 
-    fn ambient_sound(m: &mut MobData) -> Option<&'static str> {
+    fn ambient_sound(
+        game_data: Option<&crate::player::play::GameData>,
+        m: &mut MobData,
+    ) -> Option<&'static str> {
         match m.kind {
             k if is_horse(k) => horse::ambient_sound(m),
-            Kind::Wolf => wolf::ambient_sound(m),
-            Kind::Cat => feline::cat_ambient_sound(m),
+            Kind::Wolf => wolf::ambient_sound(game_data, m),
+            Kind::Cat => feline::cat_ambient_sound(game_data, m),
             Kind::Ocelot => Some("minecraft:entity.ocelot.ambient"),
             Kind::Parrot => Some("minecraft:entity.parrot.ambient"),
             Kind::Fox => fox::ambient_sound(m),
@@ -581,22 +590,22 @@ impl FamilyHooks for Hooks {
         }
     }
 
-    fn hurt_sound(m: &MobData) -> &'static str {
+    fn hurt_sound(game_data: Option<&crate::player::play::GameData>, m: &MobData) -> &'static str {
         match m.kind {
             k if is_horse(k) => horse::hurt_sound(m),
-            Kind::Wolf => wolf::hurt_sound(m),
-            Kind::Cat => feline::cat_sound(m, "hurt"),
+            Kind::Wolf => wolf::hurt_sound(game_data, m),
+            Kind::Cat => feline::cat_sound(game_data, m, "hurt"),
             Kind::Parrot => "minecraft:entity.parrot.hurt",
             Kind::Panda => "minecraft:entity.panda.hurt",
             k => k.default_sound(DefaultSound::Hurt),
         }
     }
 
-    fn death_sound(m: &MobData) -> &'static str {
+    fn death_sound(game_data: Option<&crate::player::play::GameData>, m: &MobData) -> &'static str {
         match m.kind {
             k if is_horse(k) => horse::death_sound(m),
-            Kind::Wolf => wolf::death_sound(m),
-            Kind::Cat => feline::cat_sound(m, "death"),
+            Kind::Wolf => wolf::death_sound(game_data, m),
+            Kind::Cat => feline::cat_sound(game_data, m, "death"),
             k => k.default_sound(DefaultSound::Death),
         }
     }
@@ -672,7 +681,7 @@ impl FamilyHooks for Hooks {
         }
     }
 
-    fn is_food(kind: Kind, item: u16) -> bool {
+    fn is_food(game_data: Option<&crate::player::play::GameData>, kind: Kind, item: u16) -> bool {
         let tag = match kind {
             Kind::Horse | Kind::Donkey | Kind::Mule | Kind::SkeletonHorse => {
                 soulshale_data::tags::item::HORSE_FOOD
@@ -688,7 +697,7 @@ impl FamilyHooks for Hooks {
             Kind::Rabbit => soulshale_data::tags::item::RABBIT_FOOD,
             _ => return false,
         };
-        crate::player::play::game_data().is_some_and(|d| d.tags.item(item, tag))
+        game_data.is_some_and(|d| d.tags.item(item, tag))
     }
 
     fn anger_range(_kind: Kind) -> (i32, i32) {
@@ -724,14 +733,18 @@ impl FamilyHooks for Hooks {
         }
     }
 
-    fn finalize_spawn(m: &mut MobData, ctx: &mut SpawnContext<'_>) {
+    fn finalize_spawn(
+        game_data: Option<&crate::player::play::GameData>,
+        m: &mut MobData,
+        ctx: &mut SpawnContext<'_>,
+    ) {
         match m.kind {
             k if is_horse(k) && !matches!(k, Kind::Llama | Kind::TraderLlama) => {
-                horse::finalize_spawn(m, ctx);
+                horse::finalize_spawn(game_data, m, ctx);
             }
             Kind::Llama | Kind::TraderLlama => llama::finalize_spawn(m, ctx),
-            Kind::Wolf => wolf::finalize_spawn(m, ctx),
-            Kind::Cat | Kind::Ocelot => feline::finalize_spawn(m, ctx),
+            Kind::Wolf => wolf::finalize_spawn(game_data, m, ctx),
+            Kind::Cat | Kind::Ocelot => feline::finalize_spawn(game_data, m, ctx),
             Kind::Parrot => parrot::finalize_spawn(m, ctx),
             Kind::Fox => fox::finalize_spawn(m, ctx),
             Kind::Panda => panda::finalize_spawn(m, ctx),
@@ -875,7 +888,7 @@ impl FamilyHooks for Hooks {
         match t.mob_ref().kind {
             Kind::Fox => {
                 let rules = crate::mob::equipment::PickupRules {
-                    wants: fox::can_hold,
+                    wants: |_, m, s| fox::can_hold(m, s),
                     preferred_weapon: None,
                 };
                 crate::mob::equipment::pick_up_items(t, &rules, Some(fox::pick_up), reach);
@@ -943,6 +956,7 @@ impl FamilyHooks for Hooks {
     }
 
     fn breed_offspring(
+        data: Option<&crate::player::play::GameData>,
         parent: &MobData,
         partner: &MobData,
         child: &mut MobData,
@@ -970,7 +984,7 @@ impl FamilyHooks for Hooks {
                     }
                 }
                 if child.kind == Kind::Wolf {
-                    st_mut(child).sound_variant = wolf::random_sound_variant(random);
+                    st_mut(child).sound_variant = wolf::random_sound_variant(data, random);
                 }
             }
             Kind::Fox => fox::breed_offspring(parent, partner, child, random),
@@ -1000,7 +1014,7 @@ impl FamilyHooks for Hooks {
         }
     }
 
-    fn save(m: &MobData, out: &mut Compound) {
+    fn save(_data: Option<&crate::player::play::GameData>, m: &MobData, out: &mut Compound) {
         save_ageable(m, out);
         if is_horse(m.kind) || m.kind == Kind::Wolf || m.kind == Kind::Panda {
             save_attributes(m, out);
@@ -1203,6 +1217,7 @@ fn climb_powder_snow_can_use(t: &Tick<'_, '_>) -> bool {
     let m = t.mob_ref();
     if !(m.was_in_powder_snow || m.in_powder_snow)
         || !crate::effect::entity_in_tag(
+            t.level.game_data(),
             m.kind.type_id(),
             soulshale_data::tags::entity_type::POWDER_SNOW_WALKABLE_MOBS,
         )

@@ -79,9 +79,11 @@ fn every_kind_has_goals_and_state() {
 
 #[test]
 fn finalize_spawn_equips_weapons() {
+    let data: Option<&crate::player::play::GameData> = None;
     let mut ctx = SpawnContext::simple(Difficulty::Normal, SpawnReason::Natural);
     let mut p = MobData::new(Kind::Pillager, 1);
     super::super::super::kinds::finalize_spawn(
+        data,
         &mut p,
         &mut ctx,
         &mut soulshale_base::random::LegacyRandom::new(1),
@@ -91,6 +93,7 @@ fn finalize_spawn_equips_weapons() {
 
     let mut v = MobData::new(Kind::Vindicator, 2);
     super::super::super::kinds::finalize_spawn(
+        data,
         &mut v,
         &mut ctx,
         &mut soulshale_base::random::LegacyRandom::new(1),
@@ -101,6 +104,7 @@ fn finalize_spawn_equips_weapons() {
 
     let mut x = MobData::new(Kind::Vex, 3);
     super::super::super::kinds::finalize_spawn(
+        data,
         &mut x,
         &mut ctx,
         &mut soulshale_base::random::LegacyRandom::new(1),
@@ -109,6 +113,7 @@ fn finalize_spawn_equips_weapons() {
 
     let mut i = MobData::new(Kind::Illusioner, 4);
     super::super::super::kinds::finalize_spawn(
+        data,
         &mut i,
         &mut ctx,
         &mut soulshale_base::random::LegacyRandom::new(1),
@@ -119,6 +124,7 @@ fn finalize_spawn_equips_weapons() {
 
 #[test]
 fn captains_carry_the_banner() {
+    let data: Option<&crate::player::play::GameData> = None;
     // Some seed rolls the 6 % captain chance.
     let mut found = false;
     // The captain roll draws from the level random, shared by the spawns.
@@ -126,7 +132,7 @@ fn captains_carry_the_banner() {
     for seed in 0..400 {
         let mut p = MobData::new(Kind::Vindicator, seed);
         let mut ctx = SpawnContext::simple(Difficulty::Normal, SpawnReason::Natural);
-        super::super::super::kinds::finalize_spawn(&mut p, &mut ctx, &mut level);
+        super::super::super::kinds::finalize_spawn(data, &mut p, &mut ctx, &mut level);
         if st(&p).patrol_leader {
             let head = p.equipment.get(EquipmentSlot::Head);
             assert_eq!(crate::item::item_id(head).name(), "minecraft:white_banner");
@@ -141,6 +147,7 @@ fn captains_carry_the_banner() {
         let mut w = MobData::new(Kind::Ravager, seed);
         let mut ctx = SpawnContext::simple(Difficulty::Normal, SpawnReason::Natural);
         super::super::super::kinds::finalize_spawn(
+            data,
             &mut w,
             &mut ctx,
             &mut soulshale_base::random::LegacyRandom::new(1),
@@ -151,9 +158,11 @@ fn captains_carry_the_banner() {
 
 #[test]
 fn patrol_spawns_make_patrollers_and_witches_stay_out_of_raids() {
+    let data: Option<&crate::player::play::GameData> = None;
     let mut p = MobData::new(Kind::Pillager, 4);
     let mut ctx = SpawnContext::simple(Difficulty::Hard, SpawnReason::Patrol);
     super::super::super::kinds::finalize_spawn(
+        data,
         &mut p,
         &mut ctx,
         &mut soulshale_base::random::LegacyRandom::new(1),
@@ -163,6 +172,7 @@ fn patrol_spawns_make_patrollers_and_witches_stay_out_of_raids() {
     let mut w = MobData::new(Kind::Witch, 5);
     let mut ctx = SpawnContext::simple(Difficulty::Hard, SpawnReason::Natural);
     super::super::super::kinds::finalize_spawn(
+        data,
         &mut w,
         &mut ctx,
         &mut soulshale_base::random::LegacyRandom::new(1),
@@ -172,6 +182,7 @@ fn patrol_spawns_make_patrollers_and_witches_stay_out_of_raids() {
 
 #[test]
 fn nbt_round_trip() {
+    let data: Option<&crate::player::play::GameData> = None;
     let mut s = MobData::new(Kind::Shulker, 9);
     {
         let x = st_mut(&mut s);
@@ -180,7 +191,7 @@ fn nbt_round_trip() {
         x.color = 5;
     }
     let mut out = Compound::new();
-    Hooks::save(&s, &mut out);
+    Hooks::save(data, &s, &mut out);
     let mut l = MobData::new(Kind::Shulker, 10);
     Hooks::load(&mut l, &out);
     assert_eq!(st(&l).attach_face, 3);
@@ -190,7 +201,7 @@ fn nbt_round_trip() {
     let mut r = MobData::new(Kind::Ravager, 11);
     st_mut(&mut r).roar_tick = 12;
     let mut out = Compound::new();
-    Hooks::save(&r, &mut out);
+    Hooks::save(data, &r, &mut out);
     let mut l = MobData::new(Kind::Ravager, 12);
     Hooks::load(&mut l, &out);
     assert_eq!(st(&l).roar_tick, 12);
@@ -204,7 +215,7 @@ fn nbt_round_trip() {
         x.life_ticks = Some(600);
     }
     let mut out = Compound::new();
-    Hooks::save(&v, &mut out);
+    Hooks::save(data, &v, &mut out);
     let mut l = MobData::new(Kind::Vex, 14);
     Hooks::load(&mut l, &out);
     assert_eq!(st(&l).owner, st(&v).owner);
@@ -219,7 +230,7 @@ fn nbt_round_trip() {
         x.patrolling = true;
     }
     let mut out = Compound::new();
-    Hooks::save(&p, &mut out);
+    Hooks::save(data, &p, &mut out);
     let mut l = MobData::new(Kind::Pillager, 16);
     Hooks::load(&mut l, &out);
     assert_eq!(st(&l).patrol_target, Some(BlockPos::new(-5, 70, 9)));
@@ -335,15 +346,17 @@ fn fireball_flight_and_bullet_shapes() {
 
 #[test]
 fn kind_properties() {
+    let game_data: Option<&crate::player::play::GameData> = None;
+    let data: Option<&crate::player::play::GameData> = None;
     let g = MobData::new(Kind::Ghast, 13);
     assert_eq!(Hooks::sound_volume(Kind::Ghast), 5.0);
     assert_eq!(st(&g).explosion_power, 1);
     assert!(Hooks::fall_damage_immune(Kind::Blaze));
     assert!(Hooks::sensitive_to_water(Kind::Blaze));
     let mut shulker = MobData::new(Kind::Shulker, 1);
-    assert_eq!(Hooks::ambient_sound(&mut shulker), None);
+    assert_eq!(Hooks::ambient_sound(game_data, &mut shulker), None);
     assert_eq!(
-        Hooks::hurt_sound(&shulker),
+        Hooks::hurt_sound(data, &shulker),
         "minecraft:entity.shulker.hurt_closed"
     );
     let mut evoker = MobData::new(Kind::Evoker, 2);
@@ -356,9 +369,10 @@ fn kind_properties() {
 /// wrong byte and drops the connection on `set_equipment`).
 #[test]
 fn ominous_banner_goes_out_decodable() {
+    let data: Option<&crate::player::play::GameData> = None;
     use soulshale_protocol::codec::Encode;
     use soulshale_protocol::packets::play::clientbound::SetEquipment;
-    let banner = super::raider::ominous_banner();
+    let banner = super::raider::ominous_banner(data);
     let reg = &soulshale_data::registry::DATA_COMPONENT_TYPE;
     let display = reg
         .id("minecraft:tooltip_display")

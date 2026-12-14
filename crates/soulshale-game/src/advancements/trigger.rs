@@ -879,24 +879,41 @@ fn center(pos: BlockPos) -> Vec3 {
 
 impl Conditions {
     /// The `player` condition (`EntityPredicate.createContext(player, player)`).
-    fn player_matches(&self, ctx: &TriggerContext<'_>) -> bool {
+    fn player_matches(
+        &self,
+        game_data: Option<&crate::player::play::GameData>,
+        ctx: &TriggerContext<'_>,
+    ) -> bool {
         self.player.as_ref().is_none_or(|c| {
-            c.test(&Context {
-                world: ctx.world,
-                this: Some(ctx.player),
-                origin: Some(ctx.player.pos),
-                block_state: None,
-                tool: None,
-            })
+            c.test(
+                game_data,
+                &Context {
+                    world: ctx.world,
+                    this: Some(ctx.player),
+                    origin: Some(ctx.player.pos),
+                    block_state: None,
+                    tool: None,
+                },
+            )
         })
     }
 
     /// Whether the criterion is met by `event` (`TriggerInstance.matches` and `player`).
-    pub fn matches(&self, event: &Event, ctx: &TriggerContext<'_>) -> bool {
-        self.data_matches(event, ctx) && self.player_matches(ctx)
+    pub fn matches(
+        &self,
+        game_data: Option<&crate::player::play::GameData>,
+        event: &Event,
+        ctx: &TriggerContext<'_>,
+    ) -> bool {
+        self.data_matches(game_data, event, ctx) && self.player_matches(game_data, ctx)
     }
 
-    fn data_matches(&self, event: &Event, ctx: &TriggerContext<'_>) -> bool {
+    fn data_matches(
+        &self,
+        game_data: Option<&crate::player::play::GameData>,
+        event: &Event,
+        ctx: &TriggerContext<'_>,
+    ) -> bool {
         let world = ctx.world;
         let origin = ctx.player.pos;
         // `ItemUsedOnLocationTrigger.trigger`: the state at `pos` is the one when the trigger
@@ -906,39 +923,43 @@ impl Conditions {
                         state: BlockState,
                         tool: Option<&ItemStack>| {
             c.as_ref().is_none_or(|c| {
-                c.test(&Context {
-                    world: &BlockAt { world, pos, state },
-                    this: Some(ctx.player),
-                    origin: Some(center(pos)),
-                    block_state: Some(state),
-                    tool,
-                })
+                c.test(
+                    game_data,
+                    &Context {
+                        world: &BlockAt { world, pos, state },
+                        this: Some(ctx.player),
+                        origin: Some(center(pos)),
+                        block_state: Some(state),
+                        tool,
+                    },
+                )
             })
         };
         // `EntityPredicate.createContext(player, entity)`: the entity at the player's position.
-        let entity_test = |c: &Condition, e: Option<&EntityView<'_>>| test_entity(ctx, c, e);
+        let entity_test =
+            |c: &Condition, e: Option<&EntityView<'_>>| test_entity(game_data, ctx, c, e);
         let entity = |c: &Option<Box<Condition>>, e: Option<&EntityView<'_>>| {
             c.as_ref().is_none_or(|c| entity_test(c, e))
         };
         let item = |p: &Option<Box<ItemPredicate>>, stack: &ItemStack| {
-            p.as_ref().is_none_or(|p| p.test(stack, world))
+            p.as_ref().is_none_or(|p| p.test(game_data, stack, world))
         };
         let ingredients_match = |ingredients: &[ItemPredicate], used: &[ItemStack]| {
             let mut remaining: Vec<&ItemStack> = used.iter().collect();
-            ingredients
-                .iter()
-                .all(|p| match remaining.iter().position(|s| p.test(s, world)) {
+            ingredients.iter().all(|p| {
+                match remaining.iter().position(|s| p.test(game_data, s, world)) {
                     Some(i) => {
                         remaining.remove(i);
                         true
                     }
                     None => false,
-                })
+                }
+            })
         };
         match (&self.data, event) {
             (Data::None, Event::Tick | Event::Location | Event::Player(_)) => true,
             (Data::Inventory { slots, items }, Event::InventoryChanged(changed)) => {
-                inventory_matches(slots, items, changed, ctx)
+                inventory_matches(game_data, slots, items, changed, ctx)
             }
             (
                 Data::Location(c),
@@ -980,16 +1001,18 @@ impl Conditions {
             ) => {
                 killing_blow
                     .as_ref()
-                    .is_none_or(|k| k.matches(source, world, origin))
+                    .is_none_or(|k| k.matches(game_data, source, world, origin))
                     && entity(c, Some(victim))
             }
             (Data::Hurt { damage, entity: c }, Event::PlayerHurtEntity(victim, d)) => {
-                damage.as_ref().is_none_or(|p| p.matches(d, world, origin))
+                damage
+                    .as_ref()
+                    .is_none_or(|p| p.matches(game_data, d, world, origin))
                     && entity(c, Some(victim))
             }
-            (Data::Hurt { damage, .. }, Event::EntityHurtPlayer(d)) => {
-                damage.as_ref().is_none_or(|p| p.matches(d, world, origin))
-            }
+            (Data::Hurt { damage, .. }, Event::EntityHurtPlayer(d)) => damage
+                .as_ref()
+                .is_none_or(|p| p.matches(game_data, d, world, origin)),
             (Data::Enchanted { item: p, levels }, Event::EnchantedItem(stack, spent)) => {
                 item(p, stack) && levels.matches(f64::from(*spent))
             }
@@ -1004,20 +1027,26 @@ impl Conditions {
             (Data::Bounds(levels), Event::ConstructBeacon(n)) => levels.matches(f64::from(*n)),
             (Data::Bounds(distance), Event::UsedEnderEye(sqr)) => distance.matches_sqr(*sqr),
             (Data::Entity(c), Event::Entity(_, e)) => entity(c, Some(e)),
-            _ => self.data_matches_entities(event, ctx),
+            _ => self.data_matches_entities(game_data, event, ctx),
         }
     }
 
     /// `data_matches` for the breeding, curing, item, movement and fishing triggers.
-    fn data_matches_entities(&self, event: &Event, ctx: &TriggerContext<'_>) -> bool {
+    fn data_matches_entities(
+        &self,
+        game_data: Option<&crate::player::play::GameData>,
+        event: &Event,
+        ctx: &TriggerContext<'_>,
+    ) -> bool {
         let world = ctx.world;
         let origin = ctx.player.pos;
-        let entity_test = |c: &Condition, e: Option<&EntityView<'_>>| test_entity(ctx, c, e);
+        let entity_test =
+            |c: &Condition, e: Option<&EntityView<'_>>| test_entity(game_data, ctx, c, e);
         let entity = |c: &Option<Box<Condition>>, e: Option<&EntityView<'_>>| {
             c.as_ref().is_none_or(|c| entity_test(c, e))
         };
         let item = |p: &Option<Box<ItemPredicate>>, stack: &ItemStack| {
-            p.as_ref().is_none_or(|p| p.test(stack, world))
+            p.as_ref().is_none_or(|p| p.test(game_data, stack, world))
         };
         match (&self.data, event) {
             (
@@ -1081,7 +1110,9 @@ impl Conditions {
                     Event::FallAfterExplosion(_, by) => by.as_deref(),
                     _ => None,
                 };
-                start.as_ref().is_none_or(|l| l.matches(world, *at))
+                start
+                    .as_ref()
+                    .is_none_or(|l| l.matches(game_data, world, *at))
                     && distance.as_ref().is_none_or(|d| d.matches(*at, origin))
                     && cause
                         .as_ref()
@@ -1098,23 +1129,31 @@ impl Conditions {
                 item(rod, used)
                     && entity(c, Some(hooked))
                     && p.as_ref().is_none_or(|p| {
-                        hooked_item.as_ref().is_some_and(|s| p.test(s, world))
-                            || caught.iter().any(|s| p.test(s, world))
+                        hooked_item
+                            .as_ref()
+                            .is_some_and(|s| p.test(game_data, s, world))
+                            || caught.iter().any(|s| p.test(game_data, s, world))
                     })
             }
-            _ => self.data_matches_rest(event, ctx),
+            _ => self.data_matches_rest(game_data, event, ctx),
         }
     }
 
     /// `data_matches` for the victims, bee nest, target, loot and lightning triggers.
-    fn data_matches_rest(&self, event: &Event, ctx: &TriggerContext<'_>) -> bool {
+    fn data_matches_rest(
+        &self,
+        game_data: Option<&crate::player::play::GameData>,
+        event: &Event,
+        ctx: &TriggerContext<'_>,
+    ) -> bool {
         let world = ctx.world;
-        let entity_test = |c: &Condition, e: Option<&EntityView<'_>>| test_entity(ctx, c, e);
+        let entity_test =
+            |c: &Condition, e: Option<&EntityView<'_>>| test_entity(game_data, ctx, c, e);
         let entity = |c: &Option<Box<Condition>>, e: Option<&EntityView<'_>>| {
             c.as_ref().is_none_or(|c| entity_test(c, e))
         };
         let item = |p: &Option<Box<ItemPredicate>>, stack: &ItemStack| {
-            p.as_ref().is_none_or(|p| p.test(stack, world))
+            p.as_ref().is_none_or(|p| p.test(game_data, stack, world))
         };
         match (&self.data, event) {
             (Data::Victims { victims, .. }, Event::ChanneledLightning(struck)) => victims
@@ -1128,22 +1167,22 @@ impl Conditions {
                 },
                 Event::KilledByArrow(killed, types, fired_from),
             ) => {
-                weapon
-                    .as_ref()
-                    .is_none_or(|w| fired_from.as_ref().is_some_and(|s| w.test(s, world)))
-                    && {
-                        let mut left: Vec<&EntityView<'_>> = killed.iter().collect();
-                        victims.iter().all(|c| {
-                            match left.iter().position(|e| entity_test(c, Some(e))) {
-                                Some(i) => {
-                                    left.remove(i);
-                                    true
-                                }
-                                None => false,
+                weapon.as_ref().is_none_or(|w| {
+                    fired_from
+                        .as_ref()
+                        .is_some_and(|s| w.test(game_data, s, world))
+                }) && {
+                    let mut left: Vec<&EntityView<'_>> = killed.iter().collect();
+                    victims.iter().all(|c| {
+                        match left.iter().position(|e| entity_test(c, Some(e))) {
+                            Some(i) => {
+                                left.remove(i);
+                                true
                             }
-                        })
-                    }
-                    && unique_types.matches(f64::from(*types))
+                            None => false,
+                        }
+                    })
+                } && unique_types.matches(f64::from(*types))
             }
             (Data::Count(required), Event::SpearMobs(n)) => {
                 required.is_none_or(|r| i64::from(*n) >= r)
@@ -1185,18 +1224,27 @@ impl Conditions {
 }
 
 /// `EntityPredicate.createContext(player, entity)`: the entity at the player's position.
-fn test_entity(ctx: &TriggerContext<'_>, c: &Condition, e: Option<&EntityView<'_>>) -> bool {
-    c.test(&Context {
-        world: ctx.world,
-        this: e,
-        origin: Some(ctx.player.pos),
-        block_state: None,
-        tool: None,
-    })
+fn test_entity(
+    data: Option<&crate::player::play::GameData>,
+    ctx: &TriggerContext<'_>,
+    c: &Condition,
+    e: Option<&EntityView<'_>>,
+) -> bool {
+    c.test(
+        data,
+        &Context {
+            world: ctx.world,
+            this: e,
+            origin: Some(ctx.player.pos),
+            block_state: None,
+            tool: None,
+        },
+    )
 }
 
 /// `InventoryChangeTrigger.TriggerInstance.matches`.
 fn inventory_matches(
+    data: Option<&crate::player::play::GameData>,
     slots: &[Bounds; 3],
     items: &[ItemPredicate],
     changed: &ItemStack,
@@ -1212,7 +1260,7 @@ fn inventory_matches(
     }
     match items {
         [] => true,
-        [single] => !changed.is_empty() && single.test(changed, ctx.world),
+        [single] => !changed.is_empty() && single.test(data, changed, ctx.world),
         _ => {
             let mut left: Vec<&ItemPredicate> = items.iter().collect();
             for stack in inventory_slots(ctx.inventory) {
@@ -1220,7 +1268,7 @@ fn inventory_matches(
                     return true;
                 }
                 if !stack.is_empty() {
-                    left.retain(|p| !p.test(stack, ctx.world));
+                    left.retain(|p| !p.test(data, stack, ctx.world));
                 }
             }
             left.is_empty()

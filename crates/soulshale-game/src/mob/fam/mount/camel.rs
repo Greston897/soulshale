@@ -120,8 +120,11 @@ pub fn init(m: &mut MobData) {
 pub fn check_spawn_rules(level: &Level, pos: BlockPos) -> bool {
     let below = level.block(BlockPos::new(pos.x, pos.y - 1, pos.z));
     let (sky, block) = level.light(pos);
-    crate::mob::spawn::in_block_tag(below, soulshale_data::tags::block::CAMELS_SPAWNABLE_ON)
-        && sky.max(block) > 8
+    crate::mob::spawn::in_block_tag(
+        level.game_data(),
+        below,
+        soulshale_data::tags::block::CAMELS_SPAWNABLE_ON,
+    ) && sky.max(block) > 8
 }
 
 /// `finalizeSpawn`: the camel stands fully.
@@ -431,7 +434,7 @@ pub fn interact(ix: &mut Interact<'_, '_>) -> Interaction {
     if r.consumes() {
         return r;
     }
-    if crate::mob::animal::is_food(kind, ix.stack.item) {
+    if crate::mob::animal::is_food(ix.level.game_data(), kind, ix.stack.item) {
         return fed_food(ix);
     }
     let riders = ix.ents.passengers_of(ix.target).len();

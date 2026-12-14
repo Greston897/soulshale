@@ -161,6 +161,7 @@ pub fn slot_write(
     stack: ItemStack,
     armour_only: bool,
 ) -> Option<MobEquipped> {
+    let level_data = level.game_data_arc().cloned();
     let entities = &mut level.entities;
     if let EntitySlot::ItemEntity = slot {
         return written(entities.item_mut(id).is_some_and(|i| {
@@ -170,7 +171,10 @@ pub fn slot_write(
     }
     if let EntitySlot::Frame = slot {
         return written(soulshale_game::decoration::hanging::set_frame_item(
-            entities, id, &stack,
+            level_data.as_deref(),
+            entities,
+            id,
+            &stack,
         ));
     }
     if let EntitySlot::MobInventory(i) = slot {

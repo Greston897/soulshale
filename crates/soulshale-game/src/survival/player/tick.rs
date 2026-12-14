@@ -198,7 +198,7 @@ pub fn base_tick_after_portal(
         let max_air = player.survival.max_air.unwrap_or(MAX_AIR);
         if eye_in_water {
             if !abilities.invulnerable && !player.survival.effects.has_water_breathing() {
-                let air = air::decrease(player, player.survival.air);
+                let air = air::decrease(env.data, player, player.survival.air);
                 set_air(entity, player, env, air);
                 if player.survival.air <= -20 {
                     set_air(entity, player, env, 0);

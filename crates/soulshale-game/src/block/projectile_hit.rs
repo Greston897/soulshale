@@ -173,8 +173,11 @@ pub fn may_break(level: &Level, projectile: EntityId, pos: BlockPos) -> bool {
     let Some(kind) = level.entities.store.get(projectile).map(|e| e.kind()) else {
         return false;
     };
-    crate::effect::entity_in_tag(kind, soulshale_data::tags::entity_type::IMPACT_PROJECTILES)
-        && level.settings.projectiles_can_break_blocks
+    crate::effect::entity_in_tag(
+        level.game_data(),
+        kind,
+        soulshale_data::tags::entity_type::IMPACT_PROJECTILES,
+    ) && level.settings.projectiles_can_break_blocks
         && can_break_in_adventure_mode(level, projectile, pos)
 }
 
@@ -203,7 +206,7 @@ fn can_break_in_adventure_mode(level: &Level, projectile: EntityId, pos: BlockPo
     else {
         return false;
     };
-    crate::player::play::game_data().is_some_and(|data| {
+    level.game_data().is_some_and(|data| {
         crate::player::play::adventure_allows(&data, Some(level), Some(component), pos)
     })
 }
@@ -261,7 +264,7 @@ fn tnt(level: &mut Level, _: BlockState, pos: BlockPos, hit: &ProjectileHit) {
             .arrow(hit.projectile)
             .map(|a| a.item.clone())
             .unwrap_or_default();
-        let allowed = crate::player::play::game_data().is_some_and(|data| {
+        let allowed = level.game_data().is_some_and(|data| {
             crate::player::play::adventure_allows(
                 &data,
                 Some(level),

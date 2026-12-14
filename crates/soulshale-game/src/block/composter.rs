@@ -143,13 +143,19 @@ impl IntProvider {
         state: BlockState,
         random: &mut R,
     ) -> i32 {
-        self.get(Some(&ProviderSite { level, pos, source }), state, random)
+        self.get(
+            level.game_data(),
+            Some(&ProviderSite { level, pos, source }),
+            state,
+            random,
+        )
     }
 
     /// `getInt(context)` with the context's block state and random, at `site` (the origin,
     /// the interacting entity and the level that conditions of the full engine read).
     pub fn get<R: RandomSource>(
         &self,
+        game_data: Option<&crate::player::play::GameData>,
         site: Option<&ProviderSite<'_>>,
         state: BlockState,
         random: &mut R,
@@ -157,7 +163,7 @@ impl IntProvider {
         match self {
             IntProvider::Constant(n) => *n,
             IntProvider::Full(id) => {
-                let Some(data) = crate::player::play::game_data() else {
+                let Some(data) = game_data else {
                     return 0;
                 };
                 let world = site.and_then(|s| {
@@ -170,7 +176,10 @@ impl IntProvider {
                     world: world.as_ref().map(crate::loot::LevelLootWorld::as_dyn),
                     ..crate::loot::LootContext::empty()
                 };
-                match data.loot.compute_int(Some(id), None, &ctx, random) {
+                match data
+                    .loot
+                    .compute_int(game_data, Some(id), None, &ctx, random)
+                {
                     Ok(Ok(n)) => n,
                     _ => 0,
                 }
@@ -179,7 +188,7 @@ impl IntProvider {
                 .iter()
                 .find(|(c, _)| c.test(state))
                 .map_or(default.as_ref(), |(_, v)| v)
-                .get(site, state, random),
+                .get(game_data, site, state, random),
             IntProvider::Weighted(entries) => {
                 let total: i32 = entries.iter().map(|(_, w)| *w).sum();
                 if total <= 0 {
@@ -188,7 +197,7 @@ impl IntProvider {
                 let mut selection = random.next_int_bounded(total);
                 for (value, weight) in entries {
                     if selection < *weight {
-                        return value.get(site, state, random);
+                        return value.get(game_data, site, state, random);
                     }
                     selection -= weight;
                 }
@@ -237,7 +246,10 @@ pub(super) fn fill(block: BlockId, b: &mut BlockBehaviour) {
 }
 
 /// The compostable provider of a stack's item, if any.
-pub(crate) fn compostable(stack: &ItemStack) -> Option<IntProvider> {
+pub(crate) fn compostable(
+    data: Option<&crate::player::play::GameData>,
+    stack: &ItemStack,
+) -> Option<IntProvider> {
     // The stack's own `compostable` (patched or removed): a number or a provider id.
     use soulshale_protocol::components::ids::COMPOSTABLE;
     if stack.is_empty() {
@@ -247,9 +259,7 @@ pub(crate) fn compostable(stack: &ItemStack) -> Option<IntProvider> {
         if let Some(v) = p.get(COMPOSTABLE) {
             let mut r = soulshale_protocol::codec::Reader::new(v);
             return match crate::recipe::read_resolvable(&mut r, false)? {
-                Value::String(id) => {
-                    crate::player::play::game_data().and_then(|d| d.compostables.get(&id).cloned())
-                }
+                Value::String(id) => data.and_then(|d| d.compostables.get(&id).cloned()),
                 n => Some(IntProvider::Constant(
                     n.as_i64().and_then(|n| i32::try_from(n).ok())?,
                 )),
@@ -263,7 +273,7 @@ pub(crate) fn compostable(stack: &ItemStack) -> Option<IntProvider> {
     if name.is_empty() {
         return None;
     }
-    crate::player::play::game_data().and_then(|d| d.compostables.get(name).cloned())
+    data.and_then(|d| d.compostables.get(name).cloned())
 }
 
 /// `ComposterBlock.useItemOn`.
@@ -275,7 +285,7 @@ fn use_item_on(
     stack: &mut ItemStack,
 ) -> ItemInteraction {
     let fill_level = state.get(LEVEL).unwrap_or(0);
-    let Some(provider) = compostable(stack).filter(|_| fill_level < 8) else {
+    let Some(provider) = compostable(level.game_data(), stack).filter(|_| fill_level < 8) else {
         return ItemInteraction::TryWithEmptyHand;
     };
     if fill_level < 7 {
@@ -310,7 +320,7 @@ pub fn insert_item(
     pos: BlockPos,
     stack: &mut ItemStack,
 ) -> BlockState {
-    match compostable(stack) {
+    match compostable(level.game_data(), stack) {
         Some(provider) if state.get(LEVEL).unwrap_or(0) < 7 => {
             let new_state = add_layer(level, source, state, pos, &provider);
             stack.shrink(1);
@@ -390,7 +400,7 @@ pub(super) fn add_layer(
 ) -> BlockState {
     let mut random = level.lend_random();
     let site = ProviderSite { level, pos, source };
-    let layers = provider.get(Some(&site), state, &mut random);
+    let layers = provider.get(level.game_data(), Some(&site), state, &mut random);
     level.restore_random(random);
     if layers <= 0 {
         return state;
@@ -422,7 +432,7 @@ pub(super) fn hopper_insert(
     state: BlockState,
     stack: &ItemStack,
 ) {
-    let Some(provider) = compostable(stack) else {
+    let Some(provider) = compostable(level.game_data(), stack) else {
         return;
     };
     let kind = crate::hooks::EventKind::CompostItem;

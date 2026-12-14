@@ -402,8 +402,12 @@ pub fn villager_food(item: u16) -> Option<i32> {
     }
 }
 
-fn item_in_tag(item: u16, tag: soulshale_data::tags::ItemTag) -> bool {
-    crate::player::play::game_data().is_some_and(|d| d.tags.item(item, tag))
+fn item_in_tag(
+    data: Option<&crate::player::play::GameData>,
+    item: u16,
+    tag: soulshale_data::tags::ItemTag,
+) -> bool {
+    data.is_some_and(|d| d.tags.item(item, tag))
 }
 
 /// `countFoodPointsInInventory`.
@@ -427,9 +431,14 @@ pub fn wants_more_food(m: &MobData) -> bool {
 }
 
 /// `hasFarmSeeds`.
-pub fn has_farm_seeds(m: &MobData) -> bool {
+pub fn has_farm_seeds(data: Option<&crate::player::play::GameData>, m: &MobData) -> bool {
     state(m).merchant.inventory.iter().any(|s| {
-        !s.is_empty() && item_in_tag(s.item, soulshale_data::tags::item::VILLAGER_PLANTABLE_SEEDS)
+        !s.is_empty()
+            && item_in_tag(
+                data,
+                s.item,
+                soulshale_data::tags::item::VILLAGER_PLANTABLE_SEEDS,
+            )
     })
 }
 
@@ -464,9 +473,13 @@ pub fn eat_and_digest(m: &mut MobData) {
 }
 
 /// `wantsToPickUp`.
-pub fn wants_to_pick_up(m: &MobData, stack: &ItemStack) -> bool {
+pub fn wants_to_pick_up(
+    data: Option<&crate::player::play::GameData>,
+    m: &MobData,
+    stack: &ItemStack,
+) -> bool {
     let item = stack.item;
-    (item_in_tag(item, soulshale_data::tags::item::VILLAGER_PICKS_UP)
+    (item_in_tag(data, item, soulshale_data::tags::item::VILLAGER_PICKS_UP)
         || stack_villager_food(stack).is_some()
         || requested_items(vs(m).profession).contains(&item))
         && can_add_item(&state(m).merchant.inventory, stack)
@@ -477,7 +490,7 @@ fn pick_up(t: &mut Tick<'_, '_>, item: EntityId) -> bool {
     let Some(stack) = t.ents.item(item).map(|d| d.stack.clone()) else {
         return false;
     };
-    if !wants_to_pick_up(t.mob_ref(), &stack) {
+    if !wants_to_pick_up(t.level.game_data(), t.mob_ref(), &stack) {
         return false;
     }
     let rest = add_item(&mut state_mut(t.mob()).merchant.inventory, &stack);
@@ -900,7 +913,7 @@ fn try_spawn_golem(t: &mut Tick<'_, '_>) -> bool {
         if let Some(sound) = t
             .ents
             .mob_mut(id)
-            .and_then(crate::mob::kinds::ambient_sound)
+            .and_then(|m| crate::mob::kinds::ambient_sound(t.level.game_data(), m))
         {
             crate::mob::combat::mob_sound(t.ents, t.env, id, sound);
         }
@@ -912,14 +925,14 @@ fn try_spawn_golem(t: &mut Tick<'_, '_>) -> bool {
 // --- Sleeping -----------------------------------------------------------------------------
 
 /// `#villagers_can_sleep_on_bed`.
-pub fn is_villager_bed(state: BlockState) -> bool {
-    crate::block::place::tags::VILLAGERS_CAN_SLEEP_ON_BED.has(state)
+pub fn is_villager_bed(data: Option<&crate::player::play::GameData>, state: BlockState) -> bool {
+    crate::block::place::tags::VILLAGERS_CAN_SLEEP_ON_BED.has(data, state)
 }
 
 /// `LivingEntity.startSleeping(bedPos)`.
 pub fn start_sleeping(t: &mut Tick<'_, '_>, bed: BlockPos) -> bool {
     let state = t.level.block(bed);
-    if !is_villager_bed(state) {
+    if !is_villager_bed(t.level.game_data(), state) {
         return false;
     }
     let Some(h) = crate::block::bed::sleep_height(t.level, state, bed) else {
@@ -960,7 +973,7 @@ pub fn stop_sleeping(t: &mut Tick<'_, '_>) {
     vs_mut(t.mob()).sleeping_pos = None;
     if t.level.is_loaded(bed) {
         let state = t.level.block(bed);
-        if is_villager_bed(state) {
+        if is_villager_bed(t.level.game_data(), state) {
             if let Some(free) = state.with(OCCUPIED, false) {
                 t.cx.actions
                     .push(WorldAction::SetBlock(bed, free, crate::level::update::ALL));
@@ -1176,6 +1189,7 @@ pub fn throw_item(t: &mut Tick<'_, '_>, stack: ItemStack, target: Vec3) {
 /// data, gossip, offers, experience, nausea.
 #[allow(clippy::too_many_arguments, reason = "one parameter per field")]
 pub fn cured(
+    data: Option<&crate::player::play::GameData>,
     m: &mut MobData,
     villager_type: u16,
     profession: u16,
@@ -1194,7 +1208,7 @@ pub fn cured(
     s.merchant.offers = offers;
     s.merchant.villager_xp = xp;
     rebuild_brain(m, None);
-    crate::effect::living::add_to_mob(m, EffectInstance::new(MobEffect::NAUSEA, 200, 0));
+    crate::effect::living::add_to_mob(data, m, EffectInstance::new(MobEffect::NAUSEA, 200, 0));
 }
 
 #[cfg(test)]

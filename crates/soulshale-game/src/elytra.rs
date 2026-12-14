@@ -189,7 +189,7 @@ pub(crate) fn hurt_slot(
     let owner = crate::gameplay_events::wants_item(env.hooks).then(|| {
         crate::gameplay_events::ItemOwner::player(env.hooks, env.hook_world, entity.as_ref().uuid())
     });
-    let change = crate::durability::change_by(&stack, 1, false, env.random, owner);
+    let change = crate::durability::change_by(env.data, &stack, 1, false, env.random, owner);
     if change == 0 {
         return;
     }
@@ -343,7 +343,7 @@ pub fn swap_with_equipment(
     };
     let creative = p.game_mode == GameMode::Creative;
     let worn = p.inventory.equipment(slot).clone();
-    let binding = crate::player::play::game_data().is_some_and(|d| d.prevents_armor_change(&worn));
+    let binding = env.data.is_some_and(|d| d.prevents_armor_change(&worn));
     if (binding && !creative) || worn.same_item_same_components(stack) {
         return Used::Pass;
     }

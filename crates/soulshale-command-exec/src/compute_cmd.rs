@@ -41,6 +41,7 @@ pub fn compute(
     source: &CommandSource,
     env: &mut Env<'_>,
 ) -> Result<Computed, CommandError> {
+    let level_data = env.level.game_data_arc().cloned();
     let provider = loot_cmd::resource_or_inline(args, "provider")?;
     let block_state = if args.has("computePos") {
         let pos = super::execute::loaded_block_pos(args, "computePos", source, env)?;
@@ -71,11 +72,23 @@ pub fn compute(
     let parsed = loot_cmd::with_context(env, params, |data, ctx, rng| match ty {
         ComputeType::Integer => data
             .loot
-            .compute_int(provider.0.as_deref(), provider.1.as_ref(), ctx, rng)
+            .compute_int(
+                level_data.as_deref(),
+                provider.0.as_deref(),
+                provider.1.as_ref(),
+                ctx,
+                rng,
+            )
             .map(Computed::Int),
         ComputeType::Float => data
             .loot
-            .compute_float(provider.0.as_deref(), provider.1.as_ref(), ctx, rng)
+            .compute_float(
+                level_data.as_deref(),
+                provider.0.as_deref(),
+                provider.1.as_ref(),
+                ctx,
+                rng,
+            )
             .map(Computed::Float),
     });
     parsed.map_err(|e| CommandError::new("command.exception", vec![ErrArg::Str(e)]))

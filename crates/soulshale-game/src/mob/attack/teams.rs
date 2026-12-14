@@ -73,6 +73,7 @@ fn illager_considers_ally(ents: &Entities, env: &Env<'_>, id: EntityId, other: E
     }
     let friend = ents.mob(other).is_some_and(|o| {
         crate::tags::entity_known(
+            env.data,
             o.kind.type_id(),
             soulshale_data::tags::entity_type::ILLAGER_FRIENDS,
         )

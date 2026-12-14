@@ -35,11 +35,9 @@ use wear::hurt_and_break;
 
 mod breaking;
 mod drops;
-mod game_data;
 mod placing;
 mod use_on;
 pub use drops::*;
-pub use game_data::*;
 
 /// Static gameplay data the handlers read: tool rules, loot tables and enchantment ids.
 #[derive(Clone, Debug, Default)]
@@ -93,6 +91,7 @@ impl GameData {
     /// enchantments and tags its functions read) and an optional `origin`.
     pub fn random_items(
         &self,
+        game_data: Option<&crate::player::play::GameData>,
         table: &str,
         origin: Option<soulshale_base::Vec3>,
         rng: &mut dyn crate::loot::LootRandom,
@@ -107,7 +106,7 @@ impl GameData {
             holder_set: &holder_set,
             ..crate::loot::LootContext::empty()
         };
-        self.loot.random_items_in(table, &ctx, rng, out);
+        self.loot.random_items_in(game_data, table, &ctx, rng, out);
     }
 
     /// Level of the enchantment `name` on `stack`.
@@ -305,12 +304,16 @@ pub fn own_mining(own: &crate::effect::attribute::Modifiers) -> Option<OwnMining
 /// The `block_interaction_range` (base 4.5) and `entity_interaction_range` (base 3) of a
 /// player: its equipment's modifiers and the creative mode ones (+0.5 / +2,
 /// `Player.updatePlayerAttributes`).
-pub fn interaction_ranges(inventory: &PlayerInventory, game_mode: GameMode) -> (f64, f64) {
+pub fn interaction_ranges(
+    data: Option<&crate::player::play::GameData>,
+    inventory: &PlayerInventory,
+    game_mode: GameMode,
+) -> (f64, f64) {
     let creative = game_mode == GameMode::Creative;
     let range = |name: &str, base: f64, bonus: f64| {
         let mut modifiers = Vec::new();
         for slot in super::encode::EQUIPMENT_SLOTS {
-            item::attribute_modifiers(inventory.equipment(slot), slot, name, &mut modifiers);
+            item::attribute_modifiers(data, inventory.equipment(slot), slot, name, &mut modifiers);
         }
         if creative {
             modifiers.push((0, bonus));
@@ -754,10 +757,15 @@ fn destroy_progress(ctx: &PlayContext<'_>, state: BlockState) -> f32 {
 
 /// `getAttributeValue(name)` of a player whose attribute `name` has the base value `base`:
 /// the modifiers of its equipment and of their enchantments (`minecraft:attributes`).
-pub fn equipment_attribute(inventory: &PlayerInventory, name: &str, base: f64) -> f64 {
+pub fn equipment_attribute(
+    data: Option<&crate::player::play::GameData>,
+    inventory: &PlayerInventory,
+    name: &str,
+    base: f64,
+) -> f64 {
     let mut modifiers = Vec::new();
     for slot in super::encode::EQUIPMENT_SLOTS {
-        item::attribute_modifiers(inventory.equipment(slot), slot, name, &mut modifiers);
+        item::attribute_modifiers(data, inventory.equipment(slot), slot, name, &mut modifiers);
     }
     let attribute = item::attribute_id(name)
         .and_then(|id| u8::try_from(id).ok())

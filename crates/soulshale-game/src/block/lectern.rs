@@ -168,7 +168,7 @@ fn use_item_on(
     if state.flag(HAS_BOOK) {
         return ItemInteraction::TryWithEmptyHand;
     }
-    let is_book = crate::player::play::game_data().is_some_and(|d| {
+    let is_book = level.game_data().is_some_and(|d| {
         d.tags
             .item(stack.item, soulshale_data::tags::item::LECTERN_BOOKS)
     });

@@ -378,7 +378,11 @@ fn untrack(sink: Option<&Arc<dyn PacketSink>>, uuid: u128) {
 
 /// `waypoint_transmit_range` of a player: the default with the modifiers of its equipment
 /// (heads, carved pumpkins), sneaking and its effects (invisibility).
-fn transmit_range(player: &soulshale_game::player::PlayerData, crouching: bool) -> f64 {
+fn transmit_range(
+    data: Option<&soulshale_game::player::play::GameData>,
+    player: &soulshale_game::player::PlayerData,
+    crouching: bool,
+) -> f64 {
     let attribute = Attribute::WAYPOINT_TRANSMIT_RANGE;
     let mut modifiers = Vec::new();
     for slot in [
@@ -390,6 +394,7 @@ fn transmit_range(player: &soulshale_game::player::PlayerData, crouching: bool) 
         EquipmentSlot::Head,
     ] {
         soulshale_game::item::attribute_modifiers(
+            data,
             player.inventory.equipment(slot),
             slot,
             attribute.name(),
@@ -1137,7 +1142,11 @@ fn snapshots(entities: &Entities, global: &Global) -> Vec<(EntityId, Snapshot)> 
                 block,
                 chunk: ChunkPos::new(block.x >> 4, block.z >> 4),
                 view: player.connection.chunks.view(),
-                transmit_range: transmit_range(player, entity.pose() == Pose::Crouching),
+                transmit_range: transmit_range(
+                    Some(&*global.world.game()),
+                    player,
+                    entity.pose() == Pose::Crouching,
+                ),
                 receive_range: receive,
                 spectator: player.game_mode == GameMode::Spectator,
                 vehicles,

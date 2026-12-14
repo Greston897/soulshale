@@ -480,8 +480,8 @@ pub fn is_rail(block: BlockId) -> bool {
 }
 
 /// `state.is(BlockTags.FIRE)`.
-pub fn is_fire(state: BlockState) -> bool {
-    place::tags::FIRE.has(state)
+pub fn is_fire(data: Option<&crate::player::play::GameData>, state: BlockState) -> bool {
+    place::tags::FIRE.has(data, state)
 }
 
 /// `state.getBlock() instanceof LiquidBlock`.
@@ -554,10 +554,17 @@ pub fn hurt_used_item(
     slot: crate::item::EquipmentSlot,
     creative: bool,
 ) {
+    let level_data = level.game_data_arc().cloned();
     use crate::item;
     // `hurtAndBreak`: players with infinite materials (creative) take no damage and draw no
     // random.
-    let taken = crate::durability::change(stack, amount, creative, level.random());
+    let taken = crate::durability::change(
+        level_data.as_deref(),
+        stack,
+        amount,
+        creative,
+        level.random(),
+    );
     let item_hooks = level
         .hooks()
         .filter(|h| crate::gameplay_events::wants_item(&***h))

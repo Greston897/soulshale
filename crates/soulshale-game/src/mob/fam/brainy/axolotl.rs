@@ -449,7 +449,11 @@ pub fn bucket_or_feed(ix: &mut Interact<'_, '_>) -> Interaction {
         return Interaction::Pass;
     };
     if kind == crate::mob::Kind::Tadpole
-        && super::item_in_tag(ix.stack.item, soulshale_data::tags::item::FROG_FOOD)
+        && super::item_in_tag(
+            ix.level.game_data(),
+            ix.stack.item,
+            soulshale_data::tags::item::FROG_FOOD,
+        )
     {
         let fed = super::frog::feed_tadpole(ix);
         if fed != Interaction::Pass {
@@ -461,7 +465,7 @@ pub fn bucket_or_feed(ix: &mut Interact<'_, '_>) -> Interaction {
         && ix
             .ents
             .mob(ix.target)
-            .is_some_and(|m| crate::mob::age_lock::can_use(m, ix.stack, true))
+            .is_some_and(|m| crate::mob::age_lock::can_use(ix.level.game_data(), m, ix.stack, true))
     {
         crate::mob::age_lock::toggle(ix.ents, ix.env, ix.player, ix.target, ix.hand, |m| {
             super::state_mut(m).tadpole_age = 0;
@@ -631,6 +635,7 @@ pub fn start(b: &mut Behavior, t: &mut Tick<'_, '_>, _now: i64) {
         br.erase(M::WalkTarget);
         br.erase(M::LookTarget);
         crate::effect::living::add_to_mob(
+            t.level.game_data(),
             t.mob(),
             crate::effect::EffectInstance::new(crate::effect::MobEffect::REGENERATION, 200, 0),
         );

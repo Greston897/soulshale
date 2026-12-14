@@ -255,10 +255,11 @@ impl PlayerData {
     /// (cancelled: it stays locked; it may hide the toast).
     pub fn unlock_recipes(
         &mut self,
+        game_data: Option<&crate::player::play::GameData>,
         events: Option<crate::inventory_events::PlayerHooks<'_>>,
         ids: &[&str],
     ) -> usize {
-        let Some(data) = play::game_data() else {
+        let Some(data) = game_data else {
             return 0;
         };
         let before: Vec<bool> = ids.iter().map(|id| self.recipe_book.contains(id)).collect();
@@ -268,7 +269,9 @@ impl PlayerData {
             }
             None => Some(notify),
         };
-        let (n, packet) = self.recipe_book.unlock(&data.recipes.book, ids, discover);
+        let (n, packet) = self
+            .recipe_book
+            .unlock(game_data, &data.recipes.book, ids, discover);
         if let Some(packet) = packet {
             self.connection.sink.send(&packet);
         }
@@ -343,8 +346,12 @@ impl PlayerData {
 
     /// `ServerPlayer.resetRecipes`: locks recipes and tells the client; the number of removed
     /// recipe displays.
-    pub fn lock_recipes(&mut self, ids: &[&str]) -> usize {
-        let Some(data) = play::game_data() else {
+    pub fn lock_recipes(
+        &mut self,
+        game_data: Option<&crate::player::play::GameData>,
+        ids: &[&str],
+    ) -> usize {
+        let Some(data) = game_data else {
             return 0;
         };
         let (n, packet) = self.recipe_book.lock(&data.recipes.book, ids);

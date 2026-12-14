@@ -32,13 +32,13 @@ pub(super) fn fill(block: BlockId, b: &mut BlockBehaviour) {
 
 /// `NoteBlock.useItemOn`: a mob head held against the top is placed instead of tuning.
 fn use_item_on(
-    _: &mut Level,
+    level: &mut Level,
     _: BlockState,
     _: BlockPos,
     context: &UseContext,
     stack: &mut ItemStack,
 ) -> ItemInteraction {
-    let top_instrument = crate::player::play::game_data().is_some_and(|d| {
+    let top_instrument = level.game_data().is_some_and(|d| {
         d.tags.item(
             stack.item,
             soulshale_data::tags::item::NOTEBLOCK_TOP_INSTRUMENTS,

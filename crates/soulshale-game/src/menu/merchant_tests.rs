@@ -54,6 +54,7 @@ fn vanilla_trades_load() {
 fn offers_generate_from_the_trade_sets_and_round_trip() {
     install_data();
     let mut level = crate::level::tests::flat_level();
+    level.set_game_data(Some(install_data()));
     let id = villager(&mut level, "minecraft:farmer", 1);
     let offers = merchant::offers_in_level(&mut level, id)
         .expect("offers")
@@ -67,6 +68,7 @@ fn offers_generate_from_the_trade_sets_and_round_trip() {
     }
     // The same world seed gives the same offers (the trade set's random sequence).
     let mut other = crate::level::tests::flat_level();
+    other.set_game_data(Some(install_data()));
     let id2 = villager(&mut other, "minecraft:farmer", 1);
     assert_eq!(
         merchant::offers_in_level(&mut other, id2).expect("offers"),
@@ -91,6 +93,7 @@ fn offers_generate_from_the_trade_sets_and_round_trip() {
 fn nitwits_have_no_offers() {
     install_data();
     let mut level = crate::level::tests::flat_level();
+    level.set_game_data(Some(install_data()));
     let id = villager(&mut level, "minecraft:nitwit", 1);
     let offers = &merchant::offers_in_level(&mut level, id).expect("offers").0;
     assert!(offers.is_empty(), "{offers:?}");
@@ -98,8 +101,13 @@ fn nitwits_have_no_offers() {
 
 #[test]
 fn a_trade_pays_uses_the_offer_and_gives_experience() {
+    let installed = crate::menu::tests::install_data();
+    let game_data: Option<&crate::player::play::GameData> = Some(&installed);
+    let installed = crate::menu::tests::install_data();
+    let data: Option<&crate::player::play::GameData> = Some(&installed);
     install_data();
     let mut level = crate::level::tests::flat_level();
+    level.set_game_data(Some(install_data()));
     let id = villager(&mut level, "minecraft:librarian", 1);
     let paper = stack("paper", 1).item;
     let emerald = stack("emerald", 1).item;
@@ -132,10 +140,11 @@ fn a_trade_pays_uses_the_offer_and_gives_experience() {
     );
     let mut drops = Vec::new();
     super::container::with_view(&mut inv, &mut level, Vec3::default(), None, None, |view| {
-        view.merchant_select(0);
+        view.merchant_select(game_data, 0);
         assert_eq!(view.menu.local[0].count, 64);
         assert_eq!(view.menu.local[2].item, emerald);
         super::click(
+            data,
             view,
             2,
             0,

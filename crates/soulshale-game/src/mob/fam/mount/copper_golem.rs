@@ -329,10 +329,14 @@ pub fn interact(ix: &mut Interact<'_, '_>) -> Interaction {
     }
     let name = crate::item::item_id(ix.stack).name();
     let in_tag = |tag: soulshale_data::tags::ItemTag| {
-        crate::player::play::game_data().is_some_and(|d| d.tags.item(ix.stack.item, tag))
+        ix.level
+            .game_data()
+            .is_some_and(|d| d.tags.item(ix.stack.item, tag))
     };
     let block = soulshale_base::BlockPos::containing(pos.x, pos.y, pos.z);
-    if name == "minecraft:shears" && ready_for_shearing(m) && crate::gameplay_actions::shear_ok(ix)
+    if name == "minecraft:shears"
+        && ready_for_shearing(ix.level.game_data(), m)
+        && crate::gameplay_actions::shear_ok(ix)
     {
         shear(ix.ents, ix.env, ix.target, SoundSource::Players);
         crate::mob::animal::entity_game_event(
@@ -431,10 +435,13 @@ pub(crate) fn shear(
 }
 
 /// `readyForShearing`: the antenna slot holds `#shearable_from_copper_golem`.
-pub(crate) fn ready_for_shearing(m: &MobData) -> bool {
+pub(crate) fn ready_for_shearing(
+    data: Option<&crate::player::play::GameData>,
+    m: &MobData,
+) -> bool {
     let s = m.equipment.get(EquipmentSlot::Saddle);
     !s.is_empty()
-        && crate::player::play::game_data().is_some_and(|d| {
+        && data.is_some_and(|d| {
             d.tags.item(
                 s.item,
                 soulshale_data::tags::item::SHEARABLE_FROM_COPPER_GOLEM,

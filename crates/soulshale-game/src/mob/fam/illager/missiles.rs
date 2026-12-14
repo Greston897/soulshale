@@ -291,7 +291,7 @@ fn deflected(t: &mut MissileTick<'_, '_>, hit: Hit, hurting: bool) -> bool {
     let Some(d) = t.ents.missile(t.id) else {
         return false;
     };
-    if !crate::mob::missile::deflects(t.ents, target, d.kind.type_id()) {
+    if !crate::mob::missile::deflects(t.level.game_data(), t.ents, target, d.kind.type_id()) {
         return false;
     }
     let first = d.last_deflected != Some(target);
@@ -315,7 +315,7 @@ fn fireball_hit(t: &mut MissileTick<'_, '_>, d: &MissileData, hit: Hit, at: Vec3
             let src = source(t.ents, fireball, me, d);
             if d.kind == MissileKind::SmallFireball {
                 let before = fire_ticks(t.ents, target);
-                crate::mob::living::ignite_by(t.ents, target, 100, Some(me));
+                crate::mob::living::ignite_by(t.level.game_data(), t.ents, target, 100, Some(me));
                 if combat::hurt(t.level, t.ents, t.env, t.cx, target, src, 5.0) {
                     crate::mob::attack::post_attack_effects(
                         t.level, t.ents, t.env, t.cx, target, &src,
@@ -341,7 +341,8 @@ fn fireball_hit(t: &mut MissileTick<'_, '_>, d: &MissileData, hit: Hit, at: Vec3
                             t.level
                                 .block(BlockPos::new(fire_pos.x, fire_pos.y - 1, fire_pos.z));
                         // `BaseFireBlock.getState`: `SoulFireBlock.canSurviveOnBlock`.
-                        let soul = crate::block::place::tags::SOUL_FIRE_BASE_BLOCKS.has(below);
+                        let soul = crate::block::place::tags::SOUL_FIRE_BASE_BLOCKS
+                            .has(t.level.game_data(), below);
                         let fire = if soul { ids::SOUL_FIRE } else { ids::FIRE };
                         t.cx.actions
                             .push(WorldAction::SetBlock(fire_pos, fire.default_state(), 3));
@@ -933,7 +934,7 @@ fn instant(
     let undead = t
         .ents
         .mob(target)
-        .is_some_and(|m| effects::inverted_heal_and_harm(m.kind.type_id()));
+        .is_some_and(|m| effects::inverted_heal_and_harm(t.level.game_data(), m.kind.type_id()));
     let amp = u32::from(effect.amplifier.min(20));
     if harm == undead {
         let amount = (scale * f64::from(4u32 << amp) + 0.5) as i32 as f32;

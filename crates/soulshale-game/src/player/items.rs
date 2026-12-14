@@ -59,14 +59,17 @@ impl Instrument {
 
 /// The `instrument` of a stack: a registry entry or a direct one; a goat horn without a patch
 /// has its default `ponder_goat_horn`.
-pub fn instrument(stack: &ItemStack) -> Option<Instrument> {
+pub fn instrument(
+    game_data: Option<&crate::player::play::GameData>,
+    stack: &ItemStack,
+) -> Option<Instrument> {
     let Some(value) = stack.component(ids::INSTRUMENT) else {
         if stack.item != soulshale_data::item::ids::GOAT_HORN.0
             || stack.patch().is_some_and(|p| p.is_removed(ids::INSTRUMENT))
         {
             return None;
         }
-        let data = super::play::game_data()?;
+        let data = game_data?;
         let id = *data
             .holder_set("minecraft:instrument", "minecraft:ponder_goat_horn")
             .first()?;
@@ -75,7 +78,7 @@ pub fn instrument(stack: &ItemStack) -> Option<Instrument> {
     let mut r = Reader::new(value);
     let id = r.varint().ok()?;
     if id != 0 {
-        let data = super::play::game_data()?;
+        let data = game_data?;
         return data
             .instruments
             .get(usize::try_from(id.checked_sub(1)?).ok()?)
@@ -105,13 +108,16 @@ pub fn instrument(stack: &ItemStack) -> Option<Instrument> {
 }
 
 /// `InstrumentItem.getUseDuration`: `floor(use_duration * 20)`.
-pub fn instrument_use_ticks(stack: &ItemStack) -> i32 {
+pub fn instrument_use_ticks(
+    data: Option<&crate::player::play::GameData>,
+    stack: &ItemStack,
+) -> i32 {
     #[allow(
         clippy::as_conversions,
         clippy::cast_possible_truncation,
         reason = "Java's primitive cast"
     )]
-    instrument(stack).map_or(0, |i| (i.use_duration * 20.0).floor() as i32)
+    instrument(data, stack).map_or(0, |i| (i.use_duration * 20.0).floor() as i32)
 }
 
 fn hand_index(ents: &Entities, player: EntityId, hand: Hand) -> usize {
@@ -245,7 +251,7 @@ pub fn use_item(
         return true;
     }
     if id == items::KNOWLEDGE_BOOK {
-        use_knowledge_book(ents, player, hand, &stack, creative);
+        use_knowledge_book(env.data, ents, player, hand, &stack, creative);
         return true;
     }
     if id == items::MAP {
@@ -267,7 +273,7 @@ pub fn use_item(
         super::using::start(ents, env, network_ids, player, hand);
         return true;
     }
-    if instrument(&stack).is_some() {
+    if instrument(env.data, &stack).is_some() {
         use_instrument(ents, env, network_ids, player, hand, &stack, creative, pos);
         return true;
     }
@@ -280,6 +286,7 @@ pub fn use_item(
 
 /// `KnowledgeBookItem.use`: consumed; its recipes are unlocked when all exist.
 fn use_knowledge_book(
+    game_data: Option<&crate::player::play::GameData>,
     ents: &mut Entities,
     player: EntityId,
     hand: Hand,
@@ -311,7 +318,7 @@ fn use_knowledge_book(
         if recipes.is_empty() {
             return;
         }
-        let Some(data) = super::play::game_data() else {
+        let Some(data) = game_data else {
             return;
         };
         if let Some(missing) = recipes.iter().find(|r| !data.recipes.book.contains(r)) {
@@ -319,7 +326,7 @@ fn use_knowledge_book(
             return;
         }
         let refs: Vec<&str> = recipes.iter().map(String::as_str).collect();
-        p.unlock_recipes(events, &refs);
+        p.unlock_recipes(game_data, events, &refs);
         p.stats.award(Stat::of(StatType::Used, stack.item), 1);
     });
 }
@@ -385,7 +392,7 @@ fn use_instrument(
     creative: bool,
     pos: Vec3,
 ) {
-    let Some(instrument) = instrument(stack) else {
+    let Some(instrument) = instrument(env.data, stack) else {
         return;
     };
     super::using::start(ents, env, network_ids, player, hand);
@@ -412,6 +419,7 @@ fn use_instrument(
     // `hurtAndBreak(durabilityDamage, player, hand)`.
     let change = if instrument.durability_damage > 0 {
         crate::durability::change_by(
+            env.data,
             p.inventory.get(i),
             instrument.durability_damage,
             creative,

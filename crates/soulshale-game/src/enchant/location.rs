@@ -76,11 +76,16 @@ pub struct LocationState {
 impl LocationState {
     /// The attribute modifiers of the active `attribute` effects for `attribute`:
     /// `(id, operation, amount)`.
-    pub fn modifiers(&self, attribute: &str, out: &mut Vec<(String, u8, f64)>) {
+    pub fn modifiers(
+        &self,
+        game_data: Option<&crate::player::play::GameData>,
+        attribute: &str,
+        out: &mut Vec<(String, u8, f64)>,
+    ) {
         if self.active.is_empty() {
             return;
         }
-        let data = crate::mob::attack::combat_data();
+        let data = crate::mob::attack::combat_data(game_data);
         for a in &self.active {
             let Some(effect) = enchantment(&data.enchants, a.enchantment)
                 .and_then(|e| e.location_changed.get(a.effect))
@@ -153,8 +158,8 @@ trait Living {
 
 /// `EnchantmentHelper.tickEffects`: the `tick` effects of every slot whose requirements
 /// hold.
-fn tick_effects(l: &mut dyn Living) {
-    let data = crate::mob::attack::combat_data();
+fn tick_effects(game_data: Option<&crate::player::play::GameData>, l: &mut dyn Living) {
+    let data = crate::mob::attack::combat_data(game_data);
     for slot in SLOTS {
         let list = in_slot(&data.enchants, l.stack(slot), slot);
         for (_, e, level) in list {
@@ -164,7 +169,7 @@ fn tick_effects(l: &mut dyn Living) {
                 let holds = c.requirements.as_ref().is_none_or(|r| {
                     // The loot context's random is the level's.
                     let mut random = l.level_random().clone();
-                    let holds = r.test(&l.context(&*data, this), level, &mut random);
+                    let holds = r.test(game_data, &l.context(&*data, this), level, &mut random);
                     *l.level_random() = random;
                     holds
                 });
@@ -177,8 +182,12 @@ fn tick_effects(l: &mut dyn Living) {
 }
 
 /// `Enchantment.runLocationChangedEffects` of the enchantments of one slot.
-fn location_changed_slot(l: &mut dyn Living, slot: EquipmentSlot) {
-    let data = crate::mob::attack::combat_data();
+fn location_changed_slot(
+    game_data: Option<&crate::player::play::GameData>,
+    l: &mut dyn Living,
+    slot: EquipmentSlot,
+) {
+    let data = crate::mob::attack::combat_data(game_data);
     let list = in_slot(&data.enchants, l.stack(slot), slot);
     for (id, e, level) in list {
         for (i, c) in e.location_changed.iter().enumerate() {
@@ -194,7 +203,7 @@ fn location_changed_slot(l: &mut dyn Living, slot: EquipmentSlot) {
                 let holds = {
                     let mut cx = l.context(&*data, this);
                     cx.enchantment_active = Some(was);
-                    r.test(&cx, level, &mut random)
+                    r.test(game_data, &cx, level, &mut random)
                 };
                 *l.level_random() = random;
                 holds
@@ -221,9 +230,9 @@ fn location_changed_slot(l: &mut dyn Living, slot: EquipmentSlot) {
 }
 
 /// `EnchantmentHelper.runLocationChangedEffects(level, entity)`: every slot.
-fn location_changed(l: &mut dyn Living) {
+fn location_changed(data: Option<&crate::player::play::GameData>, l: &mut dyn Living) {
     for slot in SLOTS {
-        location_changed_slot(l, slot);
+        location_changed_slot(data, l, slot);
     }
 }
 
@@ -239,8 +248,11 @@ fn stop_slot(l: &mut dyn Living, slot: EquipmentSlot) -> bool {
 /// `collectEquipmentChanges` for the location based effects: a slot whose stack with such
 /// effects changed (or went) stops its effects, then the new stack runs its
 /// `location_changed` effects. Returns whether active effects changed.
-fn equipment_changes(l: &mut dyn Living) -> bool {
-    let data = crate::mob::attack::combat_data();
+fn equipment_changes(
+    game_data: Option<&crate::player::play::GameData>,
+    l: &mut dyn Living,
+) -> bool {
+    let data = crate::mob::attack::combat_data(game_data);
     let mut changed = false;
     for slot in SLOTS {
         let i = usize::from(slot.ordinal());
@@ -262,7 +274,7 @@ fn equipment_changes(l: &mut dyn Living) -> bool {
         }
         if current.is_some() {
             let before = l.state().active.clone();
-            location_changed_slot(l, slot);
+            location_changed_slot(game_data, l, slot);
             changed |= l.state().active != before;
         }
     }
@@ -372,6 +384,7 @@ impl Living for PlayerLiving<'_, '_, '_> {
 /// `apply_mob_effect` on a player: a random one of `effects` with a random duration and
 /// amplifier between the bounds.
 fn player_apply_mob_effect(
+    data: Option<&crate::player::play::GameData>,
     l: &mut PlayerLiving<'_, '_, '_>,
     effects: &[crate::effect::MobEffect],
     [min_duration, max_duration]: [&super::LevelBased; 2],
@@ -412,7 +425,7 @@ fn player_apply_mob_effect(
         players: &[],
         names: &[],
     };
-    crate::effect::consume::add_effect(entity_kind, instance, &mut host);
+    crate::effect::consume::add_effect(data, entity_kind, instance, &mut host);
 }
 
 /// An effect on a player from its own equipment.
@@ -448,6 +461,7 @@ fn run_player_effect(
             min_amplifier,
             max_amplifier,
         } => player_apply_mob_effect(
+            l.env.data,
             l,
             effects,
             [min_duration, max_duration],
@@ -558,7 +572,7 @@ fn run_player_effect(
 /// `onChangedBlock` when the block position changed, then the equipment changes. Returns
 /// whether the attributes must be synced again.
 pub fn base_tick(entity: &mut EntityMut<'_>, player: &mut PlayerData, env: &mut Env<'_>) -> bool {
-    let has_any = crate::player::play::game_data().is_some_and(|d| {
+    let has_any = env.data.is_some_and(|d| {
         SLOTS.iter().any(|&s| {
             d.enchants
                 .has_location_effects(player.inventory.equipment(s))
@@ -572,18 +586,19 @@ pub fn base_tick(entity: &mut EntityMut<'_>, player: &mut PlayerData, env: &mut 
     if !has_any && state.active.is_empty() && state.last.iter().all(Option::is_none) {
         return false;
     }
+    let data = env.data;
     let mut l = PlayerLiving {
         entity,
         player,
         env,
     };
-    tick_effects(&mut l);
+    tick_effects(data, &mut l);
     let before = l.player.survival.location.active.clone();
     // `ServerPlayer.onChangedBlock`: not for spectators.
     if moved && l.player.game_mode != soulshale_config::GameMode::Spectator {
-        location_changed(&mut l);
+        location_changed(data, &mut l);
     }
-    equipment_changes(&mut l);
+    equipment_changes(data, &mut l);
     l.player.survival.location.active != before
 }
 
@@ -598,18 +613,23 @@ pub fn on_changed_block(
         return false;
     }
     let before = player.survival.location.active.clone();
+    let data = env.data;
     let mut l = PlayerLiving {
         entity,
         player,
         env,
     };
-    location_changed(&mut l);
+    location_changed(data, &mut l);
     l.player.survival.location.active != before
 }
 
 /// The modifiers of the active location based `attribute` effects of a player (Soul Speed:
 /// movement speed and movement efficiency).
-pub fn location_modifiers(player: &PlayerData, out: &mut crate::effect::attribute::Modifiers) {
+pub fn location_modifiers(
+    data: Option<&crate::player::play::GameData>,
+    player: &PlayerData,
+    out: &mut crate::effect::attribute::Modifiers,
+) {
     let state = &player.survival.location;
     if state.active.is_empty() {
         return;
@@ -617,7 +637,7 @@ pub fn location_modifiers(player: &PlayerData, out: &mut crate::effect::attribut
     let mut list = Vec::new();
     for a in &soulshale_data::entity::ATTRIBUTES {
         list.clear();
-        state.modifiers(a.name, &mut list);
+        state.modifiers(data, a.name, &mut list);
         let Some(id) = crate::item::attribute_id(a.name).and_then(|i| u8::try_from(i).ok()) else {
             continue;
         };
@@ -653,7 +673,7 @@ impl Living for MobLiving<'_, '_, '_> {
     }
 
     fn facts(&self) -> Option<EntityFacts> {
-        let mut f = crate::mob::attack::facts(self.t.ents, self.t.id)?;
+        let mut f = crate::mob::attack::facts(self.t.level.game_data(), self.t.ents, self.t.id)?;
         let below = below_movement(self.pos());
         f.movement_block = Some(self.t.level.block(below));
         Some(f)
@@ -730,7 +750,7 @@ fn mob_has_any(t: &crate::mob::Tick<'_, '_>) -> bool {
     }) {
         return false;
     }
-    crate::player::play::game_data().is_some_and(|d| {
+    t.level.game_data().is_some_and(|d| {
         SLOTS
             .iter()
             .any(|&s| d.enchants.has_location_effects(m.equipment.get(s)))
@@ -740,21 +760,21 @@ fn mob_has_any(t: &crate::mob::Tick<'_, '_>) -> bool {
 /// `EnchantmentHelper.tickEffects` of a mob (the start of `LivingEntity.baseTick`).
 pub fn mob_tick_effects(t: &mut crate::mob::Tick<'_, '_>) {
     if mob_has_any(t) {
-        tick_effects(&mut MobLiving { t });
+        tick_effects(t.level.game_data(), &mut MobLiving { t });
     }
 }
 
 /// `onChangedBlock` of a mob (a new block position or a landing).
 pub fn mob_changed_block(t: &mut crate::mob::Tick<'_, '_>) {
     if mob_has_any(t) {
-        location_changed(&mut MobLiving { t });
+        location_changed(t.level.game_data(), &mut MobLiving { t });
     }
 }
 
 /// The location based part of a mob's `detectEquipmentUpdates`.
 pub fn mob_equipment_changes(t: &mut crate::mob::Tick<'_, '_>) {
     if mob_has_any(t) {
-        equipment_changes(&mut MobLiving { t });
+        equipment_changes(t.level.game_data(), &mut MobLiving { t });
     }
 }
 

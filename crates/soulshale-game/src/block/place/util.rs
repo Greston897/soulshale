@@ -234,16 +234,24 @@ pub fn can_support_rigid_block(level: &dyn BlockReader, below: BlockPos) -> bool
 }
 
 /// `Block.canSupportCenter(level, belowPos, direction)`.
-pub fn can_support_center(level: &dyn BlockReader, pos: BlockPos, direction: Direction) -> bool {
+pub fn can_support_center(
+    data: Option<&crate::player::play::GameData>,
+    level: &dyn BlockReader,
+    pos: BlockPos,
+    direction: Direction,
+) -> bool {
     let state = level.state(pos);
-    if direction == Direction::Down && tags::UNSTABLE_BOTTOM_CENTER.has(state) {
+    if direction == Direction::Down && tags::UNSTABLE_BOTTOM_CENTER.has(data, state) {
         return false;
     }
     state.sturdy(direction, Support::Center)
 }
 
 /// `Block.isExceptionForConnection`.
-pub fn is_exception_for_connection(state: BlockState) -> bool {
+pub fn is_exception_for_connection(
+    data: Option<&crate::player::play::GameData>,
+    state: BlockState,
+) -> bool {
     let block = state.block();
     matches!(
         state.kind(),
@@ -256,7 +264,7 @@ pub fn is_exception_for_connection(state: BlockState) -> bool {
         || block == ids::JACK_O_LANTERN
         || block == ids::MELON
         || block == ids::PUMPKIN
-        || tags::SHULKER_BOXES.contains(block)
+        || tags::SHULKER_BOXES.contains(data, block)
 }
 
 /// Fluid registry ids (`minecraft:fluid`).

@@ -313,6 +313,7 @@ fn immediate_effects(
         let effect = crate::effect::EffectInstance::new(crate::effect::MobEffect::WITHER, 40, 0);
         let type_id = kind.type_id();
         crate::effect::consume::add_effect(
+            t.level.game_data(),
             type_id,
             effect,
             &mut crate::effect::living::MobHost { t },
@@ -327,6 +328,7 @@ fn immediate_effects(
         let effect = crate::effect::EffectInstance::new(crate::effect::MobEffect::POISON, 25, 0);
         let type_id = kind.type_id();
         crate::effect::consume::add_effect(
+            t.level.game_data(),
             type_id,
             effect,
             &mut crate::effect::living::MobHost { t },
@@ -345,7 +347,7 @@ fn apply_step(
     if step.freeze {
         // `InsideBlockEffectType.FREEZE`.
         t.mob().in_powder_snow = true;
-        if can_freeze(t.mob_ref()) && !freeze_locked(t) {
+        if can_freeze(t.level.game_data(), t.mob_ref()) && !freeze_locked(t) {
             let m = t.mob();
             m.ticks_frozen = (m.ticks_frozen + 1).min(TICKS_TO_FREEZE);
             t.core_mut().mark_data_dirty();
@@ -417,11 +419,11 @@ pub const TICKS_TO_FREEZE: i32 = 140;
 
 /// `LivingEntity.canFreeze`: not an `#immune_to_freezing` kind, not on fire and no
 /// `#freeze_immune_wearables` (leather) armor.
-fn can_freeze(m: &super::super::MobData) -> bool {
+fn can_freeze(data: Option<&crate::player::play::GameData>, m: &super::super::MobData) -> bool {
     use super::super::Kind;
     use crate::tags::entity_known as has;
     use soulshale_data::tags::entity_type as bit;
-    let immune = has(m.kind.type_id(), bit::IMMUNE_TO_FREEZING).unwrap_or(
+    let immune = has(data, m.kind.type_id(), bit::IMMUNE_TO_FREEZING).unwrap_or(
         matches!(m.kind, Kind::PolarBear | Kind::SnowGolem | Kind::Wither)
             || super::super::fam::undead::is_undead(m.kind),
     );
@@ -433,12 +435,15 @@ fn can_freeze(m: &super::super::MobData) -> bool {
     {
         return false;
     }
-    !wears_freeze_immune(m)
+    !wears_freeze_immune(data, m)
 }
 
 /// `LivingEntity.isWearingFreezeImmuneWearables`: `#freeze_immune_wearables` (leather) in an
 /// armor slot.
-pub fn wears_freeze_immune(m: &super::super::MobData) -> bool {
+pub fn wears_freeze_immune(
+    data: Option<&crate::player::play::GameData>,
+    m: &super::super::MobData,
+) -> bool {
     use crate::item::EquipmentSlot;
     use crate::tags::item_known;
     use soulshale_data::item::ids;
@@ -459,8 +464,12 @@ pub fn wears_freeze_immune(m: &super::super::MobData) -> bool {
     .into_iter()
     .any(|slot| {
         let id = crate::item::item_id(m.equipment.get(slot));
-        item_known(id.0, soulshale_data::tags::item::FREEZE_IMMUNE_WEARABLES)
-            .unwrap_or_else(|| leather.contains(&id))
+        item_known(
+            data,
+            id.0,
+            soulshale_data::tags::item::FREEZE_IMMUNE_WEARABLES,
+        )
+        .unwrap_or_else(|| leather.contains(&id))
     })
 }
 
@@ -471,7 +480,9 @@ pub(super) fn tick_freezing(t: &mut Tick<'_, '_>) {
     use crate::effect::Operation;
     use crate::effect::attribute::Attribute;
     let effect = t.mob_ref().effects.has(crate::effect::MobEffect::FREEZING);
-    if (!can_freeze(t.mob_ref()) || !t.mob_ref().in_powder_snow && !effect) && !freeze_locked(t) {
+    if (!can_freeze(t.level.game_data(), t.mob_ref()) || !t.mob_ref().in_powder_snow && !effect)
+        && !freeze_locked(t)
+    {
         let m = t.mob();
         let before = m.ticks_frozen;
         m.ticks_frozen = (m.ticks_frozen - 2).max(0);
@@ -500,10 +511,14 @@ pub(super) fn tick_freezing(t: &mut Tick<'_, '_>) {
         let id = t.id;
         crate::effect::living::sync_mob(t.ents, t.env.out, id);
     }
-    if t.mob_ref().tick_count % 40 == 0 && frozen >= TICKS_TO_FREEZE && can_freeze(t.mob_ref()) {
+    if t.mob_ref().tick_count % 40 == 0
+        && frozen >= TICKS_TO_FREEZE
+        && can_freeze(t.level.game_data(), t.mob_ref())
+    {
         // `freeze` damage, five times for `#freeze_hurts_extra_types`.
         let kind = t.mob_ref().kind;
         let extra = crate::tags::entity_known(
+            t.level.game_data(),
             kind.type_id(),
             soulshale_data::tags::entity_type::FREEZE_HURTS_EXTRA_TYPES,
         )
@@ -520,7 +535,7 @@ pub(super) fn tick_freezing(t: &mut Tick<'_, '_>) {
 
 /// `Entity.freezeForTicks` of a mob (`FreezingMobEffect`).
 pub fn freeze_for_ticks(t: &mut Tick<'_, '_>, ticks: i32) {
-    if can_freeze(t.mob_ref()) && !freeze_locked(t) {
+    if can_freeze(t.level.game_data(), t.mob_ref()) && !freeze_locked(t) {
         let m = t.mob();
         m.ticks_frozen = m.ticks_frozen.saturating_add(ticks).min(TICKS_TO_FREEZE);
         t.core_mut().mark_data_dirty();

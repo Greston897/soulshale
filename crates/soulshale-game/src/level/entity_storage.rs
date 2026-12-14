@@ -461,8 +461,17 @@ impl Level {
             nbt.get_uuid("UUID").map_or(0, |uuid| uuid as i64) ^ self.game_time()
         });
         let network_ids = Arc::clone(self.network_ids_arc());
+        let data = self.game_data_arc().cloned();
         let mut raw = None;
-        let Some(vehicle) = load_one(&mut self.entities, &network_ids, nbt, seed, next, &mut raw)?
+        let Some(vehicle) = load_one(
+            data.as_deref(),
+            &mut self.entities,
+            &network_ids,
+            nbt,
+            seed,
+            next,
+            &mut raw,
+        )?
         else {
             return Some(None);
         };
@@ -682,9 +691,9 @@ impl Level {
                 if leash.is_some() {
                     let mut m = m.clone();
                     m.pending_leash = leash;
-                    crate::mob::nbt::save_mob(&entity, &m)
+                    crate::mob::nbt::save_mob(self.game_data(), &entity, &m)
                 } else {
-                    crate::mob::nbt::save_mob(&entity, m)
+                    crate::mob::nbt::save_mob(self.game_data(), &entity, m)
                 }
             });
         }
@@ -1040,6 +1049,7 @@ impl Base {
     reason = "three outcomes like `EntityType.create`: not modelled, no entity, an entity"
 )]
 fn load_one(
+    data: Option<&crate::player::play::GameData>,
     ents: &mut crate::entities::Entities,
     network_ids: &NetworkIds,
     nbt: Compound,
@@ -1061,7 +1071,7 @@ fn load_one(
     };
     let foreign = crate::entities::foreign_entity_data(&nbt);
     let base = crate::mob::entity_nbt::base_keys(&nbt);
-    let Some(vehicle) = create_entity_in(ents, network_ids, nbt, seed, next, raw)? else {
+    let Some(vehicle) = create_entity_in(data, ents, network_ids, nbt, seed, next, raw)? else {
         return Some(None);
     };
     crate::mob::entity_nbt::load_base(ents, vehicle, &base, false);
@@ -1076,12 +1086,13 @@ fn load_one(
 /// type). Its constructor takes the next entity seed. `None` when the kind is not modelled or
 /// the data makes no entity.
 pub fn load_detached(
+    data: Option<&crate::player::play::GameData>,
     ents: &mut crate::entities::Entities,
     network_ids: &NetworkIds,
     nbt: Compound,
 ) -> Option<EntityId> {
     let seed = crate::mob::new_entity_seed();
-    load_one(ents, network_ids, nbt, seed, Some(seed), &mut None).flatten()
+    load_one(data, ents, network_ids, nbt, seed, Some(seed), &mut None).flatten()
 }
 
 /// `EntityType.create` of a stored entity: `None` for kinds the game does not model,
@@ -1095,6 +1106,7 @@ pub fn load_detached(
     reason = "None: absent; Some(None): present but empty, like Vanilla's optional of an optional"
 )]
 fn create_entity_in(
+    game_data: Option<&crate::player::play::GameData>,
     ents: &mut crate::entities::Entities,
     network_ids: &NetworkIds,
     nbt: Compound,
@@ -1129,6 +1141,7 @@ fn create_entity_in(
     }
     if let Some((kind, base, decor, flags)) = crate::decoration::load(&nbt) {
         let id = crate::decoration::spawn(
+            game_data,
             ents,
             network_ids,
             kind,
@@ -1174,7 +1187,7 @@ fn create_entity_in(
         new.rot = e.rot;
         return Some(Some(ents.spawn_arrow(new, data)));
     }
-    if let Some((e, data)) = crate::mob::missile::load(&nbt) {
+    if let Some((e, data)) = crate::mob::missile::load(game_data, &nbt) {
         let mut new = NewEntity::new(data.kind.type_id(), network_ids.next(), e.uuid, e.pos);
         new.velocity = e.velocity;
         new.rot = e.rot;
@@ -1256,7 +1269,7 @@ fn create_entity_in(
             BlockPos::containing(base.pos.x, base.pos.y, base.pos.z),
             crate::mob::new_entity_seed(),
         );
-        crate::block::falling::load_data(&mut data, &nbt);
+        crate::block::falling::load_data(game_data, &mut data, &nbt);
         ents.spawn_falling_block(new, data)
     } else {
         let state = nbt

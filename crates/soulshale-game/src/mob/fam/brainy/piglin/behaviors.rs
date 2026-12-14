@@ -223,7 +223,13 @@ pub fn tick(b: &mut Behavior, t: &mut Tick<'_, '_>, _now: i64) {
                         .equipment
                         .get(crate::crossbow::mob_hand(t.mob_ref()));
                     let weapon = weapon.clone();
-                    if pull >= crate::crossbow::charge_duration(&weapon, &mut t.mob().random) {
+                    if pull
+                        >= crate::crossbow::charge_duration(
+                            t.level.game_data(),
+                            &weapon,
+                            &mut t.mob().random,
+                        )
+                    {
                         // `releaseUsingItem`: one more use tick (the load), then it stops.
                         crossbow_use_tick(t, pull);
                         crate::mob::projectile::stop_using_item(t);
@@ -363,7 +369,7 @@ pub fn trigger(b: &mut Behavior, t: &mut Tick<'_, '_>, _now: i64) -> bool {
             if !t
                 .ents
                 .item(item)
-                .is_some_and(|d| loved_by(t.mob_ref(), &d.stack))
+                .is_some_and(|d| loved_by(t.level.game_data(), t.mob_ref(), &d.stack))
             {
                 return false;
             }

@@ -884,6 +884,7 @@ mod tests {
     /// `story/root` through `inventory_changed`.
     #[test]
     fn vanilla_advancements() {
+        let game_data: Option<&crate::player::play::GameData> = None;
         impl World for Nowhere {
             fn dimension(&self) -> &'static str {
                 "minecraft:overworld"
@@ -945,7 +946,11 @@ mod tests {
         );
         progress.check_inventory(&inventory, None);
         let view = EntityView::new("minecraft:player", soulshale_base::Vec3::ZERO);
-        progress.process([], &TriggerContext::new(&Nowhere, &view, &inventory));
+        progress.process(
+            game_data,
+            [],
+            &TriggerContext::new(&Nowhere, &view, &inventory),
+        );
         assert!(progress.is_done(root));
         assert!(progress.take_completed().contains(&root));
         let packet = progress.flush(true).unwrap();

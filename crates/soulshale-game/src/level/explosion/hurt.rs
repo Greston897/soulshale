@@ -252,6 +252,7 @@ impl Level {
         let name = "minecraft:explosion_knockback_resistance";
         let resistance = match mob {
             Some(m) => crate::mob::equipment::attribute(
+                self.game_data(),
                 m,
                 name,
                 m.attrs.explosion_knockback_resistance,
@@ -415,7 +416,9 @@ impl Level {
         // (`setIgnoreFallDamageFromCurrentImpulse`), other explosions end the grace.
         let at = self.entities.store.get(id).map_or(pos, |e| e.pos());
         if self.entities.player(id).is_some() {
-            let cause = source.and_then(|s| crate::advancements::view::snapshot(&self.entities, s));
+            let cause = source.and_then(|s| {
+                crate::advancements::view::snapshot(self.game_data(), &self.entities, s)
+            });
             if let Some(p) = self.entities.player_mut(id) {
                 crate::advancements::tracking::explosion_hit(p, pos, cause);
                 let s = &mut p.survival;

@@ -437,7 +437,13 @@ fn handle_eating(t: &mut Tick<'_, '_>) {
     }
     if counter > 80 && t.mob().random.next_int_bounded(20) == 1 {
         let held = t.mob_ref().equipment.get(EquipmentSlot::MainHand).clone();
-        if counter > 100 && in_tag(&held, soulshale_data::tags::item::PANDA_EATS_FROM_GROUND) {
+        if counter > 100
+            && in_tag(
+                t.level.game_data(),
+                &held,
+                soulshale_data::tags::item::PANDA_EATS_FROM_GROUND,
+            )
+        {
             t.mob()
                 .equipment
                 .set(EquipmentSlot::MainHand, ItemStack::default());
@@ -463,7 +469,7 @@ pub fn do_hurt_target(t: &mut Tick<'_, '_>, target: EntityId) -> Option<bool> {
     if kind_gene(t.mob_ref()) != gene::AGGRESSIVE {
         st_mut(t.mob()).did_bite = true;
     }
-    let r = crate::mob::combat::base_mob_attack(t, target);
+    let r = crate::mob::combat::base_mob_attack(t.level.game_data(), t, target);
     crate::mob::kinds::play_sound(t, "minecraft:entity.panda.bite", 1.0, 1.0);
     Some(r)
 }
@@ -543,7 +549,7 @@ pub fn interact(ix: &mut Interact<'_, '_>) -> Interaction {
         dirty(ix);
         return Interaction::Success;
     }
-    if !crate::mob::fam::is_food(Kind::Panda, ix.stack.item) {
+    if !crate::mob::fam::is_food(ix.level.game_data(), Kind::Panda, ix.stack.item) {
         let dandelion = super::item_name(ix.stack) == "minecraft:golden_dandelion";
         return if m.baby && dandelion {
             super::animal_interact(ix)
@@ -637,8 +643,12 @@ pub fn load(m: &mut MobData, tag: &Compound) {
 }
 
 /// `canPickUpAndEat`: food from the ground (`#panda_eats_from_ground`).
-fn eats_from_ground(_m: &MobData, s: &ItemStack) -> bool {
-    in_tag(s, soulshale_data::tags::item::PANDA_EATS_FROM_GROUND)
+fn eats_from_ground(
+    data: Option<&crate::player::play::GameData>,
+    _m: &MobData,
+    s: &ItemStack,
+) -> bool {
+    in_tag(data, s, soulshale_data::tags::item::PANDA_EATS_FROM_GROUND)
 }
 
 /// The panda's pickup rules.
@@ -706,7 +716,11 @@ fn ground_food_nearby(t: &Tick<'_, '_>, r: f64) -> Option<Vec3> {
         }
         if let Some(d) = ents.item(id)
             && d.pickup_delay <= 0
-            && in_tag(&d.stack, soulshale_data::tags::item::PANDA_EATS_FROM_GROUND)
+            && in_tag(
+                t.level.game_data(),
+                &d.stack,
+                soulshale_data::tags::item::PANDA_EATS_FROM_GROUND,
+            )
         {
             first = ents.store.get(id).map(|e| e.pos());
         }

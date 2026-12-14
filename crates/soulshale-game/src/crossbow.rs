@@ -47,17 +47,17 @@ fn is_firework(stack: &ItemStack) -> bool {
 }
 
 /// `ARROW_ONLY`: the `#minecraft:arrows` items.
-pub fn is_arrow(stack: &ItemStack) -> bool {
+pub fn is_arrow(data: Option<&crate::player::play::GameData>, stack: &ItemStack) -> bool {
     !stack.is_empty()
-        && crate::player::play::game_data().map_or_else(
+        && data.map_or_else(
             || item::item_id(stack).name() == "minecraft:arrow",
             |d| d.tags.item(stack.item, soulshale_data::tags::item::ARROWS),
         )
 }
 
 /// `ARROW_OR_FIREWORK`: what a crossbow takes from the hands.
-pub fn is_held_projectile(stack: &ItemStack) -> bool {
-    is_arrow(stack) || (!stack.is_empty() && is_firework(stack))
+pub fn is_held_projectile(data: Option<&crate::player::play::GameData>, stack: &ItemStack) -> bool {
+    is_arrow(data, stack) || (!stack.is_empty() && is_firework(stack))
 }
 
 /// The loaded projectiles (`charged_projectiles`).
@@ -106,8 +106,12 @@ pub fn set_charged(stack: &mut ItemStack, projectiles: &[ItemStack]) {
 }
 
 /// `CrossbowItem.getChargeDuration`: 25 ticks, shortened by Quick Charge.
-pub fn charge_duration(crossbow: &ItemStack, random: &mut dyn FloatRandom) -> i32 {
-    let secs = match crate::player::play::game_data() {
+pub fn charge_duration(
+    data: Option<&crate::player::play::GameData>,
+    crossbow: &ItemStack,
+    random: &mut dyn FloatRandom,
+) -> i32 {
+    let secs = match data {
         Some(d) => d
             .enchants
             .crossbow_charge_time(crossbow, random, MAX_CHARGE_DURATION),
@@ -125,8 +129,8 @@ pub struct Sounds {
 }
 
 /// `getChargingSounds`: the sounds of the highest enchantment that has some, else the default.
-pub fn sounds(crossbow: &ItemStack) -> Sounds {
-    if let Some(d) = crate::player::play::game_data()
+pub fn sounds(data: Option<&crate::player::play::GameData>, crossbow: &ItemStack) -> Sounds {
+    if let Some(d) = data
         && let Some(s) = d.enchants.crossbow_charging_sounds(crossbow)
     {
         return Sounds {
@@ -191,6 +195,7 @@ pub fn is_intangible(stack: &ItemStack) -> bool {
 
 /// `ProjectileWeaponItem.useAmmo`: what one projectile takes from `projectile`.
 fn use_ammo(
+    data: Option<&crate::player::play::GameData>,
     weapon: &ItemStack,
     projectile: &mut ItemStack,
     infinite: bool,
@@ -200,8 +205,9 @@ fn use_ammo(
     let ammo = if force_infinite || infinite {
         0
     } else {
-        crate::player::play::game_data()
-            .map_or(1, |d| d.enchants.ammo_use(weapon, projectile, random, 1))
+        data.map_or(1, |d| {
+            d.enchants.ammo_use(data, weapon, projectile, random, 1)
+        })
     };
     if ammo > projectile.count {
         ItemStack::EMPTY
@@ -217,6 +223,7 @@ fn use_ammo(
 /// `ProjectileWeaponItem.draw`: the projectiles one load takes from `projectile`; the first
 /// costs ammo (unless the holder has infinite materials), Multishot's extra ones are free.
 pub fn draw(
+    data: Option<&crate::player::play::GameData>,
     weapon: &ItemStack,
     projectile: &mut ItemStack,
     infinite: bool,
@@ -225,15 +232,14 @@ pub fn draw(
     if projectile.is_empty() {
         return Vec::new();
     }
-    let n = crate::player::play::game_data()
-        .map_or(1, |d| d.enchants.projectile_count(weapon, random, 1));
+    let n = data.map_or(1, |d| d.enchants.projectile_count(data, weapon, random, 1));
     let mut copy = projectile.clone();
     let mut drawn = Vec::with_capacity(usize::try_from(n).unwrap_or(1));
     for i in 0..n {
         let s = if i == 0 {
-            use_ammo(weapon, projectile, infinite, false, random)
+            use_ammo(data, weapon, projectile, infinite, false, random)
         } else {
-            use_ammo(weapon, &mut copy, infinite, true, random)
+            use_ammo(data, weapon, &mut copy, infinite, true, random)
         };
         if !s.is_empty() {
             drawn.push(s);
@@ -244,10 +250,14 @@ pub fn draw(
 
 /// `Monster.getProjectile(crossbow)`: an arrow or rocket in a hand (off hand first), else a
 /// new arrow.
-pub fn mob_projectile(main: &ItemStack, off: &ItemStack) -> ItemStack {
-    if is_held_projectile(off) {
+pub fn mob_projectile(
+    data: Option<&crate::player::play::GameData>,
+    main: &ItemStack,
+    off: &ItemStack,
+) -> ItemStack {
+    if is_held_projectile(data, off) {
         off.clone()
-    } else if is_held_projectile(main) {
+    } else if is_held_projectile(data, main) {
         main.clone()
     } else {
         soulshale_data::registry::ITEM
@@ -418,6 +428,7 @@ pub struct Target {
 /// which reports whether the weapon broke. `random` is the shooter's.
 #[allow(clippy::too_many_arguments, reason = "split borrows of world state")]
 pub fn shoot(
+    data: Option<&crate::player::play::GameData>,
     ents: &mut Entities,
     level: Option<&crate::level::Level>,
     network_ids: &NetworkIds,
@@ -431,8 +442,9 @@ pub fn shoot(
     target: Option<Target>,
     mut hurt_weapon: impl FnMut(&mut Entities, i32) -> bool,
 ) {
-    let max_angle = crate::player::play::game_data()
-        .map_or(0.0, |d| d.enchants.projectile_spread(weapon, random, 0.0));
+    let max_angle = data.map_or(0.0, |d| {
+        d.enchants.projectile_spread(data, weapon, random, 0.0)
+    });
     let (step, offset) = {
         let n = projectiles.len();
         let step = if n == 1 {
@@ -486,9 +498,11 @@ pub fn shoot(
             } else {
                 1
             };
-            let pierce = crate::player::play::game_data()
-                .map_or(0, |d| d.enchants.piercing_count(weapon, projectile, random));
+            let pierce = data.map_or(0, |d| {
+                d.enchants.piercing_count(data, weapon, projectile, random)
+            });
             let Some(arrow) = crate::mob::projectile::shoot_arrow(
+                data,
                 ents,
                 level,
                 network_ids,
@@ -560,10 +574,10 @@ pub fn mob_use_tick(t: &mut crate::mob::Tick<'_, '_>, flags: &mut UseFlags, used
     if !is_crossbow(&weapon) {
         return;
     }
-    let duration = charge_duration(&weapon, &mut t.mob().random);
+    let duration = charge_duration(t.level.game_data(), &weapon, &mut t.mob().random);
     let stage = use_tick(flags, used, duration);
     let pos = t.pos();
-    let sounds = sounds(&weapon);
+    let sounds = sounds(t.level.game_data(), &weapon);
     for (on, sound) in [
         (stage.start_sound, sounds.start.as_deref()),
         (stage.mid_sound, sounds.mid.as_deref()),
@@ -607,16 +621,22 @@ fn mob_load(
     use item::EquipmentSlot as S;
     let m = t.mob_ref();
     let (main, off) = (m.equipment.get(S::MainHand), m.equipment.get(S::OffHand));
-    let from = if is_held_projectile(off) {
+    let from = if is_held_projectile(t.level.game_data(), off) {
         Some(S::OffHand)
-    } else if is_held_projectile(main) {
+    } else if is_held_projectile(t.level.game_data(), main) {
         Some(S::MainHand)
     } else {
         None
     };
-    let mut projectile = mob_projectile(main, off);
+    let mut projectile = mob_projectile(t.level.game_data(), main, off);
     let mut weapon = weapon;
-    let drawn = draw(&weapon, &mut projectile, false, &mut *t.env.random);
+    let drawn = draw(
+        t.level.game_data(),
+        &weapon,
+        &mut projectile,
+        false,
+        &mut *t.env.random,
+    );
     if let Some(from) = from {
         t.mob().equipment.set(from, projectile);
     }
@@ -669,6 +689,7 @@ pub fn mob_shoot(t: &mut crate::mob::Tick<'_, '_>, target: Option<EntityId>, pow
         .cloned();
     let level_random = &mut *t.env.random;
     shoot(
+        t.level.game_data(),
         t.ents,
         Some(t.level),
         &network_ids,
@@ -693,7 +714,14 @@ pub fn mob_shoot(t: &mut crate::mob::Tick<'_, '_>, target: Option<EntityId>, pow
                     id,
                 )
             });
-            let change = crate::durability::change_by(&s, amount, false, &mut *level_random, owner);
+            let change = crate::durability::change_by(
+                t.level.game_data(),
+                &s,
+                amount,
+                false,
+                &mut *level_random,
+                owner,
+            );
             if change == 0 {
                 return false;
             }

@@ -133,7 +133,7 @@ fn use_item_on(
             return ItemInteraction::Done(Interaction::Success);
         }
     } else if water {
-        let dye_removable = crate::player::play::game_data().is_some_and(|d| {
+        let dye_removable = level.game_data().is_some_and(|d| {
             d.tags.item(
                 stack.item,
                 soulshale_data::tags::item::CAULDRON_CAN_REMOVE_DYE,

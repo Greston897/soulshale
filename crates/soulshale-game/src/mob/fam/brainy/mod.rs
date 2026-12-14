@@ -124,8 +124,12 @@ pub enum Goal {
 }
 
 /// Whether an item is in an item tag of the data packs.
-pub fn item_in_tag(item: u16, tag: soulshale_data::tags::ItemTag) -> bool {
-    crate::player::play::game_data().is_some_and(|d| d.tags.item(item, tag))
+pub fn item_in_tag(
+    data: Option<&crate::player::play::GameData>,
+    item: u16,
+    tag: soulshale_data::tags::ItemTag,
+) -> bool {
+    data.is_some_and(|d| d.tags.item(item, tag))
 }
 
 /// Whether a stack is of the named item.
@@ -211,7 +215,13 @@ pub fn convert_to(
 ) -> Option<EntityId> {
     let seed = t.mob().random.next_long_seed();
     let mut new = MobData::new(kind, seed);
-    crate::mob::conversion::copy_data(t.mob_ref(), &mut new, keep_equipment, preserve_loot);
+    crate::mob::conversion::copy_data(
+        t.level.game_data(),
+        t.mob_ref(),
+        &mut new,
+        keep_equipment,
+        preserve_loot,
+    );
     let flags = crate::mob::conversion::copied_flags(t.core().flags(), t.mob_ref());
     let (pos, velocity, rot) = {
         let c = t.core();
@@ -252,7 +262,7 @@ impl NextSeed for LegacyRandom {
 /// ends and experience drops.
 pub fn finalize_child_from_breeding(t: &mut Tick<'_, '_>, partner: EntityId) {
     use soulshale_base::random::RandomSource;
-    crate::mob::animal::award_breeding(t.ents, t.id, partner, None);
+    crate::mob::animal::award_breeding(t.level.game_data(), t.ents, t.id, partner, None);
     for id in [t.id, partner] {
         if let Some(m) = t.ents.mob_mut(id) {
             m.age = 6000;
@@ -327,13 +337,13 @@ pub fn interaction_loot(
     params: &InteractionParams<'_>,
 ) -> Vec<ItemStack> {
     let mut out = Vec::new();
-    let Some(data) = crate::player::play::game_data() else {
+    let Some(data) = level.game_data() else {
         return out;
     };
     if !data.loot.has_table(table) {
         return out;
     }
-    let Some(this) = crate::mob::attack::facts(ents, id) else {
+    let Some(this) = crate::mob::attack::facts(level.game_data(), ents, id) else {
         return out;
     };
     let none_level = |_: &str| 0;
@@ -382,8 +392,12 @@ pub fn interaction_loot(
         },
     };
     match data.loot.random_sequence(table) {
-        Some(key) => level.with_random_sequence(key, |r| data.loot.roll(table, &ctx, r, &mut out)),
-        None => data.loot.roll(table, &ctx, random, &mut out),
+        Some(key) => level.with_random_sequence(key, |r| {
+            data.loot.roll(level.game_data(), table, &ctx, r, &mut out)
+        }),
+        None => data
+            .loot
+            .roll(level.game_data(), table, &ctx, random, &mut out),
     }
     out
 }
@@ -486,7 +500,10 @@ impl FamilyHooks for Hooks {
         }
     }
 
-    fn ambient_sound(m: &mut MobData) -> Option<&'static str> {
+    fn ambient_sound(
+        _data: Option<&crate::player::play::GameData>,
+        m: &mut MobData,
+    ) -> Option<&'static str> {
         match m.kind {
             Kind::Piglin => piglin::ambient_sound(m),
             Kind::PiglinBrute => piglin::brute_ambient_sound(m),
@@ -502,7 +519,7 @@ impl FamilyHooks for Hooks {
         }
     }
 
-    fn hurt_sound(m: &MobData) -> &'static str {
+    fn hurt_sound(_data: Option<&crate::player::play::GameData>, m: &MobData) -> &'static str {
         match m.kind {
             Kind::Goat => goat::sound(m, "hurt"),
             Kind::Tadpole => "minecraft:entity.tadpole.hurt",
@@ -511,7 +528,7 @@ impl FamilyHooks for Hooks {
         }
     }
 
-    fn death_sound(m: &MobData) -> &'static str {
+    fn death_sound(_data: Option<&crate::player::play::GameData>, m: &MobData) -> &'static str {
         match m.kind {
             Kind::Goat => goat::sound(m, "death"),
             _ => m.kind.default_sound(DefaultSound::Death),
@@ -628,7 +645,7 @@ impl FamilyHooks for Hooks {
         }
     }
 
-    fn is_food(kind: Kind, item: u16) -> bool {
+    fn is_food(game_data: Option<&crate::player::play::GameData>, kind: Kind, item: u16) -> bool {
         let tag = match kind {
             Kind::Hoglin => soulshale_data::tags::item::HOGLIN_FOOD,
             Kind::Goat => soulshale_data::tags::item::GOAT_FOOD,
@@ -638,7 +655,7 @@ impl FamilyHooks for Hooks {
             Kind::Sniffer => soulshale_data::tags::item::SNIFFER_FOOD,
             _ => return false,
         };
-        item_in_tag(item, tag)
+        item_in_tag(game_data, item, tag)
     }
 
     fn init(m: &mut MobData) {
@@ -655,13 +672,17 @@ impl FamilyHooks for Hooks {
         }
     }
 
-    fn finalize_spawn(m: &mut MobData, ctx: &mut SpawnContext<'_>) {
+    fn finalize_spawn(
+        game_data: Option<&crate::player::play::GameData>,
+        m: &mut MobData,
+        ctx: &mut SpawnContext<'_>,
+    ) {
         match m.kind {
-            Kind::Piglin | Kind::PiglinBrute => piglin::finalize_spawn(m, ctx),
+            Kind::Piglin | Kind::PiglinBrute => piglin::finalize_spawn(game_data, m, ctx),
             Kind::Hoglin | Kind::Zoglin => hoglin::finalize_spawn(m, ctx),
             Kind::Goat => goat::finalize_spawn(m, ctx),
             Kind::Axolotl => axolotl::finalize_spawn(m, ctx),
-            Kind::Frog => frog::finalize_spawn(m, ctx),
+            Kind::Frog => frog::finalize_spawn(game_data, m, ctx),
             Kind::Armadillo | Kind::Sniffer => animal_group_baby(m, ctx),
             _ => {}
         }
@@ -840,6 +861,7 @@ impl FamilyHooks for Hooks {
     }
 
     fn breed_offspring(
+        _data: Option<&crate::player::play::GameData>,
         parent: &MobData,
         partner: &MobData,
         child: &mut MobData,
@@ -883,7 +905,7 @@ impl FamilyHooks for Hooks {
             // `PiglinBrute.wantsToPickUp`: golden axes only.
             Kind::PiglinBrute => {
                 let rules = crate::mob::equipment::PickupRules {
-                    wants: |_, s| is_item(s, "minecraft:golden_axe"),
+                    wants: |_, _, s| is_item(s, "minecraft:golden_axe"),
                     preferred_weapon: None,
                 };
                 crate::mob::equipment::pick_up_items(t, &rules, None, (1.0, 0.0, 1.0));
@@ -893,7 +915,7 @@ impl FamilyHooks for Hooks {
         }
     }
 
-    fn save(m: &MobData, out: &mut Compound) {
+    fn save(_data: Option<&crate::player::play::GameData>, m: &MobData, out: &mut Compound) {
         if let Some(b) = m.brain.as_deref() {
             brain::save(b, out);
         }

@@ -394,7 +394,7 @@ pub fn start_riding(
     // `ServerPlayer.startRiding` places the player at once (`positionRider`); other
     // passengers wait for their `rideTick`.
     if ents.player(passenger).is_some() {
-        position_rider(ents, vehicle, passenger);
+        position_rider(env.data, ents, vehicle, passenger);
         // `connection.teleport(position, ZERO, 0, 0, Relative.ROTATION)`: the client takes
         // the seat before it learns that it rides.
         if let Some(seat) = ents.store.get(passenger).map(|e| e.pos()) {
@@ -529,6 +529,7 @@ pub fn dismount_underwater(ents: &mut Entities, env: &mut Env<'_>, passenger: En
     if let Some(v) = ents.vehicle_of(passenger)
         && ents.store.get(v).is_some_and(|e| {
             crate::effect::entity_in_tag(
+                env.data,
                 e.kind(),
                 soulshale_data::tags::entity_type::DISMOUNTS_UNDERWATER,
             )
@@ -675,17 +676,31 @@ fn is_animal(kind: soulshale_data::entity::EntityTypeId) -> bool {
 }
 
 /// `positionRider` of every passenger of `vehicle`.
-pub fn position_riders_of(ents: &mut Entities, vehicle: EntityId) {
-    position_riders(ents, vehicle, None);
+pub fn position_riders_of(
+    data: Option<&crate::player::play::GameData>,
+    ents: &mut Entities,
+    vehicle: EntityId,
+) {
+    position_riders(data, ents, vehicle, None);
 }
 
 /// `vehicle.positionRider(passenger)` of one passenger (`Entity.rideTick`).
-pub fn position_rider(ents: &mut Entities, vehicle: EntityId, passenger: EntityId) {
-    position_riders(ents, vehicle, Some(passenger));
+pub fn position_rider(
+    data: Option<&crate::player::play::GameData>,
+    ents: &mut Entities,
+    vehicle: EntityId,
+    passenger: EntityId,
+) {
+    position_riders(data, ents, vehicle, Some(passenger));
 }
 
 /// `positionRider` of the passengers of `vehicle` (only `only` when given).
-fn position_riders(ents: &mut Entities, vehicle: EntityId, only: Option<EntityId>) {
+fn position_riders(
+    data: Option<&crate::player::play::GameData>,
+    ents: &mut Entities,
+    vehicle: EntityId,
+    only: Option<EntityId>,
+) {
     let list: Vec<EntityId> = ents.passengers_of(vehicle).to_vec();
     let Some(v) = ents.store.get(vehicle) else {
         return;
@@ -743,7 +758,7 @@ fn position_riders(ents: &mut Entities, vehicle: EntityId, only: Option<EntityId
             e.set_pos(target);
         }
         if let Some((delta, max)) = boat {
-            boat_turn_mob(ents, p, y_rot, delta, count == max);
+            boat_turn_mob(data, ents, p, y_rot, delta, count == max);
         }
         if let Some(rot) = horse_body_rot {
             if let Some(m) = ents.mob_mut(p) {
@@ -759,13 +774,24 @@ fn position_riders(ents: &mut Entities, vehicle: EntityId, only: Option<EntityId
 /// is in `#can_turn_in_boats` it turns with the boat (`deltaRotation`), then `clampRotation`
 /// faces its body and yaw where the boat looks (an animal in a full boat sideways, by the
 /// parity of its id) and `clampHeadRotationToBody`.
-fn boat_turn_mob(ents: &mut Entities, p: EntityId, boat_y_rot: f32, delta: f32, full: bool) {
+fn boat_turn_mob(
+    data: Option<&crate::player::play::GameData>,
+    ents: &mut Entities,
+    p: EntityId,
+    boat_y_rot: f32,
+    delta: f32,
+    full: bool,
+) {
     let Some(e) = ents.store.get(p) else {
         return;
     };
     let kind = e.kind();
     if ents.mob(p).is_none()
-        || crate::effect::entity_in_tag(kind, soulshale_data::tags::entity_type::CAN_TURN_IN_BOATS)
+        || crate::effect::entity_in_tag(
+            data,
+            kind,
+            soulshale_data::tags::entity_type::CAN_TURN_IN_BOATS,
+        )
     {
         return;
     }
@@ -798,7 +824,7 @@ fn boat_turn_mob(ents: &mut Entities, p: EntityId, boat_y_rot: f32, delta: f32, 
 /// Places the passengers of every vehicle after the vehicles moved (`rideTick`): from the
 /// lowest vehicle up (`tickPassenger` places a passenger before its own passengers), so a
 /// stack of riders sits on where its vehicles are now.
-pub fn position_all_riders(ents: &mut Entities) {
+pub fn position_all_riders(data: Option<&crate::player::play::GameData>, ents: &mut Entities) {
     if ents.riding_is_empty() {
         return;
     }
@@ -810,7 +836,7 @@ pub fn position_all_riders(ents: &mut Entities) {
         .filter(|&v| ents.vehicle_of(v).is_none())
         .collect();
     while let Some(v) = stack.pop() {
-        position_riders_of(ents, v);
+        position_riders_of(data, ents, v);
         stack.extend(ents.passengers_of(v).iter().rev().copied());
     }
 }
@@ -857,8 +883,13 @@ pub struct TickWalk {
 
 impl TickWalk {
     /// The next thing to do, `None` when the walk is through.
-    pub fn next(&mut self, ents: &mut Entities, cursor: &mut TickCursor) -> Option<Walk> {
-        let walk = self.step(ents, cursor);
+    pub fn next(
+        &mut self,
+        game_data: Option<&crate::player::play::GameData>,
+        ents: &mut Entities,
+        cursor: &mut TickCursor,
+    ) -> Option<Walk> {
+        let walk = self.step(game_data, ents, cursor);
         if walk.is_some() {
             self.in_unit = true;
             return walk;
@@ -878,7 +909,12 @@ impl TickWalk {
 
     /// The next tick or `stopRiding` of the walk; `None` at the end of a unit (and of the
     /// walk).
-    fn step(&mut self, ents: &mut Entities, cursor: &mut TickCursor) -> Option<Walk> {
+    fn step(
+        &mut self,
+        data: Option<&crate::player::play::GameData>,
+        ents: &mut Entities,
+        cursor: &mut TickCursor,
+    ) -> Option<Walk> {
         loop {
             let step = match self.stack.pop() {
                 Some(s) => s,
@@ -947,7 +983,7 @@ impl TickWalk {
                 }
                 Step::Position { id, before } => {
                     if let Some(v) = ents.vehicle_of(id) {
-                        position_rider(ents, v, id);
+                        position_rider(data, ents, v, id);
                         if ents.player(id).is_some() {
                             riding_statistics(ents, id, v, before);
                         }
@@ -1111,7 +1147,7 @@ pub fn boost(
         return true;
     }
     let owner = crate::gameplay_events::ItemOwner::of(ents, env.hooks, env.hook_world, player);
-    let n = crate::durability::change_by(stack, cost, false, env.random, owner);
+    let n = crate::durability::change_by(env.data, stack, cost, false, env.random, owner);
     if n == 0 {
         return true;
     }

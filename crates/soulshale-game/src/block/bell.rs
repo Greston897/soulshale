@@ -262,6 +262,7 @@ fn is_raider_near(level: &Level, pos: BlockPos, id: EntityId, dist: f64) -> bool
         m.is_alive()
             && !m.removed
             && crate::tags::entity_known(
+                level.game_data(),
                 m.kind.type_id(),
                 soulshale_data::tags::entity_type::RAIDERS,
             )
@@ -278,6 +279,7 @@ fn raiders_near(level: &Level, pos: BlockPos, nearby: &[EntityId], dist: f64) ->
 
 /// `makeRaidersGlow`: Glowing for 3 seconds on the raiders within 48 blocks.
 fn make_raiders_glow(level: &mut Level, pos: BlockPos, nearby: &[EntityId]) {
+    let level_data = level.game_data_arc().cloned();
     // `BELL_RESONATE` (Bukkit's `BellResonateEvent`, Paper's `BellRevealRaiderEvent`).
     let mut revealed: Option<Vec<u128>> = None;
     if level
@@ -312,6 +314,7 @@ fn make_raiders_glow(level: &mut Level, pos: BlockPos, nearby: &[EntityId]) {
             .is_none_or(|r| r.contains(&crate::block::hook_events::uuid(level, Some(id))));
         if allowed && is_raider_near(level, pos, id, 48.0) {
             crate::effect::living::add_detached(
+                level_data.as_deref(),
                 &mut level.entities,
                 id,
                 crate::effect::EffectInstance::new(crate::effect::MobEffect::GLOWING, 60, 0),

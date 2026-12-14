@@ -18,6 +18,7 @@ fn state(name: &str, props: &[(&str, &str)]) -> BlockState {
 
 /// Drops of `state` with `tool` and the given enchantment levels; counts summed per item.
 fn drops(
+    data: Option<&crate::player::play::GameData>,
     tables: &LootTables,
     state: BlockState,
     tool: &ItemStack,
@@ -48,12 +49,13 @@ fn drops(
     };
     let mut rng = XoroshiroRandom::new(seed);
     let mut out = Vec::new();
-    tables.block_drops(&ctx, &mut rng, &mut out);
+    tables.block_drops(data, &ctx, &mut rng, &mut out);
     out
 }
 
 /// Drops of an entity table with the killer's Looting level and the given facts.
 fn entity_drops(
+    data: Option<&crate::player::play::GameData>,
     tables: &LootTables,
     table: &str,
     on_fire: bool,
@@ -113,12 +115,13 @@ fn entity_drops(
     };
     let mut rng = XoroshiroRandom::new(seed);
     let mut out = Vec::new();
-    tables.table_drops(table, &ctx, &mut rng, &mut out);
+    tables.table_drops(data, table, &ctx, &mut rng, &mut out);
     out
 }
 
 #[test]
 fn entity_loot_conditions_and_looting() {
+    let data: Option<&crate::player::play::GameData> = None;
     let json: Value = serde_json::from_str(
         r#"{"type": "minecraft:entity", "pools": [
                 {"rolls": 1, "entries": [{"type": "minecraft:item", "name": "minecraft:beef",
@@ -139,14 +142,14 @@ fn entity_loot_conditions_and_looting() {
         Vec::new(),
     );
     let t = "minecraft:entities/cow";
-    let raw = entity_drops(&tables, t, false, false, 0, 1);
+    let raw = entity_drops(data, &tables, t, false, false, 0, 1);
     assert_eq!(summary(&raw), vec![("minecraft:beef", 1)]);
-    let cooked = entity_drops(&tables, t, true, true, 0, 1);
+    let cooked = entity_drops(data, &tables, t, true, true, 0, 1);
     assert_eq!(
         summary(&cooked),
         vec![("minecraft:cooked_beef", 1), ("minecraft:leather", 1)]
     );
-    let looted = entity_drops(&tables, t, false, true, 3, 1);
+    let looted = entity_drops(data, &tables, t, false, true, 3, 1);
     assert_eq!(summary(&looted)[0], ("minecraft:beef", 4));
 }
 
@@ -229,6 +232,7 @@ fn extract_vanilla(dir: &Path) -> bool {
 
 #[test]
 fn loot_vanilla_block_tables() {
+    let data: Option<&crate::player::play::GameData> = None;
     let scratch = Scratch::new("vanilla");
     if !extract_vanilla(&scratch.0) {
         eprintln!("Vanilla server jar not found; skipped");
@@ -250,15 +254,16 @@ fn loot_vanilla_block_tables() {
     let stone = state("minecraft:stone", &[]);
 
     assert_eq!(
-        summary(&drops(&tables, stone, &wooden_pickaxe, &[], None, 1)),
+        summary(&drops(data, &tables, stone, &wooden_pickaxe, &[], None, 1)),
         [("minecraft:cobblestone", 1)]
     );
     assert_eq!(
-        summary(&drops(&tables, stone, &empty, &[], None, 1)),
+        summary(&drops(data, &tables, stone, &empty, &[], None, 1)),
         [("minecraft:cobblestone", 1)]
     );
     assert_eq!(
         summary(&drops(
+            data,
             &tables,
             stone,
             &diamond_pickaxe,
@@ -270,12 +275,21 @@ fn loot_vanilla_block_tables() {
     );
     let diamond_ore = state("minecraft:diamond_ore", &[]);
     assert_eq!(
-        summary(&drops(&tables, diamond_ore, &wooden_pickaxe, &[], None, 1)),
+        summary(&drops(
+            data,
+            &tables,
+            diamond_ore,
+            &wooden_pickaxe,
+            &[],
+            None,
+            1
+        )),
         [("minecraft:diamond", 1)]
     );
     // Fortune III: 1 to 4 diamonds.
     for seed in 0..50 {
         let d = drops(
+            data,
             &tables,
             diamond_ore,
             &diamond_pickaxe,
@@ -288,6 +302,7 @@ fn loot_vanilla_block_tables() {
     }
     assert_eq!(
         summary(&drops(
+            data,
             &tables,
             state("minecraft:grass_block", &[]),
             &empty,
@@ -299,6 +314,7 @@ fn loot_vanilla_block_tables() {
     );
     assert_eq!(
         summary(&drops(
+            data,
             &tables,
             state("minecraft:oak_slab", &[("type", "double")]),
             &empty,
@@ -310,6 +326,7 @@ fn loot_vanilla_block_tables() {
     );
     assert_eq!(
         summary(&drops(
+            data,
             &tables,
             state("minecraft:oak_slab", &[("type", "bottom")]),
             &empty,
@@ -322,6 +339,7 @@ fn loot_vanilla_block_tables() {
     // Snow layers by layer count (match_block plus entity_properties).
     assert_eq!(
         summary(&drops(
+            data,
             &tables,
             state("minecraft:snow", &[("layers", "5")]),
             &ItemStack::new(items::WOODEN_SHOVEL.0, 1),
@@ -335,6 +353,7 @@ fn loot_vanilla_block_tables() {
     // copy_state: a silk-touched beehive keeps its honey level.
     let beehive = state("minecraft:beehive", &[("honey_level", "3")]);
     let d = drops(
+        data,
         &tables,
         beehive,
         &diamond_pickaxe,
@@ -348,7 +367,7 @@ fn loot_vanilla_block_tables() {
     write_str(&mut expected, "honey_level");
     write_str(&mut expected, "3");
     assert_eq!(d[0].component(ids::BLOCK_STATE), Some(expected.as_slice()));
-    let d = drops(&tables, beehive, &empty, &[], None, 1);
+    let d = drops(data, &tables, beehive, &empty, &[], None, 1);
     assert_eq!(summary(&d), [("minecraft:beehive", 1)]);
     assert_eq!(d[0].component(ids::BLOCK_STATE), None);
 
@@ -357,6 +376,7 @@ fn loot_vanilla_block_tables() {
     for half in ["lower", "upper"] {
         assert_eq!(
             summary(&drops(
+                data,
                 &tables,
                 state("minecraft:tall_grass", &[("half", half)]),
                 &shears,
@@ -372,31 +392,37 @@ fn loot_vanilla_block_tables() {
     let mut with_drops = 0;
     for id in 0..soulshale_data::block::STATE_COUNT {
         let s = BlockState(u16::try_from(id).expect("state id"));
-        if !drops(&tables, s, &wooden_pickaxe, &[], None, 7).is_empty() {
+        if !drops(data, &tables, s, &wooden_pickaxe, &[], None, 7).is_empty() {
             with_drops += 1;
         }
-        drops(&tables, s, &empty, &[], Some(4.0), 7);
+        drops(data, &tables, s, &empty, &[], Some(4.0), 7);
     }
     assert!(with_drops > 10_000, "{with_drops}");
 
     // Explosions: survives_explosion with radius 1 always keeps the drop.
     assert_eq!(
-        summary(&drops(&tables, stone, &empty, &[], Some(1.0), 1)),
+        summary(&drops(data, &tables, stone, &empty, &[], Some(1.0), 1)),
         [("minecraft:cobblestone", 1)]
     );
     // With a huge radius almost nothing survives.
     let survived: usize = (0..100)
-        .map(|seed| drops(&tables, stone, &empty, &[], Some(1.0e6), seed).len())
+        .map(|seed| drops(data, &tables, stone, &empty, &[], Some(1.0e6), seed).len())
         .sum();
     assert!(survived < 5, "{survived}");
 
     // Blocks without a table drop nothing.
-    let got = &drops(&tables, BlockState::AIR, &empty, &[], None, 1);
+    let got = &drops(data, &tables, BlockState::AIR, &empty, &[], None, 1);
     assert!(got.is_empty(), "{got:?}");
 }
 
 /// Fills a container of `size` slots from `table` with the Vanilla registries.
-fn fill_container(tables: &LootTables, table: &str, size: usize, seed: i64) -> Vec<ItemStack> {
+fn fill_container(
+    game_data: Option<&crate::player::play::GameData>,
+    tables: &LootTables,
+    table: &str,
+    size: usize,
+    seed: i64,
+) -> Vec<ItemStack> {
     let data = crate::menu::tests::install_data();
     let in_tag = |item: u16, tag: &str| data.item_in_tag(item, tag);
     let holders = |registry: &str, entry: &str| data.holder_set(registry, entry);
@@ -409,12 +435,13 @@ fn fill_container(tables: &LootTables, table: &str, size: usize, seed: i64) -> V
     };
     let mut items = vec![ItemStack::EMPTY; size];
     let mut rng = soulshale_base::random::LegacyRandom::new(seed);
-    tables.fill(table, &ctx, &mut rng, &mut items);
+    tables.fill(game_data, table, &ctx, &mut rng, &mut items);
     items
 }
 
 #[test]
 fn loot_vanilla_container_tables() {
+    let data: Option<&crate::player::play::GameData> = None;
     let scratch = Scratch::new("containers");
     if !extract_vanilla(&scratch.0) {
         eprintln!("Vanilla server jar not found; skipped");
@@ -434,7 +461,7 @@ fn loot_vanilla_container_tables() {
     let mut named = 0;
     for table in &containers {
         for seed in 1..20 {
-            for stack in fill_container(&tables, table, 27, seed) {
+            for stack in fill_container(data, &tables, table, 27, seed) {
                 if stack.component(ids::STORED_ENCHANTMENTS).is_some() {
                     stored += 1;
                 }
@@ -450,18 +477,25 @@ fn loot_vanilla_container_tables() {
     assert_eq!(named, 0);
 
     // The same seed fills the same slots.
-    let a = fill_container(&tables, "minecraft:chests/simple_dungeon", 27, 42);
-    let b = fill_container(&tables, "minecraft:chests/simple_dungeon", 27, 42);
+    let a = fill_container(data, &tables, "minecraft:chests/simple_dungeon", 27, 42);
+    let b = fill_container(data, &tables, "minecraft:chests/simple_dungeon", 27, 42);
     assert_eq!(a, b);
     let filled = a.iter().filter(|s| !s.is_empty()).count();
     assert!((2..=27).contains(&filled), "{filled}");
     // A pot holds the one stack of its table.
-    let pot = fill_container(&tables, "minecraft:pots/trial_chambers/corridor", 1, 7);
+    let pot = fill_container(
+        data,
+        &tables,
+        "minecraft:pots/trial_chambers/corridor",
+        1,
+        7,
+    );
     assert!(!pot.iter().all(ItemStack::is_empty));
 }
 
 #[test]
 fn loot_fill_splits_stacks_over_free_slots() {
+    let game_data: Option<&crate::player::play::GameData> = None;
     let pack = Scratch::new("fill");
     pack.write(
         "data/minecraft/loot_table/chests/test.json",
@@ -474,7 +508,13 @@ fn loot_fill_splits_stacks_over_free_slots() {
     let mut items = vec![ItemStack::EMPTY; 9];
     items[4] = ItemStack::new(items::STONE.0, 1);
     let mut rng = XoroshiroRandom::new(3);
-    tables.fill("minecraft:chests/test", &ctx, &mut rng, &mut items);
+    tables.fill(
+        game_data,
+        "minecraft:chests/test",
+        &ctx,
+        &mut rng,
+        &mut items,
+    );
     // The occupied slot stays; the 64 items spread over several free slots.
     assert_eq!(items[4], ItemStack::new(items::STONE.0, 1));
     let cobble: Vec<i32> = items
@@ -488,9 +528,11 @@ fn loot_fill_splits_stacks_over_free_slots() {
 
 #[test]
 fn loot_empty_set_drops_nothing() {
+    let data: Option<&crate::player::play::GameData> = None;
     let tables = LootTables::empty();
     assert!(tables.is_empty());
     let d = drops(
+        data,
         &tables,
         state("minecraft:stone", &[]),
         &ItemStack::EMPTY,
@@ -503,6 +545,7 @@ fn loot_empty_set_drops_nothing() {
 
 #[test]
 fn loot_custom_tables() {
+    let game_data: Option<&crate::player::play::GameData> = None;
     let pack = Scratch::new("custom");
     // Larger than a stack: split like Vanilla.
     pack.write(
@@ -549,11 +592,12 @@ fn loot_custom_tables() {
     let empty = ItemStack::EMPTY;
     let stone = state("minecraft:stone", &[]);
     assert_eq!(
-        summary(&drops(&tables, stone, &empty, &[], None, 1)),
+        summary(&drops(game_data, &tables, stone, &empty, &[], None, 1)),
         [("minecraft:cobblestone", 64), ("minecraft:cobblestone", 36)]
     );
     assert_eq!(
         summary(&drops(
+            game_data,
             &tables,
             state("minecraft:sand", &[]),
             &empty,
@@ -564,6 +608,7 @@ fn loot_custom_tables() {
         [("minecraft:cobblestone", 64), ("minecraft:cobblestone", 36)]
     );
     let got = drops(
+        game_data,
         &tables,
         state("minecraft:gravel", &[]),
         &empty,
@@ -576,6 +621,7 @@ fn loot_custom_tables() {
     let mut diamonds = 0;
     for seed in 0..200 {
         for s in drops(
+            game_data,
             &tables,
             state("minecraft:dirt", &[]),
             &empty,
@@ -600,13 +646,15 @@ fn loot_custom_tables() {
     );
     let tables = LootTables::load(&[pack.0.clone(), other.0.clone()]);
     assert_eq!(
-        summary(&drops(&tables, stone, &empty, &[], None, 1)),
+        summary(&drops(game_data, &tables, stone, &empty, &[], None, 1)),
         [("minecraft:stone", 1)]
     );
 }
 
 #[test]
 fn named_and_inline_predicates_modifiers_and_tables() {
+    let game_data: Option<&crate::player::play::GameData> = None;
+    let data: Option<&crate::player::play::GameData> = None;
     let parse = |t: &str| serde_json::from_str::<Value>(t).expect("json");
     let tables = LootTables::from_files(
         Vec::new(),
@@ -625,7 +673,7 @@ fn named_and_inline_predicates_modifiers_and_tables() {
     let mut rng = XoroshiroRandom::new(1);
     assert!(tables.has_predicate("test:never"));
     assert_eq!(
-        tables.test_predicate(Some("test:never"), None, &ctx, &mut rng),
+        tables.test_predicate(data, Some("test:never"), None, &ctx, &mut rng),
         Ok(false)
     );
     // An inline list is `all_of`; a named reference resolves inside it.
@@ -634,22 +682,29 @@ fn named_and_inline_predicates_modifiers_and_tables() {
                 {"type": "minecraft:inverted", "term": "test:never"}]"#,
     );
     assert_eq!(
-        tables.test_predicate(None, Some(&inline), &ctx, &mut rng),
+        tables.test_predicate(data, None, Some(&inline), &ctx, &mut rng),
         Ok(true)
     );
     assert!(
         tables
-            .test_predicate(Some("test:unknown"), None, &ctx, &mut rng)
+            .test_predicate(data, Some("test:unknown"), None, &ctx, &mut rng)
             .is_err()
     );
     let mut stack = ItemStack::new(items::STONE.0, 1);
     tables
-        .modify(Some("test:five"), None, &mut stack, &ctx, &mut rng)
+        .modify(
+            game_data,
+            Some("test:five"),
+            None,
+            &mut stack,
+            &ctx,
+            &mut rng,
+        )
         .expect("modifier");
     assert_eq!(stack.count, 5);
     let inline = parse(r#"[{"type": "minecraft:set_count", "count": 2}]"#);
     tables
-        .modify(None, Some(&inline), &mut stack, &ctx, &mut rng)
+        .modify(game_data, None, Some(&inline), &mut stack, &ctx, &mut rng)
         .expect("modifier");
     assert_eq!(stack.count, 2);
     let table = parse(
@@ -659,7 +714,7 @@ fn named_and_inline_predicates_modifiers_and_tables() {
     );
     let mut out = Vec::new();
     tables
-        .roll_inline(&table, &ctx, &mut rng, &mut out)
+        .roll_inline(game_data, &table, &ctx, &mut rng, &mut out)
         .expect("table");
     assert_eq!(summary(&out), vec![("minecraft:stone", 5)]);
 }
@@ -667,6 +722,7 @@ fn named_and_inline_predicates_modifiers_and_tables() {
 /// The filter of the enchanted villager trades: `[{}]` is "any enchantment".
 #[test]
 fn filtered_any_enchantment() {
+    let data: Option<&crate::player::play::GameData> = None;
     let parse = |t: &str| serde_json::from_str::<Value>(t).expect("json");
     let tables = LootTables::from_files(Vec::new(), Vec::new(), Vec::new());
     let ctx = LootContext::empty();
@@ -682,14 +738,14 @@ fn filtered_any_enchantment() {
         ));
         let mut plain = ItemStack::new(items::BOOK.0, 1);
         tables
-            .modify(None, Some(&filter), &mut plain, &ctx, &mut rng)
+            .modify(data, None, Some(&filter), &mut plain, &ctx, &mut rng)
             .expect("modifier");
         assert!(plain.is_empty(), "{key}");
         let mut enchanted = ItemStack::new(items::BOOK.0, 1);
         // One entry: enchantment 0, level 1.
         enchanted.set_component(component, Box::new([1, 0, 1]));
         tables
-            .modify(None, Some(&filter), &mut enchanted, &ctx, &mut rng)
+            .modify(data, None, Some(&filter), &mut enchanted, &ctx, &mut rng)
             .expect("modifier");
         assert!(!enchanted.is_empty(), "{key}");
     }
@@ -699,6 +755,7 @@ fn filtered_any_enchantment() {
 /// beyond `int` stays a `long` (it was a lossy `double` before).
 #[test]
 fn json_numbers_keep_long_precision() {
+    let game_data: Option<&crate::player::play::GameData> = None;
     let tables = LootTables::empty();
     let ctx = LootContext::empty();
     let mut rng = XoroshiroRandom::new(1);
@@ -710,7 +767,7 @@ fn json_numbers_keep_long_precision() {
     )
     .expect("json");
     tables
-        .modify(None, Some(&modifier), &mut stack, &ctx, &mut rng)
+        .modify(game_data, None, Some(&modifier), &mut stack, &ctx, &mut rng)
         .expect("modifier");
     let id = soulshale_protocol::components_nbt::type_by_name("minecraft:custom_data")
         .expect("custom_data");

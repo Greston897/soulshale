@@ -76,8 +76,14 @@ impl ServerWorld {
     }
 
     fn load_pearl(&mut self, tag: &soulshale_nbt::Compound) {
+        let level_data = self.level.game_data_arc().cloned();
         let network_ids = Arc::clone(self.level.network_ids_arc());
-        match ender_pearl::spawn_saved(&mut self.level.entities, &network_ids, tag) {
+        match ender_pearl::spawn_saved(
+            level_data.as_deref(),
+            &mut self.level.entities,
+            &network_ids,
+            tag,
+        ) {
             Some(chunk) => self.place_pearl_ticket(chunk),
             None => log::warn!(
                 "Failed to spawn player ender pearl in level ({}), skipping",
@@ -395,6 +401,7 @@ impl ServerWorld {
             player.survival.equipment_modifiers =
                 soulshale_game::effect::attribute::Modifiers::default();
             if let Some(update) = soulshale_game::effect::living::player_equipment_update(
+                Some(&*global.world.game()),
                 network_id,
                 player,
                 true,

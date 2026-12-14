@@ -161,6 +161,7 @@ pub fn apply_modifier(
     modifier: &(Option<String>, Option<serde_json::Value>),
     stack: &ItemStack,
 ) -> Result<ItemStack, CommandError> {
+    let level_data = env.level.game_data_arc().cloned();
     let params = Params {
         origin: Some(source.pos),
         this_entity: own_local(source, env),
@@ -169,6 +170,7 @@ pub fn apply_modifier(
     let mut out = stack.clone();
     with_context(env, params, |data, ctx, rng| {
         data.loot.modify(
+            level_data.as_deref(),
             modifier.0.as_deref(),
             modifier.1.as_ref(),
             &mut out,
@@ -227,6 +229,7 @@ fn stored_number(global: &crate::Parts<'_>, id: &str, path: &NbtPath) -> Option<
 /// `location_check` (without them a block predicate holds).
 #[allow(clippy::too_many_arguments, reason = "split borrows of world state")]
 pub fn test_predicate(
+    game_data: Option<&soulshale_game::player::play::GameData>,
     entities: &soulshale_game::entities::Entities,
     level: Option<&soulshale_game::level::Level>,
     global: &crate::Parts<'_>,
@@ -240,7 +243,7 @@ pub fn test_predicate(
     let data = &*global.world.game();
     let no_level = |_: &str| 0;
     let entity = this
-        .and_then(|id| soulshale_game::mob::attack::facts(entities, id))
+        .and_then(|id| soulshale_game::mob::attack::facts(game_data, entities, id))
         .map(|facts| EntityLootContext {
             this: facts,
             attacker: None,
@@ -286,12 +289,21 @@ pub fn test_predicate(
                 world: Some(world),
                 ..ctx
             };
-            data.loot
-                .test_predicate(predicate.0.as_deref(), predicate.1.as_ref(), &ctx, rng)
+            data.loot.test_predicate(
+                game_data,
+                predicate.0.as_deref(),
+                predicate.1.as_ref(),
+                &ctx,
+                rng,
+            )
         }),
-        None => data
-            .loot
-            .test_predicate(predicate.0.as_deref(), predicate.1.as_ref(), &ctx, rng),
+        None => data.loot.test_predicate(
+            game_data,
+            predicate.0.as_deref(),
+            predicate.1.as_ref(),
+            &ctx,
+            rng,
+        ),
     }
 }
 
@@ -363,10 +375,11 @@ fn roll_arg(
     let mut out = Vec::new();
     let result = with_context(env, params, |data, ctx, rng| match (&id, &inline) {
         (Some(id), _) => {
-            data.loot.roll_keeping_empty(id, ctx, rng, &mut out);
+            data.loot
+                .roll_keeping_empty(Some(data), id, ctx, rng, &mut out);
             Ok(())
         }
-        (None, Some(json)) => data.loot.roll_inline(json, ctx, rng, &mut out),
+        (None, Some(json)) => data.loot.roll_inline(Some(data), json, ctx, rng, &mut out),
         (None, None) => Ok(()),
     });
     result.map_err(|e| CommandError::new("command.exception", vec![ErrArg::Str(e)]))?;
@@ -500,16 +513,18 @@ fn kill_drops(
         ));
     };
     let ents = &env.level.entities;
-    let Some(this_facts) = soulshale_game::mob::attack::facts(ents, id) else {
+    let Some(this_facts) = soulshale_game::mob::attack::facts(env.level.game_data(), ents, id)
+    else {
         return Err(CommandError::new(
             "commands.drop.no_loot_table.entity",
             vec![ErrArg::Component(Box::new(target.display(env.global)))],
         ));
     };
-    let killer = this.and_then(|k| soulshale_game::mob::attack::facts(ents, k));
+    let killer =
+        this.and_then(|k| soulshale_game::mob::attack::facts(env.level.game_data(), ents, k));
     let player = this
         .filter(|&k| ents.player(k).is_some())
-        .and_then(|k| soulshale_game::mob::attack::facts(ents, k));
+        .and_then(|k| soulshale_game::mob::attack::facts(env.level.game_data(), ents, k));
     let types = &env.global.world.level.damage_types;
     // `ATTACKING_ENTITY` is the command's entity: its Looting counts.
     let killer_equipment = this
@@ -546,7 +561,8 @@ fn kill_drops(
     };
     let mut out = Vec::new();
     with_context(env, params, |data, ctx, rng| {
-        data.loot.roll_keeping_empty(&table, ctx, rng, &mut out);
+        data.loot
+            .roll_keeping_empty(Some(data), &table, ctx, rng, &mut out);
     });
     Ok((out, Some(table)))
 }

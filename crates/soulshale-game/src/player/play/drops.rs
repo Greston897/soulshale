@@ -79,10 +79,11 @@ pub(super) fn drop_resources(
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner);
             data.loot
-                .block_drops(&loot, sequences.get(key), &mut stacks);
+                .block_drops(Some(ctx.data), &loot, sequences.get(key), &mut stacks);
         } else {
             let mut rng = LevelRandom(&mut *ctx.level);
-            data.loot.block_drops(&loot, &mut rng, &mut stacks);
+            data.loot
+                .block_drops(Some(ctx.data), &loot, &mut rng, &mut stacks);
         }
     }
     if ctx.hooks.wants(crate::hooks::EventKind::BlockDrop) {

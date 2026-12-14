@@ -115,7 +115,11 @@ pub fn check_spawn_obstruction(level: &Level, env: &Environment, mob: &MobData, 
             }
             let below = level.block(BlockPos::new(block.x, block.y - 1, block.z));
             below.block() == ids::GRASS_BLOCK
-                || in_block_tag(below, soulshale_data::tags::block::LEAVES)
+                || in_block_tag(
+                    level.game_data(),
+                    below,
+                    soulshale_data::tags::block::LEAVES,
+                )
         }
         Kind::IronGolem => {
             let block = BlockPos::containing(pos.x, pos.y, pos.z);
@@ -126,12 +130,12 @@ pub fn check_spawn_obstruction(level: &Level, env: &Environment, mob: &MobData, 
             let t = mob.kind.type_id();
             (1..3).all(|i| {
                 let s = level.block(BlockPos::new(block.x, block.y + i, block.z));
-                valid_empty_spawn_block(s, t)
+                valid_empty_spawn_block(level.game_data(), s, t)
             }) && {
                 let s = level.block(block);
                 !s.has(flags::COLLISION_FULL_BLOCK)
                     && !s.has(flags::SIGNAL_SOURCE)
-                    && valid_empty_spawn_block_ignoring_fluid(s, t)
+                    && valid_empty_spawn_block_ignoring_fluid(level.game_data(), s, t)
             }
         }
         _ => !liquid() && unobstructed(),
@@ -156,12 +160,16 @@ fn immune_to(type_id: EntityTypeId, state: BlockState) -> bool {
 }
 
 /// `isValidEmptySpawnBlock` with an empty fluid state.
-fn valid_empty_spawn_block_ignoring_fluid(state: BlockState, type_id: EntityTypeId) -> bool {
-    if crate::block::place::tags::PREVENT_MOB_SPAWNING_INSIDE.has(state) {
+fn valid_empty_spawn_block_ignoring_fluid(
+    data: Option<&crate::player::play::GameData>,
+    state: BlockState,
+    type_id: EntityTypeId,
+) -> bool {
+    if crate::block::place::tags::PREVENT_MOB_SPAWNING_INSIDE.has(data, state) {
         return false;
     }
     let fire_immune = type_id.info().fire_immune;
-    let dangerous = (!fire_immune && crate::block::bed::is_burning(state))
+    let dangerous = (!fire_immune && crate::block::bed::is_burning(data, state))
         || state.block() == ids::WITHER_ROSE
         || state.block() == ids::SWEET_BERRY_BUSH
         || state.block() == ids::CACTUS
@@ -269,8 +277,8 @@ pub fn spawn_position_ok(level: &Level, type_id: EntityTypeId, pos: BlockPos) ->
             if !is_valid_spawn(level, level.block(below), type_id) {
                 return false;
             }
-            valid_empty_spawn_block(level.block(pos), type_id)
-                && valid_empty_spawn_block(level.block(above), type_id)
+            valid_empty_spawn_block(level.game_data(), level.block(pos), type_id)
+                && valid_empty_spawn_block(level.game_data(), level.block(above), type_id)
         }
     }
 }
@@ -324,19 +332,23 @@ pub fn valid_spawn_floor(state: BlockState, type_id: EntityTypeId) -> bool {
 }
 
 /// `NaturalSpawner.isValidEmptySpawnBlock`.
-pub fn valid_empty_spawn_block(state: BlockState, type_id: EntityTypeId) -> bool {
+pub fn valid_empty_spawn_block(
+    data: Option<&crate::player::play::GameData>,
+    state: BlockState,
+    type_id: EntityTypeId,
+) -> bool {
     if state.has(flags::COLLISION_FULL_BLOCK) || state.has(flags::SIGNAL_SOURCE) {
         return false;
     }
     if !state.fluid_state().is_empty() {
         return false;
     }
-    if crate::block::place::tags::PREVENT_MOB_SPAWNING_INSIDE.has(state) {
+    if crate::block::place::tags::PREVENT_MOB_SPAWNING_INSIDE.has(data, state) {
         return false;
     }
     // `EntityType.isBlockDangerous`.
     let fire_immune = type_id.info().fire_immune;
-    let dangerous = (!fire_immune && crate::block::bed::is_burning(state))
+    let dangerous = (!fire_immune && crate::block::bed::is_burning(data, state))
         || state.block() == ids::WITHER_ROSE
         || state.block() == ids::SWEET_BERRY_BUSH
         || state.block() == ids::CACTUS
@@ -487,13 +499,21 @@ pub fn check_animal_spawn_rules(
         let (sky, block) = level.light(pos);
         sky.max(block) > 8
     };
-    in_block_tag(below, soulshale_data::tags::block::ANIMALS_SPAWNABLE_ON) && bright
+    in_block_tag(
+        level.game_data(),
+        below,
+        soulshale_data::tags::block::ANIMALS_SPAWNABLE_ON,
+    ) && bright
 }
 
 /// Whether a block is in a block tag of the data packs (`false` without data packs, except
 /// the grass block for `#animals_spawnable_on`).
-pub fn in_block_tag(state: BlockState, tag: soulshale_data::tags::BlockTag) -> bool {
-    crate::tags::block_known(state.block().0, tag).unwrap_or_else(|| {
+pub fn in_block_tag(
+    data: Option<&crate::player::play::GameData>,
+    state: BlockState,
+    tag: soulshale_data::tags::BlockTag,
+) -> bool {
+    crate::tags::block_known(data, state.block().0, tag).unwrap_or_else(|| {
         tag == soulshale_data::tags::block::ANIMALS_SPAWNABLE_ON
             && state.block() == ids::GRASS_BLOCK
     })

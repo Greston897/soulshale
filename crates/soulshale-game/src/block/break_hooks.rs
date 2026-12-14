@@ -75,7 +75,11 @@ pub fn spawn_after_break(
     if is_infested(state) {
         // `InfestedBlock.spawnAfterBreak`: experience does not matter.
         if level.settings.block_drops
-            && !has_enchantment_tag(tool, "minecraft:prevents_infested_spawns")
+            && !has_enchantment_tag(
+                level.game_data(),
+                tool,
+                "minecraft:prevents_infested_spawns",
+            )
         {
             spawn_infestation(level, pos);
         }
@@ -123,7 +127,11 @@ pub(crate) fn spawn_after_break_with(
 ) {
     if is_infested(state) {
         if level.settings.block_drops
-            && !has_enchantment_tag(tool, "minecraft:prevents_infested_spawns")
+            && !has_enchantment_tag(
+                level.game_data(),
+                tool,
+                "minecraft:prevents_infested_spawns",
+            )
         {
             spawn_infestation(level, pos);
         }
@@ -136,10 +144,12 @@ pub(crate) fn spawn_after_break_with(
 
 /// `EnchantmentHelper.processBlockExperience`: silk touch sets it to 0.
 fn process_block_experience(level: &mut Level, tool: &ItemStack, amount: i32) -> i32 {
-    let Some(data) = crate::player::play::game_data() else {
+    let level_data = level.game_data_arc().cloned();
+    let Some(data) = level_data.as_deref() else {
         return amount;
     };
-    data.enchants.block_experience(tool, level.random(), amount)
+    data.enchants
+        .block_experience(level_data.as_deref(), tool, level.random(), amount)
 }
 
 /// `Block.popExperience`.
@@ -159,8 +169,12 @@ fn pop_experience(level: &mut Level, pos: BlockPos, amount: i32) {
 }
 
 /// `EnchantmentHelper.hasTag(stack, tag)`.
-pub fn has_enchantment_tag(stack: &ItemStack, tag: &str) -> bool {
-    let Some(data) = crate::player::play::game_data() else {
+pub fn has_enchantment_tag(
+    game_data: Option<&crate::player::play::GameData>,
+    stack: &ItemStack,
+    tag: &str,
+) -> bool {
+    let Some(data) = game_data else {
         return false;
     };
     let Some(members) = data
@@ -205,7 +219,7 @@ fn spawn_infestation(level: &mut Level, pos: BlockPos) {
 pub fn ice_player_destroy(level: &mut Level, state: BlockState, pos: BlockPos, tool: &ItemStack) {
     let brittle = state.is(ids::BRITTLE_ICE);
     if !(state.is(ids::ICE) || state.is(ids::FROSTED_ICE) || brittle)
-        || has_enchantment_tag(tool, "minecraft:prevents_ice_melting")
+        || has_enchantment_tag(level.game_data(), tool, "minecraft:prevents_ice_melting")
     {
         return;
     }
@@ -214,7 +228,7 @@ pub fn ice_player_destroy(level: &mut Level, state: BlockState, pos: BlockPos, t
         return;
     }
     let below = level.block(pos.below());
-    if super::place::tags::ICE_MELTS_WHEN_DESTROYED_ABOVE.contains(below.block())
+    if super::place::tags::ICE_MELTS_WHEN_DESTROYED_ABOVE.contains(level.game_data(), below.block())
         || super::is_liquid(below)
         || below.is(ids::BUBBLE_COLUMN)
     {

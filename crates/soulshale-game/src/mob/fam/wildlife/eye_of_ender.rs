@@ -45,7 +45,7 @@ pub fn use_item(
     );
     // `blockInteractionRange()` with the creative mode modifier.
     let range = ents.player(player).map_or(4.5, |p| {
-        crate::player::play::interaction_ranges(&p.inventory, p.game_mode).0
+        crate::player::play::interaction_ranges(env.data, &p.inventory, p.game_mode).0
     });
     let view = missile::direction_from_rotation(rot.x_rot, rot.y_rot, 0.0);
     if let Some((b, _)) = physics::clip(level as &dyn Blocks, eye, eye + view * range)

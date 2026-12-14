@@ -801,8 +801,6 @@ impl ServerWorld {
 
 impl Drop for ServerWorld {
     fn drop(&mut self) {
-        // The next scenario on this thread reads its own game data again.
-        soulshale_game::player::play::unbind_game_data(self.server.global().world.game_cell());
         let _ = std::fs::remove_dir_all(&self.dir);
     }
 }
@@ -933,6 +931,7 @@ impl ScenarioWorld for ServerWorld {
                     && name_of(id).is_some_and(|n| self.client_players.iter().any(|(c, _)| *c == n))
             };
             let mut detail = entity_detail(
+                Some(&*self.server.global().world.game()),
                 ents,
                 core.id[row],
                 &name_of,
@@ -979,7 +978,7 @@ impl ScenarioWorld for ServerWorld {
             sea_level: FLAT_SEA_LEVEL,
             ..Environment::default()
         };
-        env.set_attributes(&inputs);
+        env.set_attributes(Some(&*self.server.global().world.game()), &inputs);
         let difficulty = match self.spec.difficulty.as_str() {
             "peaceful" => Difficulty::Peaceful,
             "easy" => Difficulty::Easy,

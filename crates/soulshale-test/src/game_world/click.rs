@@ -22,7 +22,7 @@ impl GameWorld {
         let op = self.ops.contains(&id);
         let face = click_face(&click.face)?;
         let stack = click_stack(click)?;
-        let data = soulshale_game::player::play::game_data().ok_or("no game data")?;
+        let data = self.level.game_data_arc().cloned().ok_or("no game data")?;
         let (pos, rot, row, network_id, uuid, on_ground) = {
             let e = self
                 .level
@@ -188,6 +188,7 @@ impl GameWorld {
             leads_mobs: self.level.entities.all_leashes().any(|(_, h)| h == id),
             ranges: {
                 let ranges = soulshale_game::player::play::interaction_ranges(
+                    self.level.game_data(),
                     &player.inventory,
                     player.game_mode,
                 );

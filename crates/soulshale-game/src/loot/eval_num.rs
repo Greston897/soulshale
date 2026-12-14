@@ -14,19 +14,31 @@ use std::collections::HashMap;
 
 impl<'t> Eval<'t, '_> {
     /// `ContextIntProvider.getInt`: 0 on an arithmetic failure.
-    pub(super) fn int(&mut self, p: &'t IntProvider) -> i32 {
-        self.int_unsafe(p).unwrap_or(0)
+    pub(super) fn int(
+        &mut self,
+        game_data: Option<&crate::player::play::GameData>,
+        p: &'t IntProvider,
+    ) -> i32 {
+        self.int_unsafe(game_data, p).unwrap_or(0)
     }
 
     /// `ContextFloatProvider.getFloat`: 0 on an arithmetic failure or a value that is not
     /// finite.
-    pub(super) fn float(&mut self, p: &'t FloatProvider) -> f32 {
-        self.float_or_throw(p).unwrap_or(0.0)
+    pub(super) fn float(
+        &mut self,
+        game_data: Option<&crate::player::play::GameData>,
+        p: &'t FloatProvider,
+    ) -> f32 {
+        self.float_or_throw(game_data, p).unwrap_or(0.0)
     }
 
     /// `getFloatOrThrow`.
-    fn float_or_throw(&mut self, p: &'t FloatProvider) -> Result<f32, Arith> {
-        let v = self.float_unsafe(p)?;
+    fn float_or_throw(
+        &mut self,
+        game_data: Option<&crate::player::play::GameData>,
+        p: &'t FloatProvider,
+    ) -> Result<f32, Arith> {
+        let v = self.float_unsafe(game_data, p)?;
         if v.is_finite() {
             Ok(v)
         } else {
@@ -35,17 +47,21 @@ impl<'t> Eval<'t, '_> {
     }
 
     /// `ContextIntProvider.getIntUnsafe`.
-    pub(super) fn int_unsafe(&mut self, p: &'t IntProvider) -> Result<i32, Arith> {
+    pub(super) fn int_unsafe(
+        &mut self,
+        game_data: Option<&crate::player::play::GameData>,
+        p: &'t IntProvider,
+    ) -> Result<i32, Arith> {
         Ok(match p {
             IntProvider::Const(v) => *v,
             IntProvider::Uniform(range) => {
-                let min = self.int_unsafe(&range.0)?;
-                let max = self.int_unsafe(&range.1)?;
+                let min = self.int_unsafe(game_data, &range.0)?;
+                let max = self.int_unsafe(game_data, &range.1)?;
                 super::next_int_between(&mut *self.rng, min, max)
             }
             IntProvider::Binomial(np) => {
-                let n = self.int_unsafe(&np.0)?;
-                let p = self.float_or_throw(&np.1)?;
+                let n = self.int_unsafe(game_data, &np.0)?;
+                let p = self.float_or_throw(game_data, &np.1)?;
                 let mut result = 0;
                 for _ in 0..n {
                     if self.rng.next_float() < p {
@@ -54,9 +70,9 @@ impl<'t> Eval<'t, '_> {
                 }
                 result
             }
-            IntProvider::Aggregate(op, inputs) => self.int_aggregate(*op, inputs)?,
+            IntProvider::Aggregate(op, inputs) => self.int_aggregate(game_data, *op, inputs)?,
             IntProvider::Unary(op, input) => {
-                let v = self.int_unsafe(input)?;
+                let v = self.int_unsafe(game_data, input)?;
                 match op {
                     Unary::Abs => v.checked_abs().ok_or_else(|| {
                         Arith::new("Overflow to represent absolute value of Integer.MIN_VALUE")
@@ -65,13 +81,13 @@ impl<'t> Eval<'t, '_> {
                 }
             }
             IntProvider::Binary(op, operands) => {
-                let left = self.int_unsafe(&operands.0)?;
-                let right = self.int_unsafe(&operands.1)?;
+                let left = self.int_unsafe(game_data, &operands.0)?;
+                let right = self.int_unsafe(game_data, &operands.1)?;
                 int_binary(*op, left, right)?
             }
             // `floatToIntSafe`: finite, then `(int)(long)value`.
             IntProvider::FromFloat(input) => {
-                let v = self.float_unsafe(input)?;
+                let v = self.float_unsafe(game_data, input)?;
                 if !v.is_finite() {
                     return Err(Arith::not_int(java_float(v)));
                 }
@@ -82,7 +98,7 @@ impl<'t> Eval<'t, '_> {
                 let (target, objective, fallback) = &**score;
                 match self.score_of(target, objective) {
                     Some(v) => v,
-                    None => self.int_unsafe(fallback)?,
+                    None => self.int_unsafe(game_data, fallback)?,
                 }
             }
             IntProvider::Storage(storage) => match self.stored(&storage.0) {
@@ -94,29 +110,29 @@ impl<'t> Eval<'t, '_> {
                     soulshale_nbt::Tag::Long(v) => v as i32,
                     soulshale_nbt::Tag::Float(v) => v as i32,
                     soulshale_nbt::Tag::Double(v) => v as i32,
-                    _ => self.int_unsafe(&storage.1)?,
+                    _ => self.int_unsafe(game_data, &storage.1)?,
                 },
-                None => self.int_unsafe(&storage.1)?,
+                None => self.int_unsafe(game_data, &storage.1)?,
             },
             IntProvider::Conditional(c) => {
                 let (cond, on_true, on_false) = &**c;
-                if self.test(cond) {
-                    self.int_unsafe(on_true)?
+                if self.test(game_data, cond) {
+                    self.int_unsafe(game_data, on_true)?
                 } else {
-                    self.int_unsafe(on_false)?
+                    self.int_unsafe(game_data, on_false)?
                 }
             }
             IntProvider::Dispatcher(d) => {
                 let (cases, default) = &**d;
                 for (cond, value) in cases {
-                    if self.test(cond) {
-                        return self.int_unsafe(value);
+                    if self.test(game_data, cond) {
+                        return self.int_unsafe(game_data, value);
                     }
                 }
-                self.int_unsafe(default)?
+                self.int_unsafe(game_data, default)?
             }
             IntProvider::Weighted(entries, total) => match self.pick_weighted(entries, *total) {
-                Some(value) => self.int_unsafe(value)?,
+                Some(value) => self.int_unsafe(game_data, value)?,
                 None => return Err(Arith::new("No values in distribution")),
             },
             IntProvider::Ref(i) => {
@@ -130,7 +146,7 @@ impl<'t> Eval<'t, '_> {
                 if !self.enter() {
                     return Err(Arith::new("providers nested too deep"));
                 }
-                let v = self.int_unsafe(p);
+                let v = self.int_unsafe(game_data, p);
                 self.depth -= 1;
                 v?
             }
@@ -139,14 +155,19 @@ impl<'t> Eval<'t, '_> {
     }
 
     /// An aggregate int provider ([`IntProvider::Aggregate`]).
-    fn int_aggregate(&mut self, op: Aggregate, inputs: &'t [IntProvider]) -> Result<i32, Arith> {
+    fn int_aggregate(
+        &mut self,
+        game_data: Option<&crate::player::play::GameData>,
+        op: Aggregate,
+        inputs: &'t [IntProvider],
+    ) -> Result<i32, Arith> {
         let long_to_int = |v: i64| i32::try_from(v).map_err(|_| Arith::not_int(v));
         Ok(match op {
             Aggregate::Sum | Aggregate::Product | Aggregate::Average => {
                 let mut value: i64 = i64::from(op == Aggregate::Product);
                 let mut count: i64 = 0;
                 for input in inputs {
-                    let v = i64::from(self.int_unsafe(input)?);
+                    let v = i64::from(self.int_unsafe(game_data, input)?);
                     value = if op == Aggregate::Product {
                         value.wrapping_mul(v)
                     } else {
@@ -162,14 +183,14 @@ impl<'t> Eval<'t, '_> {
             Aggregate::Max => {
                 let mut value = i32::MIN;
                 for input in inputs {
-                    value = value.max(self.int_unsafe(input)?);
+                    value = value.max(self.int_unsafe(game_data, input)?);
                 }
                 value
             }
             Aggregate::Min | Aggregate::Length => {
                 let mut value = i32::MAX;
                 for input in inputs {
-                    value = value.min(self.int_unsafe(input)?);
+                    value = value.min(self.int_unsafe(game_data, input)?);
                 }
                 value
             }
@@ -177,12 +198,16 @@ impl<'t> Eval<'t, '_> {
     }
 
     /// `ContextFloatProvider.getFloatUnsafe`.
-    pub(super) fn float_unsafe(&mut self, p: &'t FloatProvider) -> Result<f32, Arith> {
+    pub(super) fn float_unsafe(
+        &mut self,
+        data: Option<&crate::player::play::GameData>,
+        p: &'t FloatProvider,
+    ) -> Result<f32, Arith> {
         Ok(match p {
             FloatProvider::Const(v) => *v,
             FloatProvider::Uniform(range) => {
-                let min = self.float_unsafe(&range.0)?;
-                let max = self.float_unsafe(&range.1)?;
+                let min = self.float_unsafe(data, &range.0)?;
+                let max = self.float_unsafe(data, &range.1)?;
                 // `Mth.nextFloat`.
                 if min >= max {
                     min
@@ -199,7 +224,7 @@ impl<'t> Eval<'t, '_> {
                 };
                 let mut count = 0i32;
                 for input in inputs {
-                    let v = self.float_unsafe(input)?;
+                    let v = self.float_unsafe(data, input)?;
                     value = match op {
                         Aggregate::Sum | Aggregate::Average => value + v,
                         Aggregate::Product => value * v,
@@ -217,7 +242,7 @@ impl<'t> Eval<'t, '_> {
                 }
             }
             FloatProvider::Unary(op, input) => {
-                let v = self.float_unsafe(input)?;
+                let v = self.float_unsafe(data, input)?;
                 match op {
                     Unary::Abs => v.abs(),
                     Unary::Negate => -v,
@@ -240,15 +265,15 @@ impl<'t> Eval<'t, '_> {
             }
             FloatProvider::Binary(op, operands) => {
                 if op == &Binary::Mod {
-                    let right = self.float_unsafe(&operands.1)?;
+                    let right = self.float_unsafe(data, &operands.1)?;
                     if right == 0.0 {
                         f32::NAN
                     } else {
-                        self.float_unsafe(&operands.0)? % right
+                        self.float_unsafe(data, &operands.0)? % right
                     }
                 } else {
-                    let left = self.float_unsafe(&operands.0)?;
-                    let right = self.float_unsafe(&operands.1)?;
+                    let left = self.float_unsafe(data, &operands.0)?;
+                    let right = self.float_unsafe(data, &operands.1)?;
                     match op {
                         Binary::Sub => left - right,
                         Binary::Pow => {
@@ -262,7 +287,7 @@ impl<'t> Eval<'t, '_> {
                     }
                 }
             }
-            FloatProvider::FromInt(input) => self.int_unsafe(input)? as f32,
+            FloatProvider::FromInt(input) => self.int_unsafe(data, input)? as f32,
             FloatProvider::Storage(storage) => match self.stored(&storage.0) {
                 // `Number.floatValue()`.
                 Some(tag) => match tag {
@@ -272,29 +297,29 @@ impl<'t> Eval<'t, '_> {
                     soulshale_nbt::Tag::Long(v) => v as f32,
                     soulshale_nbt::Tag::Float(v) => v,
                     soulshale_nbt::Tag::Double(v) => v as f32,
-                    _ => self.float_unsafe(&storage.1)?,
+                    _ => self.float_unsafe(data, &storage.1)?,
                 },
-                None => self.float_unsafe(&storage.1)?,
+                None => self.float_unsafe(data, &storage.1)?,
             },
             FloatProvider::Conditional(c) => {
                 let (cond, on_true, on_false) = &**c;
-                if self.test(cond) {
-                    self.float_unsafe(on_true)?
+                if self.test(data, cond) {
+                    self.float_unsafe(data, on_true)?
                 } else {
-                    self.float_unsafe(on_false)?
+                    self.float_unsafe(data, on_false)?
                 }
             }
             FloatProvider::Dispatcher(d) => {
                 let (cases, default) = &**d;
                 for (cond, value) in cases {
-                    if self.test(cond) {
-                        return self.float_unsafe(value);
+                    if self.test(data, cond) {
+                        return self.float_unsafe(data, value);
                     }
                 }
-                self.float_unsafe(default)?
+                self.float_unsafe(data, default)?
             }
             FloatProvider::Weighted(entries, total) => match self.pick_weighted(entries, *total) {
-                Some(value) => self.float_unsafe(value)?,
+                Some(value) => self.float_unsafe(data, value)?,
                 None => return Err(Arith::new("No values in distribution")),
             },
             FloatProvider::Ref(i) => {
@@ -308,7 +333,7 @@ impl<'t> Eval<'t, '_> {
                 if !self.enter() {
                     return Err(Arith::new("providers nested too deep"));
                 }
-                let v = self.float_unsafe(p);
+                let v = self.float_unsafe(data, p);
                 self.depth -= 1;
                 v?
             }
@@ -372,22 +397,32 @@ impl<'t> Eval<'t, '_> {
     }
 
     /// `IntRangePredicate.test(context, input)`: the input first, then `min` and `max`.
-    pub(super) fn int_range_holds(&mut self, range: &'t IntRange, input: i32) -> bool {
+    pub(super) fn int_range_holds(
+        &mut self,
+        data: Option<&crate::player::play::GameData>,
+        range: &'t IntRange,
+        input: i32,
+    ) -> bool {
         match range {
-            IntRange::Point(p) => self.int(p) == input,
+            IntRange::Point(p) => self.int(data, p) == input,
             IntRange::Line(min, max) => {
-                min.as_ref().is_none_or(|m| input >= self.int(m))
-                    && max.as_ref().is_none_or(|m| input <= self.int(m))
+                min.as_ref().is_none_or(|m| input >= self.int(data, m))
+                    && max.as_ref().is_none_or(|m| input <= self.int(data, m))
             }
         }
     }
 
-    pub(super) fn float_range_holds(&mut self, range: &'t FloatRange, input: f32) -> bool {
+    pub(super) fn float_range_holds(
+        &mut self,
+        data: Option<&crate::player::play::GameData>,
+        range: &'t FloatRange,
+        input: f32,
+    ) -> bool {
         match range {
-            FloatRange::Point(p) => self.float(p) == input,
+            FloatRange::Point(p) => self.float(data, p) == input,
             FloatRange::Line(min, max) => {
-                min.as_ref().is_none_or(|m| input >= self.float(m))
-                    && max.as_ref().is_none_or(|m| input <= self.float(m))
+                min.as_ref().is_none_or(|m| input >= self.float(data, m))
+                    && max.as_ref().is_none_or(|m| input <= self.float(data, m))
             }
         }
     }
@@ -492,13 +527,14 @@ pub(super) fn read_stew_effects(data: Option<&[u8]>) -> Vec<(u32, i32)> {
 
 /// `BlockPredicate.matchesState`.
 pub(super) fn block_matches(
+    data: Option<&crate::player::play::GameData>,
     p: &BlockPredicate,
     state: BlockState,
     tags: Option<&crate::tags::TagIndex>,
 ) -> bool {
     let block = state.block();
     if let Some(blocks) = &p.blocks
-        && !blocks.contains(block, tags)
+        && !blocks.contains(data, block, tags)
     {
         return false;
     }

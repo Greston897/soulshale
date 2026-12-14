@@ -19,7 +19,11 @@ impl<'t> Eval<'t, '_> {
         true
     }
 
-    pub(super) fn table(&mut self, table: &'t Table) {
+    pub(super) fn table(
+        &mut self,
+        game_data: Option<&crate::player::play::GameData>,
+        table: &'t Table,
+    ) {
         if !self.enter() {
             return;
         }
@@ -28,15 +32,15 @@ impl<'t> Eval<'t, '_> {
             self.post.push(m);
         }
         for pool in &table.pools {
-            self.pool(pool);
+            self.pool(game_data, pool);
         }
         self.post.truncate(mark);
         self.depth -= 1;
     }
 
-    fn pool(&mut self, pool: &'t Pool) {
+    fn pool(&mut self, game_data: Option<&crate::player::play::GameData>, pool: &'t Pool) {
         if let Some(c) = &pool.condition
-            && !self.test(c)
+            && !self.test(game_data, c)
         {
             return;
         }
@@ -44,22 +48,22 @@ impl<'t> Eval<'t, '_> {
         if let Some(m) = &pool.modifier {
             self.post.push(m);
         }
-        let rolls = self.int(&pool.rolls);
-        let bonus = self.float(&pool.bonus_rolls);
+        let rolls = self.int(game_data, &pool.rolls);
+        let bonus = self.float(game_data, &pool.bonus_rolls);
         // `Mth.floor`; Rust's float to int cast saturates like Java's.
         let count = rolls.wrapping_add((bonus * self.ctx.luck).floor() as i32);
         for _ in 0..count {
-            self.roll(pool);
+            self.roll(game_data, pool);
         }
         self.post.truncate(mark);
     }
 
     /// `LootPool.addRandomItem`.
-    fn roll(&mut self, pool: &'t Pool) {
+    fn roll(&mut self, game_data: Option<&crate::player::play::GameData>, pool: &'t Pool) {
         let mut candidates = Vec::new();
         let mut chain = Vec::new();
         for entry in &pool.entries {
-            self.expand(entry, &mut chain, &mut candidates);
+            self.expand(game_data, entry, &mut chain, &mut candidates);
         }
         let total = candidates
             .iter()
@@ -69,7 +73,7 @@ impl<'t> Eval<'t, '_> {
         }
         if candidates.len() == 1 {
             if let Some(c) = candidates.pop() {
-                self.create(&c);
+                self.create(game_data, &c);
             }
             return;
         }
@@ -81,7 +85,7 @@ impl<'t> Eval<'t, '_> {
         for c in &candidates {
             index = index.wrapping_sub(c.weight);
             if index < 0 {
-                self.create(c);
+                self.create(game_data, c);
                 return;
             }
         }
@@ -90,12 +94,13 @@ impl<'t> Eval<'t, '_> {
     /// `LootPoolEntryContainer.expand`: adds the entries `entry` yields; whether it succeeded.
     pub(super) fn expand(
         &mut self,
+        game_data: Option<&crate::player::play::GameData>,
         entry: &'t Entry,
         chain: &mut Vec<&'t Func>,
         out: &mut Vec<Candidate<'t>>,
     ) -> bool {
         if let Some(c) = &entry.condition
-            && !self.test(c)
+            && !self.test(game_data, c)
         {
             return false;
         }
@@ -155,7 +160,7 @@ impl<'t> Eval<'t, '_> {
             EntryKind::Alternatives(children) => {
                 let mut any = false;
                 for child in children {
-                    if self.expand(child, chain, out) {
+                    if self.expand(game_data, child, chain, out) {
                         any = true;
                         break;
                     }
@@ -165,7 +170,7 @@ impl<'t> Eval<'t, '_> {
             EntryKind::Sequence(children) => {
                 let mut all = true;
                 for child in children {
-                    if !self.expand(child, chain, out) {
+                    if !self.expand(game_data, child, chain, out) {
                         all = false;
                         break;
                     }
@@ -174,7 +179,7 @@ impl<'t> Eval<'t, '_> {
             }
             EntryKind::Group(children) => {
                 for child in children {
-                    self.expand(child, chain, out);
+                    self.expand(game_data, child, chain, out);
                 }
                 true
             }
@@ -197,22 +202,26 @@ impl<'t> Eval<'t, '_> {
     }
 
     /// `LootPoolEntry.createItemStack`.
-    pub(super) fn create(&mut self, candidate: &Candidate<'t>) {
+    pub(super) fn create(
+        &mut self,
+        game_data: Option<&crate::player::play::GameData>,
+        candidate: &Candidate<'t>,
+    ) {
         let mark = self.post.len();
         self.post.extend(candidate.chain.iter().copied());
         match candidate.leaf {
-            Leaf::Item(item) => self.emit(ItemStack::new(item, 1)),
-            Leaf::Table(table) => self.nested(table),
+            Leaf::Item(item) => self.emit(game_data, ItemStack::new(item, 1)),
+            Leaf::Table(table) => self.nested(game_data, table),
             Leaf::Entry(entry) => match &entry.kind {
-                EntryKind::Item(item) => self.emit(ItemStack::new(*item, 1)),
+                EntryKind::Item(item) => self.emit(game_data, ItemStack::new(*item, 1)),
                 EntryKind::Items { items, .. } => {
                     for item in self.items_of(items) {
-                        self.emit(ItemStack::new(item, 1));
+                        self.emit(game_data, ItemStack::new(item, 1));
                     }
                 }
                 EntryKind::Tables { tables, .. } => {
                     for table in tables {
-                        self.nested(table);
+                        self.nested(game_data, table);
                     }
                 }
                 EntryKind::Dynamic(name) if &**name == "minecraft:sherds" => {
@@ -223,7 +232,7 @@ impl<'t> Eval<'t, '_> {
                         .and_then(|f| f(soulshale_protocol::components::ids::POT_DECORATIONS));
                     if let Some(value) = decorations {
                         for stack in crate::block::pot::sherds_of(&value) {
-                            self.emit(stack);
+                            self.emit(game_data, stack);
                         }
                     }
                 }
@@ -233,7 +242,7 @@ impl<'t> Eval<'t, '_> {
         self.post.truncate(mark);
     }
 
-    fn nested(&mut self, table: &'t TableRef) {
+    fn nested(&mut self, game_data: Option<&crate::player::play::GameData>, table: &'t TableRef) {
         let tables = self.tables;
         match table {
             TableRef::Named(name) => {
@@ -242,19 +251,19 @@ impl<'t> Eval<'t, '_> {
                     .get(name)
                     .and_then(|&i| tables.tables.get(usize::try_from(i).ok()?))
                 {
-                    self.table(t);
+                    self.table(game_data, t);
                 }
             }
-            TableRef::Inline(t) => self.table(t),
+            TableRef::Inline(t) => self.table(game_data, t),
         }
     }
 
     /// Passes a new stack through the pending modifiers into the output, split by max stack
     /// size (`LootTable.createStackSplitter`).
-    fn emit(&mut self, mut stack: ItemStack) {
+    fn emit(&mut self, game_data: Option<&crate::player::play::GameData>, mut stack: ItemStack) {
         for i in (0..self.post.len()).rev() {
             if let Some(&f) = self.post.get(i) {
-                self.apply(f, &mut stack);
+                self.apply(game_data, f, &mut stack);
             }
         }
         if stack.is_empty() {
@@ -276,19 +285,23 @@ impl<'t> Eval<'t, '_> {
         }
     }
 
-    pub(super) fn test(&mut self, cond: &'t Cond) -> bool {
+    pub(super) fn test(
+        &mut self,
+        game_data: Option<&crate::player::play::GameData>,
+        cond: &'t Cond,
+    ) -> bool {
         match cond {
-            Cond::Ref(i) => self.test_ref(*i),
+            Cond::Ref(i) => self.test_ref(game_data, *i),
             Cond::Const(b) => *b,
-            Cond::Inverted(c) => !self.test(c),
-            Cond::AnyOf(terms) => terms.iter().any(|c| self.test(c)),
-            Cond::AllOf(terms) => terms.iter().all(|c| self.test(c)),
+            Cond::Inverted(c) => !self.test(game_data, c),
+            Cond::AnyOf(terms) => terms.iter().any(|c| self.test(game_data, c)),
+            Cond::AllOf(terms) => terms.iter().all(|c| self.test(game_data, c)),
             Cond::SurvivesExplosion => match self.ctx.explosion_radius {
                 Some(radius) => self.rng.next_float() <= 1.0 / radius,
                 None => true,
             },
             Cond::RandomChance(chance) => {
-                let chance = self.float(chance);
+                let chance = self.float(game_data, chance);
                 self.rng.next_float() < chance
             }
             Cond::TableBonus {
@@ -307,14 +320,14 @@ impl<'t> Eval<'t, '_> {
                 .ctx
                 .tool
                 .is_some_and(|tool| self.item_matches(p, tool, self.ctx.enchantment_level)),
-            Cond::MatchBlock(p) => self
-                .ctx
-                .block_state
-                .is_some_and(|state| block_matches(p, state, self.tables.block_tags.as_deref())),
+            Cond::MatchBlock(p) => self.ctx.block_state.is_some_and(|state| {
+                block_matches(game_data, p, state, self.tables.block_tags.as_deref())
+            }),
             // Without level access the neighbour is assumed to be as Vanilla left it.
             Cond::LocationBlock([dx, dy, dz], p) => self.ctx.neighbour.is_none_or(|at| {
-                at(*dx, *dy, *dz)
-                    .is_some_and(|s| block_matches(p, s, self.tables.block_tags.as_deref()))
+                at(*dx, *dy, *dz).is_some_and(|s| {
+                    block_matches(game_data, p, s, self.tables.block_tags.as_deref())
+                })
             }),
             Cond::Biome(biomes, full) => match (self.ctx.origin, self.ctx.biome) {
                 (Some(_), Some(biome)) => biomes.iter().any(|b| biome(b)),
@@ -337,7 +350,9 @@ impl<'t> Eval<'t, '_> {
             Cond::ThisPresent => {
                 self.ctx.this_present || self.ctx.this_entity.is_some() || self.ctx.entity.is_some()
             }
-            Cond::Entity(target, p, full) => self.test_entity(*target, p, full.as_deref()),
+            Cond::Entity(target, p, full) => {
+                self.test_entity(game_data, *target, p, full.as_deref())
+            }
             Cond::KilledByPlayer => self
                 .ctx
                 .entity
@@ -365,7 +380,7 @@ impl<'t> Eval<'t, '_> {
                 clock,
                 period,
                 value,
-            } => self.test_time(clock, *period, value),
+            } => self.test_time(game_data, clock, *period, value),
             Cond::EnvironmentDiscrete(attribute, value) => {
                 self.test_environment_discrete(*attribute, value)
             }
@@ -390,23 +405,23 @@ impl<'t> Eval<'t, '_> {
                 if let IntRange::Line(None, None) = test {
                     true
                 } else {
-                    let v = self.int(value);
-                    self.int_range_holds(test, v)
+                    let v = self.int(game_data, value);
+                    self.int_range_holds(game_data, test, v)
                 }
             }
             Cond::FloatValue(value, test) => {
                 if let FloatRange::Line(None, None) = test {
                     true
                 } else {
-                    let v = self.float(value);
-                    self.float_range_holds(test, v)
+                    let v = self.float(game_data, value);
+                    self.float_range_holds(game_data, test, v)
                 }
             }
-            Cond::Scores(target, scores) => self.test_scores(*target, scores),
+            Cond::Scores(target, scores) => self.test_scores(game_data, *target, scores),
             Cond::DamageSource(p) => self.ctx.entity.is_some_and(|e| {
                 e.source
                     .as_ref()
-                    .is_some_and(|s| p.test(s, e.types, e.tags))
+                    .is_some_and(|s| p.test(game_data, s, e.types, e.tags))
             }),
             Cond::EnchantedChance {
                 enchantment,
@@ -417,7 +432,7 @@ impl<'t> Eval<'t, '_> {
     }
 
     /// A named predicate ([`Cond::Ref`]).
-    fn test_ref(&mut self, i: u32) -> bool {
+    fn test_ref(&mut self, game_data: Option<&crate::player::play::GameData>, i: u32) -> bool {
         let tables = self.tables;
         let Some(c) = usize::try_from(i)
             .ok()
@@ -428,7 +443,7 @@ impl<'t> Eval<'t, '_> {
         if !self.enter() {
             return false;
         }
-        let result = self.test(c);
+        let result = self.test(game_data, c);
         self.depth -= 1;
         result
     }
@@ -436,6 +451,7 @@ impl<'t> Eval<'t, '_> {
     /// `entity_properties` ([`Cond::Entity`]).
     fn test_entity(
         &self,
+        game_data: Option<&crate::player::play::GameData>,
         target: EntityTarget,
         p: &crate::predicate::EntityPredicate,
         full: Option<&crate::advancements::predicate::EntityPredicate>,
@@ -456,11 +472,17 @@ impl<'t> Eval<'t, '_> {
             EntityTarget::AttackingPlayer => e.last_damage_player,
             EntityTarget::TargetEntity | EntityTarget::InteractingEntity => None,
         };
-        p.test(facts.as_ref(), e.tags)
+        p.test(game_data, facts.as_ref(), e.tags)
     }
 
     /// `time_check` ([`Cond::Time`]).
-    fn test_time(&mut self, clock: &str, period: Option<i64>, value: &'t IntRange) -> bool {
+    fn test_time(
+        &mut self,
+        game_data: Option<&crate::player::play::GameData>,
+        clock: &str,
+        period: Option<i64>,
+        value: &'t IntRange,
+    ) -> bool {
         let Some(mut time) = self.ctx.world.and_then(|w| w.clock_ticks(clock)) else {
             return false;
         };
@@ -468,7 +490,7 @@ impl<'t> Eval<'t, '_> {
             time = time.checked_rem(period).unwrap_or(time);
         }
         let time = time as i32;
-        self.int_range_holds(value, time)
+        self.int_range_holds(game_data, value, time)
     }
 
     /// `environment_attribute_check` of a discrete attribute ([`Cond::EnvironmentDiscrete`]).
@@ -515,7 +537,12 @@ impl<'t> Eval<'t, '_> {
     }
 
     /// `entity_scores` ([`Cond::Scores`]).
-    fn test_scores(&mut self, target: EntityTarget, scores: &'t [(Box<str>, IntRange)]) -> bool {
+    fn test_scores(
+        &mut self,
+        data: Option<&crate::player::play::GameData>,
+        target: EntityTarget,
+        scores: &'t [(Box<str>, IntRange)],
+    ) -> bool {
         let Some(id) = self.ctx.entity_of(target) else {
             return false;
         };
@@ -526,7 +553,7 @@ impl<'t> Eval<'t, '_> {
             let Some(v) = self.entity_score(id, objective) else {
                 return false;
             };
-            if !self.int_range_holds(range, v) {
+            if !self.int_range_holds(data, range, v) {
                 return false;
             }
         }

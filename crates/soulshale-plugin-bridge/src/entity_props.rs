@@ -72,23 +72,35 @@ fn decor_key(prop: u32) -> Option<&'static str> {
 }
 
 /// A flag of a decoration or armor stand from its entity data.
-fn decor_flag(entities: &Entities, id: EntityId, key: &str) -> Result<f64> {
-    let data = soulshale_command_exec::entity_nbt(entities, id).ok_or(status::NOT_FOUND)?;
+fn decor_flag(
+    game_data: Option<&soulshale_game::player::play::GameData>,
+    entities: &Entities,
+    id: EntityId,
+    key: &str,
+) -> Result<f64> {
+    let data =
+        soulshale_command_exec::entity_nbt(game_data, entities, id).ok_or(status::NOT_FOUND)?;
     Ok(flag(data.get_bool_or(key, false)))
 }
 
 /// Sets a flag of a decoration or armor stand as `/data merge entity` would; `UNSUPPORTED`
 /// when the entity does not keep it.
-fn set_decor_flag(entities: &mut Entities, id: EntityId, key: &str, on: bool) -> Result<()> {
-    let old = soulshale_command_exec::entity_nbt(entities, id).ok_or(status::NOT_FOUND)?;
+fn set_decor_flag(
+    data: Option<&soulshale_game::player::play::GameData>,
+    entities: &mut Entities,
+    id: EntityId,
+    key: &str,
+    on: bool,
+) -> Result<()> {
+    let old = soulshale_command_exec::entity_nbt(data, entities, id).ok_or(status::NOT_FOUND)?;
     if old.get_bool_or(key, false) == on {
         return Ok(());
     }
     let mut new = old.clone();
     new.insert(key, on);
-    soulshale_command_exec::apply_entity_nbt(entities, id, &new)
+    soulshale_command_exec::apply_entity_nbt(data, entities, id, &new)
         .map_err(|_| status::INVALID_ARGUMENT)?;
-    let now = soulshale_command_exec::entity_nbt(entities, id).ok_or(status::NOT_FOUND)?;
+    let now = soulshale_command_exec::entity_nbt(data, entities, id).ok_or(status::NOT_FOUND)?;
     if now.get_bool_or(key, false) == on {
         Ok(())
     } else {
@@ -149,7 +161,7 @@ pub(super) fn entity_get(w: &impl ReadWorld, entity: u128, prop: u32) -> Result<
     if let Some(key) = decor_key(prop)
         && decor_like(entities, id)
     {
-        return decor_flag(entities, id, key);
+        return decor_flag(crate::game_data_of(&*w).as_deref(), entities, id, key);
     }
     match prop {
         p::NO_GRAVITY => return Ok(flag(flags.contains(EntityFlags::NO_GRAVITY))),
@@ -195,7 +207,10 @@ pub(super) fn entity_get(w: &impl ReadWorld, entity: u128, prop: u32) -> Result<
             p::NO_AI => flag(m.no_ai),
             p::PERSISTENT => flag(m.persistent),
             p::AGE if m.kind.ageable() => f64::from(m.age),
-            p::READY_TO_SHEAR => flag(soulshale_game::mob::fam::shear::ready(m)),
+            p::READY_TO_SHEAR => flag(soulshale_game::mob::fam::shear::ready(
+                crate::game_data_of(&*w).as_deref(),
+                m,
+            )),
             p::TICKS_LIVED => f64::from(m.tick_count),
             // Mobs use their bow or crossbow in the main hand.
             p::ITEM_USE_HAND if m.using_item >= 0 => f64::from(hand::MAIN),
@@ -285,7 +300,13 @@ pub(super) fn entity_set(
     if let Some(key) = decor_key(prop)
         && decor_like(w.0.entities(), id)
     {
-        return set_decor_flag(w.0.entities_mut(), id, key, on);
+        return set_decor_flag(
+            crate::game_data_of(&*w).as_deref(),
+            w.0.entities_mut(),
+            id,
+            key,
+            on,
+        );
     }
     let is_player = w.0.entities().player(id).is_some();
     let is_mob = w.0.entities().mob(id).is_some();

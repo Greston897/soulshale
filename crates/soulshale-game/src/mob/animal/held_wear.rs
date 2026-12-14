@@ -14,6 +14,7 @@ pub fn hurt_held(
 ) {
     let owner = crate::gameplay_events::ItemOwner::of(ents, env.hooks, env.hook_world, player);
     let n = crate::durability::change_by(
+        env.data,
         &held(ents, player, hand),
         amount,
         infinite(ents, player),

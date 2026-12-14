@@ -388,7 +388,7 @@ fn on_hit(
     }
     crate::mob::missile::land_event(t.env.out, t.level, id, owner, block.map(|(b, _)| b), at);
     if let Some((pos, face)) = block
-        && PotionContents::of_stack(&stack).is_in("minecraft:douses_fire")
+        && PotionContents::of_stack(&stack).is_in(t.level.game_data(), "minecraft:douses_fire")
     {
         // `douseFire` around the block in front of the hit face.
         let at = pos.relative(face);
@@ -536,6 +536,7 @@ pub fn load(kind: EntityTypeId, tag: &Compound) -> ThrownPotion {
 /// `Some(hurts)`, true for a potion in `#hurts_water_sensitive_entities` (water); `None` for
 /// any other damage.
 pub(crate) fn enderman_potion_hurts(
+    data: Option<&crate::player::play::GameData>,
     ents: &crate::entities::Entities,
     direct: Option<EntityId>,
 ) -> Option<bool> {
@@ -547,7 +548,7 @@ pub(crate) fn enderman_potion_hurts(
     let hurts = match ents.special(id) {
         Some(crate::mob::boss::special::SpecialData::ThrownPotion(p)) => {
             crate::effect::potion::PotionContents::of_stack(&p.stack)
-                .is_in("minecraft:hurts_water_sensitive_entities")
+                .is_in(data, "minecraft:hurts_water_sensitive_entities")
         }
         _ => false,
     };

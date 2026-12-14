@@ -295,7 +295,7 @@ pub fn interact(ix: &mut Interact<'_, '_>) -> Interaction {
         crate::mob::animal::fill_held_pub(ix, "minecraft:milk_bucket");
         return Interaction::Success;
     }
-    let food = crate::mob::animal::is_food(Kind::Goat, ix.stack.item);
+    let food = crate::mob::animal::is_food(ix.level.game_data(), Kind::Goat, ix.stack.item);
     let r = crate::mob::animal::animal_interact_pub(ix);
     if r.consumes() && food {
         let screaming = ix.ents.mob(ix.target).is_some_and(|m| state(m).screaming);
@@ -878,7 +878,11 @@ fn drop_horn(t: &mut Tick<'_, '_>) -> bool {
     let dz = f64::from(-0.2 + r.next_float() * 0.4);
     let pos = t.pos();
     let (uuid, y_rot, item_random) = crate::mob::new_item_entity_with_motion();
-    let stack = create_horn(t.core().uuid(), state(t.mob_ref()).screaming);
+    let stack = create_horn(
+        t.level.game_data(),
+        t.core().uuid(),
+        state(t.mob_ref()).screaming,
+    );
     t.env.out.push(crate::survival::Effect::DropItem {
         dropper: None,
         random: item_random,
@@ -1116,16 +1120,18 @@ fn clear_transition(t: &Tick<'_, '_>, dims: crate::mob::Dimensions, a: Vec3, b: 
 
 /// `Goat.createHorn`: a goat horn with an instrument of `#regular_goat_horns` or
 /// `#screaming_goat_horns`, picked by a random seeded from the goat's UUID hash.
-fn create_horn(uuid: u128, screaming: bool) -> crate::item::ItemStack {
+fn create_horn(
+    data: Option<&crate::player::play::GameData>,
+    uuid: u128,
+    screaming: bool,
+) -> crate::item::ItemStack {
     let mut stack = crate::mob::equipment::stack("minecraft:goat_horn");
     let tag = if screaming {
         "#minecraft:screaming_goat_horns"
     } else {
         "#minecraft:regular_goat_horns"
     };
-    let Some(ids) =
-        crate::player::play::game_data().map(|d| d.holder_set("minecraft:instrument", tag))
-    else {
+    let Some(ids) = data.map(|d| d.holder_set("minecraft:instrument", tag)) else {
         return stack;
     };
     if ids.is_empty() {

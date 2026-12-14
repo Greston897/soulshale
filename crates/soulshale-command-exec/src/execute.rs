@@ -699,7 +699,9 @@ fn summon_one(
         // pairing see the given data.
         let mut applied = Ok(());
         let load = |level: &mut soulshale_game::level::Level, id| {
+            let data = level.game_data_arc().cloned();
             applied = load_summoned(
+                data.as_deref(),
                 &mut level.entities,
                 id,
                 given_uuid.then_some(uuid),
@@ -759,6 +761,7 @@ fn summon_one(
 /// when `finalize`): its `UUID` (`uuid`) replaces the constructor's, the given tags go on top
 /// of what the mob has (like `data merge`).
 fn load_summoned(
+    game_data: Option<&soulshale_game::player::play::GameData>,
     entities: &mut soulshale_game::entities::Entities,
     id: soulshale_world::entity::EntityId,
     uuid: Option<u128>,
@@ -768,7 +771,7 @@ fn load_summoned(
     if let Some(uuid) = uuid {
         entities.store.set_uuid(id, uuid);
     }
-    let mut loaded = data::entity_nbt(entities, id).unwrap_or_default();
+    let mut loaded = data::entity_nbt(game_data, entities, id).unwrap_or_default();
     // Without `Health` the mob has its full health.
     if !finalize {
         loaded.remove("Health");
@@ -785,7 +788,7 @@ fn load_summoned(
     loaded.remove("BatFlags");
     super::data_cmd::merge_compound(&mut loaded, nbt);
     loaded.remove("Pos");
-    data::apply_entity_nbt(entities, id, &loaded)
+    data::apply_entity_nbt(game_data, entities, id, &loaded)
 }
 
 /// [`summon_one`] of an armor stand or mannequin; `uuid` is the given one, else the entity
@@ -892,6 +895,7 @@ fn summon_plain(
     fresh_seed: Option<i64>,
     reason: u32,
 ) -> Result<Target, CommandError> {
+    let level_data = env.level.game_data_arc().cloned();
     use soulshale_game::entities::{FallingBlockData, PrimedTntData};
     let duplicate = || CommandError::new("commands.summon.failed.uuid", vec![]);
     let short = |key: &str, default: i32| {
@@ -953,9 +957,9 @@ fn summon_plain(
             .and_then(Tag::as_i64)
             .and_then(|v| i32::try_from(v).ok())
             .unwrap_or(0);
-        data.hurt_entities = nbt
-            .get_bool("HurtEntities")
-            .unwrap_or_else(|| soulshale_game::block::falling::is_anvil(data.state.block()));
+        data.hurt_entities = nbt.get_bool("HurtEntities").unwrap_or_else(|| {
+            soulshale_game::block::falling::is_anvil(level_data.as_deref(), data.state.block())
+        });
         if let Some(Tag::Float(v)) = nbt.get("FallHurtAmount") {
             data.fall_hurt_amount = *v;
         }
@@ -996,7 +1000,7 @@ fn summon_plain(
     // `snapTo(pos)` after loading: the position is the command's, the rest the NBT's.
     let mut loaded = nbt.clone();
     loaded.remove("Pos");
-    data::apply_entity_nbt(entities, id, &loaded)?;
+    data::apply_entity_nbt(level_data.as_deref(), entities, id, &loaded)?;
     spawned(env, id, reason)
 }
 
@@ -1051,6 +1055,7 @@ fn test(
     source: &CommandSource,
     env: &mut Env<'_>,
 ) -> Result<i32, CommandError> {
+    let level_data = env.level.game_data_arc().cloned();
     let count = |n: usize| i32::try_from(n).unwrap_or(i32::MAX);
     Ok(match condition {
         ExecuteCondition::Block => {
@@ -1151,6 +1156,7 @@ fn test(
             let entities = std::mem::take(&mut level.entities);
             let mut random = level.lend_random();
             let result = super::loot_cmd::test_predicate(
+                level_data.as_deref(),
                 &entities,
                 Some(&*level),
                 env.global,
@@ -1194,7 +1200,7 @@ fn test(
             let accepted = super::items::accepted_items_of(args, "item_predicate", env)?;
             stacks
                 .iter()
-                .filter(|s| accepted.matches(s))
+                .filter(|s| accepted.matches(level_data.as_deref(), s))
                 .map(|s| s.count)
                 .sum()
         }

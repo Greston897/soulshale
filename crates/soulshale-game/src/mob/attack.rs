@@ -42,11 +42,9 @@ pub use mace::*;
 
 /// Entity type tags when no data packs are loaded.
 /// The loaded game data with the enchantments and entity tags (empty without data packs).
-pub fn combat_data() -> std::sync::Arc<crate::player::play::GameData> {
-    static EMPTY: std::sync::OnceLock<std::sync::Arc<crate::player::play::GameData>> =
-        std::sync::OnceLock::new();
-    crate::player::play::game_data()
-        .unwrap_or_else(|| std::sync::Arc::clone(EMPTY.get_or_init(Default::default)))
+pub fn combat_data(data: Option<&crate::player::play::GameData>) -> &crate::player::play::GameData {
+    static EMPTY: std::sync::OnceLock<crate::player::play::GameData> = std::sync::OnceLock::new();
+    data.unwrap_or_else(|| EMPTY.get_or_init(Default::default))
 }
 
 /// The wire id of a game mode (`GameType.getId`).
@@ -61,7 +59,11 @@ pub(crate) fn game_mode_id(mode: soulshale_config::GameMode) -> i32 {
 }
 
 /// The facts predicates test of a living entity.
-pub fn facts(ents: &Entities, id: EntityId) -> Option<EntityFacts> {
+pub fn facts(
+    data: Option<&crate::player::play::GameData>,
+    ents: &Entities,
+    id: EntityId,
+) -> Option<EntityFacts> {
     let e = ents.store.get(id)?;
     let flags = e.flags();
     let sheep = ents
@@ -84,7 +86,7 @@ pub fn facts(ents: &Entities, id: EntityId) -> Option<EntityFacts> {
         swimming: flags.contains(EntityFlags::SWIMMING),
         on_ground: flags.contains(EntityFlags::ON_GROUND),
         smelts_loot: ents.player(id).is_some_and(|p| {
-            crate::player::play::game_data().is_some_and(|d| {
+            data.is_some_and(|d| {
                 d.enchantment_level(p.inventory.selected_item(), "minecraft:fire_aspect") > 0
             })
         }),
@@ -124,7 +126,10 @@ pub fn facts(ents: &Entities, id: EntityId) -> Option<EntityFacts> {
         raider: ents.mob(id).filter(|m| m.kind.is_raider()).map(|m| {
             use crate::mob::fam::illager::{raider, st};
             let captain = st(m).patrol_leader
-                && raider::is_ominous_banner(m.equipment.get(crate::item::EquipmentSlot::Head));
+                && raider::is_ominous_banner(
+                    data,
+                    m.equipment.get(crate::item::EquipmentSlot::Head),
+                );
             // `Raider.hasRaid`: its raid or a raid at its block position.
             let at = ents.store.get(id).map(|e| {
                 let p = e.pos();
@@ -157,22 +162,23 @@ pub fn facts(ents: &Entities, id: EntityId) -> Option<EntityFacts> {
 
 /// `Enchantment.damageContext(victim, source)`.
 pub fn damage_context<'a>(
+    data: Option<&crate::player::play::GameData>,
     ents: &Entities,
     types: &'a crate::survival::damage::DamageTypes,
     tags: &'a dyn EntityTags,
     victim: EntityId,
     source: &DamageSource,
 ) -> EnchantContext<'a> {
-    let attacker = source.cause.and_then(|c| facts(ents, c));
-    let direct = source.direct.and_then(|c| facts(ents, c));
+    let attacker = source.cause.and_then(|c| facts(data, ents, c));
+    let direct = source.direct.and_then(|c| facts(data, ents, c));
     let attacking_player = source
         .cause
         .filter(|&c| ents.player(c).is_some())
-        .and_then(|c| facts(ents, c));
+        .and_then(|c| facts(data, ents, c));
     EnchantContext {
         types,
         tags,
-        this: facts(ents, victim),
+        this: facts(data, ents, victim),
         attacker,
         direct_attacker: direct,
         attacking_player,
@@ -425,7 +431,7 @@ pub fn player_attack(
             .block_state(player::block_pos(ppos))
             .is_some_and(|s| env.facts.is_climbable(s.block()));
     let blind = p.survival.effects.has(crate::effect::MobEffect::BLINDNESS);
-    let combat = combat_data();
+    let combat = combat_data(env.data);
     let (enchants, tags): (&Enchantments, &dyn EntityTags) = (&combat.enchants, &*combat);
 
     let base = player_attribute(ents, attacker, "minecraft:attack_damage", 1.0, 0.0, 2048.0);
@@ -446,8 +452,8 @@ pub fn player_attack(
         item::weapon(&weapon).map_or(0.0, |w| w.disable_blocking_for_seconds);
     let scale = attack_strength_scale(ents, attacker, 0.5);
     let enchanted = {
-        let ecx = damage_context(ents, env.types, tags, target, &source);
-        enchants.modify_damage(&weapon, &ecx, env.random, base_damage)
+        let ecx = damage_context(env.data, ents, env.types, tags, target, &source);
+        enchants.modify_damage(env.data, &weapon, &ecx, env.random, base_damage)
     };
     let magic_boost = scale * (enchanted - base_damage);
     base_damage *= 0.2 + scale * scale * 0.8;
@@ -590,13 +596,13 @@ pub fn post_piercing_attack(
     if weapon.is_empty() {
         return;
     }
-    let combat = combat_data();
+    let combat = combat_data(env.data);
     let (enchants, tags): (&Enchantments, &dyn EntityTags) = (&combat.enchants, &*combat);
     let effects = {
         let ecx = EnchantContext {
             types: env.types,
             tags,
-            this: facts(ents, user),
+            this: facts(env.data, ents, user),
             attacker: None,
             direct_attacker: None,
             attacking_player: None,
@@ -607,7 +613,7 @@ pub fn post_piercing_attack(
             enchantment_active: None,
             block_state: None,
         };
-        enchants.post_piercing_attack_effects(&weapon, &ecx, env.random)
+        enchants.post_piercing_attack_effects(env.data, &weapon, &ecx, env.random)
     };
     for (effect, ench_level) in effects {
         run_entity_effect(
@@ -670,7 +676,7 @@ fn attack_hit(
         flags,
         y_rot,
     } = hit;
-    let combat = combat_data();
+    let combat = combat_data(env.data);
     let (enchants, tags): (&Enchantments, &dyn EntityTags) = (&combat.enchants, &*combat);
     let living = is_living_target(ents, target);
     let full = scale > 0.9;
@@ -705,7 +711,8 @@ fn attack_hit(
             player_attribute(ents, attacker, "minecraft:movement_speed", 0.1, 0.0, 1024.0) as f32;
         let max = f64::from(speed) * 2.5;
         known.x * known.x + known.z * known.z < max * max
-            && crate::player::play::game_data()
+            && level
+                .game_data()
                 .is_some_and(|d| d.tags.item(weapon.item, soulshale_data::tags::item::SWORDS))
     };
     let old_movement = ents.store.get(target).map(|e| e.velocity());
@@ -718,8 +725,8 @@ fn attack_hit(
     // `getKnockback`: the attack knockback attribute through the enchantments, halved.
     let kb_base = player_attribute(ents, attacker, "minecraft:attack_knockback", 0.0, 0.0, 5.0);
     let kb = {
-        let ecx = damage_context(ents, env.types, tags, target, &source);
-        enchants.modify_knockback(weapon, &ecx, env.random, kb_base as f32) / 2.0
+        let ecx = damage_context(env.data, ents, env.types, tags, target, &source);
+        enchants.modify_knockback(env.data, weapon, &ecx, env.random, kb_base as f32) / 2.0
     };
     let kb = kb + if knockback_attack { 0.5 } else { 0.0 };
     let by = Some((attacker, total, true));
@@ -975,7 +982,7 @@ fn sweep_attack(
         .player(attacker)
         .map(|p| p.inventory.selected_item().clone())
         .unwrap_or_default();
-    let combat = combat_data();
+    let combat = combat_data(env.data);
     let (enchants, tags): (&Enchantments, &dyn EntityTags) = (&combat.enchants, &*combat);
     for id in near {
         if id == attacker || id == target || !is_alive(ents, id) {
@@ -996,8 +1003,8 @@ fn sweep_attack(
             continue;
         }
         let damage = {
-            let ecx = damage_context(ents, env.types, tags, id, source);
-            enchants.modify_damage(&weapon, &ecx, env.random, sweep_damage) * scale
+            let ecx = damage_context(env.data, ents, env.types, tags, id, source);
+            enchants.modify_damage(env.data, &weapon, &ecx, env.random, sweep_damage) * scale
         };
         if combat::hurt(level, ents, env, cx, id, *source, damage) {
             let rad = f64::from(y_rot * super::DEG_TO_RAD);
@@ -1042,14 +1049,21 @@ pub fn post_attack(
     source: &DamageSource,
     weapon: Option<&ItemStack>,
 ) {
-    let combat = combat_data();
+    let combat = combat_data(env.data);
     let (enchants, tags): (&Enchantments, &dyn EntityTags) = (&combat.enchants, &*combat);
     // `runIterationOnEquipment` of the victim (`EquipmentSlot` order).
     for (slot, stack) in equipment(ents, victim) {
         let effects = {
-            let mut ecx = damage_context(ents, env.types, tags, victim, source);
+            let mut ecx = damage_context(env.data, ents, env.types, tags, victim, source);
             with_world(&mut ecx, level, ents, victim, source);
-            enchants.post_attack_effects(&stack, Some(slot), Party::Victim, &ecx, env.random)
+            enchants.post_attack_effects(
+                env.data,
+                &stack,
+                Some(slot),
+                Party::Victim,
+                &ecx,
+                env.random,
+            )
         };
         for (effect, ench_level, affected) in effects {
             let target = affected_entity(affected, victim, source);
@@ -1078,9 +1092,10 @@ pub fn post_attack(
         return;
     };
     let effects = {
-        let mut ecx = damage_context(ents, env.types, tags, victim, source);
+        let mut ecx = damage_context(env.data, ents, env.types, tags, victim, source);
         with_world(&mut ecx, level, ents, victim, source);
         enchants.post_attack_effects(
+            env.data,
             weapon,
             Some(EquipmentSlot::MainHand),
             Party::Attacker,
@@ -1188,6 +1203,7 @@ pub(crate) fn inventory_slot(selected: usize, index: usize) -> EquipmentSlot {
 /// (`EnchantmentHelper.modifyArmorEffectiveness`: Breach); `None` when its enchantments do
 /// not change it.
 pub fn armor_effectiveness<'t>(
+    data: Option<&'t crate::player::play::GameData>,
     ents: &Entities,
     types: &'t crate::survival::damage::DamageTypes,
     victim: EntityId,
@@ -1199,7 +1215,7 @@ pub fn armor_effectiveness<'t>(
         .inventory
         .selected_item()
         .clone();
-    let combat = combat_data();
+    let combat = combat_data(data);
     let (enchants, tags): (&Enchantments, &dyn EntityTags) = (&combat.enchants, &*combat);
     if !enchants
         .of(&weapon)
@@ -1207,7 +1223,7 @@ pub fn armor_effectiveness<'t>(
     {
         return None;
     }
-    let ecx = damage_context(ents, types, tags, victim, source);
+    let ecx = damage_context(data, ents, types, tags, victim, source);
     let facts = (
         ecx.this,
         ecx.attacker,
@@ -1234,15 +1250,20 @@ pub fn armor_effectiveness<'t>(
         crate::experience_orb::with_entity_random(|r| {
             combat
                 .enchants
-                .modify_armor_effectiveness(&weapon, &ecx, r, fraction)
+                .modify_armor_effectiveness(data, &weapon, &ecx, r, fraction)
         })
     }))
 }
 
 /// `igniteForTicks`: burns at least `ticks` more ticks.
-pub fn ignite(ents: &mut Entities, id: EntityId, ticks: i32) {
+pub fn ignite(
+    data: Option<&crate::player::play::GameData>,
+    ents: &mut Entities,
+    id: EntityId,
+    ticks: i32,
+) {
     if let Some(m) = ents.mob_mut(id) {
-        if ignite_mob(m, ticks)
+        if ignite_mob(data, m, ticks)
             && let Some(mut e) = ents.store.get_mut(id)
         {
             e.mark_data_dirty();
@@ -1267,8 +1288,12 @@ pub fn burning_ticks(ticks: i32, burning_time: f64) -> i32 {
 /// `LivingEntity.igniteForTicks` of a mob: scaled by its `burning_time`, then
 /// `Entity.igniteForTicks` with `clearFreeze`. Returns whether the synched frozen ticks
 /// changed.
-pub fn ignite_mob(m: &mut crate::mob::MobData, ticks: i32) -> bool {
-    let burning = super::equipment::attribute(m, "minecraft:burning_time", 1.0, 0.0, 1024.0);
+pub fn ignite_mob(
+    data: Option<&crate::player::play::GameData>,
+    m: &mut crate::mob::MobData,
+    ticks: i32,
+) -> bool {
+    let burning = super::equipment::attribute(data, m, "minecraft:burning_time", 1.0, 0.0, 1024.0);
     let ticks = burning_ticks(ticks, burning);
     if m.fire_ticks < ticks {
         m.fire_ticks = ticks;

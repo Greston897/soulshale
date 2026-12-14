@@ -201,8 +201,12 @@ fn shoulder(w: &mut PluginWorld<'_>, entity: u128, spec: &ActionSpec) -> Result<
                     return Err(status::INVALID_ARGUMENT);
                 }
                 let kind = ents.store.get(target).ok_or(status::NOT_FOUND)?.kind();
-                let mut tag = soulshale_game::mob::entity_nbt::save_full(ents, target)
-                    .ok_or(status::INVALID_ARGUMENT)?;
+                let mut tag = soulshale_game::mob::entity_nbt::save_full(
+                    crate::game_data_of(&*w).as_deref(),
+                    ents,
+                    target,
+                )
+                .ok_or(status::INVALID_ARGUMENT)?;
                 tag.insert("id", soulshale_nbt::Tag::String(kind.name().into()));
                 super::entity_ops::remove_entity(w, spec.target.to_u128())?;
                 tag

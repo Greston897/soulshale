@@ -51,7 +51,7 @@ pub fn on_place(
 
 /// `FallingBlock.tick`: falls if the block below is free.
 pub fn tick(level: &mut Level, state: BlockState, pos: BlockPos) {
-    if is_free(level.block(pos.below())) && pos.y >= level.min_y() {
+    if is_free(level.game_data(), level.block(pos.below())) && pos.y >= level.min_y() {
         fall(level, pos, state, true);
     }
 }
@@ -71,7 +71,7 @@ pub fn brushable_on_place(
 /// removed instead of placing the block; it still drops its item when it times out).
 pub fn brushable_tick(level: &mut Level, state: BlockState, pos: BlockPos) {
     super::brushable::check_reset(level, pos);
-    if is_free(level.block(pos.below())) && pos.y >= level.min_y() {
+    if is_free(level.game_data(), level.block(pos.below())) && pos.y >= level.min_y() {
         let id = fall(level, pos, state, true);
         if let Some(d) = level.entities.falling_block_mut(id) {
             d.cancel_drop = true;
@@ -108,9 +108,9 @@ pub fn scaffolding_tick(level: &mut Level, state: BlockState, pos: BlockPos) {
 }
 
 /// `FallingBlock.isFree(state)`.
-pub fn is_free(state: BlockState) -> bool {
+pub fn is_free(data: Option<&crate::player::play::GameData>, state: BlockState) -> bool {
     state.is_air()
-        || is_fire(state)
+        || is_fire(data, state)
         || state.has(soulshale_data::block::flags::LIQUID)
         || can_be_replaced(state)
 }
@@ -130,7 +130,7 @@ pub fn fall(level: &mut Level, pos: BlockPos, state: BlockState, drop_item: bool
     let network_id = level.network_ids().next();
     let new = NewEntity::new(entity_ids::FALLING_BLOCK, network_id, uuid, spawn_pos);
     let mut data = FallingBlockData::new(falling, drop_item, pos, seed);
-    if is_anvil(falling.block()) {
+    if is_anvil(level.game_data(), falling.block()) {
         // `AnvilBlock.falling`: `setHurtsEntities(2.0F, 40)`.
         data.hurt_entities = true;
         data.fall_hurt_amount = 2.0;
@@ -148,8 +148,8 @@ pub fn fall(level: &mut Level, pos: BlockPos, state: BlockState, drop_item: bool
 }
 
 /// `state.is(BlockTags.ANVIL)`.
-pub fn is_anvil(block: BlockId) -> bool {
-    crate::block::place::tags::ANVIL.contains(block)
+pub fn is_anvil(data: Option<&crate::player::play::GameData>, block: BlockId) -> bool {
+    crate::block::place::tags::ANVIL.contains(data, block)
 }
 
 /// `FallingBlockEntity.setHurtsEntities(damagePerDistance, max)`.
@@ -260,7 +260,7 @@ fn falling_block_fall_damage(level: &mut Level, id: EntityId, distance: f64) {
         return;
     }
     let block = data.state.block();
-    let kind = if is_anvil(block) {
+    let kind = if is_anvil(level.game_data(), block) {
         FallingDamage::Anvil
     } else if class_of(data.state) == Class::Speleothem {
         // `SpeleothemBlock.getFallDamageSource`.
@@ -300,7 +300,7 @@ fn falling_block_fall_damage(level: &mut Level, id: EntityId, distance: f64) {
             amount: damage,
         });
     }
-    if is_anvil(block) && damage > 0.0 {
+    if is_anvil(level.game_data(), block) && damage > 0.0 {
         // The entity's own random: its first draw.
         let mut random = soulshale_base::random::LegacyRandom::new(data.seed);
         let chance = 0.05 + n as f32 * 0.05;
@@ -687,8 +687,8 @@ fn land(level: &mut Level, id: EntityId, l: Landing) -> (bool, Vec3) {
             on_broken_after_fall(level, data.state, block_pos, new_pos, id);
         } else {
             let may_replace = can_be_replaced_by_falling(current);
-            let would_continue =
-                is_free(level.block(block_pos.below())) && (!concrete || !stuck_in_water);
+            let would_continue = is_free(level.game_data(), level.block(block_pos.below()))
+                && (!concrete || !stuck_in_water);
             let would_survive = level.can_survive(data.state, block_pos) && !would_continue;
             if may_replace && would_survive {
                 let mut state = data.state;
@@ -1031,7 +1031,11 @@ pub fn save_data(d: &FallingBlockData, out: &mut soulshale_nbt::Compound) {
 /// `FallingBlockEntity.readAdditionalSaveData` into a falling block: what [`save_data`]
 /// writes, with Vanilla's defaults for missing keys. The start, the random and the movement
 /// state are not saved and stay.
-pub fn load_data(d: &mut FallingBlockData, tag: &soulshale_nbt::Compound) {
+pub fn load_data(
+    data: Option<&crate::player::play::GameData>,
+    d: &mut FallingBlockData,
+    tag: &soulshale_nbt::Compound,
+) {
     use crate::mob::entity_nbt::{get_double, get_float, get_int};
     d.state = tag
         .get("BlockState")
@@ -1041,7 +1045,7 @@ pub fn load_data(d: &mut FallingBlockData, tag: &soulshale_nbt::Compound) {
     d.drop_item = tag.get_bool_or("DropItem", true);
     d.hurt_entities = tag
         .get_bool("HurtEntities")
-        .unwrap_or_else(|| is_anvil(d.state.block()));
+        .unwrap_or_else(|| is_anvil(data, d.state.block()));
     d.fall_hurt_amount = get_float(tag, "FallHurtAmount").unwrap_or(0.0);
     d.fall_hurt_max = get_int(tag, "FallHurtMax").unwrap_or(40);
     d.cancel_drop = tag.get_bool_or("CancelDrop", false);

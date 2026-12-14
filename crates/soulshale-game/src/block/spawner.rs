@@ -187,7 +187,8 @@ pub fn equip_from_table(
     table: &str,
     chances: &[(EquipmentSlot, f32)],
 ) {
-    let Some(data) = crate::player::play::game_data() else {
+    let level_data = level.game_data_arc().cloned();
+    let Some(data) = level_data.as_deref() else {
         return;
     };
     let item_in_tag = |item: u16, tag: &str| data.item_in_tag(item, tag);
@@ -203,9 +204,18 @@ pub fn equip_from_table(
     let mut items = Vec::new();
     match data.loot.random_sequence(table) {
         Some(key) => {
-            level.with_random_sequence(key, |r| data.loot.roll(table, &ctx, r, &mut items));
+            level.with_random_sequence(key, |r| {
+                data.loot
+                    .roll(level_data.as_deref(), table, &ctx, r, &mut items)
+            });
         }
-        None => data.loot.roll(table, &ctx, level.random(), &mut items),
+        None => data.loot.roll(
+            level_data.as_deref(),
+            table,
+            &ctx,
+            level.random(),
+            &mut items,
+        ),
     }
     let mut inserted: Vec<EquipmentSlot> = Vec::new();
     for mut stack in items {

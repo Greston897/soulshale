@@ -352,11 +352,15 @@ pub fn swap_scoreboard(
 
 /// `ServerPlayer.doTick`'s `updateScoreForCriteria`: the changed built-in criteria (health,
 /// food, air, armour, experience, level) of this world's players.
-pub fn update_criteria(global: &Parts<'_>, entities: &mut Entities) {
+pub fn update_criteria(
+    game_data: Option<&soulshale_game::player::play::GameData>,
+    global: &Parts<'_>,
+    entities: &mut Entities,
+) {
     let mut changed = Vec::new();
     for (id, data) in entities.all_players_mut() {
         let fresh = (data.equipment_changed() || data.survival.equipment_dirty)
-            .then(|| soulshale_game::effect::living::player_equipment_modifiers(data));
+            .then(|| soulshale_game::effect::living::player_equipment_modifiers(game_data, data));
         let criteria = data.survival.changed_criteria(fresh.as_ref());
         if !criteria.is_empty() {
             changed.push((id, criteria));

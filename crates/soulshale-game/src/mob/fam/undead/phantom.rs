@@ -92,11 +92,11 @@ pub fn ambient_sound(_m: &MobData) -> Option<&'static str> {
     Some("minecraft:entity.phantom.ambient")
 }
 
-pub fn hurt_sound(_m: &MobData) -> &'static str {
+pub fn hurt_sound(_data: Option<&crate::player::play::GameData>, _m: &MobData) -> &'static str {
     "minecraft:entity.phantom.hurt"
 }
 
-pub fn death_sound(_m: &MobData) -> &'static str {
+pub fn death_sound(_data: Option<&crate::player::play::GameData>, _m: &MobData) -> &'static str {
     "minecraft:entity.phantom.death"
 }
 
@@ -164,7 +164,11 @@ pub fn register_goals(m: &mut MobData) {
 }
 
 /// `Phantom.finalizeSpawn`: the anchor five blocks above, size 0.
-pub fn finalize_spawn(m: &mut MobData, ctx: &mut SpawnContext<'_>) {
+pub fn finalize_spawn(
+    _data: Option<&crate::player::play::GameData>,
+    m: &mut MobData,
+    ctx: &mut SpawnContext<'_>,
+) {
     let p = ctx.pos;
     ps_mut(m).anchor = Some(BlockPos::new(p.x, p.y + 5, p.z));
     set_size(m, 0);
@@ -294,7 +298,7 @@ pub fn encode_data(w: &mut DataWriter<'_>, m: &MobData) {
     w.int(16, ps(m).size, 0);
 }
 
-pub fn save(m: &MobData, out: &mut Compound) {
+pub fn save(_data: Option<&crate::player::play::GameData>, m: &MobData, out: &mut Compound) {
     let s = ps(m);
     if let Some(a) = s.anchor {
         out.insert("anchor_pos", vec![a.x, a.y, a.z]);
@@ -536,7 +540,7 @@ pub fn goal_tick(t: &mut Tick<'_, '_>, g: &mut Goal) {
             let mid = o.aabb.min_y + (o.aabb.max_y - o.aabb.min_y) * 0.5;
             ps_mut(t.mob()).move_target = Vec3::new(o.pos.x, mid, o.pos.z);
             if t.aabb().inflate(0.2, 0.2, 0.2).intersects(&o.aabb) {
-                crate::mob::combat::mob_attack(t, target);
+                crate::mob::combat::mob_attack(t.level.game_data(), t, target);
                 if !t.exists() {
                     return;
                 }
@@ -645,7 +649,11 @@ pub fn phantom_spawner_tick(
         let east = -10 + level.random().next_int_bounded(21);
         let south = -10 + level.random().next_int_bounded(21);
         let at = BlockPos::new(pp.x + east, pp.y + up, pp.z + south);
-        if !crate::mob::spawn::valid_empty_spawn_block(level.block(at), Kind::Phantom.type_id()) {
+        if !crate::mob::spawn::valid_empty_spawn_block(
+            level.game_data(),
+            level.block(at),
+            Kind::Phantom.type_id(),
+        ) {
             continue;
         }
         let group = 1 + level.random().next_int_bounded(difficulty as i32 + 1);
@@ -695,11 +703,12 @@ mod tests {
 
     #[test]
     fn size_round_trip() {
+        let data: Option<&crate::player::play::GameData> = None;
         let mut m = MobData::new(Kind::Phantom, 1);
         set_size(&mut m, 5);
         ps_mut(&mut m).anchor = Some(BlockPos::new(1, 80, 2));
         let mut out = Compound::new();
-        save(&m, &mut out);
+        save(data, &m, &mut out);
         let mut n = MobData::new(Kind::Phantom, 2);
         load(&mut n, &out);
         assert_eq!(ps(&n).size, 5);

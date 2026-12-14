@@ -58,7 +58,7 @@ pub fn hit_block_effects(
     if weapon.is_empty() {
         return;
     }
-    let combat = combat_data();
+    let combat = combat_data(env.data);
     if !combat
         .enchants
         .of(weapon)
@@ -72,7 +72,7 @@ pub fn hit_block_effects(
         let ecx = EnchantContext {
             types: env.types,
             tags: &*combat,
-            this: facts(ents, projectile),
+            this: facts(env.data, ents, projectile),
             attacker: None,
             direct_attacker: None,
             attacking_player: None,
@@ -83,7 +83,9 @@ pub fn hit_block_effects(
             enchantment_active: None,
             block_state: Some(state),
         };
-        combat.enchants.hit_block_effects(weapon, &ecx, env.random)
+        combat
+            .enchants
+            .hit_block_effects(env.data, weapon, &ecx, env.random)
     };
     let clamp = |v: f64, b: i32| v.clamp(f64::from(b), f64::from(b) + 1.0);
     let pos = Vec3::new(
@@ -155,7 +157,7 @@ pub(crate) fn run_entity_effect_at(
         EntityEffect::Ignite(seconds) => {
             // `igniteForSeconds`: `Mth.floor(seconds * 20)` ticks.
             let ticks = (seconds.calculate(ench_level) * 20.0).floor() as i32;
-            super::super::living::ignite_by(ents, target, ticks, owner);
+            super::super::living::ignite_by(env.data, ents, target, ticks, owner);
         }
         EntityEffect::ApplyMobEffect {
             effects,

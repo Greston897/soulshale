@@ -93,11 +93,11 @@ pub fn ambient_sound(m: &MobData) -> Option<&'static str> {
     Some(m.kind.default_sound(kinds::DefaultSound::Ambient))
 }
 
-pub fn hurt_sound(m: &MobData) -> &'static str {
+pub fn hurt_sound(_data: Option<&crate::player::play::GameData>, m: &MobData) -> &'static str {
     m.kind.default_sound(kinds::DefaultSound::Hurt)
 }
 
-pub fn death_sound(m: &MobData) -> &'static str {
+pub fn death_sound(_data: Option<&crate::player::play::GameData>, m: &MobData) -> &'static str {
     m.kind.default_sound(kinds::DefaultSound::Death)
 }
 
@@ -240,7 +240,11 @@ pub fn reassess_weapon_goal(m: &mut MobData, difficulty: Difficulty) {
     m.using_item = -1;
 }
 
-pub fn finalize_spawn(m: &mut MobData, ctx: &mut SpawnContext<'_>) {
+pub fn finalize_spawn(
+    data: Option<&crate::player::play::GameData>,
+    m: &mut MobData,
+    ctx: &mut SpawnContext<'_>,
+) {
     let special = ctx.special_multiplier;
     if m.kind == Kind::WitherSkeleton {
         // `populateDefaultEquipmentSlots`: a stone sword; no enchantments.
@@ -252,7 +256,7 @@ pub fn finalize_spawn(m: &mut MobData, ctx: &mut SpawnContext<'_>) {
         equipment::populate_default_armor(m, ctx.difficulty, special);
         m.equipment
             .set(EquipmentSlot::MainHand, equipment::stack("minecraft:bow"));
-        equipment::populate_default_enchantments(m, special);
+        equipment::populate_default_enchantments(data, m, special);
     }
     reassess_weapon_goal(m, ctx.difficulty);
     m.can_pick_up_loot = m.random.next_float() < 0.55 * special;
@@ -409,10 +413,11 @@ pub fn do_hurt_target(t: &mut Tick<'_, '_>, target: EntityId) -> Option<bool> {
     if t.mob_ref().kind != Kind::WitherSkeleton {
         return None;
     }
-    let hit = crate::mob::combat::base_mob_attack(t, target);
+    let hit = crate::mob::combat::base_mob_attack(t.level.game_data(), t, target);
     if hit {
         let me = t.id;
         super::add_effect(
+            t.level.game_data(),
             t.ents,
             target,
             EffectInstance::new(effects::MobEffect::WITHER, 200, 0),
@@ -512,8 +517,9 @@ pub(crate) fn shear(
 pub fn pick_up_items(t: &mut Tick<'_, '_>) {
     let rules = if t.mob_ref().kind == Kind::WitherSkeleton {
         PickupRules {
-            wants: |_, s| {
+            wants: |d, _, s| {
                 !in_tag(
+                    d,
                     s,
                     soulshale_data::tags::item::WITHER_SKELETON_DISLIKED_WEAPONS,
                 )
@@ -522,7 +528,7 @@ pub fn pick_up_items(t: &mut Tick<'_, '_>) {
         }
     } else {
         PickupRules {
-            wants: |_, s| !in_tag(s, soulshale_data::tags::item::SPEARS),
+            wants: |d, _, s| !in_tag(d, s, soulshale_data::tags::item::SPEARS),
             preferred_weapon: Some(soulshale_data::tags::item::SKELETON_PREFERRED_WEAPONS),
         }
     };
@@ -530,8 +536,12 @@ pub fn pick_up_items(t: &mut Tick<'_, '_>) {
     equipment::pick_up_items(t, &rules, None, (1.0, 0.0, 1.0));
 }
 
-fn in_tag(s: &ItemStack, tag: soulshale_data::tags::ItemTag) -> bool {
-    crate::player::play::game_data().is_some_and(|d| d.tags.item(s.item, tag))
+fn in_tag(
+    data: Option<&crate::player::play::GameData>,
+    s: &ItemStack,
+    tag: soulshale_data::tags::ItemTag,
+) -> bool {
+    data.is_some_and(|d| d.tags.item(s.item, tag))
 }
 
 // --- Client data and storage ------------------------------------------------------------
@@ -542,7 +552,7 @@ pub fn encode_data(w: &mut DataWriter<'_>, m: &MobData) {
     }
 }
 
-pub fn save(m: &MobData, out: &mut Compound) {
+pub fn save(_data: Option<&crate::player::play::GameData>, m: &MobData, out: &mut Compound) {
     if m.kind == Kind::Bogged {
         out.insert("sheared", ss(m).is_some_and(|s| s.sheared));
     }
@@ -610,10 +620,12 @@ mod tests {
 
     #[test]
     fn variants_get_a_bow_and_their_goal() {
+        let game_data: Option<&crate::player::play::GameData> = None;
         for kind in [Kind::Stray, Kind::Bogged, Kind::Parched] {
             let mut m = MobData::new(kind, 11);
             let mut ctx = SpawnContext::simple(Difficulty::Hard, SpawnReason::Command);
             kinds::finalize_spawn(
+                game_data,
                 &mut m,
                 &mut ctx,
                 &mut soulshale_base::random::LegacyRandom::new(1),
@@ -630,9 +642,11 @@ mod tests {
 
     #[test]
     fn wither_skeletons_fight_with_swords() {
+        let data: Option<&crate::player::play::GameData> = None;
         let mut m = MobData::new(Kind::WitherSkeleton, 5);
         let mut ctx = SpawnContext::simple(Difficulty::Normal, SpawnReason::Command);
         kinds::finalize_spawn(
+            data,
             &mut m,
             &mut ctx,
             &mut soulshale_base::random::LegacyRandom::new(1),
@@ -649,10 +663,11 @@ mod tests {
 
     #[test]
     fn bogged_sheared_round_trip() {
+        let data: Option<&crate::player::play::GameData> = None;
         let mut m = MobData::new(Kind::Bogged, 1);
         ss_mut(&mut m).sheared = true;
         let mut out = Compound::new();
-        save(&m, &mut out);
+        save(data, &m, &mut out);
         let mut n = MobData::new(Kind::Bogged, 2);
         load(&mut n, &out);
         assert!(ss(&n).is_some_and(|s| s.sheared));

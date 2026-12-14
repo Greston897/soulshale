@@ -189,27 +189,37 @@ pub fn populate_default_armor(m: &mut MobData, difficulty: Difficulty, special_m
 
 /// `populateDefaultEquipmentEnchantments`: the weapon (25 %) and each armour piece (50 %),
 /// scaled by the special multiplier.
-pub fn populate_default_enchantments(m: &mut MobData, special_multiplier: f32) {
-    enchant_spawned(m, EquipmentSlot::MainHand, 0.25, special_multiplier);
+pub fn populate_default_enchantments(
+    data: Option<&crate::player::play::GameData>,
+    m: &mut MobData,
+    special_multiplier: f32,
+) {
+    enchant_spawned(data, m, EquipmentSlot::MainHand, 0.25, special_multiplier);
     for slot in [
         EquipmentSlot::Feet,
         EquipmentSlot::Legs,
         EquipmentSlot::Chest,
         EquipmentSlot::Head,
     ] {
-        enchant_spawned(m, slot, 0.5, special_multiplier);
+        enchant_spawned(data, m, slot, 0.5, special_multiplier);
     }
 }
 
 /// `enchantSpawnedEquipment`.
-pub fn enchant_spawned(m: &mut MobData, slot: EquipmentSlot, chance: f32, special_multiplier: f32) {
+pub fn enchant_spawned(
+    game_data: Option<&crate::player::play::GameData>,
+    m: &mut MobData,
+    slot: EquipmentSlot,
+    chance: f32,
+    special_multiplier: f32,
+) {
     if m.equipment.get(slot).is_empty() {
         return;
     }
     if m.random.next_float() >= chance * special_multiplier {
         return;
     }
-    let Some(data) = crate::player::play::game_data() else {
+    let Some(data) = game_data else {
         return;
     };
     let mut s = m.equipment.get(slot).clone();
@@ -220,23 +230,36 @@ pub fn enchant_spawned(m: &mut MobData, slot: EquipmentSlot, chance: f32, specia
 
 /// The value of an attribute with the item's modifiers on a mob's base value
 /// (`getApproximateAttributeWith`).
-fn approximate(base: f64, stack: &ItemStack, slot: EquipmentSlot, attribute: &str) -> f64 {
+fn approximate(
+    data: Option<&crate::player::play::GameData>,
+    base: f64,
+    stack: &ItemStack,
+    slot: EquipmentSlot,
+    attribute: &str,
+) -> f64 {
     let mut mods = Vec::new();
-    item::attribute_modifiers(stack, slot, attribute, &mut mods);
+    item::attribute_modifiers(data, stack, slot, attribute, &mut mods);
     item::attribute_value(base, &mods, f64::MIN, f64::MAX)
 }
 
 /// `getAttributeValue(name)` of a mob: `base` with the attribute modifiers of its equipment
 /// (and their enchantments), clamped to `min..=max`.
-pub fn attribute(m: &crate::mob::MobData, name: &str, base: f64, min: f64, max: f64) -> f64 {
+pub fn attribute(
+    data: Option<&crate::player::play::GameData>,
+    m: &crate::mob::MobData,
+    name: &str,
+    base: f64,
+    min: f64,
+    max: f64,
+) -> f64 {
     let mut mods = Vec::new();
     for slot in (0..8).filter_map(EquipmentSlot::from_ordinal) {
-        item::attribute_modifiers(m.equipment.get(slot), slot, name, &mut mods);
+        item::attribute_modifiers(data, m.equipment.get(slot), slot, name, &mut mods);
     }
     // The active location based `attribute` effects (Soul Speed).
     if let Some(location) = &m.location {
         let mut list = Vec::new();
-        location.modifiers(name, &mut list);
+        location.modifiers(data, name, &mut list);
         mods.extend(list.into_iter().map(|(_, op, amount)| (op, amount)));
     }
     if mods.is_empty() {
@@ -265,6 +288,7 @@ pub fn can_replace_equal_item(new: &ItemStack, current: &ItemStack) -> bool {
 
 /// `canReplaceCurrentItem` with the preferred weapon tag of the mob (`getPreferredWeaponType`).
 pub fn can_replace_current_item(
+    data: Option<&crate::player::play::GameData>,
     m: &MobData,
     new: &ItemStack,
     current: &ItemStack,
@@ -275,14 +299,14 @@ pub fn can_replace_current_item(
         return true;
     }
     if slot.is_armor() {
-        let curse =
-            crate::player::play::game_data().is_some_and(|d| d.prevents_armor_change(current));
+        let curse = data.is_some_and(|d| d.prevents_armor_change(current));
         if curse {
             return false;
         }
-        let armor = |s| approximate(m.attrs.armor, s, slot, "minecraft:armor");
+        let armor = |s| approximate(data, m.attrs.armor, s, slot, "minecraft:armor");
         let tough = |s| {
             approximate(
+                data,
                 m.attrs.armor_toughness,
                 s,
                 slot,
@@ -305,9 +329,7 @@ pub fn can_replace_current_item(
         return false;
     }
     if let Some(tag) = preferred_weapon {
-        let in_tag = |s: &ItemStack| {
-            crate::player::play::game_data().is_some_and(|d| d.tags.item(s.item, tag))
-        };
+        let in_tag = |s: &ItemStack| data.is_some_and(|d| d.tags.item(s.item, tag));
         let (n, c) = (in_tag(new), in_tag(current));
         if c && !n {
             return false;
@@ -316,7 +338,15 @@ pub fn can_replace_current_item(
             return true;
         }
     }
-    let damage = |s| approximate(m.attrs.attack_damage, s, slot, "minecraft:attack_damage");
+    let damage = |s| {
+        approximate(
+            data,
+            m.attrs.attack_damage,
+            s,
+            slot,
+            "minecraft:attack_damage",
+        )
+    };
     let (nd, cd) = (damage(new), damage(current));
     #[allow(clippy::float_cmp, reason = "Vanilla compares these floats exactly")]
     if nd != cd {
@@ -329,7 +359,7 @@ pub fn can_replace_current_item(
 #[derive(Clone, Copy, Debug)]
 pub struct PickupRules {
     /// `canHoldItem` / `wantsToPickUp` of the stack.
-    pub wants: fn(&MobData, &ItemStack) -> bool,
+    pub wants: fn(Option<&crate::player::play::GameData>, &MobData, &ItemStack) -> bool,
     /// `getPreferredWeaponType`.
     pub preferred_weapon: Option<soulshale_data::tags::ItemTag>,
 }
@@ -337,7 +367,7 @@ pub struct PickupRules {
 impl Default for PickupRules {
     fn default() -> Self {
         PickupRules {
-            wants: |_, _| true,
+            wants: |_, _, _| true,
             preferred_weapon: None,
         }
     }
@@ -352,18 +382,24 @@ pub fn equip_item_if_possible(
 ) -> ItemStack {
     let mut slot = item::mob_equipment_slot(stack);
     let m = t.mob_ref();
-    if !item::is_equippable_in_slot(stack, slot, m.kind.type_id().0) {
+    if !item::is_equippable_in_slot(t.level.game_data(), stack, slot, m.kind.type_id().0) {
         return ItemStack::default();
     }
     let mut current = m.equipment.get(slot).clone();
-    let mut can_replace =
-        can_replace_current_item(m, stack, &current, slot, rules.preferred_weapon);
+    let mut can_replace = can_replace_current_item(
+        t.level.game_data(),
+        m,
+        stack,
+        &current,
+        slot,
+        rules.preferred_weapon,
+    );
     if slot.is_armor() && !can_replace {
         slot = EquipmentSlot::MainHand;
         current = m.equipment.get(slot).clone();
         can_replace = current.is_empty();
     }
-    if !can_replace || !(rules.wants)(m, stack) {
+    if !can_replace || !(rules.wants)(t.level.game_data(), m, stack) {
         return ItemStack::default();
     }
     let chance = t.mob_ref().equipment.drop_chance(slot);
@@ -522,7 +558,7 @@ pub fn pick_up_items(
         if t.ents.mob_pickup_blocked(id) {
             continue;
         }
-        if !(rules.wants)(t.mob_ref(), &data.stack) {
+        if !(rules.wants)(t.level.game_data(), t.mob_ref(), &data.stack) {
             continue;
         }
         // Bukkit's `EntityPickupItemEvent`: cancelled, the mob leaves the item.
@@ -575,7 +611,7 @@ pub fn take(t: &mut Tick<'_, '_>, item: EntityId, amount: i32) {
         .map(|(o, d)| (o, d.stack.clone()))
     {
         let me = t.id;
-        super::animal::item_picked_up(t.ents, me, thrower, &stack);
+        super::animal::item_picked_up(t.level.game_data(), t.ents, me, thrower, &stack);
     }
     let (Some(item_net), Some(me)) = (
         t.ents.store.get(item).map(|e| e.network_id().0),
@@ -607,13 +643,14 @@ pub fn take(t: &mut Tick<'_, '_>, item: EntityId, amount: i32) {
 }
 
 /// `EnchantmentHelper.has(stack, PREVENT_EQUIPMENT_DROP)`: Curse of Vanishing.
-pub fn prevents_drop(stack: &ItemStack) -> bool {
-    crate::player::play::game_data().is_some_and(|d| d.prevents_equipment_drop(stack))
+pub fn prevents_drop(data: Option<&crate::player::play::GameData>, stack: &ItemStack) -> bool {
+    data.is_some_and(|d| d.prevents_equipment_drop(stack))
 }
 
 /// `Mob.dropCustomDeathLoot`'s equipment part: each slot drops with its chance when a player
 /// killed the mob (preserved slots always), damaged unless preserved.
 pub fn death_drops(
+    data: Option<&crate::player::play::GameData>,
     m: &mut MobData,
     killed_by_player: bool,
     modified: &[f32; 8],
@@ -629,7 +666,7 @@ pub fn death_drops(
         // `EnchantmentHelper.processEquipmentDropChance` (Looting of the killer).
         let chance = modified[i];
         // `PREVENT_EQUIPMENT_DROP` (Curse of Vanishing).
-        let vanishes = prevents_drop(&m.equipment.items[i]);
+        let vanishes = prevents_drop(data, &m.equipment.items[i]);
         if m.equipment.items[i].is_empty()
             || vanishes
             || !(killed_by_player || preserve)

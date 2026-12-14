@@ -110,7 +110,7 @@ fn can_use_goal(t: &mut Tick<'_, '_>, g: &mut Goal) -> bool {
                 return false;
             }
             let pos = t.block_pos();
-            kinds::edible_for_sheep(t.level.block(pos))
+            kinds::edible_for_sheep(t.level.game_data(), t.level.block(pos))
                 || t.level
                     .block(BlockPos::new(pos.x, pos.y - 1, pos.z))
                     .block()
@@ -197,7 +197,10 @@ fn panic_can_use(t: &mut Tick<'_, '_>, pos: &mut Vec3) -> bool {
         .is_some_and(|k| t.env.types.is(k, tag::PANIC_CAUSES));
     // `AbstractHorse.MountPanicGoal`: not while a mob steers the horse.
     let mount_panic = matches!(t.mob_ref().kind, Kind::Horse | Kind::Donkey | Kind::Mule);
-    if !panics || mount_panic && super::super::controlling_mob_passenger(t.ents, t.id).is_some() {
+    if !panics
+        || mount_panic
+            && super::super::controlling_mob_passenger(t.level.game_data(), t.ents, t.id).is_some()
+    {
         return false;
     }
     match animal::panic_pos(t) {
@@ -216,7 +219,9 @@ fn stroll_can_use(
     probability: f32,
     wanted: &mut Vec3,
 ) -> bool {
-    if super::super::has_controlling_passenger(t.ents, t.id) || t.mob_ref().no_action_time >= 100 {
+    if super::super::has_controlling_passenger(t.level.game_data(), t.ents, t.id)
+        || t.mob_ref().no_action_time >= 100
+    {
         return false;
     }
     if random_int(t, reduced(interval)) != 0 {
@@ -269,7 +274,7 @@ fn melee_can_use(t: &mut Tick<'_, '_>, last_can_use: &mut i64) -> bool {
 
 /// `Goal::Leap` of [`can_use_goal`].
 fn leap_can_use(t: &mut Tick<'_, '_>, target: &mut Option<EntityId>) -> bool {
-    if super::super::has_controlling_passenger(t.ents, t.id) {
+    if super::super::has_controlling_passenger(t.level.game_data(), t.ents, t.id) {
         return false;
     }
     *target = t.target();
@@ -415,7 +420,8 @@ fn can_continue_goal(t: &mut Tick<'_, '_>, g: &mut Goal) -> bool {
         Goal::Wither(w) => boss::wither::goal_can_continue(t, w),
         Goal::Float | Goal::RestrictSun => can_use(t, g),
         Goal::Stroll { .. } => {
-            !t.nav_ref().is_done() && !super::super::has_controlling_passenger(t.ents, t.id)
+            !t.nav_ref().is_done()
+                && !super::super::has_controlling_passenger(t.level.game_data(), t.ents, t.id)
         }
         Goal::Panic { .. } | Goal::FleeSun { .. } => !t.nav_ref().is_done(),
         Goal::LookAtPlayer {

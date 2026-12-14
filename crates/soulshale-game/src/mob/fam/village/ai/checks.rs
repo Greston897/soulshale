@@ -181,7 +181,8 @@ pub(super) fn nearest_hero(t: &Tick<'_, '_>) -> Option<EntityId> {
 
 /// `#villager_babies_can_jump_on_bed`.
 pub(super) fn is_jumpable(t: &Tick<'_, '_>, pos: BlockPos) -> bool {
-    crate::block::place::tags::VILLAGER_BABIES_CAN_JUMP_ON_BED.has(t.level.block(pos))
+    crate::block::place::tags::VILLAGER_BABIES_CAN_JUMP_ON_BED
+        .has(t.level.game_data(), t.level.block(pos))
 }
 
 pub(super) fn on_or_over_bed(t: &Tick<'_, '_>) -> bool {
@@ -206,7 +207,9 @@ fn sleep_ok(t: &Tick<'_, '_>) -> bool {
         }
     }
     let state = t.level.block(home.pos);
-    closer_to_center(home.pos, t.pos(), 2.0) && v::is_villager_bed(state) && !state.flag(OCCUPIED)
+    closer_to_center(home.pos, t.pos(), 2.0)
+        && v::is_villager_bed(t.level.game_data(), state)
+        && !state.flag(OCCUPIED)
 }
 
 fn breeding_possible(t: &Tick<'_, '_>) -> bool {

@@ -97,7 +97,7 @@ pub fn behavior_check(t: &mut Tick<'_, '_>, b: &mut Behavior) -> bool {
                 && super::super::camel::pose_time(m, now) >= i64::from(*min_pose_ticks)
                 && !t.ents.is_leashed(t.id)
                 && t.on_ground()
-                && !crate::mob::has_controlling_passenger(t.ents, t.id)
+                && !crate::mob::has_controlling_passenger(t.level.game_data(), t.ents, t.id)
                 && super::super::camel::can_change_pose(t)
         }
         Behavior::GiveItems => can_throw_item(t),
@@ -653,7 +653,7 @@ fn long_jump_can_run(t: &mut Tick<'_, '_>) -> bool {
     };
     // `getType().isBlockDangerous` of the block below.
     let below = t.level.block(BlockPos::new(pos.x, pos.y - 1, pos.z));
-    if crate::block::bed::is_dangerous(below) {
+    if crate::block::bed::is_dangerous(t.level.game_data(), below) {
         return false;
     }
     let center = crate::mob::randompos::bottom_center(pos) + Vec3::new(0.0, 0.5, 0.0);

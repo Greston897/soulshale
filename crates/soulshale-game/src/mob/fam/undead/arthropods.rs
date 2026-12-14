@@ -55,7 +55,7 @@ pub fn ambient_sound(m: &MobData) -> Option<&'static str> {
     })
 }
 
-pub fn hurt_sound(m: &MobData) -> &'static str {
+pub fn hurt_sound(_data: Option<&crate::player::play::GameData>, m: &MobData) -> &'static str {
     match m.kind {
         Kind::CaveSpider => "minecraft:entity.spider.hurt",
         Kind::Silverfish => "minecraft:entity.silverfish.hurt",
@@ -63,7 +63,7 @@ pub fn hurt_sound(m: &MobData) -> &'static str {
     }
 }
 
-pub fn death_sound(m: &MobData) -> &'static str {
+pub fn death_sound(_data: Option<&crate::player::play::GameData>, m: &MobData) -> &'static str {
     match m.kind {
         Kind::CaveSpider => "minecraft:entity.spider.death",
         Kind::Silverfish => "minecraft:entity.silverfish.death",
@@ -236,7 +236,12 @@ pub fn register_goals(m: &mut MobData) {
 
 /// `CaveSpider.finalizeSpawn` does nothing (not even `Mob.finalizeSpawn`; `kinds.rs` skips
 /// it); silverfish and endermites only have `Mob.finalizeSpawn`.
-pub fn finalize_spawn(_m: &mut MobData, _ctx: &mut SpawnContext<'_>) {}
+pub fn finalize_spawn(
+    _data: Option<&crate::player::play::GameData>,
+    _m: &mut MobData,
+    _ctx: &mut SpawnContext<'_>,
+) {
+}
 
 // --- Tick -------------------------------------------------------------------------------
 
@@ -289,7 +294,7 @@ pub fn do_hurt_target(t: &mut Tick<'_, '_>, target: EntityId) -> Option<bool> {
     if t.mob_ref().kind != Kind::CaveSpider {
         return None;
     }
-    let hit = crate::mob::combat::base_mob_attack(t, target);
+    let hit = crate::mob::combat::base_mob_attack(t.level.game_data(), t, target);
     if hit {
         let seconds = match t.env.difficulty {
             Difficulty::Normal => 7,
@@ -299,6 +304,7 @@ pub fn do_hurt_target(t: &mut Tick<'_, '_>, target: EntityId) -> Option<bool> {
         if seconds > 0 {
             let me = t.id;
             super::add_effect(
+                t.level.game_data(),
                 t.ents,
                 target,
                 EffectInstance::new(effects::MobEffect::POISON, seconds * 20, 0),
@@ -352,7 +358,7 @@ pub fn encode_data(w: &mut DataWriter<'_>, m: &MobData) {
     }
 }
 
-pub fn save(m: &MobData, out: &mut Compound) {
+pub fn save(_data: Option<&crate::player::play::GameData>, m: &MobData, out: &mut Compound) {
     if m.kind == Kind::Endermite {
         out.insert("Lifetime", st(m).map_or(0, |s| s.life));
     }
@@ -555,10 +561,11 @@ mod tests {
 
     #[test]
     fn endermite_lifetime_round_trip() {
+        let data: Option<&crate::player::play::GameData> = None;
         let mut m = MobData::new(Kind::Endermite, 3);
         st_mut(&mut m).life = 1234;
         let mut out = Compound::new();
-        save(&m, &mut out);
+        save(data, &m, &mut out);
         let mut n = MobData::new(Kind::Endermite, 4);
         load(&mut n, &out);
         assert_eq!(st(&n).map(|s| s.life), Some(1234));

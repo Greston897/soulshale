@@ -189,7 +189,13 @@ pub fn try_spawn_golem(level: &mut Level, top: BlockPos) -> Option<EntityId> {
         // `replaceCopperBlockWithChest`.
         if let Some(chest) = copper_chest_of(copper.block()) {
             let at = m.block(0, 1);
-            let state = crate::block::place::copper_chest_from_block(chest, facing, at, level);
+            let state = crate::block::place::copper_chest_from_block(
+                level.game_data(),
+                chest,
+                facing,
+                at,
+                level,
+            );
             level.set_block(at, state, update::CLIENTS);
         }
         // `CopperGolem.spawn`: `playSpawnSound`.
@@ -244,6 +250,7 @@ fn copper_chest_of(block: BlockId) -> Option<BlockId> {
 /// `spawnGolemInWorld`: clears the pattern, adds the golem at `spawn` and updates the
 /// neighbours.
 fn spawn_golem(level: &mut Level, m: &Match, golem: MobData, spawn: BlockPos) -> EntityId {
+    let level_data = level.game_data_arc().cloned();
     // `clearPatternBlocks`.
     for x in 0..m.width {
         for y in 0..m.height {
@@ -276,7 +283,7 @@ fn spawn_golem(level: &mut Level, m: &Match, golem: MobData, spawn: BlockPos) ->
     // `SUMMONED_ENTITY` for the players within 5 blocks of the golem's box.
     if spawned && let Some(b) = level.entities.store.get(id).map(|e| e.aabb()) {
         let near = super::animal::players_in(&level.entities, &b.inflate(5.0, 5.0, 5.0));
-        super::animal::award_summoned(&mut level.entities, &near, id);
+        super::animal::award_summoned(level_data.as_deref(), &mut level.entities, &near, id);
     }
     // `updatePatternBlocks`.
     for x in 0..m.width {

@@ -26,14 +26,17 @@ pub struct OminousItemSpawner {
 /// once with the seed of the spawner's low resolution position, each stack weighted by its
 /// count.
 fn dispensing_items(level: &mut Level, pos: BlockPos) -> Vec<(ItemStack, i32)> {
+    let level_data = level.game_data_arc().cloned();
     if let Some(d) = spawner_mut(level, pos).and_then(|s| s.dispensing.clone()) {
         return d;
     }
-    let Some(table) = spawner_mut(level, pos).map(|s| s.active_config().items_to_drop_when_ominous)
-    else {
+    let Some(table) = spawner_mut(level, pos).map(|s| {
+        s.active_config(level_data.as_deref())
+            .items_to_drop_when_ominous
+    }) else {
         return Vec::new();
     };
-    let Some(data) = crate::player::play::game_data() else {
+    let Some(data) = level_data.as_deref() else {
         return Vec::new();
     };
     // `lowResolutionPosition`: the world seed plus the packed position divided by 30, 20, 30.
@@ -45,7 +48,7 @@ fn dispensing_items(level: &mut Level, pos: BlockPos) -> Vec<(ItemStack, i32)> {
     let seed = level.seed().wrapping_add(low.as_long());
     let mut rng = soulshale_base::random::LegacyRandom::new(seed);
     let mut drops = Vec::new();
-    data.random_items(&table, None, &mut rng, &mut drops);
+    data.random_items(level.game_data(), &table, None, &mut rng, &mut drops);
     if drops.is_empty() {
         return Vec::new();
     }
@@ -66,6 +69,7 @@ fn dispensing_items(level: &mut Level, pos: BlockPos) -> Vec<(ItemStack, i32)> {
 /// dispensing list (a level random draw); after the cooldown an item spawner appears above a
 /// random tracked mob or detected player.
 pub(super) fn spawn_ominous_item_spawner(level: &mut Level, pos: BlockPos) {
+    let level_data = level.game_data_arc().cloned();
     let items = dispensing_items(level, pos);
     let total: i32 = items.iter().map(|(_, w)| *w).sum();
     if total <= 0 {
@@ -121,8 +125,11 @@ pub(super) fn spawn_ominous_item_spawner(level: &mut Level, pos: BlockPos) {
         1.0,
         pitch,
     );
-    let ticks =
-        spawner_mut(level, pos).map_or(0, |s| s.ominous_config.get().ticks_between_item_spawners());
+    let ticks = spawner_mut(level, pos).map_or(0, |s| {
+        s.ominous_config
+            .get(level_data.as_deref())
+            .ticks_between_item_spawners()
+    });
     if let Some(s) = spawner_mut(level, pos) {
         s.cooldown_ends_at = game_time + ticks;
     }

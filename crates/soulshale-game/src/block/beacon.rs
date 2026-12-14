@@ -141,8 +141,12 @@ impl Beacon {
 }
 
 /// Whether a block is in a block tag of the loaded data packs.
-fn in_block_tag(state: BlockState, tag: soulshale_data::tags::BlockTag) -> bool {
-    crate::player::play::game_data().is_some_and(|d| d.tags.block(state.block().0, tag))
+fn in_block_tag(
+    data: Option<&crate::player::play::GameData>,
+    state: BlockState,
+    tag: soulshale_data::tags::BlockTag,
+) -> bool {
+    data.is_some_and(|d| d.tags.block(state.block().0, tag))
 }
 
 /// `getHeight(WORLD_SURFACE, x, z)`.
@@ -289,6 +293,7 @@ fn update_base(level: &Level, x: i32, y: i32, z: i32) -> i32 {
         let ok = (x - step..=x + step).all(|lx| {
             (z - step..=z + step).all(|lz| {
                 in_block_tag(
+                    level.game_data(),
                     level.block(BlockPos::new(lx, ly, lz)),
                     soulshale_data::tags::block::BEACON_BASE_BLOCKS,
                 )
@@ -346,6 +351,7 @@ fn apply_effects(
     primary: Option<MobEffect>,
     secondary: Option<MobEffect>,
 ) {
+    let level_data = level.game_data_arc().cloned();
     let Some(primary) = primary else {
         return;
     };
@@ -377,7 +383,7 @@ fn apply_effects(
             continue;
         };
         let e = EffectInstance::with_flags(primary, duration, amplifier, true, true, true);
-        crate::effect::living::add_to_player(&mut level.entities, p, e);
+        crate::effect::living::add_to_player(level_data.as_deref(), &mut level.entities, p, e);
     }
     if levels >= 4
         && Some(primary) != secondary
@@ -390,7 +396,7 @@ fn apply_effects(
                 continue;
             };
             let e = EffectInstance::with_flags(secondary, duration, amplifier, true, true, true);
-            crate::effect::living::add_to_player(&mut level.entities, p, e);
+            crate::effect::living::add_to_player(level_data.as_deref(), &mut level.entities, p, e);
         }
     }
 }
@@ -566,6 +572,7 @@ fn conduit_shape(level: &Level, pos: BlockPos) -> Option<u32> {
                 {
                     let p = BlockPos::new(pos.x + ox, pos.y + oy, pos.z + oz);
                     if in_block_tag(
+                        level.game_data(),
                         level.block(p),
                         soulshale_data::tags::block::CONDUIT_EFFECT_BLOCK,
                     ) {
@@ -580,6 +587,7 @@ fn conduit_shape(level: &Level, pos: BlockPos) -> Option<u32> {
 
 /// `applyEffects`: Conduit Power for players in range that are in water or rain.
 fn conduit_effects(level: &mut Level, pos: BlockPos, frame: u32) {
+    let level_data = level.game_data_arc().cloned();
     let range = i32::try_from(frame / 7 * 16).unwrap_or(0);
     let r = f64::from(range);
     let height = f64::from(level.chunks.info().height);
@@ -618,7 +626,7 @@ fn conduit_effects(level: &mut Level, pos: BlockPos, frame: u32) {
             || level.is_raining_at(BlockPos::containing(at.x, e.aabb().max_y, at.z));
         if wet {
             let e = EffectInstance::with_flags(MobEffect::CONDUIT_POWER, 260, 0, true, true, true);
-            crate::effect::living::add_to_player(&mut level.entities, p, e);
+            crate::effect::living::add_to_player(level_data.as_deref(), &mut level.entities, p, e);
         }
     }
 }

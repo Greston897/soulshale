@@ -532,18 +532,21 @@ impl PlayerInventory {
 
     /// `Slot.mayPickup` of the armour slots: a stack with Curse of Binding stays unless the
     /// player is in creative.
-    pub(crate) fn armor_locked(&self, stack: &ItemStack) -> bool {
-        !self.menu.creative
-            && crate::player::play::game_data().is_some_and(|d| d.prevents_armor_change(stack))
+    pub(crate) fn armor_locked(
+        &self,
+        game_data: Option<&crate::player::play::GameData>,
+        stack: &ItemStack,
+    ) -> bool {
+        !self.menu.creative && game_data.is_some_and(|d| d.prevents_armor_change(stack))
     }
 
     /// `slotChangedCraftingGrid`: the result of the 2×2 grid; the client gets it at once.
-    fn craft_changed(&mut self) {
-        let result = crate::player::play::game_data().map_or(ItemStack::EMPTY, |d| {
+    fn craft_changed(&mut self, game_data: Option<&crate::player::play::GameData>) {
+        let result = game_data.map_or(ItemStack::EMPTY, |d| {
             let input = crate::recipe::CraftingInput::of(2, 2, &self.craft);
             d.recipes
                 .crafting_for(&input)
-                .map(|r| d.recipes.assemble(r, &input))
+                .map(|r| d.recipes.assemble(game_data, r, &input))
                 .unwrap_or_default()
         });
         self.craft_result = result.clone();
@@ -557,6 +560,7 @@ impl PlayerInventory {
     /// the handlers may read of the player's world.
     pub fn click_events(
         &mut self,
+        game_data: Option<&crate::player::play::GameData>,
         hooks: &dyn crate::hooks::GameHooks,
         world: crate::hooks::HookWorld<'_>,
         player: u128,
@@ -573,6 +577,7 @@ impl PlayerInventory {
         menu::click_event(self, hooks, info, slot, button, input)
             && (slot != 0
                 || menu::craft_item_event(
+                    game_data,
                     hooks,
                     info,
                     self,
@@ -585,14 +590,20 @@ impl PlayerInventory {
 
     /// `CRAFT_PREPARE` for a 2 × 2 crafting result computed since the last
     /// [`Self::flush_result_updates`]: plugins may replace it before it is sent.
-    pub fn craft_prepare_event(&mut self, hooks: &dyn crate::hooks::GameHooks, player: u128) {
+    pub fn craft_prepare_event(
+        &mut self,
+        game_data: Option<&crate::player::play::GameData>,
+        hooks: &dyn crate::hooks::GameHooks,
+        player: u128,
+    ) {
         if self.result_updates.is_empty() {
             return;
         }
         let grid = (&self.craft[..], 2, 2);
         // The handlers read the grid through the player's inventory menu.
         let world = crate::hooks::HookWorld::NONE.with_player(player, self);
-        if let Some(new) = menu::craft_prepare_event(hooks, world, player, &self.craft_result, grid)
+        if let Some(new) =
+            menu::craft_prepare_event(game_data, hooks, world, player, &self.craft_result, grid)
         {
             self.menu.set_remote(0, &new);
             if let Some(last) = self.result_updates.last_mut() {
@@ -625,8 +636,14 @@ impl PlayerInventory {
 
     /// `ResultSlot.onTake`: one of every ingredient is used up; remainders stay in the grid or
     /// go to the inventory.
-    fn take_crafted(&mut self, taken: &ItemStack, ctx: ClickContext, drops: &mut Vec<Drop>) {
-        let Some(data) = crate::player::play::game_data() else {
+    fn take_crafted(
+        &mut self,
+        game_data: Option<&crate::player::play::GameData>,
+        taken: &ItemStack,
+        ctx: ClickContext,
+        drops: &mut Vec<Drop>,
+    ) {
+        let Some(data) = game_data else {
             return;
         };
         let input = crate::recipe::CraftingInput::of(2, 2, &self.craft);
@@ -637,7 +654,7 @@ impl PlayerInventory {
             taken
         };
         self.crafted
-            .push(crafted(counted, recipe, self.craft.to_vec()));
+            .push(crafted(game_data, counted, recipe, self.craft.to_vec()));
         let remaining = data.recipes.remainders(recipe, &input);
         for y in 0..input.height {
             for x in 0..input.width {
@@ -646,14 +663,19 @@ impl PlayerInventory {
                     .get(x + y * input.width)
                     .cloned()
                     .unwrap_or_default();
-                take_ingredient(self, 1 + slot, replacement, ctx, drops);
+                take_ingredient(game_data, self, 1 + slot, replacement, ctx, drops);
             }
         }
     }
 
     /// `handleSetCreativeModeSlot` for a valid menu slot (1–45).
-    pub fn set_creative_slot(&mut self, menu_slot: usize, stack: &ItemStack) {
-        menu::set_by_player(self, menu_slot, stack.clone());
+    pub fn set_creative_slot(
+        &mut self,
+        game_data: Option<&crate::player::play::GameData>,
+        menu_slot: usize,
+        stack: &ItemStack,
+    ) {
+        menu::set_by_player(game_data, self, menu_slot, stack.clone());
         self.menu.set_remote(menu_slot, stack);
     }
 
@@ -676,13 +698,14 @@ impl PlayerInventory {
     /// `doClick` on the inventory menu.
     pub fn click(
         &mut self,
+        data: Option<&crate::player::play::GameData>,
         slot: i16,
         button: i8,
         input: ContainerInput,
         ctx: ClickContext,
         drops: &mut Vec<Drop>,
     ) {
-        menu::click(self, slot, button, input, ctx, drops);
+        menu::click(data, self, slot, button, input, ctx, drops);
     }
 
     /// The client's state id.
@@ -728,14 +751,13 @@ pub(crate) fn quick_crafted(
 }
 
 /// `ResultSlot.checkTakeAchievements` of crafting recipe `recipe` from `grid`.
-pub(crate) fn crafted(taken: &ItemStack, recipe: Option<usize>, grid: Vec<ItemStack>) -> Crafted {
-    let recipe = recipe.and_then(|i| {
-        crate::player::play::game_data()?
-            .recipes
-            .crafting
-            .get(i)
-            .map(|r| r.id.clone())
-    });
+pub(crate) fn crafted(
+    data: Option<&crate::player::play::GameData>,
+    taken: &ItemStack,
+    recipe: Option<usize>,
+    grid: Vec<ItemStack>,
+) -> Crafted {
+    let recipe = recipe.and_then(|i| data?.recipes.crafting.get(i).map(|r| r.id.clone()));
     Crafted {
         stack: taken.clone(),
         recipe,
@@ -746,6 +768,7 @@ pub(crate) fn crafted(taken: &ItemStack, recipe: Option<usize>, grid: Vec<ItemSt
 /// One cell of `ResultSlot.onTake`: removes one item from crafting slot `slot` of `s` and puts
 /// the recipe's remainder for it back into the grid, the inventory or the world.
 pub(crate) fn take_ingredient<S: MenuSlots + ?Sized>(
+    data: Option<&crate::player::play::GameData>,
     s: &mut S,
     slot: usize,
     mut replacement: ItemStack,
@@ -753,17 +776,17 @@ pub(crate) fn take_ingredient<S: MenuSlots + ?Sized>(
     drops: &mut Vec<Drop>,
 ) {
     if !s.item(slot).is_empty() {
-        s.remove(slot, 1);
+        s.remove(data, slot, 1);
     }
     if replacement.is_empty() {
         return;
     }
     let current = s.item(slot).clone();
     if current.is_empty() {
-        s.set_item(slot, replacement);
+        s.set_item(data, slot, replacement);
     } else if current.same_item_same_components(&replacement) {
         replacement.grow(current.count);
-        s.set_item(slot, replacement);
+        s.set_item(data, slot, replacement);
     } else if !s.inventory().add(None, &mut replacement, ctx.infinite) || !replacement.is_empty() {
         drops.push(Drop {
             stack: replacement,
@@ -820,14 +843,19 @@ impl MenuSlots for PlayerInventory {
         }
     }
 
-    fn set_item(&mut self, slot: usize, stack: ItemStack) {
+    fn set_item(
+        &mut self,
+        game_data: Option<&crate::player::play::GameData>,
+        slot: usize,
+        stack: ItemStack,
+    ) {
         match slot_ref(slot) {
             Some(SlotRef::Result) => self.craft_result = stack,
             Some(SlotRef::Craft(i)) => {
                 if let Some(s) = self.craft.get_mut(i) {
                     *s = stack;
                 }
-                self.craft_changed();
+                self.craft_changed(game_data);
             }
             Some(SlotRef::Inv(i)) => self.set(i, stack),
             None => {}
@@ -838,13 +866,17 @@ impl MenuSlots for PlayerInventory {
         matches!(slot_ref(slot), Some(SlotRef::Result))
     }
 
-    fn inventory_slots_changed(&mut self) {
-        self.craft_changed();
+    fn inventory_slots_changed(&mut self, game_data: Option<&crate::player::play::GameData>) {
+        self.craft_changed(game_data);
     }
 
-    fn slot_contents_changed(&mut self, slot: usize) {
+    fn slot_contents_changed(
+        &mut self,
+        game_data: Option<&crate::player::play::GameData>,
+        slot: usize,
+    ) {
         if let Some(SlotRef::Craft(_)) = slot_ref(slot) {
-            self.craft_changed();
+            self.craft_changed(game_data);
         }
     }
 
@@ -854,20 +886,26 @@ impl MenuSlots for PlayerInventory {
         }
     }
 
-    fn may_place(&self, slot: usize, stack: &ItemStack) -> bool {
+    fn may_place(
+        &self,
+        game_data: Option<&crate::player::play::GameData>,
+        slot: usize,
+        stack: &ItemStack,
+    ) -> bool {
         match armor_slot(slot) {
             // `ArmorSlot.mayPlace`: `isEquippableInSlot` for the player.
             Some(eq) => item::equippable(stack).is_some_and(|e| {
-                e.slot == eq && e.can_be_equipped_by(soulshale_data::entity::ids::PLAYER.0)
+                e.slot == eq
+                    && e.can_be_equipped_by(game_data, soulshale_data::entity::ids::PLAYER.0)
             }),
             None => slot != 0,
         }
     }
 
-    fn may_pickup(&self, slot: usize) -> bool {
+    fn may_pickup(&self, game_data: Option<&crate::player::play::GameData>, slot: usize) -> bool {
         if armor_slot(slot).is_some() {
             let stack = self.item(slot);
-            return stack.is_empty() || !self.armor_locked(stack);
+            return stack.is_empty() || !self.armor_locked(game_data, stack);
         }
         true
     }
@@ -882,25 +920,37 @@ impl MenuSlots for PlayerInventory {
 
     fn on_take(
         &mut self,
+        data: Option<&crate::player::play::GameData>,
         slot: usize,
         taken: &mut ItemStack,
         ctx: ClickContext,
         drops: &mut Vec<Drop>,
     ) {
         if slot == 0 {
-            self.take_crafted(taken, ctx, drops);
+            self.take_crafted(data, taken, ctx, drops);
         }
     }
 
     /// `ResultSlot.onQuickCraft`: the crafted statistic of what a shift-click moved.
-    fn on_quick_craft(&mut self, slot: usize, count: i32) {
+    fn on_quick_craft(
+        &mut self,
+        _data: Option<&crate::player::play::GameData>,
+        slot: usize,
+        count: i32,
+    ) {
         if slot == 0 {
             quick_crafted(&mut self.awards, self.craft_result.item, count);
             self.quick_crafted = true;
         }
     }
 
-    fn quick_move(&mut self, index: usize, ctx: ClickContext, drops: &mut Vec<Drop>) -> ItemStack {
+    fn quick_move(
+        &mut self,
+        data: Option<&crate::player::play::GameData>,
+        index: usize,
+        ctx: ClickContext,
+        drops: &mut Vec<Drop>,
+    ) -> ItemStack {
         let original = self.item(index).clone();
         if original.is_empty() {
             return ItemStack::EMPTY;
@@ -915,28 +965,29 @@ impl MenuSlots for PlayerInventory {
             _ => None,
         };
         let moved = if index == 0 {
-            let moved = menu::move_to(self, &mut stack, 9, 45, true);
+            let moved = menu::move_to(data, self, &mut stack, 9, 45, true);
             if moved {
-                self.on_quick_craft(index, original.count - stack.count);
+                self.on_quick_craft(data, index, original.count - stack.count);
             }
             moved
         } else if (1..9).contains(&index) {
-            menu::move_to(self, &mut stack, 9, 45, false)
+            menu::move_to(data, self, &mut stack, 9, 45, false)
         } else if let Some(pos) = armor_dest.filter(|&p| self.item(p).is_empty()) {
-            menu::move_to(self, &mut stack, pos, pos + 1, false)
+            menu::move_to(data, self, &mut stack, pos, pos + 1, false)
         } else if eq == EquipmentSlot::OffHand && self.item(45).is_empty() {
-            menu::move_to(self, &mut stack, 45, 46, false)
+            menu::move_to(data, self, &mut stack, 45, 46, false)
         } else if (9..36).contains(&index) {
-            menu::move_to(self, &mut stack, 36, 45, false)
+            menu::move_to(data, self, &mut stack, 36, 45, false)
         } else if (36..45).contains(&index) {
-            menu::move_to(self, &mut stack, 9, 36, false)
+            menu::move_to(data, self, &mut stack, 9, 36, false)
         } else {
-            menu::move_to(self, &mut stack, 9, 45, false)
+            menu::move_to(data, self, &mut stack, 9, 45, false)
         };
         if !moved {
             return ItemStack::EMPTY;
         }
-        let result = menu::finish_quick_move(self, index, stack.clone(), &original, ctx, drops);
+        let result =
+            menu::finish_quick_move(data, self, index, stack.clone(), &original, ctx, drops);
         if index == 0 && !result.is_empty() {
             // `player.drop(stack, false)`: what did not fit of the crafted stack.
             if !stack.is_empty() {

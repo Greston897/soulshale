@@ -141,7 +141,11 @@ impl Crafting {
     }
 
     /// `assemble(input)`.
-    pub fn assemble(&self, input: &CraftingInput) -> ItemStack {
+    pub fn assemble(
+        &self,
+        data: Option<&crate::player::play::GameData>,
+        input: &CraftingInput,
+    ) -> ItemStack {
         match self {
             Crafting::Shaped { result, .. } | Crafting::Shapeless { result, .. } => result.clone(),
             Crafting::Transmute {
@@ -194,7 +198,7 @@ impl Crafting {
                 out.set_component(components::POT_DECORATIONS, bytes.into_boxed_slice());
                 out
             }
-            Crafting::RepairItem => assemble_repair_item(input),
+            Crafting::RepairItem => assemble_repair_item(data, input),
             Crafting::BookCloning { result, .. } => assemble_book_cloning(input, result),
             Crafting::Dye {
                 target,
@@ -534,7 +538,10 @@ fn matches_firework_rocket(
 }
 
 /// `assemble` of [`Crafting::RepairItem`].
-fn assemble_repair_item(input: &CraftingInput) -> ItemStack {
+fn assemble_repair_item(
+    data: Option<&crate::player::play::GameData>,
+    input: &CraftingInput,
+) -> ItemStack {
     let Some((first, second)) = repair_pair(input) else {
         return ItemStack::EMPTY;
     };
@@ -550,7 +557,7 @@ fn assemble_repair_item(input: &CraftingInput) -> ItemStack {
     }
     item::set_damage(&mut out, (durability - remaining).max(0));
     // The curses of both (`#minecraft:curse`) at the higher level.
-    if let Some(d) = crate::player::play::game_data() {
+    if let Some(d) = data {
         use crate::menu::workstation::{crafting_enchantments, set_crafting_enchantments};
         let (a, b) = (crafting_enchantments(first), crafting_enchantments(second));
         let level =

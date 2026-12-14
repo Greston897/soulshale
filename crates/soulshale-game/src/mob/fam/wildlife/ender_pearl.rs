@@ -527,11 +527,12 @@ pub fn arrived(ents: &mut Entities, id: EntityId, is_player: impl FnOnce(u128) -
 /// `loadAndSpawnEnderPearl` when its owner joins: the pearl back in this world. Returns its
 /// chunk for the ender pearl ticket.
 pub fn spawn_saved(
+    game_data: Option<&crate::player::play::GameData>,
     ents: &mut Entities,
     network_ids: &NetworkIds,
     tag: &Compound,
 ) -> Option<ChunkPos> {
-    let (e, mut data) = missile::load(tag)?;
+    let (e, mut data) = missile::load(game_data, tag)?;
     data.ints[1] = 1;
     let id = missile::spawn(ents, network_ids, e.uuid, e.pos, e.velocity, e.rot, data);
     if let Some(Tag::List(tags)) = tag.get("Tags") {

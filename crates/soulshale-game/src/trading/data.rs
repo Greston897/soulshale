@@ -37,11 +37,16 @@ impl TradeCost {
     }
 
     /// `toItemCost(context, additionalCost)`.
-    fn to_item_cost(&self, eval: &mut LootEval<'_>, additional: i32) -> ItemCost {
+    fn to_item_cost(
+        &self,
+        data: Option<&crate::player::play::GameData>,
+        eval: &mut LootEval<'_>,
+        additional: i32,
+    ) -> ItemCost {
         let max = crate::item::max_stack_size(&ItemStack::new(self.item, 1));
         let count = self
             .count
-            .sample(eval)
+            .sample(data, eval)
             .wrapping_add(additional)
             .clamp(0, max);
         ItemCost {
@@ -133,18 +138,19 @@ impl VillagerTrade {
     /// `getOffer(context)`: `None` when the predicate fails or the item or a price is empty.
     pub fn offer(
         &self,
+        data: Option<&crate::player::play::GameData>,
         eval: &mut LootEval<'_>,
         holder_set: &dyn Fn(&str, &str) -> Vec<u32>,
     ) -> Option<MerchantOffer> {
         if let Some(p) = &self.merchant_predicate
-            && !p.test(eval)
+            && !p.test(data, eval)
         {
             return None;
         }
         let mut result = self.gives.clone();
         let mut additional = 0i32;
         if let Some(f) = &self.given_item_modifier {
-            f.apply(eval, &mut result);
+            f.apply(data, eval, &mut result);
             if result.is_empty() {
                 return None;
             }
@@ -170,20 +176,20 @@ impl VillagerTrade {
                 additional = additional.wrapping_mul(2);
             }
         }
-        let cost = self.wants.to_item_cost(eval, additional);
+        let cost = self.wants.to_item_cost(data, eval, additional);
         if cost.count < 1 {
             return None;
         }
         let extra = self
             .additional_wants
             .as_ref()
-            .map(|w| w.to_item_cost(eval, 0));
+            .map(|w| w.to_item_cost(data, eval, 0));
         if extra.as_ref().is_some_and(|c| c.count < 1) {
             return None;
         }
-        let max_uses = self.max_uses.sample(eval).max(1);
-        let xp = self.xp.sample(eval).max(0);
-        let discount = self.reputation_discount.sample(eval).max(0.0);
+        let max_uses = self.max_uses.sample(data, eval).max(1);
+        let xp = self.xp.sample(data, eval).max(0);
+        let discount = self.reputation_discount.sample(data, eval).max(0.0);
         Some(MerchantOffer::new(
             cost, extra, result, 0, max_uses, xp, discount, 0,
         ))
@@ -256,12 +262,13 @@ impl TradeData {
     /// context's random (the set's random sequence).
     pub fn add_offers(
         &self,
+        data: Option<&crate::player::play::GameData>,
         set: &TradeSet,
         eval: &mut LootEval<'_>,
         holder_set: &dyn Fn(&str, &str) -> Vec<u32>,
         offers: &mut MerchantOffers,
     ) {
-        let count = set.amount.sample(eval);
+        let count = set.amount.sample(data, eval);
         let mut potential: Vec<u32> = set.trades.clone();
         let mut found = 0;
         while found < count && !potential.is_empty() {
@@ -271,7 +278,7 @@ impl TradeData {
                 // `addOffersFromItemListings`: a trade without an offer leaves the list.
                 let offer = self
                     .trade(potential[roll])
-                    .and_then(|t| t.offer(eval, holder_set));
+                    .and_then(|t| t.offer(data, eval, holder_set));
                 match offer {
                     Some(o) => {
                         offers.0.push(o);
@@ -284,7 +291,10 @@ impl TradeData {
             } else {
                 // `addOffersFromItemListingsWithoutDuplicates`.
                 let trade = potential.remove(roll);
-                if let Some(o) = self.trade(trade).and_then(|t| t.offer(eval, holder_set)) {
+                if let Some(o) = self
+                    .trade(trade)
+                    .and_then(|t| t.offer(data, eval, holder_set))
+                {
                     offers.0.push(o);
                     found += 1;
                 }

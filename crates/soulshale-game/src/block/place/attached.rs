@@ -16,6 +16,7 @@ use super::{BlockReader, PlaceContext};
 
 /// `getStateForPlacement` of the kinds of this group (no survival check).
 pub(super) fn state_for_placement(
+    data: Option<&crate::player::play::GameData>,
     block: BlockId,
     ctx: &PlaceContext,
     level: &dyn BlockReader,
@@ -37,16 +38,18 @@ pub(super) fn state_for_placement(
         )),
         K::WallSignBlock => first_horizontal(ctx, |direction| {
             let state = default.set(FACING, direction.opposite());
-            can_survive(state, pos, level).then(|| util::waterlogged(state, ctx, level))
+            can_survive(data, state, pos, level).then(|| util::waterlogged(state, ctx, level))
         }),
-        K::CeilingHangingSignBlock => Some(ceiling_hanging_sign_placement(default, ctx, level)),
+        K::CeilingHangingSignBlock => {
+            Some(ceiling_hanging_sign_placement(data, default, ctx, level))
+        }
         K::WallHangingSignBlock => {
             let mut state = default;
             for direction in ctx.nearest_looking_directions() {
                 if direction.is_horizontal() && direction.axis() != ctx.face.axis() {
                     state = state.set(FACING, direction.opposite());
-                    if can_survive(state, pos, level)
-                        && wall_hanging_sign_can_place(state, pos, level)
+                    if can_survive(data, state, pos, level)
+                        && wall_hanging_sign_can_place(data, state, pos, level)
                     {
                         return Some(util::waterlogged(state, ctx, level));
                     }
@@ -59,7 +62,7 @@ pub(super) fn state_for_placement(
         }
         K::WallBannerBlock => first_horizontal(ctx, |direction| {
             let state = default.set(FACING, direction.opposite());
-            can_survive(state, pos, level).then_some(state)
+            can_survive(data, state, pos, level).then_some(state)
         }),
         // `AbstractSkullBlock` + `SkullBlock`.
         K::SkullBlock | K::WitherSkullBlock | K::PlayerHeadBlock => Some(
@@ -102,13 +105,13 @@ pub(super) fn state_for_placement(
                         .set(FACE, AttachFace::Wall)
                         .set(FACING, direction.opposite())
                 };
-                if can_survive(state, pos, level) {
+                if can_survive(data, state, pos, level) {
                     return Some(state);
                 }
             }
             None
         }
-        K::BellBlock => bell_placement(default, ctx, level),
+        K::BellBlock => bell_placement(data, default, ctx, level),
         K::EndRodBlock => {
             let face = ctx.face;
             let behind = level.state(pos.relative(face.opposite()));
@@ -123,13 +126,14 @@ pub(super) fn state_for_placement(
         | K::WeatheringLightningRodBlock
         | K::AmethystClusterBlock
         | K::IceCrystalBlock => Some(util::waterlogged(default, ctx, level).set(FACING, ctx.face)),
-        _ => state_for_placement_more(block, ctx, level),
+        _ => state_for_placement_more(data, block, ctx, level),
     }
 }
 
 /// `state_for_placement` of cocoa, tripwires, shelf mushrooms, speleothems, multiface blocks,
 /// vines, growing plants, candles, sea pickles and the plain kinds.
 fn state_for_placement_more(
+    data: Option<&crate::player::play::GameData>,
     block: BlockId,
     ctx: &PlaceContext,
     level: &dyn BlockReader,
@@ -140,13 +144,13 @@ fn state_for_placement_more(
     match block.info().kind {
         K::CocoaBlock => first_horizontal(ctx, |direction| {
             let state = default.set(FACING, direction);
-            can_survive(state, pos, level).then_some(state)
+            can_survive(data, state, pos, level).then_some(state)
         }),
         K::TripWireHookBlock => {
             let default = default.set(POWERED, false).set(ATTACHED, false);
             first_horizontal(ctx, |direction| {
                 let state = default.set(FACING, direction.opposite());
-                can_survive(state, pos, level).then_some(state)
+                can_survive(data, state, pos, level).then_some(state)
             })
         }
         K::TripWireBlock => {
@@ -159,14 +163,14 @@ fn state_for_placement_more(
         }
         K::ShelfMushroomBlock => first_horizontal(ctx, |direction| {
             let state = default.set(FACING, direction.opposite());
-            can_survive(state, pos, level).then_some(state)
+            can_survive(data, state, pos, level).then_some(state)
         }),
         K::PointedDripstoneBlock | K::SulfurSpikeBlock => {
-            speleothem_placement(block, default, ctx, level)
+            speleothem_placement(data, block, default, ctx, level)
         }
         // `IcicleBlock.getStateForPlacement`: `attached` at the root of a stalactite or a
         // stalagmite.
-        K::IcicleBlock => speleothem_placement(block, default, ctx, level).map(|state| {
+        K::IcicleBlock => speleothem_placement(data, block, default, ctx, level).map(|state| {
             let behind = match state.get(VERTICAL_DIRECTION) {
                 Some(Direction::Down) => util::above(pos),
                 _ => util::below(pos),
@@ -235,12 +239,17 @@ fn state_for_placement_more(
 }
 
 /// `canSurvive` of the kinds of this group.
-pub(super) fn can_survive(state: BlockState, pos: BlockPos, level: &dyn BlockReader) -> bool {
+pub(super) fn can_survive(
+    data: Option<&crate::player::play::GameData>,
+    state: BlockState,
+    pos: BlockPos,
+    level: &dyn BlockReader,
+) -> bool {
     use BlockKind as K;
     match state.kind() {
         // `BaseTorchBlock`.
         K::TorchBlock | K::RedstoneTorchBlock => {
-            util::can_support_center(level, util::below(pos), Direction::Up)
+            util::can_support_center(data, level, util::below(pos), Direction::Up)
         }
         K::WallTorchBlock | K::RedstoneWallTorchBlock => match state.get(FACING) {
             Some(facing) => wall_torch_survives(level, pos, facing),
@@ -262,7 +271,7 @@ pub(super) fn can_survive(state: BlockState, pos: BlockPos, level: &dyn BlockRea
         K::BellBlock => {
             let connection = bell_connected_direction(state).opposite();
             if connection == Direction::Up {
-                util::can_support_center(level, util::above(pos), Direction::Down)
+                util::can_support_center(data, level, util::above(pos), Direction::Down)
             } else {
                 can_attach(level, pos, connection)
             }
@@ -279,7 +288,7 @@ pub(super) fn can_survive(state: BlockState, pos: BlockPos, level: &dyn BlockRea
             }
         }
         K::CocoaBlock => match state.get(FACING) {
-            Some(facing) => tags::SUPPORTS_COCOA.has(level.state(pos.relative(facing))),
+            Some(facing) => tags::SUPPORTS_COCOA.has(data, level.state(pos.relative(facing))),
             None => false,
         },
         K::TripWireHookBlock => match state.get(FACING) {
@@ -296,7 +305,7 @@ pub(super) fn can_survive(state: BlockState, pos: BlockPos, level: &dyn BlockRea
         },
         K::PointedDripstoneBlock | K::SulfurSpikeBlock | K::IcicleBlock => {
             match state.get(VERTICAL_DIRECTION) {
-                Some(tip) => speleothem_valid_placement(state.block(), level, pos, tip),
+                Some(tip) => speleothem_valid_placement(data, state.block(), level, pos, tip),
                 None => false,
             }
         }
@@ -317,7 +326,7 @@ pub(super) fn can_survive(state: BlockState, pos: BlockPos, level: &dyn BlockRea
             util::sturdy(level, util::above(pos), Direction::Down, Support::Full)
         }
         K::SporeBlossomBlock => {
-            util::can_support_center(level, util::above(pos), Direction::Down)
+            util::can_support_center(data, level, util::above(pos), Direction::Down)
                 && !util::is_water(level, pos)
         }
         K::HangingMossBlock => {
@@ -332,8 +341,8 @@ pub(super) fn can_survive(state: BlockState, pos: BlockPos, level: &dyn BlockRea
         | K::WeepingVinesBlock
         | K::WeepingVinesPlantBlock
         | K::TwistingVinesBlock
-        | K::TwistingVinesPlantBlock => growing_plant_survives(state, pos, level),
-        K::CandleBlock => util::can_support_center(level, util::below(pos), Direction::Up),
+        | K::TwistingVinesPlantBlock => growing_plant_survives(data, state, pos, level),
+        K::CandleBlock => util::can_support_center(data, level, util::below(pos), Direction::Up),
         K::SeaPickleBlock => {
             let below = level.state(util::below(pos));
             face_not_empty(below.collision_shape(), Direction::Up)
@@ -395,6 +404,7 @@ pub(super) fn destroy_extra(
 
 /// `WallHangingSignBlock.canPlace(state, level, pos)`.
 pub(super) fn wall_hanging_sign_can_place(
+    data: Option<&crate::player::play::GameData>,
     state: BlockState,
     pos: BlockPos,
     level: &dyn BlockReader,
@@ -406,7 +416,7 @@ pub(super) fn wall_hanging_sign_can_place(
     let counter_clockwise = facing.counter_clockwise();
     let can_attach_to = |attach_pos: BlockPos, attach_face: Direction| {
         let attach = level.state(attach_pos);
-        if tags::WALL_HANGING_SIGNS.has(attach) {
+        if tags::WALL_HANGING_SIGNS.has(data, attach) {
             attach.get(FACING).map(DirExt::axis) == Some(facing.axis())
         } else {
             attach.sturdy(attach_face, Support::Full)
@@ -467,6 +477,7 @@ fn bell_connected_direction(state: BlockState) -> Direction {
 
 /// `BellBlock.getStateForPlacement`.
 fn bell_placement(
+    data: Option<&crate::player::play::GameData>,
     default: BlockState,
     ctx: &PlaceContext,
     level: &dyn BlockReader,
@@ -485,7 +496,7 @@ fn bell_placement(
                 },
             )
             .set(FACING, ctx.horizontal_direction());
-        return can_survive(state, pos, level).then_some(state);
+        return can_survive(data, state, pos, level).then_some(state);
     }
     let sturdy_pair = |a: Direction, b: Direction| {
         util::sturdy(level, pos.relative(a), b, Support::Full)
@@ -503,7 +514,7 @@ fn bell_placement(
             BellAttachType::SingleWall
         },
     );
-    if can_survive(state, pos, level) {
+    if can_survive(data, state, pos, level) {
         return Some(state);
     }
     let below = util::sturdy(level, util::below(pos), Direction::Up, Support::Full);
@@ -515,17 +526,18 @@ fn bell_placement(
             BellAttachType::Ceiling
         },
     );
-    can_survive(state, pos, level).then_some(state)
+    can_survive(data, state, pos, level).then_some(state)
 }
 
 /// `CeilingHangingSignBlock.getStateForPlacement`.
 fn ceiling_hanging_sign_placement(
+    data: Option<&crate::player::play::GameData>,
     default: BlockState,
     ctx: &PlaceContext,
     level: &dyn BlockReader,
 ) -> BlockState {
     let above = level.state(util::above(ctx.pos));
-    let below_hanging_sign = tags::ALL_HANGING_SIGNS.has(above);
+    let below_hanging_sign = tags::ALL_HANGING_SIGNS.has(data, above);
     let direction = util::from_y_rot(f64::from(ctx.rotation()));
     let mut attached_to_middle =
         !util::face_full(above.collision_shape(), Direction::Down) || ctx.sneaking;
@@ -571,12 +583,17 @@ fn tripwire_connects_to(state: BlockState, direction: Direction) -> bool {
 }
 
 /// `SpeleothemBlock.isSpeleothemWithDirection`.
-fn speleothem_with_direction(state: BlockState, tip: Direction) -> bool {
-    tags::SPELEOTHEMS.has(state) && state.get(VERTICAL_DIRECTION) == Some(tip)
+fn speleothem_with_direction(
+    data: Option<&crate::player::play::GameData>,
+    state: BlockState,
+    tip: Direction,
+) -> bool {
+    tags::SPELEOTHEMS.has(data, state) && state.get(VERTICAL_DIRECTION) == Some(tip)
 }
 
 /// `SpeleothemBlock.isValidSpeleothemPlacement`.
 fn speleothem_valid_placement(
+    data: Option<&crate::player::play::GameData>,
     block: BlockId,
     level: &dyn BlockReader,
     pos: BlockPos,
@@ -585,11 +602,12 @@ fn speleothem_valid_placement(
     let behind_pos = pos.relative(tip.opposite());
     let behind = level.state(behind_pos);
     behind.sturdy(tip, Support::Full)
-        || (speleothem_with_direction(behind, tip) && behind.is(block))
+        || (speleothem_with_direction(data, behind, tip) && behind.is(block))
 }
 
 /// `SpeleothemBlock.getStateForPlacement`.
 fn speleothem_placement(
+    data: Option<&crate::player::play::GameData>,
     block: BlockId,
     default: BlockState,
     ctx: &PlaceContext,
@@ -597,9 +615,9 @@ fn speleothem_placement(
 ) -> Option<BlockState> {
     let pos = ctx.pos;
     let default_tip = ctx.nearest_looking_vertical_direction().opposite();
-    let tip = if speleothem_valid_placement(block, level, pos, default_tip) {
+    let tip = if speleothem_valid_placement(data, block, level, pos, default_tip) {
         default_tip
-    } else if speleothem_valid_placement(block, level, pos, default_tip.opposite()) {
+    } else if speleothem_valid_placement(data, block, level, pos, default_tip.opposite()) {
         default_tip.opposite()
     } else {
         return None;
@@ -607,13 +625,13 @@ fn speleothem_placement(
     let merge_opposing_tips = !ctx.sneaking;
     let base = tip.opposite();
     let in_front = level.state(pos.relative(tip));
-    let thickness = if speleothem_with_direction(in_front, base) && in_front.is(block) {
+    let thickness = if speleothem_with_direction(data, in_front, base) && in_front.is(block) {
         if !merge_opposing_tips && in_front.get(THICKNESS) != Some(DripstoneThickness::TipMerge) {
             DripstoneThickness::Tip
         } else {
             DripstoneThickness::TipMerge
         }
-    } else if !speleothem_with_direction(in_front, tip) {
+    } else if !speleothem_with_direction(data, in_front, tip) {
         DripstoneThickness::Tip
     } else if let Some(DripstoneThickness::Tip | DripstoneThickness::TipMerge) =
         in_front.get(THICKNESS)
@@ -621,7 +639,7 @@ fn speleothem_placement(
         DripstoneThickness::Frustum
     } else {
         let behind = level.state(pos.relative(base));
-        if speleothem_with_direction(behind, tip) {
+        if speleothem_with_direction(data, behind, tip) {
             DripstoneThickness::Middle
         } else {
             DripstoneThickness::Base
@@ -815,13 +833,18 @@ fn growing_plant_placement(
 }
 
 /// `GrowingPlantBlock.canSurvive`.
-fn growing_plant_survives(state: BlockState, pos: BlockPos, level: &dyn BlockReader) -> bool {
+fn growing_plant_survives(
+    data: Option<&crate::player::play::GameData>,
+    state: BlockState,
+    pos: BlockPos,
+    level: &dyn BlockReader,
+) -> bool {
     let block = state.block();
     let growth = growing_plant_direction(block);
     let attached_pos = pos.relative(growth.opposite());
     let attached = level.state(attached_pos);
     // `KelpBlock.canAttachTo` (kelp plants use their head's).
-    if growing_plant_head(block) == ids::KELP && tags::CANNOT_SUPPORT_KELP.has(attached) {
+    if growing_plant_head(block) == ids::KELP && tags::CANNOT_SUPPORT_KELP.has(data, attached) {
         return false;
     }
     attached.is(growing_plant_head(block))
@@ -840,15 +863,17 @@ mod tests {
 
     #[test]
     fn torch_on_top_is_a_standing_torch() {
+        let game_data: Option<&crate::player::play::GameData> = None;
         let mut level = TestLevel::new();
         let ground = BlockPos::new(0, 64, 0);
         level.set_block(ground, "stone");
         let c = ctx(&level, "torch", ground, Direction::Up, 30.0, 60.0);
-        assert_state(state_for_placement(&c, &level), "torch", &[]);
+        assert_state(state_for_placement(game_data, &c, &level), "torch", &[]);
     }
 
     #[test]
     fn torch_on_a_side_is_a_wall_torch() {
+        let game_data: Option<&crate::player::play::GameData> = None;
         let mut level = TestLevel::new();
         let wall = BlockPos::new(0, 64, 0);
         level.set_block(wall, "stone");
@@ -856,13 +881,13 @@ mod tests {
         let c = ctx(&level, "torch", wall, Direction::East, 90.0, 10.0);
         assert_eq!(c.pos, BlockPos::new(1, 64, 0));
         assert_state(
-            state_for_placement(&c, &level),
+            state_for_placement(game_data, &c, &level),
             "wall_torch",
             &[("facing", "east")],
         );
         let c = ctx(&level, "redstone_torch", wall, Direction::North, 0.0, 10.0);
         assert_state(
-            state_for_placement(&c, &level),
+            state_for_placement(game_data, &c, &level),
             "redstone_wall_torch",
             &[("facing", "north"), ("lit", "true")],
         );
@@ -870,25 +895,38 @@ mod tests {
 
     #[test]
     fn torch_on_air_does_not_survive() {
+        let game_data: Option<&crate::player::play::GameData> = None;
         let level = TestLevel::new();
         let pos = BlockPos::new(0, 64, 0);
-        assert!(!can_survive(block("torch").default_state(), pos, &level));
         assert!(!can_survive(
+            game_data,
+            block("torch").default_state(),
+            pos,
+            &level
+        ));
+        assert!(!can_survive(
+            game_data,
             block("wall_torch").default_state(),
             pos,
             &level
         ));
         let mut level = TestLevel::new();
         level.set_block(BlockPos::new(0, 63, 0), "stone");
-        assert!(can_survive(block("torch").default_state(), pos, &level));
+        assert!(can_survive(
+            game_data,
+            block("torch").default_state(),
+            pos,
+            &level
+        ));
         // A torch floating in the air cannot be placed against air at all.
         let level = TestLevel::new();
         let c = ctx(&level, "torch", pos, Direction::Up, 0.0, 45.0);
-        assert_eq!(state_for_placement(&c, &level), None);
+        assert_eq!(state_for_placement(game_data, &c, &level), None);
     }
 
     #[test]
     fn sign_rotation_follows_the_yaw() {
+        let game_data: Option<&crate::player::play::GameData> = None;
         let mut level = TestLevel::new();
         let ground = BlockPos::new(0, 64, 0);
         level.set_block(ground, "stone");
@@ -905,7 +943,7 @@ mod tests {
         ] {
             let c = ctx(&level, "oak_sign", ground, Direction::Up, yaw, 60.0);
             assert_state(
-                state_for_placement(&c, &level),
+                state_for_placement(game_data, &c, &level),
                 "oak_sign",
                 &[("rotation", rotation), ("waterlogged", "false")],
             );
@@ -913,7 +951,7 @@ mod tests {
         // On a wall: a wall sign facing away from the wall.
         let c = ctx(&level, "oak_sign", ground, Direction::South, 180.0, 0.0);
         assert_state(
-            state_for_placement(&c, &level),
+            state_for_placement(game_data, &c, &level),
             "oak_wall_sign",
             &[("facing", "south")],
         );
@@ -921,18 +959,19 @@ mod tests {
 
     #[test]
     fn skull_rotation_does_not_add_half_a_turn() {
+        let game_data: Option<&crate::player::play::GameData> = None;
         let mut level = TestLevel::new();
         let ground = BlockPos::new(0, 64, 0);
         level.set_block(ground, "stone");
         let c = ctx(&level, "skeleton_skull", ground, Direction::Up, 90.0, 60.0);
         assert_state(
-            state_for_placement(&c, &level),
+            state_for_placement(game_data, &c, &level),
             "skeleton_skull",
             &[("rotation", "4"), ("powered", "false")],
         );
         level.set_block(BlockPos::new(1, 65, 0), "redstone_block");
         assert_state(
-            state_for_placement(&c, &level),
+            state_for_placement(game_data, &c, &level),
             "skeleton_skull",
             &[("powered", "true")],
         );
@@ -940,18 +979,19 @@ mod tests {
 
     #[test]
     fn candles_stack() {
+        let game_data: Option<&crate::player::play::GameData> = None;
         let mut level = TestLevel::new();
         let ground = BlockPos::new(0, 64, 0);
         level.set_block(ground, "stone");
         let c = ctx(&level, "candle", ground, Direction::Up, 0.0, 60.0);
-        let first = state_for_placement(&c, &level);
+        let first = state_for_placement(game_data, &c, &level);
         assert_state(first, "candle", &[("candles", "1")]);
         let candle_pos = BlockPos::new(0, 65, 0);
         level.set(candle_pos, first.expect("a candle"));
         let c = ctx(&level, "candle", candle_pos, Direction::Up, 0.0, 60.0);
         assert!(c.replace_clicked);
         assert_eq!(c.pos, candle_pos);
-        let second = state_for_placement(&c, &level);
+        let second = state_for_placement(game_data, &c, &level);
         assert_state(second, "candle", &[("candles", "2")]);
         // Sneaking places next to it instead.
         let hit = Vec3::new(0.5, 65.5, 0.5);
@@ -974,18 +1014,19 @@ mod tests {
 
     #[test]
     fn buttons_attach_to_the_clicked_face() {
+        let game_data: Option<&crate::player::play::GameData> = None;
         let mut level = TestLevel::new();
         let wall = BlockPos::new(0, 64, 0);
         level.set_block(wall, "stone");
         let c = ctx(&level, "stone_button", wall, Direction::West, -90.0, 0.0);
         assert_state(
-            state_for_placement(&c, &level),
+            state_for_placement(game_data, &c, &level),
             "stone_button",
             &[("face", "wall"), ("facing", "west")],
         );
         let c = ctx(&level, "lever", wall, Direction::Up, -90.0, 80.0);
         assert_state(
-            state_for_placement(&c, &level),
+            state_for_placement(game_data, &c, &level),
             "lever",
             &[("face", "floor"), ("facing", "east")],
         );
@@ -993,18 +1034,19 @@ mod tests {
 
     #[test]
     fn vines_and_lichen_attach() {
+        let game_data: Option<&crate::player::play::GameData> = None;
         let mut level = TestLevel::new();
         let wall = BlockPos::new(0, 64, 0);
         level.set_block(wall, "stone");
         let c = ctx(&level, "vine", wall, Direction::South, 180.0, 0.0);
         assert_state(
-            state_for_placement(&c, &level),
+            state_for_placement(game_data, &c, &level),
             "vine",
             &[("north", "true"), ("south", "false")],
         );
         let c = ctx(&level, "glow_lichen", wall, Direction::South, 180.0, 0.0);
         assert_state(
-            state_for_placement(&c, &level),
+            state_for_placement(game_data, &c, &level),
             "glow_lichen",
             &[("north", "true"), ("waterlogged", "false")],
         );
@@ -1012,6 +1054,7 @@ mod tests {
 
     #[test]
     fn dripstone_hangs_from_a_ceiling() {
+        let data: Option<&crate::player::play::GameData> = None;
         let mut level = TestLevel::new();
         let ceiling = BlockPos::new(0, 70, 0);
         level.set_block(ceiling, "stone");
@@ -1024,7 +1067,7 @@ mod tests {
             -60.0,
         );
         assert_state(
-            state_for_placement(&c, &level),
+            state_for_placement(data, &c, &level),
             "pointed_dripstone",
             &[("vertical_direction", "down"), ("thickness", "tip")],
         );

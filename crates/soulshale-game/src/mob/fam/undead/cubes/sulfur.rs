@@ -137,18 +137,22 @@ fn cube_sound(
 }
 
 /// The sound settings of the cube's archetypes (`soundSettings`).
-fn sound_settings(m: &MobData) -> SoundSettings {
+fn sound_settings(game_data: Option<&crate::player::play::GameData>, m: &MobData) -> SoundSettings {
     cs(m)
         .and_then(|c| c.traits.sounds)
         .and_then(|i| {
-            let data = crate::player::play::game_data()?;
+            let data = game_data?;
             data.sulfur_archetypes.get(i).map(|a| a.sounds.clone())
         })
         .unwrap_or_default()
 }
 
-fn archetype_sound(m: &MobData, which: &str) -> String {
-    let s = sound_settings(m);
+fn archetype_sound(
+    data: Option<&crate::player::play::GameData>,
+    m: &MobData,
+    which: &str,
+) -> String {
+    let s = sound_settings(data, m);
     if which == "hit" { s.hit } else { s.push }
 }
 
@@ -331,7 +335,9 @@ pub fn knockback(
         e.set_velocity(Vec3::new(v.x - k.x, v.y + f64::from(vp) * 1.2, v.z - k.z));
         e.set_flags(soulshale_world::entity::EntityFlags::HAS_IMPULSE, true);
     }
-    let hit = ents.mob(target).map(|m| archetype_sound(m, "hit"));
+    let hit = ents
+        .mob(target)
+        .map(|m| archetype_sound(env.data, m, "hit"));
     if let Some(hit) = hit {
         cube_sound(ents, env, target, &hit);
     }
@@ -355,7 +361,7 @@ pub fn contact_damage(
     if contact.is_empty() {
         return;
     }
-    let Some(data) = crate::player::play::game_data() else {
+    let Some(data) = level.game_data() else {
         return;
     };
     for i in contact {
@@ -396,7 +402,7 @@ pub(super) fn player_push(
         return;
     }
     let resistance = m.attrs.knockback_resistance;
-    let settings = sound_settings(m);
+    let settings = sound_settings(env.data, m);
     let (threshold, cooldown) = (settings.push_impulse_threshold, settings.push_cooldown);
     let passenger = ents.vehicle_of(player).is_some();
     let mut pusher = player;
@@ -440,7 +446,7 @@ pub(super) fn player_push(
         {
             c.push_sound_cooldown = (cooldown * 20.0) as i32;
         }
-        let name = archetype_sound(m, "push");
+        let name = archetype_sound(env.data, m, "push");
         cube_sound(ents, env, cube, &name);
     }
     if let Some(mut e) = ents.store.get_mut(cube) {

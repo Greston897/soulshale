@@ -227,7 +227,7 @@ pub fn merchant_menu(level: &Level, player: EntityId) -> Option<(Option<EntityId
 /// stonecutter comes from (`ResultContainer.getRecipeUsed`); `None` without one.
 pub fn menu_recipe(level: &Level, player: EntityId) -> Option<String> {
     let menu = open_container(level, player)?;
-    let d = crate::player::play::game_data()?;
+    let d = level.game_data()?;
     let local = |i: usize| menu.local.get(i).cloned().unwrap_or_default();
     match menu.kind {
         MenuKind::Crafting => {

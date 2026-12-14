@@ -178,7 +178,8 @@ fn flower_pot_use_without_item(
 /// `Block.dropFromBlockInteractLootTable`: the stacks of a `BLOCK_INTERACT` loot table with
 /// the table's random sequence, else the level random.
 pub(crate) fn interact_loot(level: &mut Level, table: &str, state: BlockState) -> Vec<ItemStack> {
-    let Some(data) = crate::player::play::game_data() else {
+    let level_data = level.game_data_arc().cloned();
+    let Some(data) = level_data.as_deref() else {
         return Vec::new();
     };
     let mut out = Vec::new();
@@ -204,10 +205,17 @@ pub(crate) fn interact_loot(level: &mut Level, table: &str, state: BlockState) -
             let mut sequences = sequences
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner);
-            data.loot
-                .table_drops(table, &ctx, sequences.get(key), &mut out);
+            data.loot.table_drops(
+                level_data.as_deref(),
+                table,
+                &ctx,
+                sequences.get(key),
+                &mut out,
+            );
         }
-        None => data.loot.table_drops(table, &ctx, level.random(), &mut out),
+        None => data
+            .loot
+            .table_drops(level_data.as_deref(), table, &ctx, level.random(), &mut out),
     }
     out
 }
@@ -496,7 +504,8 @@ fn statue_use_item_on(
     ctx: &UseContext,
     stack: &mut ItemStack,
 ) -> ItemInteraction {
-    let is_axe = crate::player::play::game_data()
+    let is_axe = level
+        .game_data()
         .is_some_and(|d| d.tags.item(stack.item, soulshale_data::tags::item::AXES));
     let weathering = state.block().info().kind == BlockKind::WeatheringCopperGolemStatueBlock;
     if weathering && !is_axe && item::item_id(stack) == items::HONEYCOMB {

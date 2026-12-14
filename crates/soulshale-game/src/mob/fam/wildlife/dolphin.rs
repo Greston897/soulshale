@@ -131,7 +131,13 @@ pub(super) fn after_tick(t: &mut Tick<'_, '_>) {
 
 /// `Dolphin.mobInteract`: raw fish grow babies or make it look for treasure.
 pub(super) fn interact(ix: &mut Interact<'_, '_>) -> Interaction {
-    if ix.stack.is_empty() || !item_in_tag(ix.stack.item, soulshale_data::tags::item::FISHES) {
+    if ix.stack.is_empty()
+        || !item_in_tag(
+            ix.level.game_data(),
+            ix.stack.item,
+            soulshale_data::tags::item::FISHES,
+        )
+    {
         return crate::mob::age_lock::interact_pub(ix).unwrap_or(Interaction::Pass);
     }
     let Some(m) = ix.ents.mob(ix.target) else {

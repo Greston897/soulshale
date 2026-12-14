@@ -173,7 +173,7 @@ pub fn ambient_sound(m: &MobData) -> Option<&'static str> {
     })
 }
 
-pub fn hurt_sound(m: &MobData) -> &'static str {
+pub fn hurt_sound(_data: Option<&crate::player::play::GameData>, m: &MobData) -> &'static str {
     match m.kind {
         Kind::Husk => "minecraft:entity.husk.hurt",
         Kind::Frostbite => "minecraft:entity.frostbite.hurt",
@@ -187,7 +187,7 @@ pub fn hurt_sound(m: &MobData) -> &'static str {
     }
 }
 
-pub fn death_sound(m: &MobData) -> &'static str {
+pub fn death_sound(_data: Option<&crate::player::play::GameData>, m: &MobData) -> &'static str {
     match m.kind {
         Kind::Husk => "minecraft:entity.husk.death",
         Kind::Frostbite => "minecraft:entity.frostbite.death",
@@ -789,7 +789,7 @@ fn alert_others(t: &mut Tick<'_, '_>, target: EntityId) {
 // --- Combat ---------------------------------------------------------------------------------
 
 pub fn do_hurt_target(t: &mut Tick<'_, '_>, target: EntityId) -> Option<bool> {
-    let hit = crate::mob::combat::base_mob_attack(t, target);
+    let hit = crate::mob::combat::base_mob_attack(t.level.game_data(), t, target);
     if !hit {
         return Some(false);
     }
@@ -805,12 +805,19 @@ pub fn do_hurt_target(t: &mut Tick<'_, '_>, target: EntityId) -> Option<bool> {
         .is_empty();
     // `Zombie.doHurtTarget`: a burning zombie with an empty hand sets its target on fire.
     if empty && t.mob_ref().is_on_fire() && t.mob().random.next_float() < diff * 0.3 {
-        crate::mob::living::ignite_by(t.ents, target, 2 * diff as i32 * 20, Some(t.id));
+        crate::mob::living::ignite_by(
+            t.level.game_data(),
+            t.ents,
+            target,
+            2 * diff as i32 * 20,
+            Some(t.id),
+        );
     }
     if kind == Kind::Husk && empty {
         let ticks = 140 * diff as i32;
         let me = t.id;
         super::add_effect(
+            t.level.game_data(),
             t.ents,
             target,
             effects::EffectInstance::new(effects::MobEffect::HUNGER, ticks, 0),
@@ -913,7 +920,7 @@ pub fn reinforcements(h: &mut Hurt<'_, '_>) {
             crate::mob::goals::assign_target(&mut new, Some(target));
         }
         let mut ctx = SpawnContext::at(h.level, spawn, SpawnReason::Reinforcement);
-        kinds::finalize_spawn(&mut new, &mut ctx, h.env.random);
+        kinds::finalize_spawn(h.level.game_data(), &mut new, &mut ctx, h.env.random);
         let z = zs_mut(&mut new);
         z.callee_charge = true;
         z.refresh_reinforcement();
@@ -1016,7 +1023,7 @@ pub fn interact(ix: &mut Interact<'_, '_>) -> Interaction {
         return Interaction::Success;
     };
     let time = m.random.next_int_bounded(2401) + 3600;
-    start_curing(m, starter, time, difficulty);
+    start_curing(ix.level.game_data(), m, starter, time, difficulty);
     crate::mob::animal::entity_event(ix.ents, ix.env, ix.target, 16);
     if let Some(mut e) = ix.ents.store.get_mut(ix.target) {
         e.mark_data_dirty();
@@ -1025,7 +1032,13 @@ pub fn interact(ix: &mut Interact<'_, '_>) -> Interaction {
 }
 
 /// `startConverting`: weakness goes, strength for the cure time.
-fn start_curing(m: &mut MobData, starter: Option<u128>, time: i32, difficulty: Difficulty) {
+fn start_curing(
+    data: Option<&crate::player::play::GameData>,
+    m: &mut MobData,
+    starter: Option<u128>,
+    time: i32,
+    difficulty: Difficulty,
+) {
     let z = zs_mut(m);
     z.cure_starter = starter;
     z.cure_time = time;
@@ -1035,6 +1048,7 @@ fn start_curing(m: &mut MobData, starter: Option<u128>, time: i32, difficulty: D
     let _ = difficulty;
     let amplifier = 0;
     effects::living::add_to_mob(
+        data,
         m,
         effects::EffectInstance::new(effects::MobEffect::STRENGTH, time, amplifier),
     );
@@ -1052,53 +1066,70 @@ pub fn pick_up_items(t: &mut Tick<'_, '_>) {
     let rules = match (t.mob_ref().kind, riding_baby) {
         (Kind::Giant, _) => return,
         (Kind::Drowned, false) => PickupRules {
-            wants: |_, s| zombie_wants(false, s) && !in_tag(s, soulshale_data::tags::item::SPEARS),
+            wants: |d, _, s| {
+                zombie_wants(d, false, s) && !in_tag(d, s, soulshale_data::tags::item::SPEARS)
+            },
             preferred_weapon: Some(soulshale_data::tags::item::DROWNED_PREFERRED_WEAPONS),
         },
         (Kind::Drowned, true) => PickupRules {
-            wants: |_, s| zombie_wants(true, s) && !in_tag(s, soulshale_data::tags::item::SPEARS),
+            wants: |d, _, s| {
+                zombie_wants(d, true, s) && !in_tag(d, s, soulshale_data::tags::item::SPEARS)
+            },
             preferred_weapon: Some(soulshale_data::tags::item::DROWNED_PREFERRED_WEAPONS),
         },
         (Kind::Frostbite, false) => PickupRules {
-            wants: |_, s| zombie_wants(false, s),
+            wants: |d, _, s| zombie_wants(d, false, s),
             preferred_weapon: Some(soulshale_data::tags::item::FROSTBITE_PREFERRED_WEAPONS),
         },
         (Kind::Frostbite, true) => PickupRules {
-            wants: |_, s| zombie_wants(true, s),
+            wants: |d, _, s| zombie_wants(d, true, s),
             preferred_weapon: Some(soulshale_data::tags::item::FROSTBITE_PREFERRED_WEAPONS),
         },
         (Kind::ZombifiedPiglin, false) => PickupRules {
-            wants: |_, s| zombie_can_hold(false, s),
+            wants: |d, _, s| zombie_can_hold(d, false, s),
             preferred_weapon: None,
         },
         (Kind::ZombifiedPiglin, true) => PickupRules {
-            wants: |_, s| zombie_can_hold(true, s),
+            wants: |d, _, s| zombie_can_hold(d, true, s),
             preferred_weapon: None,
         },
         (_, false) => PickupRules {
-            wants: |_, s| zombie_wants(false, s),
+            wants: |d, _, s| zombie_wants(d, false, s),
             preferred_weapon: None,
         },
         (_, true) => PickupRules {
-            wants: |_, s| zombie_wants(true, s),
+            wants: |d, _, s| zombie_wants(d, true, s),
             preferred_weapon: None,
         },
     };
     equipment::pick_up_items(t, &rules, None, (1.0, 0.0, 1.0));
 }
 
-fn in_tag(s: &ItemStack, tag: soulshale_data::tags::ItemTag) -> bool {
-    crate::player::play::game_data().is_some_and(|d| d.tags.item(s.item, tag))
+fn in_tag(
+    data: Option<&crate::player::play::GameData>,
+    s: &ItemStack,
+    tag: soulshale_data::tags::ItemTag,
+) -> bool {
+    data.is_some_and(|d| d.tags.item(s.item, tag))
 }
 
 /// `Zombie.canHoldItem`: babies riding something do not take eggs.
-fn zombie_can_hold(riding_baby: bool, s: &ItemStack) -> bool {
-    !(riding_baby && in_tag(s, soulshale_data::tags::item::EGGS))
+fn zombie_can_hold(
+    data: Option<&crate::player::play::GameData>,
+    riding_baby: bool,
+    s: &ItemStack,
+) -> bool {
+    !(riding_baby && in_tag(data, s, soulshale_data::tags::item::EGGS))
 }
 
 /// `Zombie.wantsToPickUp`: never glow ink sacs.
-fn zombie_wants(riding_baby: bool, s: &ItemStack) -> bool {
-    crate::item::item_id(s).name() != "minecraft:glow_ink_sac" && zombie_can_hold(riding_baby, s)
+fn zombie_wants(
+    data: Option<&crate::player::play::GameData>,
+    riding_baby: bool,
+    s: &ItemStack,
+) -> bool {
+    crate::item::item_id(s).name() != "minecraft:glow_ink_sac"
+        && zombie_can_hold(data, riding_baby, s)
 }
 
 // --- Client data and storage ------------------------------------------------------------

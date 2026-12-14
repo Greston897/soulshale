@@ -412,6 +412,7 @@ pub fn set_disturbance_location(
 /// `Warden.applyDarknessAround` (`MobEffectUtil.addEffectToPlayersAround` with darkness for
 /// 260 ticks, refreshed when less than 200 are left).
 pub fn apply_darkness_around(
+    data: Option<&crate::player::play::GameData>,
     ents: &mut Entities,
     env: Option<&Env<'_>>,
     position: Vec3,
@@ -452,6 +453,7 @@ pub fn apply_darkness_around(
     }
     for id in targets {
         crate::effect::living::add_detached_by(
+            data,
             ents,
             id,
             darkness.clone(),
@@ -705,7 +707,14 @@ pub fn custom_server_ai_step(t: &mut Tick<'_, '_>) {
     let network_id = t.core().network_id().0;
     if (tick_count.wrapping_add(network_id)) % 120 == 0 {
         let pos = t.pos();
-        apply_darkness_around(t.ents, Some(t.env), pos, Some(id), DARKNESS_RADIUS);
+        apply_darkness_around(
+            t.level.game_data(),
+            t.ents,
+            Some(t.env),
+            pos,
+            Some(id),
+            DARKNESS_RADIUS,
+        );
     }
     if tick_count % 20 == 0 {
         tick_anger(t.ents, t.env, id);

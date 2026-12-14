@@ -163,12 +163,12 @@ pub fn use_rod(
         pitch,
         crate::survival::sound_seed(),
     );
-    let combat = crate::mob::attack::combat_data();
+    let combat = crate::mob::attack::combat_data(env.data);
     let enchants = &combat.enchants;
     let (lure, luck) = crate::experience_orb::with_entity_random(|r| {
         (
-            enchants.fishing_time_reduction(stack, r),
-            enchants.fishing_luck_bonus(stack, r),
+            enchants.fishing_time_reduction(env.data, stack, r),
+            enchants.fishing_luck_bonus(env.data, stack, r),
         )
     });
     let lure_speed = (lure * 20.0) as i32;
@@ -250,7 +250,7 @@ fn hurt_rod(
         .player(player)
         .is_some_and(|p| p.game_mode == GameMode::Creative);
     let owner = crate::gameplay_events::ItemOwner::of(ents, env.hooks, env.hook_world, player);
-    let points = crate::durability::change_by(rod, damage, creative, env.random, owner);
+    let points = crate::durability::change_by(env.data, rod, damage, creative, env.random, owner);
     if points == 0 {
         return;
     }
@@ -1044,7 +1044,7 @@ fn retrieve(
     let mut damage = 0;
     if let Some(hooked) = b.hooked {
         pull(ents, hooked, opos - bpos);
-        let view = crate::advancements::view::snapshot(ents, hooked);
+        let view = crate::advancements::view::snapshot(env.data, ents, hooked);
         let hooked_item = ents.item(hooked).map(|i| i.stack.clone());
         if let Some(view) = view
             && let Some(p) = ents.player_mut(owner)
@@ -1068,7 +1068,7 @@ fn retrieve(
         damage = if ents.item(hooked).is_some() { 3 } else { 5 };
     } else if b.nibble > 0 {
         let items = fishing_loot(level, ents, env.types, bobber, owner, rod, &b, bpos);
-        if let Some(view) = crate::advancements::view::snapshot(ents, bobber)
+        if let Some(view) = crate::advancements::view::snapshot(env.data, ents, bobber)
             && let Some(p) = ents.player_mut(owner)
         {
             p.advancements
@@ -1098,7 +1098,7 @@ fn retrieve(
                 ya * 0.1 + (xa * xa + ya * ya + za * za).sqrt().sqrt() * 0.08,
                 za * 0.1,
             );
-            let fish = crate::player::play::game_data().is_some_and(|data| {
+            let fish = level.game_data().is_some_and(|data| {
                 data.tags
                     .item(stack.item, soulshale_data::tags::item::FISHES)
             });
@@ -1144,7 +1144,7 @@ fn fishing_loot(
     b: &Bobber,
     origin: Vec3,
 ) -> Vec<ItemStack> {
-    let Some(data) = crate::player::play::game_data() else {
+    let Some(data) = level.game_data() else {
         return Vec::new();
     };
     let table = "minecraft:gameplay/fishing";
@@ -1195,10 +1195,16 @@ fn fishing_loot(
     };
     let mut out = Vec::new();
     match data.loot.random_sequence(table) {
-        Some(key) => level.with_random_sequence(key, |r| data.loot.roll(table, &ctx, r, &mut out)),
-        None => data
-            .loot
-            .roll(table, &ctx, &mut LegacyRandom::new(0), &mut out),
+        Some(key) => level.with_random_sequence(key, |r| {
+            data.loot.roll(level.game_data(), table, &ctx, r, &mut out)
+        }),
+        None => data.loot.roll(
+            level.game_data(),
+            table,
+            &ctx,
+            &mut LegacyRandom::new(0),
+            &mut out,
+        ),
     }
     out
 }

@@ -76,6 +76,10 @@ fn dropped(level: &Level, name: &str) -> i32 {
 /// skipped, as the menu is no longer valid, so nothing is taken out of the gone container.
 #[test]
 fn click_on_a_chest_its_handler_removed_is_skipped() {
+    let installed = crate::menu::tests::install_data();
+    let game_data: Option<&crate::player::play::GameData> = Some(&installed);
+    let installed = crate::menu::tests::install_data();
+    let data: Option<&crate::player::play::GameData> = Some(&installed);
     let (mut level, mut inv) = open_chest(&[("diamond", 10)]);
     let hooks = Writes(EventKind::InventoryClick, |level| {
         level.set_block(CHEST, blocks::AIR.default_state(), update::ALL);
@@ -83,7 +87,7 @@ fn click_on_a_chest_its_handler_removed_is_skipped() {
     let mut drops = Vec::new();
     super::container::with_view(&mut inv, &mut level, Vec3::default(), None, None, |view| {
         let writes = view.level.plugin_writes();
-        assert!(view.click_events(&hooks, 1, 0, 0, ContainerInput::Pickup));
+        assert!(view.click_events(game_data, &hooks, 1, 0, 0, ContainerInput::Pickup));
         assert!(!view.still_valid_after(writes, None, &|_| true, &|_| true));
     });
     assert!(inv.menu.carried.is_empty());
@@ -93,10 +97,10 @@ fn click_on_a_chest_its_handler_removed_is_skipped() {
     let hooks = Writes(EventKind::InventoryClick, |_| {});
     super::container::with_view(&mut inv, &mut level, Vec3::default(), None, None, |view| {
         let writes = view.level.plugin_writes();
-        assert!(view.click_events(&hooks, 1, 0, 0, ContainerInput::Pickup));
+        assert!(view.click_events(game_data, &hooks, 1, 0, 0, ContainerInput::Pickup));
         assert!(view.still_valid_after(writes, None, &|_| true, &|_| true));
         let ctx = ClickContext { infinite: false };
-        super::container::click(view, 0, 0, ContainerInput::Pickup, ctx, &mut drops);
+        super::container::click(data, view, 0, 0, ContainerInput::Pickup, ctx, &mut drops);
         assert_eq!(view.menu.state.carried.count, 10);
     });
 }
@@ -105,6 +109,10 @@ fn click_on_a_chest_its_handler_removed_is_skipped() {
 /// there (the live slot), not the stack from before the event.
 #[test]
 fn click_runs_on_what_its_handler_wrote() {
+    let installed = crate::menu::tests::install_data();
+    let game_data: Option<&crate::player::play::GameData> = Some(&installed);
+    let installed = crate::menu::tests::install_data();
+    let data: Option<&crate::player::play::GameData> = Some(&installed);
     let (mut level, mut inv) = open_chest(&[("diamond", 10)]);
     let hooks = Writes(EventKind::InventoryClick, |level| {
         if let Some(slots) = items_mut(level, CHEST) {
@@ -114,10 +122,10 @@ fn click_runs_on_what_its_handler_wrote() {
     let mut drops = Vec::new();
     super::container::with_view(&mut inv, &mut level, Vec3::default(), None, None, |view| {
         let writes = view.level.plugin_writes();
-        assert!(view.click_events(&hooks, 1, 0, 0, ContainerInput::Pickup));
+        assert!(view.click_events(game_data, &hooks, 1, 0, 0, ContainerInput::Pickup));
         assert!(view.still_valid_after(writes, None, &|_| true, &|_| true));
         let ctx = ClickContext { infinite: false };
-        super::container::click(view, 0, 0, ContainerInput::Pickup, ctx, &mut drops);
+        super::container::click(data, view, 0, 0, ContainerInput::Pickup, ctx, &mut drops);
         let carried = &view.menu.state.carried;
         assert_eq!((carried.item, carried.count), (stack("emerald", 1).item, 3));
     });
@@ -128,6 +136,9 @@ fn click_runs_on_what_its_handler_wrote() {
 /// on the cursor (no stack of the drag overwrites the handler's).
 #[test]
 fn drag_skips_a_slot_its_handler_filled() {
+    let installed = crate::menu::tests::install_data();
+    let data: Option<&crate::player::play::GameData> = Some(&installed);
+    let game_data = data;
     let (mut level, mut inv) = open_chest(&[]);
     let hooks = Writes(EventKind::InventoryDrag, |level| {
         if let Some(slots) = items_mut(level, CHEST) {
@@ -141,9 +152,17 @@ fn drag_skips_a_slot_its_handler_filled() {
         // Start an even split, add slots 0 and 1, end it.
         for (slot, button) in [(-999, 0), (0, 1), (1, 1), (-999, 2)] {
             let writes = view.level.plugin_writes();
-            assert!(view.click_events(&hooks, 1, slot, button, ContainerInput::QuickCraft));
+            assert!(view.click_events(
+                game_data,
+                &hooks,
+                1,
+                slot,
+                button,
+                ContainerInput::QuickCraft
+            ));
             assert!(view.still_valid_after(writes, None, &|_| true, &|_| true));
             super::container::click(
+                data,
                 view,
                 slot,
                 button,
