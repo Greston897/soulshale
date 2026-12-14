@@ -508,6 +508,7 @@ pub const USAGE: &str = "usage:
       reliable runs as their base.
   cargo xtask ab <A> <B> [--rounds <n>] [--until <pct> [--max-rounds <n>]] [--a-rule <k=v>]...
                  [--b-rule <k=v>]... [--host <host>] -- loadtest <args> | bench <scenario>... <args>
+                 | pregen [--workers <n,...>] [--radius <blocks,...>] [--cpus <list>|auto]
       Before/after comparison of two server builds on the first free A/B machine:
       soulshale-bench2, or the benchmark mini-PC outside its nightly series (a pair starts
       there only with an hour left before 03:00 Europe/Berlin and gives it up when its runs say
@@ -537,7 +538,22 @@ pub const USAGE: &str = "usage:
       pair waits for its lock takes nothing it needs) and deletes it when the pair ends; a file
       missing from it fails the pair with its name. Fails when no run produced a result, when the CPU model changed
       during the pair; numbers of different days only compare on the same CPU model.
+      Once both builds are done the pair joins the team's A/B queue (SOULSHALE_AB_QUEUE,
+      default ~/.local/state/soulshale-ab): first come, first served over all A/B machines; only
+      the earliest waiting pair that may use a machine asks for its lock, so the next free
+      machine takes the next pair. Run it with start_job and end the turn: the job ends with
+      the summary. `pregen` measures pre-generation with scripts/bench/pregen-ab.py on the A/B
+      machine: fresh world (fixed seed), the server pinned to --cpus (auto: one thread of each
+      of the first five physical cores), a warm-up area, then a square of --radius blocks
+      (default 1024) per --workers count (default 1,4); compares chunks/s, CPU ms per chunk and
+      peak RSS; revisions are built with release and the published allocator
+      (release-allocator), so a pregen pair compares the published build.
       E.g. cargo xtask ab origin/dev HEAD -- loadtest --steps 100,500 --fresh-world
+           cargo xtask ab origin/dev HEAD -- pregen --radius 1024,2048
+  cargo xtask ab status
+      The A/B queue: the pairs measuring (machine, since, expected end) and waiting in order
+      with their expected start and machine (estimates from the measuring times of earlier
+      pairs with the same command), and each A/B machine's own lock, queue and nightly series.
   cargo xtask bench locks
       The benchmark lock of every benchmark machine (soulshale-bench2, soulshale-bench,
       soulshale-minipc): who holds it, whether the nightly series is under way, who waits. A run

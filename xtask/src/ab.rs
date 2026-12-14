@@ -18,6 +18,10 @@
 //! and itself into a run directory outside any `target` directory ([`RunDir`]), runs only from
 //! there and deletes it when the pair ends.
 
+mod pregen;
+mod queue;
+
+use std::collections::HashMap;
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -50,6 +54,8 @@ const MIN_WINDOW: Duration = Duration::from_hours(1);
 const MARGIN: Duration = Duration::from_mins(5);
 /// How often a waiting pair asks the nightly series' machine again whether it may wait there.
 const RECHECK: Duration = Duration::from_mins(5);
+/// How often a waiting pair looks at the queue again (pairs ahead of it may have left).
+const POLL: Duration = Duration::from_secs(15);
 
 /// One side of the pair: what the user named and the server binary measured for it.
 struct Side {
@@ -80,6 +86,10 @@ struct Run {
 }
 
 pub fn run(root: &Path, args: &[&str]) -> Result<()> {
+    if args == ["status"] {
+        queue::status();
+        return Ok(());
+    }
     let split = args.iter().position(|a| *a == "--").ok_or(crate::USAGE)?;
     let (own, inner) = (&args[..split], &args[split + 1..]);
     let o = parse(own)?;
@@ -90,32 +100,66 @@ pub fn run(root: &Path, args: &[&str]) -> Result<()> {
     if kind != "loadtest" && o.rules.iter().any(|r| !r.is_empty()) {
         return Err("ab: --a-rule and --b-rule need `loadtest` (bench sets no rules)".into());
     }
+    let pregen = (kind == "pregen")
+        .then(|| pregen::parse(inner))
+        .transpose()?;
     let out_dir = root.join("target/ab").join(command_output(
         Command::new("date").args(["-u", "+%Y%m%dT%H%M%SZ"]),
     )?);
     let [ra, rb] = o.rules.clone();
-    let mut sides = [side(root, "A", a, ra)?, side(root, "B", b, rb)?];
+    // Pre-generation compares the published build (release, its allocator), like the
+    // measurements it continues; the others the quick release-fast build.
+    let profile = if pregen.is_some() {
+        "release"
+    } else {
+        "release-fast"
+    };
+    let mut sides = [
+        side(root, "A", a, ra, profile)?,
+        side(root, "B", b, rb, profile)?,
+    ];
     let run_dir = RunDir::create(root)?;
     let exe = std::env::current_exe().map_err(|e| format!("xtask: {e}"))?;
     let xtask = run_dir.stage(&exe, "xtask")?;
     for s in &mut sides {
         s.binary = run_dir.stage(&s.binary, &format!("{}-soulshale", s.label))?;
     }
+    let driver = match pregen {
+        Some(_) => Some(run_dir.stage(&root.join(pregen::DRIVER), "pregen-ab.py")?),
+        None => None,
+    };
     println!("== run directory: {}", run_dir.dir.display());
     let pair = Pair {
         kind,
         inner,
         sides,
         xtask,
+        pregen: pregen.zip(driver),
     };
     let owner = format!("xtask ab {a} vs {b} from {}", root.display());
+    // Pairs with the same key take about the same time (the queue's estimate).
+    let key = format!(
+        "{} (rounds {}{})",
+        inner.join(" "),
+        o.rounds,
+        o.until.map_or(String::new(), |u| format!(
+            ", until ±{u} %, max {}",
+            o.max_rounds
+        )),
+    );
+    let mut ticket = queue::Ticket::join(&owner, kind, &key, &o.hosts)?;
     let mut need = MIN_WINDOW;
     let (host, done) = loop {
-        let (host, lock) = take_host(&o.hosts, &owner, need)?;
+        let (host, lock) = take_host(&o.hosts, &owner, need, &mut ticket)?;
+        ticket.running(&host)?;
         match measure_pair(root, &host, &pair, &o)? {
-            Outcome::Done(done) => break (host, done),
+            Outcome::Done(done) => {
+                ticket.finished(&host, done.measured);
+                break (host, done);
+            }
             Outcome::Yield(whole) => {
                 drop(lock);
+                ticket.requeue()?;
                 need = need.max(whole);
                 println!(
                     "== {host}: the pair would run into its nightly benchmark series: given up \
@@ -124,11 +168,13 @@ pub fn run(root: &Path, args: &[&str]) -> Result<()> {
             }
         }
     };
+    drop(ticket);
     let Done {
         runs,
         hw,
         after,
         stop,
+        ..
     } = done;
     let md = summary(&host, &hw, &pair.sides, kind, &runs, &stop);
     crate::write(&out_dir.join("summary.md"), &md)?;
@@ -157,6 +203,8 @@ struct Pair<'a> {
     sides: [Side; 2],
     /// The copy of this xtask in the run directory that runs the inner command.
     xtask: PathBuf,
+    /// `pregen`: what it measures and the copy of its driver in the run directory.
+    pregen: Option<(pregen::Args, PathBuf)>,
 }
 
 /// A pair measured to its end on one machine.
@@ -167,6 +215,8 @@ struct Done {
     after: Value,
     /// Why the pair stopped, and how long it took.
     stop: String,
+    /// How long it measured.
+    measured: Duration,
 }
 
 /// How a pair on one machine ended.
@@ -184,6 +234,38 @@ fn measure_pair(root: &Path, host: &str, pair: &Pair, o: &Options) -> Result<Out
     let started = Instant::now();
     let hw = loadtest::hardware(host)?;
     println!("{}", machine_line(host, &hw));
+    if let Some((_, driver)) = &pair.pregen {
+        let [a, b] = &pair.sides;
+        pregen::prepare(host, [&a.binary, &b.binary], driver)?;
+    }
+    let outcome = measure_rounds(root, host, pair, o, until);
+    if pair.pregen.is_some() {
+        pregen::cleanup(host);
+    }
+    let (runs, stop) = match outcome? {
+        Ok(done) => done,
+        Err(whole) => return Ok(Outcome::Yield(whole)),
+    };
+    let after = loadtest::hardware(host)?;
+    let minutes = started.elapsed().as_secs_f64() / 60.0;
+    Ok(Outcome::Done(Done {
+        runs,
+        hw,
+        after,
+        stop: format!("{stop}; {minutes:.1} min"),
+        measured: started.elapsed(),
+    }))
+}
+
+/// The rounds of a pair: its runs and why it stopped, or (`Err`) the time the whole pair needs
+/// when it gives the nightly series' machine up.
+fn measure_rounds(
+    root: &Path,
+    host: &str,
+    pair: &Pair,
+    o: &Options,
+    until: Option<SystemTime>,
+) -> Result<std::result::Result<(Vec<Run>, String), Duration>> {
     println!("noise on {host} (A/A): {}", noise(host));
     let most = 2 * if o.until.is_some() {
         o.max_rounds
@@ -199,7 +281,7 @@ fn measure_pair(root: &Path, host: &str, pair: &Pair, o: &Options) -> Result<Out
             let left = u32::try_from(most.saturating_sub(runs.len())).unwrap_or(u32::MAX);
             if until.is_some_and(|t| SystemTime::now() + longest * left + MARGIN > t) {
                 let whole = longest * u32::try_from(most).unwrap_or(u32::MAX) + MARGIN;
-                return Ok(Outcome::Yield(whole));
+                return Ok(Err(whole));
             }
             let s = &pair.sides[i];
             println!("== round {}: {} ({}) on {host}", round + 1, s.label, s.name);
@@ -216,14 +298,7 @@ fn measure_pair(root: &Path, host: &str, pair: &Pair, o: &Options) -> Result<Out
             break stop;
         }
     };
-    let after = loadtest::hardware(host)?;
-    let minutes = started.elapsed().as_secs_f64() / 60.0;
-    Ok(Outcome::Done(Done {
-        runs,
-        hw,
-        after,
-        stop: format!("{stop}; {minutes:.1} min"),
-    }))
+    Ok(Ok((runs, stop)))
 }
 
 /// Whether the pair stops after `round` rounds, and why (`--rounds`, or the stopping rule of
@@ -256,34 +331,47 @@ fn stopped(kind: &str, runs: &[Run], round: usize, o: &Options) -> Option<String
     }
 }
 
-/// Waits for the benchmark lock of all `hosts` at once and keeps the first one granted (the
-/// others stop waiting). The nightly series' machine is waited for only while at least `need`
-/// is left before its series, asked again every [`RECHECK`].
-fn take_host(hosts: &[String], owner: &str, need: Duration) -> Result<(String, Lock)> {
+/// Waits in the A/B queue and for the benchmark lock of all `hosts` at once and keeps the first
+/// one granted (the others stop waiting). A machine is asked for only while this pair is the
+/// earliest in the queue that may use it, and the nightly series' machine only while at least
+/// `need` is left before its series (asked again every [`RECHECK`]).
+fn take_host(
+    hosts: &[String],
+    owner: &str,
+    need: Duration,
+    ticket: &mut queue::Ticket,
+) -> Result<(String, Lock)> {
     let (tx, rx) = mpsc::channel();
     // Lock requests under way: id, host, request.
     let mut waiting: Vec<(usize, &str, Lock)> = Vec::new();
     let mut failed: Vec<&str> = Vec::new();
     let mut reserved: Vec<&str> = Vec::new();
+    let mut windows = Windows::default();
     let mut next_id = 0;
     loop {
+        let may: Vec<&str> = hosts
+            .iter()
+            .map(String::as_str)
+            .filter(|h| !failed.contains(h) && windows.has(h, need))
+            .collect();
+        let first = ticket.first_for(&may)?;
         for host in hosts.iter().map(String::as_str) {
             if failed.contains(&host) {
                 continue;
             }
-            let free = has_window(host, need);
+            let ask = first.iter().any(|h| h == host);
             let at = waiting.iter().position(|w| w.1 == host);
-            if free && at.is_none() {
+            if ask && at.is_none() {
                 waiting.push((
                     next_id,
                     host,
                     Lock::request(host, owner, next_id, tx.clone())?,
                 ));
                 next_id += 1;
-            } else if let (false, Some(i)) = (free, at) {
+            } else if let (false, Some(i)) = (ask, at) {
                 waiting.remove(i);
             }
-            if free {
+            if may.contains(&host) {
                 reserved.retain(|h| *h != host);
             } else if !reserved.contains(&host) {
                 reserved.push(host);
@@ -297,7 +385,7 @@ fn take_host(hosts: &[String], owner: &str, need: Duration) -> Result<(String, L
         if failed.len() == hosts.len() {
             return Err(format!("cannot take the lock on {}", hosts.join(" or ")));
         }
-        let Ok((id, line)) = rx.recv_timeout(RECHECK) else {
+        let Ok((id, line)) = rx.recv_timeout(POLL) else {
             continue;
         };
         // Lines of a request given up meanwhile are left out.
@@ -323,6 +411,25 @@ fn take_host(hosts: &[String], owner: &str, need: Duration) -> Result<(String, L
                 failed.push(host);
             }
         }
+    }
+}
+
+/// [`free_until`] of the machines a pair waits for, asked again every [`RECHECK`].
+#[derive(Default)]
+struct Windows(HashMap<String, (Instant, bool, Duration)>);
+
+impl Windows {
+    /// [`has_window`], at most every [`RECHECK`] per machine and need.
+    fn has(&mut self, host: &str, need: Duration) -> bool {
+        if let Some((at, free, n)) = self.0.get(host)
+            && at.elapsed() < RECHECK
+            && *n == need
+        {
+            return *free;
+        }
+        let free = has_window(host, need);
+        self.0.insert(host.to_owned(), (Instant::now(), free, need));
+        free
     }
 }
 
@@ -417,7 +524,12 @@ fn check_inner(inner: &[&str]) -> Result<&'static str> {
     let kind = match inner.first() {
         Some(&"loadtest") => "loadtest",
         Some(&"bench") => "bench",
-        _ => return Err("ab runs `loadtest <args>` or `bench <scenario>... <args>`".into()),
+        Some(&"pregen") => return Ok("pregen"),
+        _ => {
+            return Err(
+                "ab runs `loadtest <args>`, `bench <scenario>... <args>` or `pregen <args>`".into(),
+            );
+        }
     };
     if let Some(arg) = inner.iter().find(|a| {
         [
@@ -439,9 +551,15 @@ fn check_inner(inner: &[&str]) -> Result<&'static str> {
     Ok(kind)
 }
 
-/// A side as a server binary: an existing file as it is, else a git revision built with the
-/// release-fast profile in the worktree target/ab/tree (cached per commit in target/ab/bin).
-fn side(root: &Path, label: &'static str, name: &str, rules: Vec<String>) -> Result<Side> {
+/// A side as a server binary: an existing file as it is, else a git revision built with
+/// `profile` in the worktree target/ab/tree (cached per commit and profile in target/ab/bin).
+fn side(
+    root: &Path,
+    label: &'static str,
+    name: &str,
+    rules: Vec<String>,
+    profile: &'static str,
+) -> Result<Side> {
     let shown = |name: String| {
         if rules.is_empty() {
             name
@@ -468,9 +586,13 @@ fn side(root: &Path, label: &'static str, name: &str, rules: Vec<String>) -> Res
         ],
     )
     .map_err(|_| format!("{name}: neither a file nor a git revision"))?;
-    let binary = root.join("target/ab/bin").join(&commit).join("soulshale");
+    let dir = match profile {
+        "release-fast" => commit.clone(),
+        p => format!("{commit}-{p}"),
+    };
+    let binary = root.join("target/ab/bin").join(dir).join("soulshale");
     if !binary.is_file() {
-        build(root, &commit, &binary)?;
+        build(root, &commit, &binary, profile)?;
     }
     Ok(Side {
         label,
@@ -484,7 +606,7 @@ fn side(root: &Path, label: &'static str, name: &str, rules: Vec<String>) -> Res
 /// build box when `buildbox-run` reaches it (a measurement never waits for a build on the busy
 /// container), else here in the worktree's own target directory (unchanged files keep their
 /// build). Both use the pinned toolchain and the same profile, so the binaries are alike.
-fn build(root: &Path, commit: &str, dest: &Path) -> Result<()> {
+fn build(root: &Path, commit: &str, dest: &Path, profile: &str) -> Result<()> {
     let tree = root.join("target/ab/tree");
     let tree_arg = tree.to_string_lossy();
     if tree.join(".git").exists() {
@@ -497,42 +619,42 @@ fn build(root: &Path, commit: &str, dest: &Path) -> Result<()> {
     }
     let dir = dest.parent().ok_or("no binary directory")?;
     std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
-    if build_on_box(&tree, commit, dest)? {
+    if build_on_box(&tree, commit, dest, profile)? {
         return Ok(());
     }
-    println!("== building {commit} (release-fast) in {tree_arg}");
+    println!("== building {commit} ({profile}) in {tree_arg}");
     let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".to_owned());
     crate::devenv::run(
         Command::new(cargo)
             .current_dir(&tree)
             .env_remove("CARGO_TARGET_DIR")
-            .args(BUILD_ARGS),
+            .args(build_args(profile)),
     )?;
-    let built = tree.join("target/release-fast/soulshale");
+    let built = tree.join("target").join(profile).join("soulshale");
     std::fs::copy(&built, dest).map_err(|e| format!("{}: {e}", built.display()))?;
     Ok(())
 }
 
-/// The cargo arguments of a side's build.
-const BUILD_ARGS: [&str; 6] = [
-    "build",
-    "--locked",
-    "--profile",
-    "release-fast",
-    "-p",
-    "soulshale",
-];
+/// The cargo arguments of a side's build: release with the allocator of the published builds
+/// (`release-allocator`), release-fast without it.
+fn build_args(profile: &str) -> Vec<&str> {
+    let mut args = vec!["build", "--locked", "--profile", profile, "-p", "soulshale"];
+    if profile == "release" {
+        args.extend(["--features", "release-allocator"]);
+    }
+    args
+}
 
 /// Builds the checked-out `tree` with `buildbox-run --remote` and fetches the binary into
 /// `dest`. False when there is no build box (no `buildbox-run`, box offline: exit 255), so the
 /// caller builds here; a failing build is an error.
-fn build_on_box(tree: &Path, commit: &str, dest: &Path) -> Result<bool> {
+fn build_on_box(tree: &Path, commit: &str, dest: &Path, profile: &str) -> Result<bool> {
     // The remote command prints where the binary is, as its last line.
     let script = format!(
-        "cargo {} >&2 && echo \"$(realpath \"${{CARGO_TARGET_DIR:-target}}\")/release-fast/soulshale\"",
-        BUILD_ARGS.join(" ")
+        "cargo {} >&2 && echo \"$(realpath \"${{CARGO_TARGET_DIR:-target}}\")/{profile}/soulshale\"",
+        build_args(profile).join(" ")
     );
-    println!("== building {commit} (release-fast) on the build box");
+    println!("== building {commit} ({profile}) on the build box");
     let out = match Command::new("buildbox-run")
         .current_dir(tree)
         .args(["--remote", "bash", "-c", &script])
@@ -599,6 +721,9 @@ fn measure(root: &Path, host: &str, pair: &Pair, side: &Side) -> Result<Value> {
                 file.display()
             ));
         }
+    }
+    if let Some((args, _)) = &pair.pregen {
+        return pregen::measure(host, args, side.label);
     }
     let results = results_dir(root, kind);
     let before = newest(&results);
@@ -741,6 +866,9 @@ const SHARE: &str = "(% share)";
 /// The compared numbers of one run: name, value.
 fn metrics(kind: &str, result: &Value) -> Vec<(String, Option<f64>)> {
     let mut out = Vec::new();
+    if kind == "pregen" {
+        return pregen::metrics(result);
+    }
     if kind == "loadtest" {
         for s in result["steps"].as_array().into_iter().flatten() {
             // Steps with the same players but other movements are told apart by the movement.
