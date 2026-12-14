@@ -277,6 +277,19 @@ impl BfsLightEngine {
     /// chunks within 2 (`area`), whatever light they hold. The reference [`LightEngine::relight`]
     /// is checked against, and the way to light chunks whose stored light is not trusted.
     pub fn relight_area(&self, center: ChunkPos, area: &mut Neighbours<'_>) {
+        self.relight_within(center, 1, area);
+    }
+
+    /// [`Self::relight_area`] of `center` alone: the light of the chunk at `center` from the
+    /// blocks of its 3 × 3 area (which holds every source that reaches it), the same cell by cell;
+    /// the chunks around it stay as they are. Lights stored chunks whose light is not trusted
+    /// once, offline (`soulshale convert`).
+    pub fn relight_chunk(&self, center: ChunkPos, area: &mut Neighbours<'_>) {
+        self.relight_within(center, 0, area);
+    }
+
+    /// Recomputes the light of the chunks within `radius` (at most 1) of `center`.
+    fn relight_within(&self, center: ChunkPos, radius: i32, area: &mut Neighbours<'_>) {
         let origin = ChunkPos::new(center.x - 2, center.z - 2);
         let result = {
             let mut chunks = [None; 25];
@@ -296,7 +309,7 @@ impl BfsLightEngine {
         let (result, store) = result;
         for (i, light) in result.into_iter().enumerate() {
             let pos = grid_pos(origin, 5, i);
-            if pos.chessboard_distance(center) > 1 {
+            if pos.chessboard_distance(center) > radius {
                 continue;
             }
             let kept = kept::kept_layers(
