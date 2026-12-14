@@ -128,10 +128,23 @@ pub async fn run(
         config,
         metrics,
         conn: None,
+        transfer: None,
     };
     let mut joined = false;
     let mut permit = Some(permit);
-    let result = bot.play(&mut joined, &mut permit).await;
+    let mut result = bot.play(&mut joined, &mut permit).await;
+    // A transfer: the bot joins the address it names, like a client.
+    while let Err(e) = &result
+        && let Some((host, port)) = e
+            .strip_prefix(TRANSFERRED)
+            .and_then(|to| to.rsplit_once(':'))
+    {
+        bot.transfer = Some((host.to_owned(), port.parse().unwrap_or(25565)));
+        if std::mem::take(&mut joined) {
+            bot.metrics.online.fetch_sub(1, Ordering::Relaxed);
+        }
+        result = bot.play(&mut joined, &mut permit).await;
+    }
     let reason = match result {
         Ok(()) => "closed".to_owned(),
         Err(e) => e,
@@ -155,7 +168,12 @@ struct Bot {
     config: Arc<Config>,
     metrics: Arc<Metrics>,
     conn: Option<Conn>,
+    /// The address of the last transfer: the bot joins it with a transfer handshake.
+    transfer: Option<(String, u16)>,
 }
+
+/// How [`Bot::play`] ends on a transfer: the error is this and `host:port`.
+pub(crate) const TRANSFERRED: &str = "transferred to ";
 
 /// What the play loop does with an incoming packet.
 enum Action {
@@ -180,6 +198,8 @@ enum Action {
     Chat(&'static str, String, Option<String>),
     /// A menu opened (`--log-chat`): its container id and title JSON.
     Screen(i32, String),
+    /// The server sends the player to another address.
+    Transfer(String, i32),
 }
 
 /// A survival bot's building round: place a block next to it, then dig it away.
@@ -239,6 +259,11 @@ impl Bot {
     /// the server's per-address limit of pending logins then does not cap the join rate.
     async fn connect(&self) -> BotResult<TcpStream> {
         let config = &self.config;
+        if let Some((host, port)) = &self.transfer {
+            return TcpStream::connect((host.as_str(), *port))
+                .await
+                .map_err(|e| format!("connect to the transfer {host}: {e}"));
+        }
         let host = config.host.parse::<std::net::Ipv4Addr>().ok();
         let stream = match host.filter(|h| h.is_loopback() && config.source_ips > 0) {
             Some(host) => {
@@ -269,7 +294,8 @@ impl Bot {
         let conn = self
             .conn
             .insert(Conn::new(stream, Arc::clone(&self.metrics)));
-        conn.login(&self.name, &self.config).await?;
+        conn.login(&self.name, &self.config, self.transfer.as_ref())
+            .await?;
 
         // Play: answer what must be answered, walk once the first chunk is there.
         let mut pos: Option<(f64, f64, f64)> = None;
@@ -345,6 +371,7 @@ impl Bot {
             dead,
             cheat,
             teleported,
+            transferred: self.transfer.is_some(),
             pattern: pattern::Pattern::new(yaw, movement, &mut self.rng),
         };
         let mut bot = BotRefs {
@@ -728,16 +755,22 @@ pub(crate) struct Conn {
 
 impl Conn {
     /// Handshake, login (offline mode) and configuration; ends in the play state.
-    async fn login(&mut self, name: &str, config: &Config) -> BotResult<()> {
+    async fn login(
+        &mut self,
+        name: &str,
+        config: &Config,
+        transfer: Option<&(String, u16)>,
+    ) -> BotResult<()> {
+        let (host, port, intent) = match transfer {
+            Some((host, port)) => (host.clone(), *port, Intent::Transfer),
+            None if config.address.is_empty() => (config.host.clone(), config.port, Intent::Login),
+            None => (config.address.clone(), config.port, Intent::Login),
+        };
         self.queue(&Intention {
             protocol_version: soulshale_protocol::PROTOCOL_VERSION,
-            host: if config.address.is_empty() {
-                config.host.clone()
-            } else {
-                config.address.clone()
-            },
-            port: config.port,
-            intent: Intent::Login,
+            host,
+            port,
+            intent,
         })?;
         self.queue(&Hello {
             name: name.into(),
@@ -903,6 +936,11 @@ impl Conn {
                     Action::Forget(packed as i32, (packed >> 32) as i32)
                 }
                 id::START_CONFIGURATION => Action::StartConfiguration,
+                id::TRANSFER => {
+                    let t =
+                        soulshale_protocol::packets::play::clientbound::Transfer::decode(&mut r)?;
+                    Action::Transfer(t.host, t.port)
+                }
                 id::SET_HEALTH => Action::Health(r.f32()?),
                 id::RESPAWN => Action::Respawned,
                 id::ADD_ENTITY if entities => {
@@ -1009,7 +1047,7 @@ impl Conn {
 
 /// The play packets [`Conn::drain_frames`] reads without `entities` and `chat` (its match arms
 /// without a condition); the others are skipped unread ([`Conn::skip_unread`]).
-const READ_IDS: [i32; 11] = {
+const READ_IDS: [i32; 12] = {
     use ids::play::clientbound as id;
     [
         id::KEEP_ALIVE,
@@ -1023,13 +1061,14 @@ const READ_IDS: [i32; 11] = {
         id::SET_HEALTH,
         id::RESPAWN,
         id::DISCONNECT,
+        id::TRANSFER,
     ]
 };
 const READ: IdSet = IdSet::of(&READ_IDS);
 /// [`READ_IDS`] and the entity packets read with `entities`.
 const READ_ENTITIES: IdSet = {
     use ids::play::clientbound as id;
-    let mut all = [0; 17];
+    let mut all = [0; 18];
     let mut i = 0;
     while i < READ_IDS.len() {
         all[i] = READ_IDS[i];

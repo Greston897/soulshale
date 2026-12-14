@@ -81,5 +81,13 @@ uses and how many milliseconds away it is. To keep the server on one relay, put 
 relay-pin = "eu1"
 ```
 
+A relay may ask a tunnel to move: after a long session (the public relay: 24 hours) or when it
+has nearly used up its traffic for the month. The server then connects again, to the best other
+relay (or to the same one after a long session), and sends its players there with a Minecraft
+transfer to the address they joined: they see a short loading screen and are back where they
+were, saved like after any rejoin. These transfers are let in also with `accepts-transfers`
+off. When no other relay has room, the server stays where it is. Players on Minecraft before
+1.20.5 cannot be transferred and join again by themselves.
+
 The default relay is the default public relay of the Soulshale project. Players on a server
 that is also reachable directly (port forwarding, a hosting provider) do not need the tunnel.

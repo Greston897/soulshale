@@ -60,3 +60,39 @@ pub(crate) fn apply(net: &mut NetState, config: &Config, dir: &Path) {
         }
     }
 }
+
+/// While the tunnel moves to another relay (every second): transfers the players of the old
+/// relay connection, each once, to the address they joined, so they come back through the new
+/// one, and tells the tunnel how many are left. Their quit saves them like any other.
+pub(crate) fn hand_off(tunnel: &Tunnel, players: &soulshale_server_state::player_list::PlayerList) {
+    use soulshale_protocol::packets::play::clientbound::Transfer;
+    let Some(from) = tunnel.handoff() else {
+        return;
+    };
+    let mut left = 0;
+    for player in players.snapshot() {
+        let Some(details) = player.details.as_ref().filter(|d| d.tunnel() == from) else {
+            continue;
+        };
+        left += 1;
+        let Some((host, port)) = details
+            .virtual_host()
+            .and_then(|h| h.rsplit_once(':'))
+            .and_then(|(host, port)| Some((host.to_owned(), port.parse::<u16>().ok()?)))
+        else {
+            continue;
+        };
+        if tunnel.transfer(from, player.uuid.0, player.ip.parse().ok()) {
+            log::info!(
+                "Tunnel: transferring {} to the new relay connection",
+                player.name
+            );
+            player.sink.send(&Transfer {
+                host,
+                port: i32::from(port),
+                properties: Vec::new(),
+            });
+        }
+    }
+    tunnel.players_left(from, left);
+}

@@ -41,6 +41,9 @@
 //! with Vanilla gravity while claiming `on_ground`; `cheat:timer` walks at walking speed per
 //! movement packet but sends them every 33 ms instead of 50 ms.
 //!
+//! A transfer packet makes a bot join the address it names with a transfer handshake, like a
+//! client; stderr notes the transfer and the time until the bot is back in the world.
+//!
 //! Control on stdin, one command per line: `target <n>` raises the number of bots to `n`
 //! (bots join at the join rate), `movement <spec>` switches the movement of all bots,
 //! `rate <joins per s> [<concurrent logins>]` changes the join rate (the concurrency can only

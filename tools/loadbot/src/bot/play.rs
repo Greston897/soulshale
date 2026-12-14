@@ -77,6 +77,8 @@ pub(super) struct PlayState {
     pub(super) cheat: Option<CheatState>,
     /// Setbacks: teleports after the first one.
     pub(super) teleported: bool,
+    /// The bot joins after a transfer.
+    pub(super) transferred: bool,
     /// The pattern modes' state (zigzag, circle, glide, hop, ...).
     pub(super) pattern: super::pattern::Pattern,
 }
@@ -151,6 +153,10 @@ pub(super) async fn handle_action(
         Action::Screen(id, title) => {
             st.screen = id;
             crate::control::log_text(bot.name, "st.screen", &title, None);
+        }
+        Action::Transfer(host, port) => {
+            eprintln!("transfer {}: {host}:{port}", bot.name);
+            return Err(format!("{}{host}:{port}", super::TRANSFERRED));
         }
         Action::Disconnect(reason, json) => {
             bot.metrics.kicks.fetch_add(1, Ordering::Relaxed);
@@ -313,6 +319,9 @@ pub(super) fn after_read(
         *joined = true;
         permit.take();
         let ms = st.started.elapsed().as_secs_f64() * 1e3;
+        if st.transferred {
+            eprintln!("rejoined {} {ms:.0} ms after the transfer", bot.name);
+        }
         if let Ok(mut v) = bot.metrics.join_ms.lock() {
             v.push(ms);
         }

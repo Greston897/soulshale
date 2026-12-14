@@ -18,13 +18,19 @@
 //! renews it while the tunnel is online; it is kept in `tunnel.pass`, so restarts and short
 //! drops reconnect without another captcha. A browser page may solve the ticket before the
 //! start and hand it over in `SOULSHALE_TUNNEL_TICKET`.
+//!
+//! The relay may ask the tunnel to move (after a long session, or when its traffic budget runs
+//! low): the server opens a new connection to the best relay that takes it (the same relay when
+//! it is the only one), keeps the old one open, transfers the players of the old one to the
+//! address they joined (the server thread does it, see [`Tunnel::handoff`]) and closes the old
+//! connection once they left. When no other relay takes it, the old connection stays.
 
 mod select;
 
 use soulshale_platform::time::{Duration, Instant};
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU16, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use ring::signature::{Ed25519KeyPair, KeyPair};
@@ -47,7 +53,16 @@ pub const TICKET_ENV: &str = "SOULSHALE_TUNNEL_TICKET";
 /// Wait between attempts while the relay waits for its captcha.
 const CAPTCHA_RETRY: Duration = Duration::from_secs(5);
 const ALPN: &[u8] = b"soulshale-relay/1";
+/// The control protocol of relays without [`MoveAsk`].
 const VERSION: u16 = 1;
+/// The control protocol with the relay's Move message, tried first.
+const VERSION_MOVE: u16 = 2;
+/// The relay asks to move: the session reached its longest time.
+const MOVE_SESSION: u8 = 1;
+/// A handed-off connection stays open at least this long (players still logging in through
+/// it are transferred once they joined), and at most this long.
+const HANDOFF_MIN: Duration = Duration::from_secs(5);
+const HANDOFF_MAX: Duration = Duration::from_secs(90);
 const STREAM_MAGIC: &[u8; 8] = b"SSRSTRM1";
 const MAX_FRAME: usize = 1024;
 const EXPORTER_LABEL: &[u8] = b"EXPORTER-soulshale-relay-auth";
@@ -135,6 +150,28 @@ pub struct Tunnel {
     state: Arc<Mutex<TunnelState>>,
     joins: Arc<AtomicU64>,
     stop: watch::Sender<bool>,
+    handoff: Arc<Mutex<Option<Handoff>>>,
+    acceptor: StreamAcceptor,
+}
+
+/// The relay asked the connection `conn` to move.
+#[derive(Debug, Clone)]
+struct MoveAsk {
+    conn: u32,
+    /// The relay it is connected to (its id; empty when unknown).
+    relay: String,
+    reason: u8,
+}
+
+/// Players of the connection `from` move to the new one.
+#[derive(Debug)]
+struct Handoff {
+    from: u32,
+    since: Instant,
+    /// Players of `from` still on the server (counted by the server thread).
+    left: Option<usize>,
+    /// Players the server transferred.
+    sent: std::collections::HashSet<u128>,
 }
 
 impl Tunnel {
@@ -158,6 +195,8 @@ impl Tunnel {
             .ok()
             .filter(|t| t.len() == 32 && t.bytes().all(|b| b.is_ascii_hexdigit()));
         let pass = load_pass(&settings.dir, &settings.relay, unix_now());
+        let handoff = Arc::new(Mutex::new(None));
+        let (ask, asks) = mpsc::channel(4);
         let task = Task {
             acceptor: acceptor.clone(),
             settings: settings.clone(),
@@ -165,6 +204,10 @@ impl Tunnel {
             state: Arc::clone(&state),
             joins: Arc::clone(&joins),
             previous: Mutex::new(String::new()),
+            version: AtomicU16::new(VERSION_MOVE),
+            conns: AtomicU32::new(0),
+            ask,
+            handoff: Arc::clone(&handoff),
             observer,
             captcha: Mutex::new(Captcha {
                 // A pass or a ticket from the page: this relay asks for captchas.
@@ -174,13 +217,46 @@ impl Tunnel {
                 shown: String::new(),
             }),
         };
-        acceptor.runtime().spawn(task.run(stopped));
+        acceptor
+            .runtime()
+            .spawn(async move { task.run(stopped, asks).await });
         Ok(Self {
             settings,
             state,
             joins,
             stop,
+            handoff,
+            acceptor: acceptor.clone(),
         })
+    }
+
+    /// While the tunnel moves to another relay: the relay connection whose players the server
+    /// transfers now ([`crate::ClientDetails::tunnel`]), each once, to the address they joined
+    /// (they come back through the new connection), then tells [`Tunnel::players_left`].
+    pub fn handoff(&self) -> Option<u32> {
+        lock(&self.handoff).as_ref().map(|h| h.from)
+    }
+
+    /// Whether the server transfers `player` (from `ip`) of the connection `from` now: true
+    /// once per player, and then its transfer through the tunnel is let in, also without
+    /// `accepts-transfers`.
+    pub fn transfer(&self, from: u32, player: u128, ip: Option<std::net::IpAddr>) -> bool {
+        let first = lock(&self.handoff)
+            .as_mut()
+            .filter(|h| h.from == from)
+            .is_some_and(|h| h.sent.insert(player));
+        if let Some(ip) = ip.filter(|_| first) {
+            self.acceptor.expect_transfer(ip);
+        }
+        first
+    }
+
+    /// Players of the connection `from` still on the server: the old connection closes once
+    /// none is left.
+    pub fn players_left(&self, from: u32, left: usize) {
+        if let Some(h) = lock(&self.handoff).as_mut().filter(|h| h.from == from) {
+            h.left = Some(left);
+        }
     }
 
     /// What the tunnel was started with.
@@ -206,6 +282,10 @@ impl Drop for Tunnel {
     fn drop(&mut self) {
         self.stop.send_replace(true);
     }
+}
+
+fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    m.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 /// Reads the key pair from the server folder, or creates it (readable by the owner only).
@@ -309,6 +389,27 @@ enum End {
     Stop(u8, String),
 }
 
+impl End {
+    fn text(&self) -> &str {
+        match self {
+            Self::Retry(t, _) | Self::Next(t, _) | Self::Captcha(t) | Self::Stop(_, t) => t,
+        }
+    }
+}
+
+/// A session (or the connection handing its players over) in progress.
+type SessionFuture<'a> = std::pin::Pin<Box<dyn std::future::Future<Output = End> + Send + 'a>>;
+
+/// Waits for the connection handing its players over to end (never without one).
+async fn ended(old: &mut Option<SessionFuture<'_>>) {
+    match old {
+        Some(f) => {
+            f.await;
+        }
+        None => std::future::pending().await,
+    }
+}
+
 /// What a refusal code means: another relay, retry after how long, or stop.
 fn refusal(code: u8, message: String) -> End {
     let minute = Duration::from_secs(60);
@@ -337,6 +438,15 @@ struct Task {
     joins: Arc<AtomicU64>,
     /// Id of the relay used last.
     previous: Mutex<String>,
+    /// The control protocol version of the hello ([`VERSION`] after a relay refused the newer).
+    version: AtomicU16,
+    /// The last relay connection that came online (streams carry it, see
+    /// [`crate::ClientDetails::tunnel`]).
+    conns: AtomicU32,
+    /// The online connection's relay asks it to move.
+    ask: mpsc::Sender<MoveAsk>,
+    /// The move in progress ([`Tunnel::handoff`]).
+    handoff: Arc<Mutex<Option<Handoff>>>,
     /// Pass and ticket for relays with a captcha.
     captcha: Mutex<Captcha>,
     /// Hears every state change ([`Tunnel::start_observed`]).
@@ -358,17 +468,51 @@ impl Task {
         *self.state.lock().unwrap_or_else(PoisonError::into_inner) = state;
     }
 
-    async fn run(self, mut stop: watch::Receiver<bool>) {
+    async fn run(&self, mut stop: watch::Receiver<bool>, mut asks: mpsc::Receiver<MoveAsk>) {
         let mut attempt: u32 = 0;
+        // The connection handing its players over to the current one, until it closes.
+        let mut old: Option<SessionFuture<'_>> = None;
         loop {
             // While the relay waits for its captcha, the link stays on show.
             if !matches!(self.state(), TunnelState::Captcha { .. }) {
                 self.set(TunnelState::Connecting { attempt });
             }
             let started = soulshale_platform::time::now();
-            let end = tokio::select! {
-                end = self.session() => end,
-                _ = stop.changed() => return,
+            let mut current: SessionFuture<'_> = Box::pin(self.session(None));
+            // The move the current session makes (until the old connection closed).
+            let mut moving: Option<MoveAsk> = None;
+            let end = loop {
+                tokio::select! {
+                    end = &mut current => {
+                        let failed = moving
+                            .take()
+                            .filter(|m| self.conns.load(Ordering::Relaxed) == m.conn);
+                        match (failed, old.take()) {
+                            // No relay took the moving tunnel: the old connection serves on.
+                            (Some(_), Some(o)) => {
+                                log::warn!("Tunnel: cannot move ({}); it stays on its relay", end.text());
+                                current = o;
+                            }
+                            (_, o) => {
+                                old = o;
+                                break end;
+                            }
+                        }
+                    }
+                    Some(ask) = asks.recv(), if old.is_none() => {
+                        if ask.conn == self.conns.load(Ordering::Relaxed) {
+                            let next: SessionFuture<'_> = Box::pin(self.session(Some(ask.clone())));
+                            old = Some(std::mem::replace(&mut current, next));
+                            moving = Some(ask);
+                        }
+                    }
+                    () = ended(&mut old) => {
+                        old = None;
+                        moving = None;
+                        *lock(&self.handoff) = None;
+                    }
+                    _ = stop.changed() => return,
+                }
             };
             let (error, min_wait) = match end {
                 End::Retry(error, min_wait) | End::Next(error, min_wait) => (error, min_wait),
@@ -444,18 +588,21 @@ impl Task {
         captcha.pass = pass;
     }
 
-    /// One connection to the best relay that takes it, from connecting to its end.
-    async fn session(&self) -> End {
-        let previous = self
-            .previous
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .clone();
-        let list =
-            match select::candidates(&self.settings.relay, &self.settings.pin, &previous).await {
-                Ok(list) => list,
-                Err(e) => return End::Retry(e, Duration::ZERO),
-            };
+    /// One connection to the best relay that takes it, from connecting to its end. `moving`:
+    /// the relay asked the online connection to move (this one takes its players over).
+    async fn session(&self, moving: Option<MoveAsk>) -> End {
+        let (relay, pin) = (&self.settings.relay, &self.settings.pin);
+        let previous = lock(&self.previous).clone();
+        let found = match &moving {
+            None => select::candidates(relay, pin, &previous).await,
+            // For the session's length the same relay may renew it; for the traffic, not.
+            Some(m) if m.reason == MOVE_SESSION => select::for_move(relay, pin, "").await,
+            Some(m) => select::for_move(relay, pin, &m.relay).await,
+        };
+        let list = match found {
+            Ok(list) => list,
+            Err(e) => return End::Retry(e, Duration::ZERO),
+        };
         let config = match client_config(&self.settings.fingerprint) {
             Ok(c) => Arc::new(c),
             Err(e) => return End::Stop(0, e),
@@ -464,8 +611,11 @@ impl Task {
             format!("{} has no relay", self.settings.relay),
             Duration::ZERO,
         );
+        if moving.is_some() && list.is_empty() {
+            return End::Next("no other relay takes it".into(), Duration::ZERO);
+        }
         for candidate in list {
-            match self.attempt(&candidate, &config).await {
+            match self.attempt(&candidate, &config, moving.as_ref()).await {
                 End::Next(error, wait) => {
                     log::info!("Tunnel: relay {}: {error}", candidate.label());
                     failure = End::Retry(error, wait);
@@ -477,7 +627,12 @@ impl Task {
     }
 
     /// One relay: connect, authenticate, then serve until the connection ends.
-    async fn attempt(&self, relay: &select::Candidate, config: &Arc<rustls::ClientConfig>) -> End {
+    async fn attempt(
+        &self,
+        relay: &select::Candidate,
+        config: &Arc<rustls::ClientConfig>,
+        moving: Option<&MoveAsk>,
+    ) -> End {
         let next = |e: String| End::Next(e, Duration::ZERO);
         let addr = relay.addr;
         let Ok(server_name) = ServerName::try_from(relay.tls_name.clone()) else {
@@ -508,6 +663,11 @@ impl Task {
         let ready = tokio::time::timeout(STEP_TIMEOUT, self.handshake(&mut tls, &exporter)).await;
         let (name, address, max_players) = match ready {
             Ok(Ok(Ok(ready))) => ready,
+            // A relay before the Move message: the older hello.
+            Ok(Ok(Err(End::Stop(1, e)))) if self.version.load(Ordering::Relaxed) > VERSION => {
+                self.version.store(VERSION, Ordering::Relaxed);
+                return next(e);
+            }
             Ok(Ok(Err(end))) => return end,
             Ok(Err(e)) => return next(format!("connection to the relay lost: {e}")),
             Err(_) => return next("the relay did not answer".into()),
@@ -519,6 +679,16 @@ impl Task {
         relay
             .id
             .clone_into(&mut self.previous.lock().unwrap_or_else(PoisonError::into_inner));
+        let conn = self.conns.fetch_add(1, Ordering::Relaxed).wrapping_add(1);
+        if let Some(m) = moving {
+            log::info!("Tunnel moved: transferring the players of the old relay connection");
+            *lock(&self.handoff) = Some(Handoff {
+                from: m.conn,
+                since: soulshale_platform::time::now(),
+                left: None,
+                sent: std::collections::HashSet::new(),
+            });
+        }
         self.set(TunnelState::Online {
             name,
             address,
@@ -526,7 +696,25 @@ impl Task {
             since: soulshale_platform::time::now(),
             relay: relay.label(),
         });
-        self.online(tls, addr).await
+        self.online(tls, addr, conn).await
+    }
+
+    /// Ends once the players of the connection `conn` moved to a new one (or the handoff
+    /// took too long).
+    async fn handed_off(&self, conn: u32) {
+        loop {
+            tokio::time::sleep(Duration::from_secs(1)).await;
+            if let Some(h) = lock(&self.handoff).as_ref().filter(|h| h.from == conn) {
+                let took = h.since.elapsed();
+                if took >= HANDOFF_MAX || (took >= HANDOFF_MIN && h.left == Some(0)) {
+                    log::info!(
+                        "Tunnel: closing the old relay connection ({} players left on it)",
+                        h.left.unwrap_or(0)
+                    );
+                    return;
+                }
+            }
+        }
     }
 
     /// Hello, challenge, signature: the tunnel's name, address and player limit, or the end.
@@ -539,7 +727,7 @@ impl Task {
         S: AsyncRead + tokio::io::AsyncWrite + Unpin,
     {
         let mut hello = Vec::with_capacity(128);
-        hello.extend_from_slice(&VERSION.to_be_bytes());
+        hello.extend_from_slice(&self.version.load(Ordering::Relaxed).to_be_bytes());
         hello.extend_from_slice(self.key.public_key().as_ref());
         put_str(&mut hello, &self.settings.name);
         put_str(&mut hello, &self.settings.software);
@@ -581,7 +769,7 @@ impl Task {
     }
 
     /// The online tunnel: keep-alives and streams, until the relay closes it.
-    async fn online<S>(&self, tls: S, relay: SocketAddr) -> End
+    async fn online<S>(&self, tls: S, relay: SocketAddr, conn: u32) -> End
     where
         S: AsyncRead + tokio::io::AsyncWrite + Unpin,
     {
@@ -617,7 +805,7 @@ impl Task {
                         self.joins.fetch_add(1, Ordering::Relaxed);
                         let acceptor = self.acceptor.clone();
                         tokio::spawn(async move {
-                            if let Err(e) = open_stream(&acceptor, relay, token).await {
+                            if let Err(e) = open_stream(&acceptor, relay, token, conn).await {
                                 log::debug!("Tunnel stream failed: {e}");
                             }
                         });
@@ -644,6 +832,18 @@ impl Task {
                         if let (Some(pass), Some(expires)) = (pass, expires) {
                             self.keep_pass(pass, expires);
                         }
+                    }
+                    Some(0x88) => {
+                        let reason = r.u8().unwrap_or(0);
+                        let _seconds = r.bytes(4);
+                        let text = r.str().unwrap_or_default();
+                        log::info!("Tunnel: the relay asks it to move: {text}");
+                        let relay = lock(&self.previous).clone();
+                        let _ = self.ask.try_send(MoveAsk {
+                            conn,
+                            relay,
+                            reason,
+                        });
                     }
                     Some(0x83) => return refused(&mut r),
                     _ => return End::Retry("bad message from the relay".into(), Duration::ZERO),
@@ -672,6 +872,9 @@ impl Task {
         tokio::select! {
             end = reader => end,
             end = writer => end,
+            () = self.handed_off(conn) => {
+                End::Retry("its players moved to another relay connection".into(), Duration::ZERO)
+            }
         }
     }
 }
@@ -706,6 +909,7 @@ async fn open_stream(
     acceptor: &StreamAcceptor,
     relay: SocketAddr,
     token: [u8; 16],
+    conn: u32,
 ) -> std::io::Result<()> {
     let (socket, player) = tokio::time::timeout(STEP_TIMEOUT, async {
         let mut s = soulshale_platform::net::connect(relay).await?;
@@ -729,7 +933,7 @@ async fn open_stream(
     })
     .await
     .map_err(|_| std::io::Error::from(std::io::ErrorKind::TimedOut))??;
-    acceptor.accept(socket, player);
+    acceptor.accept_tunnel(socket, player, conn);
     Ok(())
 }
 
