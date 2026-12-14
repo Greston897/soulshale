@@ -845,7 +845,10 @@ impl PoiManager {
                 .map(|r| {
                     // `optionalFieldOf(.., 0)`: no `free_tickets` when 0.
                     let mut c = Compound::new()
-                        .with("type", format!("minecraft:{}", r.ty.name()))
+                        .with(
+                            "type",
+                            soulshale_data::registry::qualify(r.ty.name()).into_owned(),
+                        )
                         .with("pos", Tag::IntArray(vec![r.pos.x, r.pos.y, r.pos.z]));
                     if r.free_tickets != 0 {
                         c.insert("free_tickets", r.free_tickets);

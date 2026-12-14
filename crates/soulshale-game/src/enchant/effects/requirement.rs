@@ -4,6 +4,7 @@ use super::{EnchantContext, FloatRandom, LevelBased, Target};
 use crate::item::ItemStack;
 use crate::predicate::{DamageSourcePredicate, EntityPredicate};
 use serde_json::Value;
+use soulshale_data::registry::{HolderSetRef, qualify, qualify_entry};
 
 /// A requirement of an effect (the loot conditions enchantments use).
 #[derive(Clone, Debug, PartialEq)]
@@ -74,7 +75,7 @@ impl PropertyMatch {
 impl Requirement {
     pub(super) fn parse(v: &Value) -> Requirement {
         if let Some(id) = v.as_str() {
-            return Requirement::Reference(super::super::world::qualify(id));
+            return Requirement::Reference(qualify(id).into_owned());
         }
         let Some(o) = v.as_object() else {
             return Requirement::Unsupported;
@@ -160,7 +161,7 @@ impl Requirement {
                     .and_then(|p| p.get("block"))
                     .and_then(|b| b.get("blocks"))
                     .and_then(Value::as_str)
-                    .map(super::super::world::qualify_entry),
+                    .map(|b| qualify_entry(b).into_owned()),
                 can_see_sky: p
                     .and_then(|p| p.get("can_see_sky"))
                     .and_then(Value::as_bool),
@@ -216,7 +217,7 @@ impl Requirement {
         });
         match (o.get("enchantment").and_then(Value::as_str), chances) {
             (Some(e), Some(c)) if !c.is_empty() => {
-                Requirement::TableBonus(super::super::world::qualify(e), c)
+                Requirement::TableBonus(qualify(e).into_owned(), c)
             }
             _ => Requirement::Unsupported,
         }
@@ -228,13 +229,11 @@ impl Requirement {
             .filter(|p| p.len() == 1)
             .and_then(|p| p.get("items"));
         match items {
-            Some(Value::String(s)) => {
-                Requirement::MatchTool(vec![super::super::world::qualify_entry(s)])
-            }
+            Some(Value::String(s)) => Requirement::MatchTool(vec![qualify_entry(s).into_owned()]),
             Some(Value::Array(a)) => Requirement::MatchTool(
                 a.iter()
                     .filter_map(Value::as_str)
-                    .map(super::super::world::qualify)
+                    .map(|s| qualify(s).into_owned())
                     .collect(),
             ),
             _ => Requirement::Unsupported,
@@ -277,11 +276,13 @@ impl Requirement {
                 can_see_sky,
             } => cx.location.is_some_and(|(block, sky)| {
                 can_see_sky.is_none_or(|s| s == sky)
-                    && blocks.as_deref().is_none_or(|b| match b.strip_prefix('#') {
-                        Some(tag) => crate::player::play::game_data()
-                            .is_some_and(|d| d.block_in_tag(block.block().0, tag)),
-                        None => block.block().name() == b,
-                    })
+                    && blocks
+                        .as_deref()
+                        .is_none_or(|b| match HolderSetRef::parse(b) {
+                            HolderSetRef::Tag(tag) => crate::player::play::game_data()
+                                .is_some_and(|d| d.block_in_tag(block.block().0, &tag)),
+                            HolderSetRef::Id(id) => block.block().name() == id,
+                        })
             }),
             Requirement::EnchantmentActive(active) => cx.enchantment_active == Some(*active),
             Requirement::MatchBlock(blocks, properties) => cx.block_state.is_some_and(|s| {
@@ -347,10 +348,10 @@ impl Requirement {
         match self {
             Requirement::MatchTool(items) => tool.is_some_and(|t| {
                 !t.is_empty()
-                    && items.iter().any(|entry| match entry.strip_prefix('#') {
-                        Some(tag) => crate::player::play::game_data()
-                            .is_some_and(|d| d.item_in_tag(t.item, tag)),
-                        None => crate::item::item_id(t).name() == entry,
+                    && items.iter().any(|entry| match HolderSetRef::parse(entry) {
+                        HolderSetRef::Tag(tag) => crate::player::play::game_data()
+                            .is_some_and(|d| d.item_in_tag(t.item, &tag)),
+                        HolderSetRef::Id(id) => crate::item::item_id(t).name() == id,
                     })
             }),
             Requirement::AllOf(l) => l.iter().all(|r| r.test_item(tool, level, random)),

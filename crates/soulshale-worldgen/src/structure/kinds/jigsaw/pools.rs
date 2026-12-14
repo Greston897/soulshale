@@ -15,12 +15,12 @@ use soulshale_base::random::{LegacyRandom, PositionalRandomFactory, RandomSource
 
 use super::element::{self, EMPTY_ID, Jigsaw, PoolElement, shuffle};
 use crate::Error;
-use crate::blocks::qualify;
 use crate::carver::providers::WeightedList;
 use crate::feature::{field, int_field};
 use crate::structure::StructureParser;
 use crate::structure::pool::Projection;
 use crate::template::{ProcessorList, Rotation, StructureProcessor};
+use soulshale_data::registry::qualify;
 
 /// Per palette of a template: its jigsaw blocks.
 type PaletteJigsaws = Arc<[Box<[Jigsaw]>]>;
@@ -187,7 +187,7 @@ impl PoolsBuilder {
         reason = "registry, table and node indices stay far below the id type's range"
     )]
     pub fn named(&mut self, name: &str) -> PoolId {
-        let name = qualify(name);
+        let name = qualify(name).into_owned();
         if let Some(&id) = self.by_name.get(&name) {
             return id;
         }
@@ -245,7 +245,7 @@ impl PoolsBuilder {
         reason = "registry, table and node indices stay far below the id type's range"
     )]
     pub fn symbol(&mut self, name: &str) -> Symbol {
-        let name = qualify(name);
+        let name = qualify(name).into_owned();
         let next = Symbol(self.symbols.len() as u32);
         *self.symbols.entry(name).or_insert(next)
     }
@@ -379,7 +379,7 @@ impl PoolAliasBinding {
                 .map(|name| pools.named(name))
                 .ok_or_else(|| Error::new(format!("invalid template pool key {json}")))
         };
-        Ok(match kind.as_str() {
+        Ok(match kind.as_ref() {
             "minecraft:direct" => Self::Direct {
                 alias: key(field(json, "alias")?, pools)?,
                 target: key(field(json, "target")?, pools)?,
@@ -460,7 +460,7 @@ pub(crate) fn pool_templates(packs: &soulshale_datapack::LoadedPacks) -> Vec<Str
                     .and_then(Value::as_str)
                     .is_some_and(|t| t.ends_with("single_pool_element"));
                 if single && let Some(location) = object.get("location").and_then(Value::as_str) {
-                    out.push(qualify(location));
+                    out.push(qualify(location).into_owned());
                 }
                 for value in object.values() {
                     collect(value, out);

@@ -9,7 +9,7 @@ use soulshale_command::error::CommandError;
 use soulshale_command::{
     Arg as ErrArg, Args, GameValue, ItemPredicateArg, ItemTest, ResourceOrTag,
 };
-use soulshale_data::registry::{DATA_COMPONENT_TYPE, ITEM};
+use soulshale_data::registry::{DATA_COMPONENT_TYPE, HolderSetRef, ITEM, qualify};
 use soulshale_game::entities::Entities;
 use soulshale_game::inventory::SADDLE;
 use soulshale_game::item::{self, ItemStack};
@@ -119,14 +119,6 @@ fn int_bounds(tag: &Tag) -> Option<IntBounds> {
     })
 }
 
-fn qualified(name: &str) -> String {
-    if name.contains(':') {
-        name.to_owned()
-    } else {
-        format!("minecraft:{name}")
-    }
-}
-
 fn malformed(kind: &str, name: &str) -> CommandError {
     error(
         if kind == "component" {
@@ -156,20 +148,20 @@ fn component_type(name: &str) -> Result<u16, CommandError> {
 /// The enchantment ids of a holder set (an id, `#tag` or a list).
 fn enchantment_set(tag: &Tag, env: &Env<'_>) -> Option<Vec<u32>> {
     let data = soulshale_game::player::play::game_data()?;
-    let id = |name: &str| data.enchantments.get(&qualified(name)).copied();
+    let id = |name: &str| data.enchantments.get(&*qualify(name)).copied();
     match tag {
-        Tag::String(s) => match s.strip_prefix('#') {
-            Some(t) => Some(
+        Tag::String(s) => match HolderSetRef::parse(s) {
+            HolderSetRef::Tag(t) => Some(
                 env.global
                     .systems
                     .game
                     .tags()
                     .get("minecraft:enchantment")
-                    .and_then(|tags| tags.get(&qualified(t)))
+                    .and_then(|tags| tags.get(&*t))
                     .map(|members| members.iter().filter_map(|m| id(m)).collect())
                     .unwrap_or_default(),
             ),
-            None => Some(vec![id(s)?]),
+            HolderSetRef::Id(name) => Some(vec![id(&name)?]),
         },
         Tag::List(l) => {
             l.0.iter()
@@ -186,12 +178,12 @@ fn enchantment_set(tag: &Tag, env: &Env<'_>) -> Option<Vec<u32>> {
 fn check(test: &ItemTest, env: &Env<'_>) -> Result<ItemCheck, CommandError> {
     Ok(match test {
         ItemTest::Not(t) => ItemCheck::Not(Box::new(check(t, env)?)),
-        ItemTest::Has(name) if qualified(name) == "minecraft:count" => {
+        ItemTest::Has(name) if qualify(name) == "minecraft:count" => {
             ItemCheck::Count(IntBounds::default())
         }
-        ItemTest::Has(name) => ItemCheck::Has(component_type(&qualified(name))?),
+        ItemTest::Has(name) => ItemCheck::Has(component_type(&qualify(name))?),
         ItemTest::Equals(name, value) => {
-            let name = qualified(name);
+            let name = qualify(name);
             if name == "minecraft:count" {
                 ItemCheck::Count(int_bounds(value).ok_or_else(|| malformed("component", &name))?)
             } else {
@@ -202,7 +194,7 @@ fn check(test: &ItemTest, env: &Env<'_>) -> Result<ItemCheck, CommandError> {
             }
         }
         ItemTest::Matches(name, value) => {
-            let name = qualified(name);
+            let name = qualify(name).into_owned();
             let bad = || malformed("predicate", &name);
             match name.as_str() {
                 "minecraft:count" => ItemCheck::Count(int_bounds(value).ok_or_else(bad)?),

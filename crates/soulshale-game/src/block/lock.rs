@@ -3,6 +3,7 @@
 //! the block only with a matching main-hand item (spectators always).
 
 use soulshale_base::BlockPos;
+use soulshale_data::registry::HolderSetRef;
 use soulshale_nbt::{Compound, Tag};
 use soulshale_protocol::components::ids;
 use soulshale_protocol::item::ItemStack;
@@ -112,11 +113,11 @@ pub fn unlocks_with(lock: &Tag, stack: &ItemStack) -> bool {
 
 /// A holder set of items: `"id"`, `"#tag"` or a list of ids.
 fn holder_set_contains(set: &Tag, item: u16) -> bool {
-    let one = |name: &str| match name.strip_prefix('#') {
-        Some(tag) => {
-            crate::player::play::game_data().is_some_and(|d| d.item_in_tag(item, &qualify(tag)))
+    let one = |name: &str| match HolderSetRef::parse(name) {
+        HolderSetRef::Tag(tag) => {
+            crate::player::play::game_data().is_some_and(|d| d.item_in_tag(item, &tag))
         }
-        None => soulshale_data::registry::ITEM.id(&qualify(name)) == Some(item),
+        HolderSetRef::Id(id) => soulshale_data::registry::ITEM.id(&id) == Some(item),
     };
     match set {
         Tag::String(s) => one(s),
@@ -218,15 +219,6 @@ fn component_matches(stack: &ItemStack, key: &str, expected: &Tag) -> bool {
         };
     }
     crate::item_nbt::component_from_nbt(id, expected).is_some_and(|wire| *wire == *actual)
-}
-
-/// Adds the default namespace.
-fn qualify(name: &str) -> String {
-    if name.contains(':') {
-        name.to_owned()
-    } else {
-        format!("minecraft:{name}")
-    }
 }
 
 #[cfg(test)]

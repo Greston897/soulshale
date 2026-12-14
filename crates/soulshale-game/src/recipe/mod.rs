@@ -29,7 +29,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
 
 use serde_json::Value;
-use soulshale_data::registry::{ITEM, POTION};
+use soulshale_data::registry::{ITEM, POTION, qualify};
 use soulshale_protocol::codec::write_varint;
 use soulshale_protocol::components::ids as components;
 
@@ -572,7 +572,7 @@ impl Recipes {
         // `Identifier.compareTo`: path first, then namespace.
         parsed.sort_by(|(a, _), (b, _)| {
             let split = |s: &str| {
-                let (ns, path) = s.split_once(':').unwrap_or(("minecraft", s));
+                let (ns, path) = soulshale_data::registry::split_identifier(s);
                 (path.to_owned(), ns.to_owned())
             };
             split(a).cmp(&split(b))
@@ -652,7 +652,7 @@ impl Recipes {
                     0,
                 );
                 for name in *items {
-                    if let Some(item) = ITEM.id(&format!("minecraft:{name}")) {
+                    if let Some(item) = ITEM.id(name) {
                         let table = if fast {
                             &mut recipes.fuel_fast
                         } else {
@@ -1133,7 +1133,7 @@ impl Recipes {
             let mut items = items;
             items.sort_unstable();
             items.dedup();
-            sets.push((format!("minecraft:{key}"), items));
+            sets.push((qualify(key).into_owned(), items));
         };
         for (key, kind) in [
             ("furnace_input", CookingKind::Smelting),

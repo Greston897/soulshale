@@ -42,9 +42,10 @@ use soulshale_data::registry::Registry;
 
 use crate::Error;
 use crate::biome::BiomeData;
-use crate::blocks::{parse_block_state, qualify};
+use crate::blocks::parse_block_state;
 use crate::feature::FeatureParser;
 use crate::feature::region::{WorldGenRegion, flags};
+use soulshale_data::registry::qualify;
 
 /// `Direction.Plane.HORIZONTAL` in Vanilla's iteration order.
 pub(crate) const HORIZONTAL: [Direction; 4] = [

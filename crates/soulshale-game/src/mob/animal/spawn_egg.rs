@@ -27,7 +27,7 @@ pub fn spawn_egg_type(stack: &ItemStack) -> Option<EntityTypeId> {
         )
         && let Some(id) = data.get("id").and_then(soulshale_nbt::Tag::as_str)
     {
-        return EntityTypeId::by_name(&qualified(id));
+        return EntityTypeId::by_name(id);
     }
     EntityTypeId::by_name(base)
 }
@@ -42,14 +42,6 @@ pub fn spawn_egg_kind(stack: &ItemStack) -> Option<Kind> {
 pub fn only_op_can_set_nbt(ty: EntityTypeId) -> bool {
     use soulshale_data::entity::ids;
     ty == ids::FALLING_BLOCK || ty == ids::COMMAND_BLOCK_MINECART || ty == ids::SPAWNER_MINECART
-}
-
-fn qualified(id: &str) -> String {
-    if id.contains(':') {
-        id.to_owned()
-    } else {
-        format!("minecraft:{id}")
-    }
 }
 
 /// `EntityType.create` + `snapTo(pos, yaw, 0)` + `appendDefaultStackConfig` of a spawn egg whose
@@ -100,7 +92,7 @@ fn load_egg_entity(
     }
     if let Some(Tag::Compound(mut data)) = component(ids::ENTITY_DATA)
         && let Some(Tag::String(id)) = data.remove("id")
-        && EntityTypeId::by_name(&qualified(&id)) == Some(ty)
+        && EntityTypeId::by_name(&id) == Some(ty)
         && (op || !only_op_can_set_nbt(ty))
     {
         crate::decoration::stand::merge(&mut nbt, &data);

@@ -10,6 +10,7 @@ use soulshale_abi::inventories::{
     AnvilState, Holder, MenuSpec, MerchantMenuInfo, MerchantOffer, SlotItem,
 };
 use soulshale_abi::{ItemStack as Handle, Key, Uuid, status};
+use soulshale_data::registry::qualify;
 use soulshale_game::entities::Entities;
 use soulshale_game::item::ItemStack;
 use soulshale_game::level::Level;
@@ -146,15 +147,6 @@ pub(super) fn give_stack(w: &mut PluginWorld<'_>, uuid: u128, stack: &ItemStack)
     Ok(())
 }
 
-/// A menu type with the `minecraft` namespace when it has none.
-fn qualified_menu(menu_type: &str) -> String {
-    if menu_type.contains(':') {
-        menu_type.to_owned()
-    } else {
-        format!("minecraft:{menu_type}")
-    }
-}
-
 /// Opens a plugin menu like `ServerPlayer.openMenu`; returns the container id. `items` holds
 /// the stacks by slot.
 pub(super) fn open_menu(
@@ -168,7 +160,7 @@ pub(super) fn open_menu(
     if title.as_str().len() > MAX_TITLE {
         return Err(Error::invalid("the title is too long"));
     }
-    let name = qualified_menu(menu_type);
+    let name = qualify(menu_type);
     let kind = container::plugin_kind(&name)
         .ok_or_else(|| Error::invalid(format!("{menu_type} is no plugin menu type")))?;
     if let Some(shared) = shared {
@@ -440,7 +432,7 @@ impl InventoriesWrite for PluginWorld<'_> {
                     generate::str_arg(spec.offers)?,
                 )
             };
-            let name = qualified_menu(menu_type);
+            let name = qualify(menu_type);
             if title.as_str().len() > MAX_TITLE {
                 return Err(Error::invalid("the title is too long"));
             }

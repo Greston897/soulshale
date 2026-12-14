@@ -119,9 +119,7 @@ pub fn dimension_folder(dimension: &str) -> String {
     if dimension == "minecraft:overworld" {
         return "world".to_owned();
     }
-    let (namespace, path) = dimension
-        .split_once(':')
-        .unwrap_or(("minecraft", dimension));
+    let (namespace, path) = soulshale_data::registry::split_identifier(dimension);
     format!("dimensions/{namespace}/{path}")
 }
 

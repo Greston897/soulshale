@@ -234,11 +234,7 @@ pub fn parse_state(text: &str) -> Option<BlockState> {
         Some((name, rest)) => (name, Some(rest.strip_suffix(']')?)),
         None => (text, None),
     };
-    let block = if name.contains(':') {
-        BlockId::by_name(name)?
-    } else {
-        BlockId::by_name(&format!("minecraft:{name}"))?
-    };
+    let block = BlockId::by_name(name)?;
     let mut state = block.default_state();
     for pair in properties
         .into_iter()

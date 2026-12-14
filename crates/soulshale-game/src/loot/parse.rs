@@ -8,18 +8,10 @@ use super::{
 use serde_json::{Map, Value};
 use soulshale_data::block::BlockId;
 use soulshale_data::item::ItemId;
+use soulshale_data::registry::{HolderSetRef, qualify};
 use std::collections::HashMap;
 
 pub(super) type Res<T> = Result<T, String>;
-
-/// `ns:path` for an identifier that may omit the default namespace.
-pub(super) fn qualify(id: &str) -> String {
-    if id.contains(':') {
-        id.to_owned()
-    } else {
-        format!("minecraft:{id}")
-    }
-}
 
 pub(super) fn object(v: &Value) -> Res<&Map<String, Value>> {
     v.as_object()
@@ -54,7 +46,7 @@ pub(super) fn field<'v>(o: &'v Map<String, Value>, key: &str) -> Res<&'v Value> 
 
 /// The `type` of a dispatched object, qualified.
 pub(super) fn type_of(o: &Map<String, Value>) -> Res<String> {
-    Ok(qualify(string(field(o, "type")?)?))
+    Ok(qualify(string(field(o, "type")?)?).into_owned())
 }
 
 /// A compact list (`ExtraCodecs.compactListCodec`): one element or a list.
@@ -72,14 +64,12 @@ enum IdSet {
 }
 
 fn id_set(v: &Value) -> Res<IdSet> {
-    if let Some(s) = v.as_str()
-        && let Some(tag) = s.strip_prefix('#')
-    {
-        return Ok(IdSet::Tag(qualify(tag)));
+    if let Some(HolderSetRef::Tag(tag)) = v.as_str().map(HolderSetRef::parse) {
+        return Ok(IdSet::Tag(tag.into_owned()));
     }
     compact_list(v)
         .into_iter()
-        .map(|e| string(e).map(qualify))
+        .map(|e| string(e).map(|s| qualify(s).into_owned()))
         .collect::<Res<Vec<_>>>()
         .map(IdSet::Ids)
 }
@@ -320,7 +310,7 @@ impl Parser<'_> {
         };
         let expand = o.get("expand").and_then(Value::as_bool).unwrap_or(false);
         let kind = match ty.as_str() {
-            "minecraft:item" => EntryKind::Item(item_id(&qualify(string(field(o, "name")?)?))?),
+            "minecraft:item" => EntryKind::Item(item_id(string(field(o, "name")?)?)?),
             "minecraft:tag" => EntryKind::Items {
                 items: item_set(field(o, "items")?)?,
                 expand,
@@ -350,10 +340,10 @@ impl Parser<'_> {
 
     /// `LootTable.LIST_CODEC`: `#tag`, or one or more table ids or inline tables.
     fn table_refs(&mut self, v: &Value) -> Res<Vec<TableRef>> {
-        if let Some(tag) = v.as_str().and_then(|s| s.strip_prefix('#')) {
+        if let Some(HolderSetRef::Tag(tag)) = v.as_str().map(HolderSetRef::parse) {
             let tags = self.tags;
             return Ok(self
-                .tag_entries(&tags.tables, "loot table", tag)
+                .tag_entries(&tags.tables, "loot table", &tag)
                 .iter()
                 .map(|id| TableRef::Named(id.as_str().into()))
                 .collect());
@@ -373,7 +363,7 @@ impl Parser<'_> {
             Value::String(name) => {
                 let name = qualify(name);
                 self.predicates
-                    .get(&name)
+                    .get(&*name)
                     .map(|&i| Cond::Ref(i))
                     .ok_or_else(|| format!("unknown predicate {name}"))
             }
@@ -383,11 +373,11 @@ impl Parser<'_> {
 
     /// A holder set of conditions (`terms`).
     fn cond_set(&mut self, v: &Value) -> Res<Box<[Cond]>> {
-        if let Some(tag) = v.as_str().and_then(|s| s.strip_prefix('#')) {
+        if let Some(HolderSetRef::Tag(tag)) = v.as_str().map(HolderSetRef::parse) {
             let tags = self.tags;
             let predicates = self.predicates;
             return Ok(self
-                .tag_entries(&tags.predicates, "predicate", tag)
+                .tag_entries(&tags.predicates, "predicate", &tag)
                 .iter()
                 .filter_map(|id| predicates.get(id).map(|&i| Cond::Ref(i)))
                 .collect());
@@ -402,7 +392,7 @@ impl Parser<'_> {
         what: &str,
         tag: &str,
     ) -> &'t [String] {
-        if let Some(entries) = tags.get(&qualify(tag)) {
+        if let Some(entries) = tags.get(tag) {
             entries
         } else {
             self.unsupported(format!("unknown {what} tag #{tag} (empty)"));
@@ -683,7 +673,7 @@ impl Parser<'_> {
                 } else {
                     // A component type that is no predicate type: `AnyValue`.
                     match soulshale_data::registry::DATA_COMPONENT_TYPE.id(&name) {
-                        Some(id) if !COMPONENT_PREDICATE_TYPES.contains(&name.as_str()) => {
+                        Some(id) if !COMPONENT_PREDICATE_TYPES.contains(&name.as_ref()) => {
                             present.push(id);
                             continue;
                         }
@@ -781,7 +771,7 @@ impl Parser<'_> {
         let name = qualify(string(v)?);
         let index = self
             .modifiers
-            .get(&name)
+            .get(&*name)
             .copied()
             .ok_or_else(|| format!("unknown item modifier {name}"))?;
         Ok(Func {
@@ -792,11 +782,11 @@ impl Parser<'_> {
 
     /// A holder set of typed functions: a list of item modifier names or typed functions.
     pub(super) fn func_list(&mut self, v: &Value) -> Res<Box<[Func]>> {
-        if let Some(tag) = v.as_str().and_then(|s| s.strip_prefix('#')) {
+        if let Some(HolderSetRef::Tag(tag)) = v.as_str().map(HolderSetRef::parse) {
             let tags = self.tags;
             let modifiers = self.modifiers;
             return Ok(self
-                .tag_entries(&tags.modifiers, "item modifier", tag)
+                .tag_entries(&tags.modifiers, "item modifier", &tag)
                 .iter()
                 .filter_map(|id| {
                     modifiers.get(id).map(|&i| Func {

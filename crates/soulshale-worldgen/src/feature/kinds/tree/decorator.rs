@@ -16,7 +16,6 @@ use super::{
 };
 use crate::Error;
 use crate::behaviour;
-use crate::blocks::qualify;
 use crate::feature::{
     BlockStateProvider, FeatureContext, FeatureId, FeatureParser, field, float_field, int_or,
 };
@@ -223,18 +222,18 @@ impl TreeDecorator {
                 probability: probability(json, "probability")?,
             },
             "pale_moss" => {
-                let name = qualify("pale_moss_patch");
+                let name = "minecraft:pale_moss_patch";
                 let registered = parser
                     .packs()
                     .registry("minecraft:worldgen/feature")
-                    .and_then(|r| r.get(&name))
+                    .and_then(|r| r.get(name))
                     .is_some();
                 Self::PaleMoss {
                     leaves_probability: probability(json, "leaves_probability")?,
                     trunk_probability: probability(json, "trunk_probability")?,
                     ground_probability: probability(json, "ground_probability")?,
                     feature: if registered {
-                        Some(parser.feature(&Value::String(name))?)
+                        Some(parser.feature(&Value::String(name.to_owned()))?)
                     } else {
                         None
                     },

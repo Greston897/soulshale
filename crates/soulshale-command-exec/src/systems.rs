@@ -59,10 +59,6 @@ pub fn swap_command_storage(systems: &crate::Systems, storage: &mut CommandStora
     std::mem::swap(&mut *systems.game.storage(), storage);
 }
 
-fn split_id(id: &str) -> (&str, &str) {
-    id.split_once(':').unwrap_or(("minecraft", id))
-}
-
 impl CommandStorage {
     /// `get`: the compound of an id, if any.
     pub fn get(&self, id: &str) -> Option<&Compound> {
@@ -76,7 +72,8 @@ impl CommandStorage {
 
     /// `set`: an empty compound removes the id.
     pub fn set(&mut self, id: String, data: Compound) {
-        self.dirty.insert(split_id(&id).0.to_owned());
+        self.dirty
+            .insert(soulshale_data::registry::split_identifier(&id).0.to_owned());
         if data.is_empty() {
             self.entries.remove(&id);
         } else {
@@ -130,7 +127,7 @@ impl CommandStorage {
             .map(|namespace| {
                 let mut contents = Compound::new();
                 for (id, data) in &self.entries {
-                    let (ns, path) = split_id(id);
+                    let (ns, path) = soulshale_data::registry::split_identifier(id);
                     if ns == namespace {
                         contents.insert(path, data.clone());
                     }

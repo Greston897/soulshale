@@ -531,7 +531,7 @@ pub fn cat_save(m: &MobData, out: &mut Compound) {
             .get(usize::try_from(m.variant).unwrap_or(1))
             .copied()
             .unwrap_or("black");
-        format!("minecraft:{v}")
+        soulshale_data::registry::qualify(v).into_owned()
     });
     out.insert("variant", v);
     let sound = st(m).sound_variant;
@@ -540,7 +540,7 @@ pub fn cat_save(m: &MobData, out: &mut Compound) {
             .get(usize::from(sound))
             .copied()
             .unwrap_or("classic");
-        format!("minecraft:{sv}")
+        soulshale_data::registry::qualify(sv).into_owned()
     });
     out.insert("sound_variant", sv);
     out.insert("CollarColor", i8::try_from(st(m).collar).unwrap_or(14));

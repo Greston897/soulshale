@@ -872,7 +872,7 @@ pub(super) fn set_advancement(
 ) -> Result<()> {
     let set = w.1.parts().systems.game.advancements();
     let index = set
-        .index(&super::player_props::qualified(advancement))
+        .index(&soulshale_data::registry::qualify(advancement))
         .ok_or_else(|| Error::invalid("unknown advancement"))?;
     let criterion = if criterion.is_empty() {
         None
@@ -911,7 +911,7 @@ pub(super) fn advancement_done(
     let index = p
         .advancements
         .advancements()
-        .index(&super::player_props::qualified(advancement))
+        .index(&soulshale_data::registry::qualify(advancement))
         .ok_or_else(|| Error::invalid("unknown advancement"))?;
     Ok(p.advancements.is_done(index))
 }

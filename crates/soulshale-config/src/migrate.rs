@@ -154,7 +154,7 @@ pub fn migrate(dir: &Path, properties: &ServerProperties) -> Option<Migration> {
     let extra = find_worlds(dir, level, bukkit.as_ref(), &mut m.log);
     worlds.extend(extra.iter().map(|w| {
         (
-            format!("minecraft:{}", w.world.name.to_ascii_lowercase()),
+            soulshale_data::ident::qualify(&w.world.name.to_ascii_lowercase()).into_owned(),
             w.world.name.clone(),
         )
     }));

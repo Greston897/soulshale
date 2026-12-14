@@ -519,8 +519,7 @@ const EFFECT_NAMES: &[&str] = &[
 pub fn java_effect(bedrock: i32) -> Option<i32> {
     let i = usize::try_from(bedrock.checked_sub(1)?).ok()?;
     let java = EFFECT_NAMES.get(i)?;
-    let id = soulshale_data::registry::Registry::by_name("minecraft:mob_effect")?
-        .id(&format!("minecraft:{java}"))?;
+    let id = soulshale_data::registry::Registry::by_name("minecraft:mob_effect")?.id(java)?;
     Some(i32::from(id))
 }
 

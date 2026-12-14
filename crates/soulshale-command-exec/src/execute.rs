@@ -16,6 +16,7 @@ use soulshale_command::values::Anchor;
 use soulshale_command::{Arg as ErrArg, Args, GameValue, HeightmapKind, ResourceOrTag};
 use soulshale_data::block::BlockState;
 use soulshale_data::entity::{EntityTypeId, ids};
+use soulshale_data::registry::qualify;
 use soulshale_game::commands::{
     CommandId, CompareOp, DataKind, ExecuteCondition, ExecuteOp, NumType, Relation, StoreTarget,
 };
@@ -607,11 +608,7 @@ pub fn summon_for(
             let Some(Tag::String(kind)) = tag.get("id") else {
                 continue;
             };
-            let kind = if kind.contains(':') {
-                kind.clone()
-            } else {
-                format!("minecraft:{kind}")
-            };
+            let kind = qualify(kind);
             let Ok(rider) = summon_for(env, source, &kind, pos, tag, false, reason) else {
                 continue;
             };

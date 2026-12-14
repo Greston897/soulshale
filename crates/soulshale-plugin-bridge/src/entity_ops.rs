@@ -11,13 +11,14 @@ use super::ReadWorld;
 
 use soulshale_abi::{entities::effect_flag, status};
 use soulshale_data::entity::EntityTypeId;
+use soulshale_data::registry::qualify;
 use soulshale_game::effect::{EffectInstance, MobEffect};
 use soulshale_nbt::Compound;
 use soulshale_plugin_host::Location;
 use soulshale_world::entity::EntityFlags;
 
 use super::PluginWorld;
-use super::player_props::{any_entity, env, position, qualified, server_source};
+use super::player_props::{any_entity, env, position, server_source};
 use soulshale_command_exec::exec;
 
 type Result<T> = std::result::Result<T, i32>;
@@ -122,7 +123,7 @@ pub(super) fn spawn_entity(
     soulshale_command_exec::summon_for(
         &mut env(w, &parts),
         &source,
-        &qualified(kind),
+        &qualify(kind),
         pos,
         nbt,
         true,
@@ -152,7 +153,7 @@ pub(super) fn entities_in_box(
     found: &mut dyn FnMut(EntityInfo),
 ) {
     let kind = match kind {
-        Some(name) => match EntityTypeId::by_name(&qualified(name)) {
+        Some(name) => match EntityTypeId::by_name(name) {
             Some(kind) => Some(kind),
             None => return,
         },
@@ -194,7 +195,7 @@ pub(super) fn entities_near(
         return Vec::new();
     }
     let kind = match kind {
-        Some(name) => match EntityTypeId::by_name(&qualified(name)) {
+        Some(name) => match EntityTypeId::by_name(name) {
             Some(kind) => Some(kind),
             None => return Vec::new(),
         },
@@ -365,7 +366,7 @@ fn set_player_tags(
 /// A `minecraft:mob_effect` by id.
 fn mob_effect(name: &str) -> Result<MobEffect> {
     soulshale_data::registry::MOB_EFFECT
-        .id(&qualified(name))
+        .id(name)
         .and_then(|id| MobEffect::from_id(i32::from(id)))
         .ok_or(status::INVALID_ARGUMENT)
 }

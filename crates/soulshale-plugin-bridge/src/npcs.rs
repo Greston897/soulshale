@@ -4,6 +4,7 @@
 use soulshale_abi::entities::prop as p;
 use soulshale_abi::{ai::npc_flag, status};
 use soulshale_data::entity::EntityTypeId;
+use soulshale_data::registry::qualify;
 use soulshale_game::effect::attribute::Attribute;
 use soulshale_game::entities::Entities;
 use soulshale_game::mob::{Kind, Tick};
@@ -15,7 +16,7 @@ use soulshale_world::tracking::{EntityUpdate, TrackerOutput};
 
 use super::PluginWorld;
 use super::entity_ops::spawn_entity;
-use super::player_props::{any_entity, float, position, qualified, whole};
+use super::player_props::{any_entity, float, position, whole};
 
 type Result<T> = std::result::Result<T, i32>;
 
@@ -110,14 +111,14 @@ fn profile_tag(profile: &GameProfile) -> Tag {
 /// `npc_spawn`: a mob (its kind's behaviour, AI per [`npc_flag::AI`]) or a player NPC (a
 /// mannequin with a player's movement speed and attack damage that clients see as a player).
 pub(super) fn spawn_npc(w: &mut PluginWorld<'_>, npc: &NpcSpawn<'_>) -> Result<u128> {
-    let name = qualified(npc.kind);
+    let name = qualify(npc.kind);
     let player = name == "minecraft:player";
     let kind = if player {
         Kind::Mannequin
     } else {
         Kind::by_name(&name).ok_or(status::INVALID_ARGUMENT)?
     };
-    if kind == Kind::ArmorStand || EntityTypeId::by_name(&qualified(kind.name())).is_none() {
+    if kind == Kind::ArmorStand || EntityTypeId::by_name(kind.name()).is_none() {
         return Err(status::INVALID_ARGUMENT);
     }
     let profile = if player {

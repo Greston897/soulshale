@@ -3,6 +3,7 @@
 //! `ResourceOrIdArgument`, `SlotsArgument`, `ParticleArgument`, ...). Block and item arguments
 //! live in [`crate::block_arg`] and [`crate::item_arg`].
 
+use soulshale_data::registry::{MINECRAFT, qualify};
 use soulshale_nbt::Tag;
 use soulshale_protocol::text::{Component, Style};
 
@@ -339,11 +340,7 @@ fn parse_resource_selector(
     registry: &'static str,
 ) -> Result<ArgValue, CommandError> {
     let raw = r.read_while(|c| allowed_in_identifier(c) || c == '*' || c == '?');
-    let pattern = if raw.contains(':') {
-        raw.to_owned()
-    } else {
-        format!("minecraft:{raw}")
-    };
+    let pattern = qualify(raw).into_owned();
     let any = ctx
         .source
         .registry_entries(registry)
@@ -601,11 +598,8 @@ pub fn criteria_exists(name: &str) -> bool {
 
 /// `Identifier.bySeparator(s, '.')`.
 fn by_separator(s: &str) -> Option<String> {
-    let raw = match s.split_once('.') {
-        Some((ns, path)) => format!("{ns}:{path}"),
-        None => format!("minecraft:{s}"),
-    };
-    crate::values::normalize_identifier(&raw)
+    let (ns, path) = s.split_once('.').unwrap_or((MINECRAFT, s));
+    crate::values::normalize_identifier(&format!("{ns}:{path}"))
 }
 
 /// `Stat.buildName` of every stat and the custom criteria, for suggestions.
@@ -738,21 +732,12 @@ fn suggest_registry(
 ) {
     if tags {
         let tags = ctx.source.registry_tags(registry);
-        let ids: Vec<String> = tags.iter().map(|t| full_id(t)).collect();
+        let ids: Vec<String> = tags.iter().map(|t| qualify(t).into_owned()).collect();
         b.suggest_resources(ids.iter().map(String::as_str), "#");
     }
     if elements {
         let entries = ctx.source.registry_entries(registry);
         b.suggest_resource_ids(entries.iter().map(String::as_str));
-    }
-}
-
-/// An identifier with its namespace.
-pub(crate) fn full_id(id: &str) -> String {
-    if id.contains(':') {
-        id.to_owned()
-    } else {
-        format!("minecraft:{id}")
     }
 }
 

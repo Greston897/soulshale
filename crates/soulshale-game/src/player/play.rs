@@ -187,22 +187,30 @@ impl GameData {
     /// order; unknown entries give none.
     pub fn holder_set(&self, registry: &str, entry: &str) -> Vec<u32> {
         use soulshale_protocol::components_nbt::RegistryNames;
-        if let Some(tag) = entry.strip_prefix('#') {
-            return self
-                .registry_tags
-                .get(registry)
-                .and_then(|tags| tags.get(tag))
-                .cloned()
-                .unwrap_or_default();
-        }
+        let entry = match soulshale_data::registry::HolderSetRef::parse(entry) {
+            soulshale_data::registry::HolderSetRef::Tag(tag) => {
+                return self
+                    .registry_tags
+                    .get(registry)
+                    .and_then(|tags| tags.get(&*tag))
+                    .cloned()
+                    .unwrap_or_default();
+            }
+            soulshale_data::registry::HolderSetRef::Id(id) => id,
+        };
         if registry == "minecraft:enchantment" {
-            return self.enchantments.get(entry).copied().into_iter().collect();
+            return self
+                .enchantments
+                .get(&*entry)
+                .copied()
+                .into_iter()
+                .collect();
         }
         if let Some(r) = soulshale_data::registry::Registry::by_name(registry) {
-            return r.id(entry).map(u32::from).into_iter().collect();
+            return r.id(&entry).map(u32::from).into_iter().collect();
         }
         soulshale_protocol::item::InstalledRegistries
-            .entry_id(registry, entry)
+            .entry_id(registry, &entry)
             .and_then(|id| u32::try_from(id).ok())
             .into_iter()
             .collect()

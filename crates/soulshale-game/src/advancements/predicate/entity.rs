@@ -3,12 +3,13 @@
 use super::{
     Bounds, DistancePredicate, EntityPart, EntityView, IdSet, ItemPredicate, LocationPredicate,
     MobEffectsPredicate, PlayerFacts, Res, SubPredicate, World, lenient_nbt, normalized_component,
-    object, qualify, string, want_entity_nbt,
+    object, string, want_entity_nbt,
 };
 use crate::stats::{Stat, StatType};
 use serde_json::{Map, Value};
 use soulshale_base::Vec3;
 use soulshale_config::GameMode;
+use soulshale_data::registry::qualify;
 
 /// A slot of `SlotRange`s an entity has.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -180,7 +181,7 @@ impl EntityPredicate {
     pub fn parse(v: &Value) -> Res<EntityPredicate> {
         let mut parts = Vec::new();
         for (key, value) in object(v)? {
-            parts.push(match qualify(key).as_str() {
+            parts.push(match &*qualify(key) {
                 "minecraft:entity_type" => EntityPart::Type(IdSet::parse(value)?),
                 "minecraft:location" => EntityPart::Location(LocationPredicate::parse(value)?),
                 "minecraft:stepping_on" => EntityPart::SteppingOn(LocationPredicate::parse(value)?),
@@ -305,11 +306,11 @@ impl EntityPredicate {
         want_entity_nbt();
         let mut out = Vec::new();
         for (k, v) in object(value)? {
-            let name = qualify(k);
+            let name = qualify(k).into_owned();
             let expected = match v {
                 // Registry holders (variants) by id.
                 Value::String(s) if name.contains('/') => {
-                    Some(soulshale_nbt::Tag::String(qualify(s)))
+                    Some(soulshale_nbt::Tag::String(qualify(s).into_owned()))
                 }
                 other => normalized_component(&name, &crate::item_nbt::json_to_nbt(other)),
             };
@@ -385,8 +386,8 @@ impl EntityPredicate {
             let s = object(s)?;
             let kind = StatType::by_name(&qualify(string(s.get("type").ok_or("stat type")?)?))
                 .ok_or("unknown stat type")?;
-            let name = qualify(string(s.get("stat").ok_or("stat")?)?);
-            let value = kind.registry().id(&name).ok_or("unknown stat")?;
+            let name = string(s.get("stat").ok_or("stat")?)?;
+            let value = kind.registry().id(name).ok_or("unknown stat")?;
             stats.push((Stat { kind, value }, Bounds::field(s, "value")?));
         }
         let bool_map = |key: &str| -> Res<Vec<(String, bool)>> {
@@ -404,7 +405,7 @@ impl EntityPredicate {
         };
         let recipes = bool_map("recipes")?
             .into_iter()
-            .map(|(k, b)| (qualify(&k), b))
+            .map(|(k, b)| (qualify(&k).into_owned(), b))
             .collect();
         let mut advancements = Vec::new();
         for (id, check) in o
@@ -428,7 +429,7 @@ impl EntityPredicate {
                 ),
                 other => return Err(format!("bad advancement predicate {other}")),
             };
-            advancements.push((qualify(id), check));
+            advancements.push((qualify(id).into_owned(), check));
         }
         let food = o
             .get("food")

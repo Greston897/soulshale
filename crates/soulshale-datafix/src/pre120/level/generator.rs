@@ -1,6 +1,7 @@
 //! The generator options of `level.dat` before 1.13: the flat world string of numeric block ids
 //! to 1.13 names (1451.5) and to a compound (1506).
 
+use soulshale_data::registry::qualify;
 use soulshale_nbt::{Compound, List, Tag};
 
 use super::super::{Fix, Refusal, tables};
@@ -72,7 +73,7 @@ fn flat_layer(layer: &str, version: i32) -> Result<String, Refusal> {
         ))
     };
     let id = if version == 3 {
-        i32::from(tables::legacy_block_id(&format!("minecraft:{name}")).ok_or_else(refuse)?)
+        i32::from(tables::legacy_block_id(&qualify(name)).ok_or_else(refuse)?)
     } else {
         name.parse::<i32>().map_err(|_| refuse())?
     };

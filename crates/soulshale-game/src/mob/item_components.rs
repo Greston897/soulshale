@@ -118,7 +118,7 @@ fn set(m: &mut MobData, name: &str, cid: u16, wire: &[u8]) {
     let index = |names: &[&str]| {
         use soulshale_protocol::components::Registries;
         let installed = soulshale_protocol::item::InstalledRegistries
-            .size(&format!("minecraft:{registry}"))
+            .size(&soulshale_data::registry::qualify(&registry))
             .filter(|n| *n > 0);
         match installed {
             Some(n) => usize::try_from(id).ok().filter(|i| *i < n).map(|_| id),
@@ -207,9 +207,9 @@ fn set(m: &mut MobData, name: &str, cid: u16, wire: &[u8]) {
         }
         // `setVillagerData(getVillagerData().withType(variant))`, `setVillagerDataFinalized`.
         "villager/variant" => {
-            let Some(ty) = entry_name(cid, wire).and_then(|n| {
-                soulshale_data::registry::VILLAGER_TYPE.id(&format!("minecraft:{n}"))
-            }) else {
+            let Some(ty) =
+                entry_name(cid, wire).and_then(|n| soulshale_data::registry::VILLAGER_TYPE.id(&n))
+            else {
                 return;
             };
             if m.kind == Kind::ZombieVillager {

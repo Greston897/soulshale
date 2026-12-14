@@ -387,7 +387,7 @@ fn set_post_effects(ents: &mut Entities, entity: u128, spec: &ActionSpec) -> Res
     let keys: Vec<String> = data(spec)?
         .split(',')
         .filter(|k| !k.is_empty())
-        .map(|k| super::player_props::qualified(k).into_owned())
+        .map(|k| soulshale_data::registry::qualify(k).into_owned())
         .collect();
     let id = any_entity(ents, entity)?;
     let p = ents.player_mut(id).ok_or(status::INVALID_ARGUMENT)?;

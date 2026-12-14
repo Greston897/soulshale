@@ -19,34 +19,9 @@ pub struct Registry {
     pub sorted: &'static [u16],
 }
 
-/// The namespace and path of `name` as `Identifier.parse` splits it: the namespace defaults
-/// to `minecraft` when there is no `:` or nothing before it.
-pub fn split_identifier(name: &str) -> (&str, &str) {
-    match name.split_once(':') {
-        Some((namespace, path)) if !namespace.is_empty() => (namespace, path),
-        Some((_, path)) => ("minecraft", path),
-        None => ("minecraft", name),
-    }
-}
-
-/// `name` as a full identifier (`namespace:path`, [`split_identifier`]); borrowed when it
-/// already is one.
-pub fn qualify(name: &str) -> std::borrow::Cow<'_, str> {
-    match split_identifier(name) {
-        (namespace, path) if namespace.len() + 1 + path.len() == name.len() => name.into(),
-        (namespace, path) => format!("{namespace}:{path}").into(),
-    }
-}
-
-/// `true` if `name` read as an identifier ([`split_identifier`]) is the full name `full`
-/// (`namespace:path`).
-pub fn is_identifier(full: &str, name: &str) -> bool {
-    let (namespace, path) = split_identifier(name);
-    full.len() == namespace.len() + 1 + path.len()
-        && full.starts_with(namespace)
-        && full[namespace.len()..].starts_with(':')
-        && full.ends_with(path)
-}
+pub use crate::ident::{
+    HolderSetRef, MINECRAFT, is_identifier, qualify, qualify_entry, split_identifier,
+};
 
 impl Registry {
     /// Protocol id of `name`, read as a Vanilla identifier (`Identifier.parse`): without a

@@ -510,7 +510,7 @@ pub fn save(m: &MobData, out: &mut Compound) {
             .get(usize::try_from(m.variant).unwrap_or(3))
             .copied()
             .unwrap_or("pale");
-        format!("minecraft:{v}")
+        soulshale_data::registry::qualify(v).into_owned()
     });
     out.insert("variant", v);
     crate::mob::common::save_anger(m, out);
@@ -520,7 +520,7 @@ pub fn save(m: &MobData, out: &mut Compound) {
             .get(usize::from(sound))
             .copied()
             .unwrap_or("classic");
-        format!("minecraft:{sv}")
+        soulshale_data::registry::qualify(sv).into_owned()
     });
     out.insert("sound_variant", sv);
 }

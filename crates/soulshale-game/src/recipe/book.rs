@@ -384,7 +384,7 @@ impl Book {
     /// up in it. `groups`: the group of each display.
     fn sort(&mut self, groups: Vec<Option<Box<str>>>) {
         let key = |id: &str| {
-            let (namespace, path) = id.split_once(':').unwrap_or(("minecraft", id));
+            let (namespace, path) = soulshale_data::registry::split_identifier(id);
             (path.to_owned(), namespace.to_owned())
         };
         let mut order: Vec<(usize, BookEntry, Option<Box<str>>)> =

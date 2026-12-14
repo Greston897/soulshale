@@ -13,6 +13,7 @@ use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU8, AtomicU32, AtomicUsize,
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 use serde_json::Value;
+use soulshale_data::registry::{HolderSetRef, qualify};
 use soulshale_datapack::LoadedPacks;
 
 use crate::WorldId;
@@ -460,20 +461,20 @@ fn environment_facts(
     facts.can_start_raid = flag("minecraft:gameplay/can_start_raid", true);
     facts.piglins_zombify = flag("minecraft:gameplay/piglins_zombify", true);
     let mut timelines = DimensionTimelines::default();
-    let mut add = |id: &str| match &*soulshale_data::registry::qualify(id) {
+    let mut add = |id: &str| match &*qualify(id) {
         "minecraft:day" => timelines.day = true,
         "minecraft:moon" => timelines.moon = true,
         "minecraft:early_game" => timelines.early_game = true,
         _ => {}
     };
-    let mut entry = |s: &str| match s.strip_prefix('#') {
-        Some(tag) => packs
+    let mut entry = |s: &str| match HolderSetRef::parse(s) {
+        HolderSetRef::Tag(tag) => packs
             .and_then(|p| p.tags("minecraft:timeline"))
-            .and_then(|t| t.get(&*soulshale_data::registry::qualify(tag)))
+            .and_then(|t| t.get(&*tag))
             .into_iter()
             .flatten()
             .for_each(|id| add(id)),
-        None => add(s),
+        HolderSetRef::Id(id) => add(&id),
     };
     match field("timelines") {
         Some(Value::String(s)) => entry(s),

@@ -1,11 +1,11 @@
 //! Conversion of component values from NBT to the wire.
 
 use super::{
-    Conv, F, M, PROPERTY, S, SKIN_PATCH, compound, double, elements, float, int, long, normalize,
-    pack_pos, rgb, schema, snbt_or_compound, string, type_by_name, type_name, uuid, write_bool,
-    write_tag,
+    Conv, F, M, PROPERTY, S, SKIN_PATCH, compound, double, elements, float, int, long, pack_pos,
+    rgb, schema, snbt_or_compound, string, type_by_name, type_name, uuid, write_bool, write_tag,
 };
 use crate::codec::{Error, Result, write_len, write_str, write_varint};
+use soulshale_data::registry::{HolderSetRef, qualify};
 use soulshale_nbt::{Compound, List, Tag};
 use uuid::uuid_from_tag;
 
@@ -36,7 +36,7 @@ impl Conv<'_> {
             S::Bool => write_bool(out, long(tag)? != 0),
             S::UByte => write_varint(out, i32::from(long(tag)?.to_le_bytes()[0])),
             S::Str => write_str(out, string(tag)?),
-            S::Id => write_str(out, &normalize(string(tag)?)),
+            S::Id => write_str(out, &qualify(string(tag)?)),
             S::Tag => write_tag(tag, out)?,
             // Vanilla holds the decoded component and writes it back in its own form; a tag
             // the codec rejects is kept as it is.
@@ -189,10 +189,10 @@ impl Conv<'_> {
         out: &mut Vec<u8>,
     ) -> Result<()> {
         if let Tag::String(s) = tag
-            && let Some(tag_id) = s.strip_prefix('#')
+            && let HolderSetRef::Tag(tag_id) = HolderSetRef::parse(s)
         {
             write_varint(out, 0);
-            write_str(out, &normalize(tag_id));
+            write_str(out, &tag_id);
             return Ok(());
         }
         let items = match tag {
@@ -256,7 +256,7 @@ impl Conv<'_> {
         let c = compound(tag)?;
         let ty = string(c.get("type").ok_or(Error::Invalid("missing type"))?)?;
         let ty = match registry {
-            Some(_) => normalize(ty),
+            Some(_) => qualify(ty).into_owned(),
             None => ty.to_owned(),
         };
         let index = cases
@@ -297,7 +297,7 @@ impl Conv<'_> {
         let c = compound(tag)?;
         write_len(out, c.len());
         for (key, value) in c.iter() {
-            let key = normalize(key);
+            let key = qualify(key);
             if let Ok(id) = self.entry_id("minecraft:data_component_predicate_type", &key) {
                 write_bool(out, true);
                 write_len(out, id);

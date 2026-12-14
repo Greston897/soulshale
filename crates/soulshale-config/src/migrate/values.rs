@@ -35,13 +35,7 @@ pub(super) fn convert(value: &Yaml, conv: Conv) -> Result<Option<toml::Value>, S
         Ok(Some(T::Array(
             items
                 .iter()
-                .map(|b| {
-                    T::String(if b.contains(':') {
-                        b.clone()
-                    } else {
-                        format!("minecraft:{b}")
-                    })
-                })
+                .map(|b| T::String(soulshale_data::ident::qualify(b).into_owned()))
                 .collect(),
         )))
     } else {

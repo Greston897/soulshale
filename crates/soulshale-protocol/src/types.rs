@@ -21,7 +21,7 @@ pub struct Identifier(String);
 impl Identifier {
     /// Parses and validates `namespace:path` (namespace defaults to `minecraft`).
     pub fn new(s: &str) -> Result<Self> {
-        let (ns, path) = s.split_once(':').unwrap_or(("minecraft", s));
+        let (ns, path) = soulshale_data::registry::split_identifier(s);
         let ns_ok = ns
             .bytes()
             .all(|b| matches!(b, b'a'..=b'z' | b'0'..=b'9' | b'_' | b'.' | b'-'));
@@ -36,7 +36,7 @@ impl Identifier {
 
     /// An identifier from trusted static text in `namespace:path` form.
     pub fn vanilla(path: &str) -> Self {
-        Self(format!("minecraft:{path}"))
+        Self(soulshale_data::registry::qualify(path).into_owned())
     }
 
     /// The full `namespace:path` text.

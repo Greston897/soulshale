@@ -153,14 +153,7 @@ pub fn apply_stack_entity_data(ents: &mut Entities, id: EntityId, stack: &ItemSt
         return;
     };
     let same = match data.remove("id") {
-        Some(Tag::String(t)) => {
-            let t = if t.contains(':') {
-                t
-            } else {
-                format!("minecraft:{t}")
-            };
-            t == kind.name()
-        }
+        Some(Tag::String(t)) => soulshale_data::registry::is_identifier(kind.name(), &t),
         _ => false,
     };
     let op_only = crate::mob::animal::only_op_can_set_nbt(kind);

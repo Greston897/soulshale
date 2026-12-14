@@ -19,6 +19,7 @@ use std::sync::Arc;
 
 use serde_json::Value;
 use soulshale_base::{Aabb, BlockPos};
+use soulshale_data::registry::qualify;
 
 use soulshale_game::block::technical::test_instance::{self, Action, BlockBox, TestShape, action};
 use soulshale_game::level::Level;
@@ -232,17 +233,9 @@ impl Registry {
     }
 }
 
-fn qualify(id: &str) -> String {
-    if id.contains(':') {
-        id.to_owned()
-    } else {
-        format!("minecraft:{id}")
-    }
-}
-
 fn parse_env_ref(v: &Value) -> Option<EnvRef> {
     match v {
-        Value::String(id) => Some(EnvRef::Id(qualify(id))),
+        Value::String(id) => Some(EnvRef::Id(qualify(id).into_owned())),
         Value::Object(_) => parse_env(v).map(|d| EnvRef::Inline(Box::new(d))),
         _ => None,
     }
@@ -250,8 +243,12 @@ fn parse_env_ref(v: &Value) -> Option<EnvRef> {
 
 fn parse_env(v: &Value) -> Option<EnvDef> {
     let kind = qualify(v.get("type")?.as_str()?);
-    let string = |name: &str| v.get(name).and_then(Value::as_str).map(qualify);
-    Some(match kind.as_str() {
+    let string = |name: &str| {
+        v.get(name)
+            .and_then(Value::as_str)
+            .map(|s| qualify(s).into_owned())
+    };
+    Some(match &*kind {
         "minecraft:all_of" => EnvDef::AllOf(
             v.get("definitions")?
                 .as_array()?
@@ -286,7 +283,7 @@ fn parse_env(v: &Value) -> Option<EnvDef> {
                         Value::Number(n) => i32::try_from(n.as_i64()?).ok()?,
                         _ => return None,
                     };
-                    Some((qualify(k), value))
+                    Some((qualify(k).into_owned(), value))
                 })
                 .collect::<Option<Vec<_>>>()?,
         ),
@@ -303,8 +300,8 @@ fn parse_env(v: &Value) -> Option<EnvDef> {
 
 fn parse_test(id: &str, v: &Value) -> Option<TestDef> {
     let kind = qualify(v.get("type")?.as_str()?);
-    let function = match kind.as_str() {
-        "minecraft:function" => Some(qualify(v.get("function")?.as_str()?)),
+    let function = match &*kind {
+        "minecraft:function" => Some(qualify(v.get("function")?.as_str()?).into_owned()),
         "minecraft:block_based" => None,
         _ => return None,
     };
@@ -320,11 +317,11 @@ fn parse_test(id: &str, v: &Value) -> Option<TestDef> {
         id: id.to_owned(),
         function,
         environment: parse_env_ref(v.get("environment")?)?,
-        dimension: v
-            .get("dimension")
-            .and_then(Value::as_str)
-            .map_or_else(|| "minecraft:overworld".to_owned(), qualify),
-        structure: qualify(v.get("structure")?.as_str()?),
+        dimension: v.get("dimension").and_then(Value::as_str).map_or_else(
+            || "minecraft:overworld".to_owned(),
+            |d| qualify(d).into_owned(),
+        ),
+        structure: qualify(v.get("structure")?.as_str()?).into_owned(),
         max_ticks: positive(int("max_ticks", None)?)?,
         setup_ticks: int("setup_ticks", Some(0)).filter(|n| *n >= 0)?,
         required: bool("required", true),

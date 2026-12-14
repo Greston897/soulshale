@@ -125,7 +125,7 @@ fn is_empty_list(value: &[u8]) -> bool {
 
 /// `Identifier` syntax (namespace and path characters).
 fn valid_identifier(s: &str) -> bool {
-    let (ns, path) = s.split_once(':').unwrap_or(("minecraft", s));
+    let (ns, path) = soulshale_data::registry::split_identifier(s);
     !path.is_empty()
         && ns
             .bytes()

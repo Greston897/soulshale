@@ -16,6 +16,7 @@ use serde_json::Value;
 use soulshale_base::random::{LegacyRandom, RandomSource};
 use soulshale_base::{BlockPos, Direction, Vec3};
 use soulshale_data::block::{BlockId, BlockState};
+use soulshale_data::registry::{HolderSetRef, qualify, qualify_entry};
 use soulshale_world::entity::EntityId;
 use soulshale_worldgen::anchor::{VerticalAnchor, WorldGenerationContext};
 use soulshale_worldgen::carver::providers::IntProvider;
@@ -41,27 +42,14 @@ fn kind_of(o: &serde_json::Map<String, Value>) -> &str {
         .trim_start_matches("minecraft:")
 }
 
-pub(crate) fn qualify(id: &str) -> String {
-    if id.contains(':') {
-        id.to_owned()
-    } else {
-        format!("minecraft:{id}")
-    }
-}
-
-/// A holder set entry (`"id"` or `"#tag"`) with its namespace (`minecraft` by default).
-pub(crate) fn qualify_entry(entry: &str) -> String {
-    match entry.strip_prefix('#') {
-        Some(tag) => format!("#{}", qualify(tag)),
-        None => qualify(entry),
-    }
-}
-
 /// A holder set (`"ns:id"`, `"#ns:tag"` or a list of ids) as its entries.
 pub(crate) fn holder_entries(v: &Value) -> Option<Vec<String>> {
     match v {
-        Value::String(s) => Some(vec![qualify_entry(s)]),
-        Value::Array(a) => a.iter().map(|e| e.as_str().map(qualify)).collect(),
+        Value::String(s) => Some(vec![qualify_entry(s).into_owned()]),
+        Value::Array(a) => a
+            .iter()
+            .map(|e| e.as_str().map(|s| qualify(s).into_owned()))
+            .collect(),
         _ => None,
     }
 }
@@ -143,9 +131,9 @@ impl Entry {
     fn parse_blocks(v: &Value) -> Option<Vec<Entry>> {
         holder_entries(v)?
             .into_iter()
-            .map(|e| match e.strip_prefix('#') {
-                Some(tag) => Some(Entry::Tag(qualify(tag))),
-                None => BlockId::by_name(&e).map(|b| Entry::Id(b.0)),
+            .map(|e| match HolderSetRef::parse(&e) {
+                HolderSetRef::Tag(tag) => Some(Entry::Tag(tag.into_owned())),
+                HolderSetRef::Id(id) => BlockId::by_name(&id).map(|b| Entry::Id(b.0)),
             })
             .collect()
     }
@@ -153,9 +141,9 @@ impl Entry {
     fn parse_fluids(v: &Value) -> Option<Vec<Entry>> {
         holder_entries(v)?
             .into_iter()
-            .map(|e| match e.strip_prefix('#') {
-                Some(tag) => Some(Entry::Tag(qualify(tag))),
-                None => soulshale_data::registry::FLUID.id(&e).map(Entry::Id),
+            .map(|e| match HolderSetRef::parse(&e) {
+                HolderSetRef::Tag(tag) => Some(Entry::Tag(tag.into_owned())),
+                HolderSetRef::Id(id) => soulshale_data::registry::FLUID.id(&id).map(Entry::Id),
             })
             .collect()
     }
@@ -238,7 +226,7 @@ impl BlockTest {
             }
             "matching_block_tag" => BlockTest::MatchingBlocks(
                 off()?,
-                vec![Entry::Tag(qualify(o.get("tag")?.as_str()?))],
+                vec![Entry::Tag(qualify(o.get("tag")?.as_str()?).into_owned())],
             ),
             "matching_fluids" => {
                 BlockTest::MatchingFluids(off()?, Entry::parse_fluids(o.get("fluids")?)?)
@@ -321,9 +309,11 @@ impl BlockTest {
                 let id = soulshale_protocol::item::InstalledRegistries
                     .entry_id(BIOME, &name)
                     .and_then(|id| u32::try_from(id).ok());
-                entries.iter().any(|e| match e.strip_prefix('#') {
-                    Some(_) => id.is_some_and(|id| d.holder_set(BIOME, e).contains(&id)),
-                    None => *e == name,
+                entries.iter().any(|e| match HolderSetRef::parse(e) {
+                    HolderSetRef::Tag(_) => {
+                        id.is_some_and(|id| d.holder_set(BIOME, e).contains(&id))
+                    }
+                    HolderSetRef::Id(entry) => *entry == *name,
                 })
             }
             BlockTest::HeightRange(min, max) => {
@@ -571,7 +561,7 @@ impl BlockChange {
             game_event: o
                 .get("trigger_game_event")
                 .and_then(Value::as_str)
-                .map(qualify),
+                .map(|s| qualify(s).into_owned()),
         })
     }
 }
@@ -677,8 +667,8 @@ impl Explode {
                 .collect::<Option<Vec<_>>>()?,
         };
         let sound = match o.get("sound")? {
-            Value::String(s) => qualify(s),
-            Value::Object(s) => qualify(s.get("sound_id")?.as_str()?),
+            Value::String(s) => qualify(s).into_owned(),
+            Value::Object(s) => qualify(s.get("sound_id")?.as_str()?).into_owned(),
             _ => return None,
         };
         Some(Explode {
@@ -686,7 +676,10 @@ impl Explode {
                 .get("attribute_to_user")
                 .and_then(Value::as_bool)
                 .unwrap_or(false),
-            damage_type: o.get("damage_type").and_then(Value::as_str).map(qualify),
+            damage_type: o
+                .get("damage_type")
+                .and_then(Value::as_str)
+                .map(|s| qualify(s).into_owned()),
             knockback: match o.get("knockback_multiplier") {
                 None => None,
                 Some(v) => Some(LevelBased::parse(v)?),
@@ -864,9 +857,11 @@ impl WorldEffect {
                 game_event: o
                     .get("trigger_game_event")
                     .and_then(Value::as_str)
-                    .map(qualify),
+                    .map(|s| qualify(s).into_owned()),
             }),
-            "run_function" => WorldEffect::RunFunction(qualify(o.get("function")?.as_str()?)),
+            "run_function" => {
+                WorldEffect::RunFunction(qualify(o.get("function")?.as_str()?).into_owned())
+            }
             "summon_entity" => WorldEffect::Summon(Summon {
                 entities: holder_entries(o.get("entity")?)?,
                 join_team: o.get("join_team").and_then(Value::as_bool).unwrap_or(false),

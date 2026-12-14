@@ -11,7 +11,7 @@ use soulshale_command::error::CommandError;
 
 use soulshale_command::{Arg as ErrArg, Args, GameValue, ItemArg};
 use soulshale_data::entity::ids as entity_ids;
-use soulshale_data::registry::{DATA_COMPONENT_TYPE, ITEM};
+use soulshale_data::registry::{DATA_COMPONENT_TYPE, ITEM, qualify};
 use soulshale_game::entities::Entities;
 use soulshale_game::item::{self, ItemStack};
 use soulshale_game::level::Level;
@@ -121,14 +121,6 @@ pub fn item_display(stack: &ItemStack, components: Option<&Compound>) -> Compone
     )
 }
 
-fn qualify(id: &str) -> String {
-    if id.contains(':') {
-        id.to_owned()
-    } else {
-        format!("minecraft:{id}")
-    }
-}
-
 /// The wire value of a component written in an item argument (`ItemParser.readComponent`: the
 /// persistent codec of the component type, see [`components_nbt::from_nbt`]), or the codec's
 /// message. Text components are normalised like Vanilla re-encodes them; the ranges of the
@@ -203,7 +195,7 @@ pub fn encode_component(
                 let key = qualify(enchantment);
                 let id = game
                     .enchantments
-                    .get(&key)
+                    .get(&*key)
                     .and_then(|id| i32::try_from(*id).ok())
                     .ok_or_else(|| {
                         missed(format!(

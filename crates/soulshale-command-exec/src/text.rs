@@ -4,6 +4,7 @@
 use soulshale_command::error::CommandError;
 use soulshale_command::reader::StringReader;
 use soulshale_command::selector::SelectorParser;
+use soulshale_data::registry::qualify;
 use soulshale_game::scoreboard::NumberFormat;
 use soulshale_nbt::Tag;
 use soulshale_protocol::text::{Arg, Component, Content, HoverEvent, NbtSource, Style};
@@ -220,13 +221,10 @@ impl Context<'_, '_> {
         };
         let roots: Vec<Tag> = match source {
             NbtSource::Storage(id) => {
-                let id = if id.contains(':') {
-                    id.clone()
-                } else {
-                    format!("minecraft:{id}")
-                };
                 let storage = self.env.global.systems.game.storage();
-                vec![Tag::Compound(storage.get(&id).cloned().unwrap_or_default())]
+                vec![Tag::Compound(
+                    storage.get(&qualify(id)).cloned().unwrap_or_default(),
+                )]
             }
             NbtSource::Entity(pattern) => self
                 .select(pattern)?

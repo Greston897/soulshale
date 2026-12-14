@@ -67,11 +67,7 @@ fn allowed_in_identifier(c: char) -> bool {
 
 /// Validates `namespace:path` like `Identifier.parse` and returns the full form.
 pub fn normalize_identifier(raw: &str) -> Option<String> {
-    let (ns, path) = match raw.split_once(':') {
-        Some(("", path)) => ("minecraft", path),
-        Some((ns, path)) => (ns, path),
-        None => ("minecraft", raw),
-    };
+    let (ns, path) = soulshale_data::registry::split_identifier(raw);
     let ns_ok = ns
         .chars()
         .all(|c| c.is_ascii_digit() || c.is_ascii_lowercase() || matches!(c, '_' | '.' | '-'));

@@ -101,7 +101,7 @@ impl JigsawBlockInfo {
         let empty = Compound::new();
         let nbt = info.nbt.unwrap_or(&empty);
         let string = |name: &str, default: &str| match nbt.get(name) {
-            Some(Tag::String(s)) => crate::blocks::qualify(s),
+            Some(Tag::String(s)) => soulshale_data::registry::qualify(s).into_owned(),
             _ => default.to_owned(),
         };
         let int = |name: &str| match nbt.get(name) {
@@ -470,7 +470,7 @@ fn read_block_state(tag: &Compound) -> BlockState {
     let Some(block) = tag
         .get("id")
         .and_then(Tag::as_str)
-        .and_then(|name| BlockId::by_name(&crate::blocks::qualify(name)))
+        .and_then(BlockId::by_name)
     else {
         return BlockState::AIR;
     };

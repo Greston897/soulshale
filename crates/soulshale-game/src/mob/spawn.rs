@@ -16,6 +16,7 @@ use std::sync::{Arc, OnceLock};
 
 use soulshale_chunk::HeightmapKind;
 use soulshale_data::entity::EntityTypeId;
+use soulshale_data::registry::qualify;
 use soulshale_world::entity::EntityId;
 
 use super::fam::{ExtraMob, GroupData, SpawnReason};
@@ -211,13 +212,8 @@ pub struct BiomeSpawns {
 impl BiomeSpawns {
     /// `biome.is(tag)`, with or without the `minecraft:` namespace.
     pub fn is(&self, tag: &str) -> bool {
-        let tag = tag.strip_prefix('#').unwrap_or(tag);
-        if tag.contains(':') {
-            self.tags.binary_search_by(|t| (**t).cmp(tag)).is_ok()
-        } else {
-            let full = format!("minecraft:{tag}");
-            self.tags.binary_search_by(|t| (**t).cmp(&*full)).is_ok()
-        }
+        let tag = qualify(tag.strip_prefix('#').unwrap_or(tag));
+        self.tags.binary_search_by(|t| (**t).cmp(&*tag)).is_ok()
     }
 
     /// The spawn cost of an entity type (`getMobSpawnCost`).

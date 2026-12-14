@@ -1833,6 +1833,7 @@ name = "soulshale-config"
 version = "0.1.0-beta.33"
 dependencies = [
  "log",
+ "soulshale-data",
  "soulshale-platform",
  "toml",
  "toml_edit",

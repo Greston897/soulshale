@@ -18,7 +18,8 @@ use super::condition::{BiomeSet, CondId, Condition};
 use super::rule::{OreVein, Rule, RuleId};
 use crate::Error;
 use crate::anchor::{VerticalAnchor, codec_int};
-use crate::blocks::{parse_block_state, qualify};
+use crate::blocks::parse_block_state;
+use soulshale_data::registry::{HolderSetRef, qualify};
 
 /// The `worldgen/material_rule` registry.
 const RULE_REGISTRY: &str = "minecraft:worldgen/material_rule";
@@ -170,7 +171,7 @@ impl Parser<'_> {
                 Condition::Biome(self.out.biome_sets.len() as u32 - 1)
             }
             "minecraft:noise_threshold" => {
-                let id = qualify(string(json, "noise")?);
+                let id = qualify(string(json, "noise")?).into_owned();
                 if self
                     .packs
                     .registry(NOISE_REGISTRY)
@@ -200,7 +201,7 @@ impl Parser<'_> {
             "minecraft:vertical_gradient" => {
                 self.out
                     .random_names
-                    .push(qualify(string(json, "random_name")?));
+                    .push(qualify(string(json, "random_name")?).into_owned());
                 Condition::VerticalGradient {
                     random: self.out.random_names.len() as u32 - 1,
                     true_at_and_below: VerticalAnchor::parse(field(json, "true_at_and_below")?)?,
@@ -253,7 +254,7 @@ impl Parser<'_> {
         id: &str,
         parse: fn(&mut Self, &Value) -> Result<T, Error>,
     ) -> Result<T, Error> {
-        let id = qualify(id);
+        let id = qualify(id).into_owned();
         if self.references.contains(&id) || self.references.len() >= MAX_DEPTH {
             return Err(Error::new(format!("{registry}: reference cycle at {id}")));
         }
@@ -281,17 +282,18 @@ impl Parser<'_> {
             Ok(())
         };
         match json {
-            Value::String(tag) if tag.starts_with('#') => {
-                let tag = qualify(&tag[1..]);
-                let entries = self
-                    .packs
-                    .tags(BIOME_REGISTRY)
-                    .and_then(|tags| tags.get(&tag));
-                for name in entries.into_iter().flatten() {
-                    add(name)?;
+            Value::String(name) => match HolderSetRef::parse(name) {
+                HolderSetRef::Tag(tag) => {
+                    let entries = self
+                        .packs
+                        .tags(BIOME_REGISTRY)
+                        .and_then(|tags| tags.get(&*tag));
+                    for name in entries.into_iter().flatten() {
+                        add(name)?;
+                    }
                 }
-            }
-            Value::String(name) => add(name)?,
+                HolderSetRef::Id(_) => add(name)?,
+            },
             Value::Array(names) => {
                 for name in names {
                     add(name
@@ -311,7 +313,7 @@ fn field<'v>(json: &'v Value, name: &str) -> Result<&'v Value, Error> {
 }
 
 fn type_of(json: &Value) -> Result<String, Error> {
-    Ok(qualify(string(json, "type")?))
+    Ok(qualify(string(json, "type")?).into_owned())
 }
 
 fn string<'v>(json: &'v Value, name: &str) -> Result<&'v str, Error> {

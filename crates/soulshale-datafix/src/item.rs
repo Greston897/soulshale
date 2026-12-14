@@ -6,6 +6,7 @@
     reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
 )]
 
+use soulshale_data::registry::qualify;
 use soulshale_nbt::{Compound, Tag};
 
 use super::tables::{ITEM_TO_BLOCK_ENTITY, ITEM_TO_ENTITY, MODIFIER_IDS};
@@ -417,7 +418,7 @@ pub(super) fn attribute_prefix(id: &str) -> Option<String> {
             namespaced
                 .strip_prefix("minecraft:")
                 .and_then(|path| path.strip_prefix(prefix))
-                .map(|rest| format!("minecraft:{rest}"))
+                .map(|rest| qualify(rest).into_owned())
         })
 }
 

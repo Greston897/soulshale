@@ -84,11 +84,7 @@ impl KeyPath {
             Some(rest) => {
                 let (dimension, key) = split_dimension(rest)
                     .ok_or_else(|| format!("{text}: expected worlds.<dimension>.<key>"))?;
-                let dimension = if dimension.contains(':') {
-                    dimension.to_owned()
-                } else {
-                    format!("minecraft:{dimension}")
-                };
+                let dimension = soulshale_data::ident::qualify(dimension).into_owned();
                 (Some(dimension), key)
             }
             None => (None, text),

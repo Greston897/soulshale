@@ -1448,7 +1448,7 @@ fn clone_item(block: soulshale_data::block::BlockId) -> u16 {
         "minecraft:potted_flowering_azalea_bush" => "minecraft:flowering_azalea",
         _ => match name.strip_prefix("minecraft:potted_") {
             Some(plant) => {
-                return soulshale_data::block::BlockId::by_name(&format!("minecraft:{plant}"))
+                return soulshale_data::block::BlockId::by_name(plant)
                     .map_or(u16::MAX, |b| b.info().item);
             }
             None => return own,

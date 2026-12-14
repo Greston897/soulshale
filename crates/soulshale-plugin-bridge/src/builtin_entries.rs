@@ -21,11 +21,11 @@ pub(super) fn entry(registry: &str, entry: &str) -> Option<String> {
         "minecraft:game_rule" => game_rule(entry)?,
         "minecraft:mob_effect" => mob_effect(entry)?,
         "minecraft:game_event" => event(entry)?,
-        "minecraft:attribute" => attribute(&qualified(entry))?,
+        "minecraft:attribute" => attribute(entry)?,
         "minecraft:point_of_interest_type" => poi_type(entry)?,
-        "minecraft:item" => item(&qualified(entry))?,
-        "minecraft:data_component_type" => component(&qualified(entry))?,
-        "minecraft:block" => block(&qualified(entry))?,
+        "minecraft:item" => item(entry)?,
+        "minecraft:data_component_type" => component(entry)?,
+        "minecraft:block" => block(entry)?,
         _ => return None,
     };
     Some(value.to_string())
@@ -73,17 +73,8 @@ fn mob_effect(name: &str) -> Option<Value> {
     }))
 }
 
-/// `name` with the namespace `minecraft` when it has none.
-fn qualified(name: &str) -> String {
-    if name.contains(':') {
-        name.to_owned()
-    } else {
-        format!("minecraft:{name}")
-    }
-}
-
 fn event(name: &str) -> Option<Value> {
-    let id = GAME_EVENT.id(&qualified(name))?;
+    let id = GAME_EVENT.id(name)?;
     Some(json!({
         "notification_radius": game_event::notification_radius(id),
         "vibration_frequency": game_event::frequency(id),

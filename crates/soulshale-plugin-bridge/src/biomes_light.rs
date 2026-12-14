@@ -53,7 +53,7 @@ pub(super) fn set_biome(w: &mut PluginWorld<'_>, area: BlockBox, biome: &str) ->
     let climate = level.climate().ok_or(status::UNSUPPORTED)?;
     let biome = climate
         .biomes
-        .id_of(&super::player_props::qualified(biome))
+        .id_of(&soulshale_data::registry::qualify(biome))
         .ok_or(status::INVALID_ARGUMENT)?;
     let corner = |[x, y, z]: [i32; 3]| BlockPos::new(x, y, z);
     soulshale_command_exec::fill_biome_box(

@@ -4,11 +4,11 @@ use super::{
     Aggregate, AttributeEntry, Binary, ComponentEdit, CopyOp, CopySource, EntityTarget,
     ExplorationMap, FloatProvider, FloatRange, Formula, Func, FuncKind, IntProvider, IntRange,
     ListOperation, NbtMerge, NbtSource, Parser, Res, ScoreTarget, StoredNumber, Unary,
-    WeightedEntries, block_id, compact_list, field, float, int, item_id, object, qualify, string,
-    type_of,
+    WeightedEntries, block_id, compact_list, field, float, int, item_id, object, string, type_of,
 };
 use serde_json::{Map, Value};
 use soulshale_data::block::{BlockId, PROPERTIES};
+use soulshale_data::registry::{HolderSetRef, qualify, qualify_entry};
 use soulshale_protocol::components::ids;
 use soulshale_protocol::item::ItemStack;
 
@@ -29,7 +29,7 @@ impl Parser<'_> {
                         .and_then(|p| p.get(key))
                         .ok_or_else(|| format!("missing parameter `{key}`"))
                 };
-                let formula = match formula.as_str() {
+                let formula = match formula.as_ref() {
                     "minecraft:ore_drops" => Formula::OreDrops,
                     "minecraft:uniform_bonus_count" => Formula::UniformBonusCount {
                         multiplier: int(param("bonusMultiplier")?)?,
@@ -54,7 +54,7 @@ impl Parser<'_> {
                 }
             }
             "minecraft:copy_state" => {
-                let block = block_id(&qualify(string(field(o, "block")?)?))?;
+                let block = block_id(string(field(o, "block")?)?)?;
                 let names = field(o, "properties")?
                     .as_array()
                     .ok_or("`properties` is not a list")?
@@ -199,7 +199,7 @@ impl Parser<'_> {
                         .ok_or_else(|| format!("unknown mob effect {name}"))?;
                     // `MobEffect.isInstantaneous`: `InstantenousMobEffect` subclasses.
                     let instantaneous = matches!(
-                        name.as_str(),
+                        name.as_ref(),
                         "minecraft:instant_health"
                             | "minecraft:instant_damage"
                             | "minecraft:saturation"
@@ -291,9 +291,7 @@ impl Parser<'_> {
                     entity,
                 }
             }
-            "minecraft:set_item" => {
-                FuncKind::SetItem(item_id(&qualify(string(field(o, "item")?)?))?)
-            }
+            "minecraft:set_item" => FuncKind::SetItem(item_id(string(field(o, "item")?)?)?),
             "minecraft:set_attributes" => {
                 let modifiers = list(field(o, "modifiers")?)?
                     .iter()
@@ -338,7 +336,7 @@ impl Parser<'_> {
                     return Err("Only tag names supported".into());
                 }
                 let mut c = soulshale_nbt::Compound::new();
-                c.insert("loot_table", qualify(id));
+                c.insert("loot_table", qualify(id).into_owned());
                 let seed = o.get("seed").and_then(Value::as_i64).unwrap_or(0);
                 if seed != 0 {
                     c.insert("seed", soulshale_nbt::Tag::Long(seed));
@@ -458,7 +456,7 @@ impl Parser<'_> {
                         soulshale_protocol::components_nbt::type_by_name(&name)
                             .ok_or_else(|| format!("unknown component {name}"))?;
                         let shown = v.as_bool().ok_or("toggle is not a boolean")?;
-                        Ok((Box::from(name.as_str()), shown))
+                        Ok((Box::from(name.as_ref()), shown))
                     })
                     .collect::<Res<Box<[_]>>>()?;
                 component_edit(
@@ -552,7 +550,7 @@ impl Parser<'_> {
             let name = qualify(name);
             return self
                 .ints
-                .get(&name)
+                .get(&*name)
                 .map(|&i| IntProvider::Ref(i))
                 .ok_or_else(|| format!("unknown context_int_provider {name}"));
         }
@@ -686,7 +684,7 @@ impl Parser<'_> {
             let name = qualify(name);
             return self
                 .floats
-                .get(&name)
+                .get(&*name)
                 .map(|&i| FloatProvider::Ref(i))
                 .ok_or_else(|| format!("unknown context_float_provider {name}"));
         }
@@ -851,27 +849,17 @@ fn copy_custom_data_kind(o: &Map<String, Value>) -> Res<FuncKind> {
 
 /// `minecraft:exploration_map` of [`Parser::func_typed`].
 fn exploration_map_kind(o: &Map<String, Value>) -> Res<FuncKind> {
-    let with_ns = |s: &str| {
-        if s.contains(':') {
-            s.to_owned()
-        } else {
-            format!("minecraft:{s}")
-        }
-    };
     // `RegistryCodecs.holderSet(STRUCTURE)`, required: an id, a `#tag` or a list.
-    let one = |s: &str| match s.strip_prefix('#') {
-        Some(t) => format!("#{}", with_ns(t)),
-        None => with_ns(s),
-    };
+    let one = |s: &str| qualify_entry(s).into_owned();
     let destination: Vec<String> = match o.get("destination") {
         Some(Value::String(s)) => vec![one(s)],
         Some(Value::Array(a)) => a.iter().filter_map(Value::as_str).map(one).collect(),
         _ => return Err("exploration_map without destination".into()),
     };
-    let decoration = o
-        .get("decoration")
-        .and_then(Value::as_str)
-        .map_or_else(|| "minecraft:mansion".to_owned(), with_ns);
+    let decoration = o.get("decoration").and_then(Value::as_str).map_or_else(
+        || "minecraft:mansion".to_owned(),
+        |s| qualify(s).into_owned(),
+    );
     let zoom = o
         .get("zoom")
         .and_then(Value::as_i64)
@@ -1037,7 +1025,7 @@ fn entity_target(name: &str) -> Res<EntityTarget> {
 /// `ContainerComponentManipulators.CODEC`: `container`, `bundle_contents` or
 /// `charged_projectiles`.
 pub fn container_component(v: &Value) -> Res<u16> {
-    match qualify(string(v)?).as_str() {
+    match qualify(string(v)?).as_ref() {
         "minecraft:container" => Ok(ids::CONTAINER),
         "minecraft:bundle_contents" => Ok(ids::BUNDLE_CONTENTS),
         "minecraft:charged_projectiles" => Ok(ids::CHARGED_PROJECTILES),
@@ -1186,8 +1174,8 @@ pub(super) const COMPONENT_PREDICATE_TYPES: [&str; 15] = [
 
 /// A holder set (`RegistryCodecs.holderSet`): `"id"`, `"#tag"` or a list of ids, qualified.
 pub(super) fn holder_entries(v: &Value) -> Res<Box<[Box<str>]>> {
-    if let Some(tag) = v.as_str().and_then(|s| s.strip_prefix('#')) {
-        return Ok(Box::new([format!("#{}", qualify(tag)).into()]));
+    if let Some(HolderSetRef::Tag(tag)) = v.as_str().map(HolderSetRef::parse) {
+        return Ok(Box::new([format!("#{tag}").into()]));
     }
     compact_list(v)
         .into_iter()

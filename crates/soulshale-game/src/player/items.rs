@@ -296,11 +296,7 @@ fn use_knowledge_book(
         if let Some(soulshale_nbt::Tag::List(list)) = tag {
             for t in &list.0 {
                 if let soulshale_nbt::Tag::String(id) = t {
-                    recipes.push(if id.contains(':') {
-                        id.clone()
-                    } else {
-                        format!("minecraft:{id}")
-                    });
+                    recipes.push(soulshale_data::registry::qualify(id).into_owned());
                 }
             }
         }

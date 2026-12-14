@@ -8,6 +8,7 @@ use soulshale_base::random::RandomSource;
 use soulshale_base::{Aabb, BlockPos, Vec3};
 use soulshale_data::block::BlockState;
 use soulshale_data::entity::ids as entity_ids;
+use soulshale_data::registry::qualify;
 use soulshale_datapack::LoadedPacks;
 use soulshale_game::entities::Entities;
 use soulshale_game::item::{ItemStack, ToolTable};
@@ -249,12 +250,8 @@ fn block_transformers(
 ) -> soulshale_game::block::transformer::BlockTransformers {
     let providers = packs.registry("minecraft:worldgen/block_state_provider");
     let resolve = |id: &str| -> Option<serde_json::Value> {
-        let id = if id.contains(':') {
-            id.to_owned()
-        } else {
-            format!("minecraft:{id}")
-        };
-        let e = providers?.entries().iter().find(|e| e.id == id)?;
+        let id = qualify(id);
+        let e = providers?.entries().iter().find(|e| e.id == *id)?;
         serde_json::from_str(e.json.get()).ok()
     };
     soulshale_game::block::transformer::BlockTransformers::parse(

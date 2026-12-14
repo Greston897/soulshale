@@ -168,7 +168,7 @@ impl Cx<'_, '_> {
             variant if variant.ends_with("_variant") => {
                 // A synchronised registry entry: `holder` (id + 1, 0 inline) for wolves
                 // (1.21–1.21.4) and paintings (1.21 on), else the registry id.
-                let registry = format!("minecraft:{variant}");
+                let registry = soulshale_data::registry::qualify(variant);
                 let holder = |p: i32| match variant {
                     "painting_variant" => p >= V1_21,
                     "wolf_variant" => (V1_21..V1_21_5).contains(&p),

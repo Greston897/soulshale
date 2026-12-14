@@ -11,6 +11,7 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 use serde_json::{Map, Value};
+use soulshale_data::registry::{HolderSetRef, qualify};
 use soulshale_game::advancements::predicate::ItemPredicate;
 use soulshale_game::block::container::ContainerRef;
 use soulshale_game::item::ItemStack;
@@ -77,8 +78,7 @@ fn holder_set(
     loot: &soulshale_game::loot::LootTables,
     depth: u32,
 ) -> Result<Vec<Src>, String> {
-    if let Some(tag) = v.as_str().and_then(|s| s.strip_prefix('#')) {
-        let tag = qualify(tag);
+    if let Some(HolderSetRef::Tag(tag)) = v.as_str().map(HolderSetRef::parse) {
         let entries = loot.slot_source_tag(&tag).unwrap_or_default();
         return entries
             .iter()
@@ -107,7 +107,7 @@ fn typed(
     let field = |k: &str| o.get(k).ok_or_else(|| format!("missing field `{k}`"));
     let ty = qualify(field("type")?.as_str().ok_or("`type` is not a string")?);
     let inner = || holder(field("slot_source")?, loot, depth + 1).map(Box::new);
-    Ok(match ty.as_str() {
+    Ok(match &*ty {
         "minecraft:group" => Src::Group(holder_set(field("terms")?, loot, depth + 1)?),
         "minecraft:filtered" => Src::Filtered(
             inner()?,
@@ -142,14 +142,6 @@ fn typed(
         "minecraft:empty" => Src::Empty,
         other => return Err(format!("unknown slot source type {other}")),
     })
-}
-
-fn qualify(id: &str) -> String {
-    if id.contains(':') {
-        id.to_owned()
-    } else {
-        format!("minecraft:{id}")
-    }
 }
 
 /// A `SlotProvider`: an entity or a block container.

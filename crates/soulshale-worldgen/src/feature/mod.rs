@@ -29,8 +29,9 @@ use soulshale_datapack::LoadedPacks;
 use crate::Error;
 use crate::anchor::WorldGenerationContext;
 use crate::biome::BiomeRegistry;
-use crate::blocks::{BlockSet, qualify};
+use crate::blocks::BlockSet;
 use crate::random_state::RandomState;
+use soulshale_data::registry::{HolderSetRef, qualify};
 
 pub use placement::{PlacementContext, PlacementModifier};
 pub use predicate::BlockPredicate;
@@ -195,7 +196,7 @@ impl FeatureRegistry {
 
     /// A named placed feature by registry name (namespace optional).
     pub fn placed_id(&self, name: &str) -> Option<PlacedFeatureId> {
-        self.placed_ids.get(&qualify(name)).copied()
+        self.placed_ids.get(&*qualify(name)).copied()
     }
 
     /// The inline placed feature `json` of a template pool's `feature_pool_element` (#501).
@@ -297,7 +298,7 @@ impl<'a> FeatureParser<'a> {
     /// A `Holder<Feature>`: a registry id or an inline definition.
     pub fn feature(&mut self, json: &Value) -> Result<FeatureId, Error> {
         if let Some(name) = json.as_str() {
-            let name = qualify(name);
+            let name = qualify(name).into_owned();
             if let Some(&id) = self.feature_ids.get(&name) {
                 return Ok(id);
             }
@@ -339,7 +340,7 @@ impl<'a> FeatureParser<'a> {
     /// A `Holder<PlacedFeature>`: a registry id or an inline definition.
     pub fn placed(&mut self, json: &Value) -> Result<PlacedFeatureId, Error> {
         if let Some(name) = json.as_str() {
-            let name = qualify(name);
+            let name = qualify(name).into_owned();
             if let Some(&id) = self.placed_ids.get(&name) {
                 return Ok(id);
             }
@@ -427,7 +428,7 @@ impl<'a> FeatureParser<'a> {
     /// A `Holder<BlockStateProvider>`: a registry id, a block state or an inline provider.
     pub fn state_provider(&mut self, json: &Value) -> Result<BlockStateProvider, Error> {
         if let Some(name) = json.as_str() {
-            let name = qualify(name);
+            let name = qualify(name).into_owned();
             if let Some(provider) = self.providers.get(&name) {
                 return Ok(provider.clone());
             }
@@ -450,7 +451,7 @@ impl<'a> FeatureParser<'a> {
 
     /// A block tag (`#` optional) resolved to a set.
     pub fn block_tag(&self, tag: &str) -> BlockSet {
-        BlockSet::from_tag(self.packs, &qualify(tag.trim_start_matches('#')))
+        BlockSet::from_tag(self.packs, tag)
     }
 
     /// A `HolderSet<Block>`: a block id, a list of ids or a `#tag`.
@@ -467,20 +468,20 @@ impl<'a> FeatureParser<'a> {
     /// The entry names of a `HolderSet` of a dynamic registry given by name, list or `#tag`.
     pub fn resolve_set(&self, json: &Value, registry: &str) -> Result<Vec<String>, Error> {
         match json {
-            Value::String(s) if s.starts_with('#') => {
-                let tag = qualify(&s[1..]);
-                self.packs
+            Value::String(s) => match HolderSetRef::parse(s) {
+                HolderSetRef::Tag(tag) => self
+                    .packs
                     .tags(registry)
-                    .and_then(|t| t.get(&tag))
+                    .and_then(|t| t.get(&*tag))
                     .cloned()
-                    .ok_or_else(|| Error::new(format!("unknown tag #{tag} of {registry}")))
-            }
-            Value::String(s) => Ok(vec![qualify(s)]),
+                    .ok_or_else(|| Error::new(format!("unknown tag #{tag} of {registry}"))),
+                HolderSetRef::Id(id) => Ok(vec![id.into_owned()]),
+            },
             Value::Array(items) => items
                 .iter()
                 .map(|i| {
                     i.as_str()
-                        .map(qualify)
+                        .map(|s| qualify(s).into_owned())
                         .ok_or_else(|| Error::new(format!("invalid holder set entry {i}")))
                 })
                 .collect(),

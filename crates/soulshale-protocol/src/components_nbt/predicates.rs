@@ -9,12 +9,12 @@
 //! tables, dynamic ones and tags through [`Registries`]); unknown fields are ignored like
 //! `RecordCodecBuilder` does.
 
-use soulshale_data::registry::Registry;
+use soulshale_data::registry::{Registry, qualify};
 use soulshale_nbt::{Compound, Tag};
 
 use super::{
-    MAX_NESTING, RegistryNames, compound, elements, is_transient, normalize, snbt_or_compound,
-    string, type_by_name,
+    MAX_NESTING, RegistryNames, compound, elements, is_transient, snbt_or_compound, string,
+    type_by_name,
 };
 use crate::codec::{Error, Result};
 use crate::components::Registries;
@@ -27,7 +27,7 @@ pub fn check_predicates(tag: &Tag, registries: &dyn Registries) -> Result<()> {
 
 /// One predicate of predicate type `name` (`DataComponentPredicate.Type.codec()`).
 pub fn check_predicate(name: &str, tag: &Tag, registries: &dyn Registries) -> Result<()> {
-    Check::new(registries).predicate(&normalize(name), tag)
+    Check::new(registries).predicate(&qualify(name), tag)
 }
 
 /// `ItemPredicate.CODEC` (the `lock` component).
@@ -120,7 +120,7 @@ impl<'r> Check<'r> {
         let names = match tag {
             Tag::String(s) => {
                 if let Some(t) = s.strip_prefix('#') {
-                    return if valid_identifier(t) && self.lookup.has_tag(registry, &normalize(t)) {
+                    return if valid_identifier(t) && self.lookup.has_tag(registry, &qualify(t)) {
                         Ok(())
                     } else {
                         Err(Error::Invalid("unknown tag"))
@@ -144,7 +144,7 @@ impl<'r> Check<'r> {
         if !valid_identifier(name) {
             return false;
         }
-        let name = normalize(name);
+        let name = qualify(name);
         match Registry::by_name(registry) {
             Some(r) => r.id(&name).is_some(),
             None => self.lookup.has_entry(registry, &name),
@@ -255,7 +255,7 @@ impl<'r> Check<'r> {
             if !valid_identifier(key) {
                 return Err(Error::Invalid("predicate type"));
             }
-            let key = normalize(key);
+            let key = qualify(key);
             if Registry::by_name("minecraft:data_component_predicate_type")
                 .is_some_and(|r| r.id(&key).is_some())
             {
@@ -486,7 +486,7 @@ fn java_int(v: f64) -> i32 {
 
 /// `Identifier.read`: lower-case namespace and path characters, namespace optional.
 fn valid_identifier(s: &str) -> bool {
-    let (namespace, path) = s.split_once(':').unwrap_or(("minecraft", s));
+    let (namespace, path) = soulshale_data::registry::split_identifier(s);
     namespace
         .bytes()
         .all(|b| matches!(b, b'a'..=b'z' | b'0'..=b'9' | b'_' | b'.' | b'-'))

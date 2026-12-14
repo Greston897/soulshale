@@ -3,7 +3,7 @@
 //! `[test,test|test,!test]`, parsed like Vanilla's packrat grammar: the errors and suggestions
 //! of the furthest position win).
 
-use soulshale_data::registry::{DATA_COMPONENT_PREDICATE_TYPE, DATA_COMPONENT_TYPE, ITEM};
+use soulshale_data::registry::{DATA_COMPONENT_PREDICATE_TYPE, DATA_COMPONENT_TYPE, ITEM, qualify};
 use soulshale_nbt::Tag;
 
 use crate::argument::{ArgValue, ParseCtx};
@@ -510,7 +510,7 @@ impl Peg<'_, '_, '_> {
                     let tags: Vec<String> = source
                         .registry_tags(ITEM_REGISTRY)
                         .iter()
-                        .map(|t| crate::game_args::full_id(t))
+                        .map(|t| qualify(t).into_owned())
                         .collect();
                     b.suggest_resource_ids(tags.iter().map(String::as_str));
                 }

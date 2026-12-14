@@ -18,7 +18,7 @@ pub fn register<C: Copy>(
         if dispatcher.child(Dispatcher::<C>::ROOT, name).is_some() {
             // Like Paper's command map: a plugin's command takes the label of a Vanilla one,
             // which stays reachable as `minecraft:<label>`; an earlier plugin's command is kept.
-            let namespaced = format!("minecraft:{name}");
+            let namespaced = format!("{}:{name}", soulshale_data::registry::MINECRAFT);
             if !tree.first_of_name || !dispatcher.rename_command(name, &namespaced) {
                 log::debug!(
                     "[{}] The command /{name} already exists; the plugin's one is skipped",

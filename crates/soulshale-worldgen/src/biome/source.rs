@@ -12,6 +12,7 @@
 
 use serde_json::Value;
 use soulshale_chunk::{BiomeId, Biomes, PalettedContainer, Strategy};
+use soulshale_data::registry::{HolderSetRef, qualify};
 use soulshale_datapack::LoadedPacks;
 
 use super::BiomeRegistry;
@@ -129,20 +130,19 @@ impl BiomeSource {
             }
             "checkerboard" => {
                 let names = match json.get("biomes") {
-                    Some(Value::String(s)) if s.starts_with('#') => {
-                        let tag = crate::blocks::qualify(&s[1..]);
-                        packs
+                    Some(Value::String(s)) => match HolderSetRef::parse(s) {
+                        HolderSetRef::Tag(tag) => packs
                             .tags("minecraft:worldgen/biome")
-                            .and_then(|t| t.get(&tag))
+                            .and_then(|t| t.get(&*tag))
                             .cloned()
-                            .ok_or_else(|| Error::new(format!("unknown biome tag #{tag}")))?
-                    }
-                    Some(Value::String(s)) => vec![s.clone()],
+                            .ok_or_else(|| Error::new(format!("unknown biome tag #{tag}")))?,
+                        HolderSetRef::Id(id) => vec![id.into_owned()],
+                    },
                     Some(Value::Array(a)) => a
                         .iter()
                         .map(|v| {
                             v.as_str()
-                                .map(str::to_owned)
+                                .map(|s| qualify(s).into_owned())
                                 .ok_or_else(|| Error::new("checkerboard: invalid biome"))
                         })
                         .collect::<Result<_, _>>()?,

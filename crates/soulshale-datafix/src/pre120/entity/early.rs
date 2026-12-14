@@ -7,6 +7,7 @@
     reason = "Vanilla's numeric casts: `as` truncates like Java's `byteValue` and `(byte)`"
 )]
 
+use soulshale_data::registry::qualify;
 use soulshale_nbt::{Compound, List, Tag};
 
 use super::namespaced;
@@ -353,7 +354,7 @@ pub(super) fn rename(c: &mut Compound, key: i32, id: &str) {
         1510_0 => {
             let id = id
                 .strip_prefix("minecraft:bred_")
-                .map_or_else(|| id.to_owned(), |rest| format!("minecraft:{rest}"));
+                .map_or_else(|| id.to_owned(), |rest| qualify(rest).into_owned());
             let new = RENAMES_1510
                 .iter()
                 .find(|(old, _)| id == *old)

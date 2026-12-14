@@ -23,7 +23,7 @@ use crate::writer::FileWriter;
 /// The file of saved data `id` (e.g. `minecraft:world_gen_settings`) below `dir`:
 /// `<dir>/data/<namespace>/<path>.dat`.
 pub fn saved_data_path(dir: &Path, id: &str) -> PathBuf {
-    let (namespace, path) = id.split_once(':').unwrap_or(("minecraft", id));
+    let (namespace, path) = soulshale_data::registry::split_identifier(id);
     dir.join("data").join(namespace).join(format!("{path}.dat"))
 }
 

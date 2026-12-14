@@ -228,7 +228,7 @@ fn parse_uuid(s: &str) -> Option<u128> {
 
 /// `Identifier.CODEC`: validates and adds the default namespace.
 fn identifier(s: &str) -> Result<String> {
-    let (ns, path) = s.split_once(':').unwrap_or(("minecraft", s));
+    let (ns, path) = soulshale_data::registry::split_identifier(s);
     let ns_ok = ns
         .chars()
         .all(|c| matches!(c, 'a'..='z' | '0'..='9' | '_' | '-' | '.'));
@@ -238,7 +238,6 @@ fn identifier(s: &str) -> Result<String> {
     if !ns_ok || !path_ok {
         return Err(TextError::new("invalid identifier"));
     }
-    let ns = if ns.is_empty() { "minecraft" } else { ns };
     Ok(format!("{ns}:{path}"))
 }
 

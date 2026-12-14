@@ -162,7 +162,10 @@ pub(super) fn register_game_rule(d: &mut Dispatcher<CommandId>) {
                 max: (max != i32::MAX).then_some(max),
             },
         };
-        for label in [name.to_owned(), format!("minecraft:{name}")] {
+        for label in [
+            name.to_owned(),
+            soulshale_data::registry::qualify(name).into_owned(),
+        ] {
             base = base.then(
                 literal(&label)
                     .executes(CommandId::GameRuleQuery(index))

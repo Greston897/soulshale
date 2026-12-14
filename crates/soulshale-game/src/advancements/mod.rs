@@ -29,7 +29,8 @@ use soulshale_protocol::packets::play::clientbound::{AdvancementDisplay, Advance
 use soulshale_protocol::text::{Color, Component, HoverEvent, NamedColor};
 use soulshale_protocol::types::Identifier;
 
-use predicate::{Res, object, qualify, string};
+use predicate::{Res, object, string};
+use soulshale_data::registry::qualify;
 use trigger::{Conditions, TriggerKind};
 
 /// `AdvancementType`.
@@ -194,9 +195,9 @@ pub struct Advancements {
 fn parse_display(v: &Value) -> Res<Display> {
     let o = object(v)?;
     let icon = object(o.get("icon").ok_or("display without icon")?)?;
-    let item_name = qualify(string(icon.get("id").ok_or("icon without id")?)?);
+    let item_name = string(icon.get("id").ok_or("icon without id")?)?;
     let item = soulshale_data::registry::ITEM
-        .id(&item_name)
+        .id(item_name)
         .ok_or_else(|| format!("unknown item {item_name}"))?;
     let count = icon
         .get("count")
@@ -221,7 +222,11 @@ fn parse_display(v: &Value) -> Res<Display> {
         title: component("title")?,
         description: component("description")?,
         icon: (item, count),
-        background: o.get("background").map(string).transpose()?.map(qualify),
+        background: o
+            .get("background")
+            .map(string)
+            .transpose()?
+            .map(|s| qualify(s).into_owned()),
         frame,
         show_toast: flag("show_toast", true)?,
         announce_to_chat: flag("announce_to_chat", true)?,
@@ -238,8 +243,11 @@ fn parse_rewards(v: Option<&Value>) -> Res<Rewards> {
     let ids = |key: &str| -> Res<Vec<String>> {
         match o.get(key) {
             None => Ok(Vec::new()),
-            Some(Value::String(s)) => Ok(vec![qualify(s)]),
-            Some(Value::Array(list)) => list.iter().map(|e| string(e).map(qualify)).collect(),
+            Some(Value::String(s)) => Ok(vec![qualify(s).into_owned()]),
+            Some(Value::Array(list)) => list
+                .iter()
+                .map(|e| string(e).map(|s| qualify(s).into_owned()))
+                .collect(),
             Some(other) => Err(format!("{key}: not a list {other}")),
         }
     };
@@ -250,7 +258,11 @@ fn parse_rewards(v: Option<&Value>) -> Res<Rewards> {
             .ok_or("bad experience")?,
         loot: ids("loot")?,
         recipes: ids("recipes")?,
-        function: o.get("function").map(string).transpose()?.map(qualify),
+        function: o
+            .get("function")
+            .map(string)
+            .transpose()?
+            .map(|s| qualify(s).into_owned()),
     })
 }
 
@@ -273,7 +285,11 @@ fn decorate_name(d: &Display) -> Component {
 fn parse(id: &str, text: &str) -> Res<Advancement> {
     let root: Value = serde_json::from_str(text).map_err(|e| e.to_string())?;
     let o = object(&root)?;
-    let parent_id = o.get("parent").map(string).transpose()?.map(qualify);
+    let parent_id = o
+        .get("parent")
+        .map(string)
+        .transpose()?
+        .map(|s| qualify(s).into_owned());
     let display = o
         .get("display")
         .map(parse_display)

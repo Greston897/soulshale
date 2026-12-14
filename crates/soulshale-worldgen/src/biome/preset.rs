@@ -11,6 +11,7 @@
 use soulshale_base::jcast;
 
 use serde_json::Value;
+use soulshale_data::registry::qualify;
 
 use super::climate::{Parameter, ParameterPoint, parameter_bounds};
 use crate::Error;
@@ -73,7 +74,7 @@ fn nether() -> Vec<(ParameterPoint, String)> {
         (p(-0.5, 0.0, 0.0, 0.0, 0.0, 0.0, 0.175), "basalt_deltas"),
     ]
     .into_iter()
-    .map(|(point, name)| (point, format!("minecraft:{name}")))
+    .map(|(point, name)| (point, qualify(name).into_owned()))
     .collect()
 }
 

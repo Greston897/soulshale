@@ -574,7 +574,7 @@ pub fn save(m: &MobData, out: &mut Compound) {
             .and_then(|i| VARIANTS.get(i))
             .copied()
             .unwrap_or("temperate");
-        format!("minecraft:{v}")
+        soulshale_data::registry::qualify(v).into_owned()
     });
     out.insert("variant", v);
 }

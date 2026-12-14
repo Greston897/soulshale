@@ -531,7 +531,7 @@ fn weathering_of(name: &str) -> Option<Weathering> {
             (0, "copper") => "copper_block".to_owned(),
             _ => format!("{}{base}", PREFIXES[age]),
         };
-        BlockId::by_name(&format!("minecraft:{name}"))
+        BlockId::by_name(&name)
     };
     if !(0..4).all(|age| named(age).is_some()) {
         return None;
@@ -567,7 +567,7 @@ pub fn is_waxed_copper(block: BlockId) -> bool {
                 BlockId(id as u16)
                     .name()
                     .strip_prefix("minecraft:waxed_")
-                    .and_then(|base| BlockId::by_name(&format!("minecraft:{base}")))
+                    .and_then(BlockId::by_name)
                     .is_some_and(is_weathering_copper)
             })
             .collect()

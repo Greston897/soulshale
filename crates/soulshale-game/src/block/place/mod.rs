@@ -478,7 +478,7 @@ fn wall_variants() -> &'static [u16] {
             } else {
                 continue;
             };
-            if let Some(wall) = BlockId::by_name(&format!("minecraft:{wall}")) {
+            if let Some(wall) = BlockId::by_name(&wall) {
                 table[id] = wall.0;
             }
         }

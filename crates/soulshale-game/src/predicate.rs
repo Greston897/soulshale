@@ -5,6 +5,7 @@
 
 use serde_json::Value;
 use soulshale_data::entity::EntityTypeId;
+use soulshale_data::registry::{HolderSetRef, is_identifier};
 
 use crate::survival::damage::{DamageKind, DamageTypes, tag};
 
@@ -19,9 +20,9 @@ impl TypeSet {
     /// Parses `"#ns:tag"`, `"ns:type"` or a list of types.
     pub fn parse(v: &Value) -> Option<TypeSet> {
         match v {
-            Value::String(s) => Some(match s.strip_prefix('#') {
-                Some(t) => TypeSet::Tag(qualify(t).into()),
-                None => TypeSet::Types(Box::new([type_id(s)?])),
+            Value::String(s) => Some(match HolderSetRef::parse(s) {
+                HolderSetRef::Tag(t) => TypeSet::Tag(t.into()),
+                HolderSetRef::Id(_) => TypeSet::Types(Box::new([type_id(s)?])),
             }),
             Value::Array(a) => Some(TypeSet::Types(
                 a.iter()
@@ -48,16 +49,8 @@ pub trait EntityTags {
     fn entity_in_tag(&self, kind: EntityTypeId, tag: &str) -> bool;
 }
 
-fn qualify(s: &str) -> String {
-    if s.contains(':') {
-        s.to_owned()
-    } else {
-        format!("minecraft:{s}")
-    }
-}
-
 fn type_id(name: &str) -> Option<u16> {
-    soulshale_data::registry::ENTITY_TYPE.id(&qualify(name))
+    soulshale_data::registry::ENTITY_TYPE.id(name)
 }
 
 /// The entity facts predicates test.
@@ -586,7 +579,7 @@ fn int_bounds(v: &Value) -> Option<(Option<i32>, Option<i32>)> {
 
 /// A `villager_type` holder set of ids (a single id or a list; tags are not supported).
 fn villager_types(v: &Value) -> Option<Vec<u16>> {
-    let one = |s: &str| soulshale_data::registry::VILLAGER_TYPE.id(&qualify(s));
+    let one = |s: &str| soulshale_data::registry::VILLAGER_TYPE.id(s);
     match v {
         Value::String(s) if !s.starts_with('#') => Some(vec![one(s)?]),
         Value::Array(list) => list.iter().map(|e| e.as_str().and_then(one)).collect(),
@@ -632,9 +625,8 @@ impl DamageSourcePredicate {
                             .and_then(Value::as_str)
                             .unwrap_or_default()
                             .trim_start_matches('#');
-                        let id = qualify(id);
                         let expected = t.get("expected").and_then(Value::as_bool).unwrap_or(true);
-                        match tag::NAMES.iter().find(|(n, _)| *n == id) {
+                        match tag::NAMES.iter().find(|(n, _)| is_identifier(n, id)) {
                             Some(&(_, bit)) => p.tags.push((bit, expected)),
                             None => p.unsupported = true,
                         }

@@ -11,6 +11,7 @@ use std::sync::{Mutex, OnceLock, PoisonError};
 
 use serde_json::Value;
 use soulshale_base::random::{LegacyRandom, RandomSource};
+use soulshale_data::registry::{HolderSetRef, qualify};
 
 use crate::mob::fam::SpawnContext;
 
@@ -265,9 +266,9 @@ fn holds(c: &Condition, ctx: &SpawnContext<'_>) -> bool {
 /// A holder set (`"id"`, `"#tag"` or a list of ids) as ids and tags (without `#`).
 fn holder_set(v: &Value) -> (Vec<Box<str>>, Vec<Box<str>>) {
     let (mut ids, mut tags) = (Vec::new(), Vec::new());
-    let mut add = |s: &str| match s.strip_prefix('#') {
-        Some(t) => tags.push(full_id(t)),
-        None => ids.push(full_id(s)),
+    let mut add = |s: &str| match HolderSetRef::parse(s) {
+        HolderSetRef::Tag(t) => tags.push(t.into()),
+        HolderSetRef::Id(id) => ids.push(id.into()),
     };
     match v {
         Value::String(s) => add(s),
@@ -275,14 +276,6 @@ fn holder_set(v: &Value) -> (Vec<Box<str>>, Vec<Box<str>>) {
         _ => {}
     }
     (ids, tags)
-}
-
-fn full_id(s: &str) -> Box<str> {
-    if s.contains(':') {
-        s.into()
-    } else {
-        format!("minecraft:{s}").into()
-    }
 }
 
 fn parse_condition(c: &Value, structure_tag: &dyn Fn(&str) -> Vec<String>) -> Option<Condition> {
@@ -386,7 +379,7 @@ pub fn entry_id(
 ) -> Option<usize> {
     use soulshale_protocol::components::Registries;
     use soulshale_protocol::components_nbt::RegistryNames;
-    let full = full_id(name);
+    let full = qualify(name);
     let installed = soulshale_protocol::item::InstalledRegistries;
     if installed.size(registry).is_some_and(|n| n > 0) {
         return installed.entry_id(registry, &full);

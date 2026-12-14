@@ -6,6 +6,7 @@
 use crate::hooks::EventKind;
 use soulshale_base::random::RandomSource;
 use soulshale_data::item::ids as items;
+use soulshale_data::registry::is_identifier;
 use soulshale_protocol::components::ids as components;
 use soulshale_protocol::text::Component;
 
@@ -289,12 +290,7 @@ impl ContainerView<'_> {
                 None
             }
             Some(Some(other)) => {
-                let other = if other.contains(':') {
-                    other
-                } else {
-                    format!("minecraft:{other}")
-                };
-                let picked = names.iter().position(|n| *n == other);
+                let picked = names.iter().position(|n| is_identifier(n, &other));
                 Some(picked.and_then(|i| i32::try_from(i).ok()).unwrap_or(index))
             }
             Some(None) => Some(index),
@@ -1224,14 +1220,8 @@ impl ContainerView<'_> {
         }
         for (i, (name, level, cost)) in offers.into_iter().enumerate() {
             costs[i] = cost;
-            let id = name.and_then(|n| {
-                let key = if n.contains(':') {
-                    n
-                } else {
-                    format!("minecraft:{n}")
-                };
-                e.list.iter().position(|info| info.name == key)
-            });
+            let id =
+                name.and_then(|n| e.list.iter().position(|info| is_identifier(&info.name, &n)));
             clues[i] = match id.and_then(|id| i32::try_from(id).ok()) {
                 Some(id) => (id, level),
                 None => (-1, -1),

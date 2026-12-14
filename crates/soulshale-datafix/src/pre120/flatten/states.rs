@@ -5,6 +5,7 @@
 
 use std::borrow::Cow;
 
+use soulshale_data::registry::qualify;
 use soulshale_nbt::Compound;
 
 use super::super::tables;
@@ -153,7 +154,7 @@ impl State {
                     owned(format!("minecraft:{name}_{ty}"))
                 }
             }
-            State::Door(d) => owned(format!("minecraft:{}", DOORS[usize::from(d.kind) % 7])),
+            State::Door(d) => qualify(DOORS[usize::from(d.kind) % 7]),
             State::NoteBlock(..) => Cow::Borrowed("minecraft:note_block"),
             State::Bed(color, _) => owned(format!("minecraft:{}_bed", color_name(color))),
             State::Banner(color, slot) if slot < 16 => {

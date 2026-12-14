@@ -319,7 +319,7 @@ pub(crate) fn resource_matches(contents: &str, id: &str) -> bool {
     if contents.contains(':') {
         matches_sub_str(contents, id)
     } else {
-        let (ns, path) = id.split_once(':').unwrap_or(("minecraft", id));
+        let (ns, path) = soulshale_data::registry::split_identifier(id);
         matches_sub_str(contents, ns) || matches_sub_str(contents, path)
     }
 }

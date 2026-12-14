@@ -80,6 +80,7 @@ mod docker;
 mod egg;
 mod golden;
 mod host_locks;
+mod ident_check;
 mod idlecpu;
 mod joinstall;
 mod lints;

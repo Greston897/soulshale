@@ -76,7 +76,7 @@ pub(crate) fn dimension_key(name: &str) -> Result<String, String> {
             "invalid world name {name:?}: use letters, digits, _, - and . (at most 64)"
         ));
     }
-    Ok(format!("minecraft:{}", name.to_ascii_lowercase()))
+    Ok(soulshale_data::registry::qualify(&name.to_ascii_lowercase()).into_owned())
 }
 
 /// What a new extra world is made of (Bukkit's `WorldCreator`).

@@ -35,6 +35,7 @@ pub mod block;
 pub mod datafix;
 pub mod entity;
 pub mod fluid;
+pub mod ident;
 pub mod item;
 pub mod registry;
 

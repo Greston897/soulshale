@@ -15,6 +15,7 @@ use soulshale_abi::worlds::{
 use soulshale_abi::{
     Aabb, BlockPos as AbiPos, Key, Location, Str, Uuid, Value, Vec3, WorldHandle, status,
 };
+use soulshale_data::registry::qualify;
 use soulshale_game::survival::rules::{Rule, RuleType};
 use soulshale_plugin_host::WorldCreator;
 use soulshale_plugin_host::api::{
@@ -205,15 +206,11 @@ impl WorldsGlobal for Services {
     fn find(&self, _caller: &Caller<'_>, name: &str) -> Result<WorldHandle> {
         let global = global(self)?;
         let dims = &global.parts().world.dimensions;
-        let qualified = if name.contains(':') {
-            name.to_owned()
-        } else {
-            format!("minecraft:{name}")
-        };
+        let qualified = qualify(name);
         let id = (0..dims.len())
             .filter_map(|i| u16::try_from(i).ok().map(WorldId))
             .find(|&id| {
-                dims.name(id) == Some(qualified.as_str())
+                dims.name(id) == Some(&*qualified)
                     || dims.folder(id).is_some_and(|f| f == name)
                     || (dims.folder(id).is_none()
                         && name == self.level_name

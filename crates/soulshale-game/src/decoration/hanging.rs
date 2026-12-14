@@ -1051,13 +1051,10 @@ pub fn load_painting(tag: &Compound, pos: Vec3) -> Painting {
         .get("variant")
         .and_then(Tag::as_str)
         .and_then(|n| {
-            let full = if n.contains(':') {
-                n.to_owned()
-            } else {
-                format!("minecraft:{n}")
-            };
-            soulshale_protocol::item::InstalledRegistries
-                .entry_id("minecraft:painting_variant", &full)
+            soulshale_protocol::item::InstalledRegistries.entry_id(
+                "minecraft:painting_variant",
+                &soulshale_data::registry::qualify(n),
+            )
         })
         .and_then(|v| u32::try_from(v).ok())
         .unwrap_or(0);
