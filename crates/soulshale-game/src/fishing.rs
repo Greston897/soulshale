@@ -1175,7 +1175,7 @@ fn fishing_loot(
     let item_in_tag = |item: u16, tag: &str| data.item_in_tag(item, tag);
     let holder_set = |registry: &str, entry: &str| data.holder_set(registry, entry);
     let enchant_level = |name: &str| data.enchantment_level(rod, name);
-    let this = crate::predicate::EntityFacts {
+    let this = soulshale_gamedata::predicate::EntityFacts {
         kind: Some(soulshale_data::entity::ids::FISHING_BOBBER),
         fishing_hook: Some(b.open_water),
         ..Default::default()

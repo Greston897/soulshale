@@ -22,8 +22,9 @@ use crate::effect::attribute::Attribute;
 use crate::item::{EquipmentSlot, ItemStack};
 use crate::level::Level;
 use crate::player::PlayerData;
-use crate::predicate::EntityFacts;
 use crate::survival::player::Env;
+use soulshale_gamedata::enchant::slot_name;
+use soulshale_gamedata::predicate::EntityFacts;
 
 /// `EquipmentSlot.VALUES`.
 const SLOTS: [EquipmentSlot; 8] = [
@@ -36,20 +37,6 @@ const SLOTS: [EquipmentSlot; 8] = [
     EquipmentSlot::Body,
     EquipmentSlot::Saddle,
 ];
-
-/// `EquipmentSlot.getSerializedName`.
-pub(crate) fn slot_name(slot: EquipmentSlot) -> &'static str {
-    match slot {
-        EquipmentSlot::MainHand => "mainhand",
-        EquipmentSlot::OffHand => "offhand",
-        EquipmentSlot::Feet => "feet",
-        EquipmentSlot::Legs => "legs",
-        EquipmentSlot::Chest => "chest",
-        EquipmentSlot::Head => "head",
-        EquipmentSlot::Body => "body",
-        EquipmentSlot::Saddle => "saddle",
-    }
-}
 
 /// An active location based effect: the slot, the enchantment (registry id) and the index of
 /// the effect in its `location_changed` list, with the level it became active with.
@@ -149,7 +136,7 @@ trait Living {
     fn level_random(&mut self) -> &mut LegacyRandom;
     fn context<'a>(
         &'a self,
-        tags: &'a dyn crate::predicate::EntityTags,
+        tags: &'a dyn soulshale_gamedata::predicate::EntityTags,
         this: Option<EntityFacts>,
     ) -> EnchantContext<'a>;
     /// `EnchantmentEntityEffect.apply` (or `onChangedBlock`) of an effect at the position.
@@ -354,7 +341,7 @@ impl Living for PlayerLiving<'_, '_, '_> {
 
     fn context<'a>(
         &'a self,
-        tags: &'a dyn crate::predicate::EntityTags,
+        tags: &'a dyn soulshale_gamedata::predicate::EntityTags,
         this: Option<EntityFacts>,
     ) -> EnchantContext<'a> {
         let pos = self.pos();
@@ -693,7 +680,7 @@ impl Living for MobLiving<'_, '_, '_> {
 
     fn context<'a>(
         &'a self,
-        tags: &'a dyn crate::predicate::EntityTags,
+        tags: &'a dyn soulshale_gamedata::predicate::EntityTags,
         this: Option<EntityFacts>,
     ) -> EnchantContext<'a> {
         let at = block_pos(self.pos());

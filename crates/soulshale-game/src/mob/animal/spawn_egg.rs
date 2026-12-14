@@ -97,7 +97,7 @@ fn load_egg_entity(
         && EntityTypeId::by_name(&id) == Some(ty)
         && (op || !only_op_can_set_nbt(ty))
     {
-        crate::decoration::stand::merge(&mut nbt, &data);
+        nbt.merge(&data);
         nbt.insert("id", ty.name());
         nbt.insert("UUID", Tag::uuid(uuid));
     }

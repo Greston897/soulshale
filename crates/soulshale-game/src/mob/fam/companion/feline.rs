@@ -784,7 +784,7 @@ pub fn stop(t: &mut Tick<'_, '_>, g: &mut Goal) {
                 .and_then(|o| t.ents.player(o))
                 .is_some_and(|p| p.survival.sleep_timer >= 100);
             let chance = t.level.float_attribute_at(
-                crate::environment::attr::CAT_WAKING_UP_GIFT_CHANCE,
+                soulshale_gamedata::environment::attr::CAT_WAKING_UP_GIFT_CHANCE,
                 t.pos(),
                 t.cx.env.cat_waking_up_gift_chance,
             );

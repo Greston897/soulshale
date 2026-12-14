@@ -27,7 +27,7 @@ pub mod live;
 pub mod locate;
 pub mod mob_env;
 mod neighbors;
-pub mod particle_options;
+pub use soulshale_gamedata::particle_options;
 pub mod particles;
 pub mod place;
 pub(crate) mod redstone_memo;

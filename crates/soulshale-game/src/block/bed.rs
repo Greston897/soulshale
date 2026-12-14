@@ -130,7 +130,7 @@ pub fn is_straw_bed(state: BlockState) -> bool {
 /// `getBedRule(level, pos)`: the `bed_rule` (`straw_bed_rule`) attribute at `pos` for this
 /// kind of bed; the dimension's rule where nothing else changes it.
 pub fn bed_rule(level: &Level, state: BlockState, pos: BlockPos) -> std::borrow::Cow<'_, BedRule> {
-    use crate::environment::{Discrete, attr};
+    use soulshale_gamedata::environment::{Discrete, attr};
     let straw = is_straw_bed(state);
     let attribute = if straw {
         attr::STRAW_BED_RULE
@@ -152,7 +152,7 @@ pub fn bed_rule(level: &Level, state: BlockState, pos: BlockPos) -> std::borrow:
 
 /// `RespawnAnchorBlock.canSetSpawn`: the `respawn_anchor_works` attribute at `pos`.
 pub fn respawn_anchor_works(level: &Level, pos: BlockPos) -> bool {
-    use crate::environment::{Discrete, attr};
+    use soulshale_gamedata::environment::{Discrete, attr};
     match level.attribute_at(
         attr::RESPAWN_ANCHOR_WORKS,
         crate::level::attributes::center(pos),

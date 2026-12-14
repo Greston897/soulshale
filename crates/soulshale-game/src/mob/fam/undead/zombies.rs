@@ -70,7 +70,7 @@ pub struct ZombieState {
     pub villager_xp: i32,
     /// `ZombieVillager.gossips` and `tradeOffers` of the villager it was.
     pub gossips: Option<crate::mob::fam::village::gossip::Gossips>,
-    pub offers: Option<crate::trading::MerchantOffers>,
+    pub offers: Option<soulshale_gamedata::trading::MerchantOffers>,
     /// `ZombifiedPiglin`: the first anger sound, the alert interval and whether the
     /// attacking speed bonus is on.
     pub first_anger_sound_in: i32,

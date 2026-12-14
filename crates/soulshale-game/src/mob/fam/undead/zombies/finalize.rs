@@ -121,7 +121,7 @@ pub fn set_villager_data(m: &mut MobData, ty: u16, profession: u16, level: i32, 
 pub fn set_villager_trades(
     m: &mut MobData,
     gossips: crate::mob::fam::village::gossip::Gossips,
-    offers: crate::trading::MerchantOffers,
+    offers: soulshale_gamedata::trading::MerchantOffers,
     xp: i32,
 ) {
     let z = zs_mut(m);

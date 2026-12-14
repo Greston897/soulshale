@@ -1,7 +1,7 @@
 //! Starting the raids of players with Bad Omen.
 
-use soulshale_game::environment::{Discrete, attr};
 use soulshale_game::level::attributes::center;
+use soulshale_gamedata::environment::{Discrete, attr};
 
 use super::ServerWorld;
 use crate::global::Global;

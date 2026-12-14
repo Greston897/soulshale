@@ -23,10 +23,10 @@ use crate::entities::Entities;
 use crate::item::{self, EquipmentSlot, ItemStack};
 use crate::level::Level;
 use crate::player::AttackPose;
-use crate::predicate::{EntityFacts, EntityTags, SourceFacts};
 use crate::survival::damage::DamageSource;
 use crate::survival::player::{self, Env};
 use crate::survival::{Effect, play_sound};
+use soulshale_gamedata::predicate::{EntityFacts, EntityTags, SourceFacts};
 
 mod teams;
 

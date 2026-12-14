@@ -654,7 +654,7 @@ pub struct Environment {
     pub nether_portal_spawns_piglins: bool,
     /// `EnvironmentAttributes.CAN_PILLAGER_PATROL_SPAWN` (false in the `early_game`).
     pub can_pillager_patrol_spawn: bool,
-    /// The attributes a biome changes ([`crate::environment::EnvironmentAttributes::positional`]):
+    /// The attributes a biome changes ([`soulshale_gamedata::environment::EnvironmentAttributes::positional`]):
     /// the others have the dimension values above at every position.
     pub positional_attributes: u64,
     /// The attributes a biome, a timeline or the weather changes: the others have the
@@ -709,7 +709,7 @@ impl Environment {
         game_data: Option<&crate::player::play::GameData>,
         inputs: &crate::level::attributes::LevelEnvironment,
     ) {
-        use crate::environment::attr;
+        use soulshale_gamedata::environment::attr;
         let (raining, thundering) = inputs.weather.map_or((false, false), |(rain, thunder)| {
             (f64::from(rain) > 0.2, f64::from(thunder) > 0.9)
         });

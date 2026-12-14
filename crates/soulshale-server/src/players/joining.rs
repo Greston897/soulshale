@@ -26,6 +26,7 @@ use soulshale_game::player::{
     Body, ChatContext, ChunkView, Connection, Handled, MoveContext, PacketSink, PlayerData,
     PlayerState, effective_view_distance,
 };
+use soulshale_game::stats::StatEventsExt as _;
 use soulshale_game::stats::{Stat, StatType, StatsCounter, custom};
 use soulshale_game::survival::player::Survival;
 use soulshale_nbt::Tag;
@@ -879,7 +880,10 @@ fn handle_drops(
                     player.stats.award(Stat::of(StatType::Dropped, item), count);
                     player.stats.award(custom::DROP, 1);
                     // As Paper: the statistic events right after the drop's.
-                    if let Some(mut events) = player.stats.prepare_new(hooks) {
+                    if let Some(mut events) = player
+                        .stats
+                        .prepare_new(soulshale_game::stats::listened(hooks))
+                    {
                         let world = soulshale_game::hooks::HookWorld::of(level.level)
                             .with_player(player_uuid, &player.inventory);
                         events.fire(hooks, world, player_uuid);

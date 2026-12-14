@@ -11,6 +11,7 @@ homepage.workspace = true
 publish = false
 
 [dependencies]
+soulshale-gamedata.workspace = true
 soulshale-item.workspace = true
 soulshale-block.workspace = true
 soulshale-base.workspace = true
@@ -31,6 +32,7 @@ soulshale-datapack.workspace = true
 soulshale-platform.workspace = true
 
 [dev-dependencies]
+soulshale-gamedata = { workspace = true, features = ["test-support"] }
 zip.workspace = true
 
 [lints]

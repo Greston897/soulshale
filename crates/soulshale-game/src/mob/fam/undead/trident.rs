@@ -486,7 +486,7 @@ fn hit_entity(
         let combat = crate::mob::attack::combat_data(t.level.game_data());
         let (enchants, tags): (
             &crate::enchant::Enchantments,
-            &dyn crate::predicate::EntityTags,
+            &dyn soulshale_gamedata::predicate::EntityTags,
         ) = (&combat.enchants, combat);
         let cx = crate::enchant::EnchantContext {
             types: t.env.types,

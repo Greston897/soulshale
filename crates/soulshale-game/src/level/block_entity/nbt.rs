@@ -4,6 +4,7 @@ use super::{BlockEntity, new_block_entity};
 use crate::block::piston::MovingPiston;
 use soulshale_base::{BlockPos, Direction};
 use soulshale_block::StateExt;
+pub use soulshale_block::read_block_state;
 use soulshale_data::block::BlockState;
 use soulshale_nbt::{Compound, Tag};
 
@@ -247,25 +248,6 @@ fn direction_to_3d(direction: Direction) -> i32 {
         Direction::West => 4,
         Direction::East => 5,
     }
-}
-
-/// `NbtUtils.readBlockState`.
-pub fn read_block_state(c: &Compound) -> BlockState {
-    let Some(Tag::String(name)) = c.get("Name") else {
-        return BlockState::AIR;
-    };
-    let Some(block) = soulshale_data::block::BlockId::by_name(name) else {
-        return BlockState::AIR;
-    };
-    let mut state = block.default_state();
-    if let Some(Tag::Compound(props)) = c.get("Properties") {
-        for (key, value) in props.iter() {
-            if let Tag::String(value) = value {
-                state = state.with_by_name(key, value).unwrap_or(state);
-            }
-        }
-    }
-    state
 }
 
 /// `BlockState.CODEC` (`CONSTANT_OR_DISPATCH_CODEC`): the block id of a default state, else

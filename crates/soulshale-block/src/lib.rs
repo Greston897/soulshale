@@ -18,6 +18,7 @@ mod direction;
 mod faces;
 mod fluids;
 mod geometry;
+mod nbt;
 mod portal;
 mod props;
 mod set;
@@ -37,6 +38,7 @@ pub use direction::{
 pub use faces::{face_covers, face_full, is_shape_full_block, shape_is_empty};
 pub use fluids::{fluid_lava, fluid_water};
 pub use geometry::{is_full_block, merged_face_occludes};
+pub use nbt::read_block_state;
 pub use portal::{HorizontalAxis, MAX_PORTAL_SIZE, PortalShape, is_frame, relative_n};
 pub use props::{
     Axis, HORIZONTAL, PosExt, StateExt, UPDATE_SHAPE_ORDER, WireProperties, axis, clockwise,

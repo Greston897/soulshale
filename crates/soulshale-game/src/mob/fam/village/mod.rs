@@ -3,7 +3,7 @@
 //! The family hooks dispatch by kind: [`villager::Hooks`] for villagers (brain AI, gossip,
 //! professions, sleeping, breeding) and [`trader::Hooks`] for wandering traders (goals,
 //! despawn timer). What both share as merchants (offers, the trading player, the unhappy
-//! counter, the 8 slot inventory) is [`Merchant`]; trading itself is in [`crate::trading`].
+//! counter, the 8 slot inventory) is [`Merchant`]; trading itself is in [`soulshale_gamedata::trading`].
 
 pub mod ai;
 pub mod conversions;
@@ -31,7 +31,7 @@ use crate::mob::{Environment, Kind, MobData, Tick};
 use crate::player::encode::DataWriter;
 use crate::survival::damage::DamageSource;
 use crate::survival::player::Env;
-use crate::trading::MerchantOffers;
+use soulshale_gamedata::trading::MerchantOffers;
 
 /// The family's hooks.
 #[derive(Debug)]

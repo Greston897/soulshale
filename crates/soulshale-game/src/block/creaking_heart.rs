@@ -147,7 +147,7 @@ pub fn has_required_logs(level: &Level, state: BlockState, pos: BlockPos) -> boo
 /// `EnvironmentAttributes.CREAKING_ACTIVE` at the heart.
 fn creaking_active(level: &Level, pos: BlockPos) -> bool {
     level.bool_attribute_at(
-        crate::environment::attr::CREAKING_ACTIVE,
+        soulshale_gamedata::environment::attr::CREAKING_ACTIVE,
         crate::level::attributes::center(pos),
         level.spawner_env.env.creaking_active,
     )

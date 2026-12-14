@@ -9,6 +9,7 @@ use soulshale_protocol::components::ids;
 use soulshale_protocol::item::ItemStack;
 
 use crate::level::{BlockEntity, Level};
+pub(crate) use soulshale_gamedata::advancements::predicate::LockWorld;
 
 /// `LockCode.TAG_LOCK`.
 const TAG_LOCK: &str = "lock";
@@ -161,36 +162,6 @@ fn nbt_to_json(tag: &Tag) -> serde_json::Value {
         Tag::ByteArray(a) => Value::Array(a.iter().map(|v| Value::from(*v)).collect()),
         Tag::IntArray(a) => Value::Array(a.iter().map(|v| Value::from(*v)).collect()),
         Tag::LongArray(a) => Value::Array(a.iter().map(|v| Value::from(*v)).collect()),
-    }
-}
-
-/// The world as a lock's item predicate sees it: tags of the loaded data packs only.
-pub(crate) struct LockWorld<'a>(pub(crate) Option<&'a crate::player::play::GameData>);
-
-impl crate::advancements::predicate::World for LockWorld<'_> {
-    fn dimension(&self) -> &'static str {
-        ""
-    }
-    fn block(&self, _: BlockPos) -> Option<soulshale_data::block::BlockState> {
-        None
-    }
-    fn biome(&self, _: BlockPos) -> Option<String> {
-        None
-    }
-    fn in_tag(&self, registry: &str, tag: &str, id: &str) -> bool {
-        let Some(data) = self.0 else {
-            return false;
-        };
-        if registry == "minecraft:item" {
-            return soulshale_data::registry::ITEM
-                .id(id)
-                .is_some_and(|item| data.item_in_tag(item, tag));
-        }
-        let entry = data.holder_set(registry, id);
-        data.registry_tags
-            .get(registry)
-            .and_then(|t| t.get(tag))
-            .is_some_and(|ids| entry.iter().any(|e| ids.contains(e)))
     }
 }
 

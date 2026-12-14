@@ -23,6 +23,7 @@ pub use brains::*;
 
 use super::{SpawnContext, SpawnReason, convert_to, make_sound, nbt_int, spec, state, state_mut};
 use crate::item::{EquipmentSlot, ItemStack};
+use crate::loot::RollLoot as _;
 use crate::mob::animal::Interaction;
 use crate::mob::brain::behavior::{self as bh, Spec, for_manhattan};
 use crate::mob::brain::{

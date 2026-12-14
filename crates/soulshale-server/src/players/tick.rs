@@ -21,6 +21,7 @@ use soulshale_game::item_obfuscation::ItemObfuscation;
 use soulshale_game::level::Level;
 use soulshale_game::player::play::{Actor, PlayContext, throw_item};
 use soulshale_game::player::{PlayerData, join};
+use soulshale_game::stats::StatEventsExt as _;
 use soulshale_game::stats::{Stat, StatType, custom};
 use soulshale_nbt::{List, Tag};
 use soulshale_protocol::SharedPacket;
@@ -305,7 +306,7 @@ impl WorldPlayers {
                 let Some(mut events) = level
                     .entities
                     .player_mut(picker)
-                    .and_then(|p| p.stats.prepare_new(&hooks))
+                    .and_then(|p| p.stats.prepare_new(soulshale_game::stats::listened(&hooks)))
                 else {
                     continue;
                 };
@@ -369,7 +370,10 @@ impl WorldPlayers {
         };
         player.stats.award(custom::LEAVE_GAME, 1);
         let mut changes = player.stats.take_score_changes();
-        if let Some(mut events) = player.stats.prepare_increases(&mut changes, &hooks) {
+        if let Some(mut events) = player
+            .stats
+            .prepare_increases(&mut changes, soulshale_game::stats::listened(&hooks))
+        {
             events.fire(&hooks, soulshale_game::hooks::HookWorld::of(level), uuid);
             if let Some(player) = level.entities.player_mut(id) {
                 changes.append(&mut player.stats.apply(events));

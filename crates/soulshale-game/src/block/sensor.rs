@@ -141,7 +141,7 @@ pub fn sky_darken(level: &Level) -> i32 {
 /// The `SUN_ANGLE` environment attribute at `pos` in degrees.
 pub fn sun_angle(level: &Level, pos: BlockPos) -> f32 {
     level.float_attribute_at(
-        crate::environment::attr::SUN_ANGLE,
+        soulshale_gamedata::environment::attr::SUN_ANGLE,
         crate::level::attributes::center(pos),
         level.spawner_env.env.sun_angle,
     )

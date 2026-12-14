@@ -279,7 +279,14 @@ fn use_composter(t: &mut Tick<'_, '_>, pos: BlockPos) {
                 && let Some(provider) =
                     crate::block::composter::compostable(t.level.game_data(), &held)
             {
-                let layers = provider.get_at(t.level, pos, Some(t.id), temp, &mut *t.env.random);
+                let layers = crate::block::composter::provider_at(
+                    &provider,
+                    t.level,
+                    pos,
+                    Some(t.id),
+                    temp,
+                    &mut *t.env.random,
+                );
                 if layers > 0 {
                     temp = temp.set(LEVEL, (level + layers).clamp(0, 7));
                     t.cx.actions

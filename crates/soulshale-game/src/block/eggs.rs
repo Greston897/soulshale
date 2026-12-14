@@ -171,7 +171,7 @@ fn turtle_on_place(
 fn turtle_random_tick(level: &mut Level, state: BlockState, pos: BlockPos) {
     // `shouldUpdateHatchLevel`: the environment's hatch chance (all night long near dawn).
     let chance = level.float_attribute_at(
-        crate::environment::attr::TURTLE_EGG_HATCH_CHANCE,
+        soulshale_gamedata::environment::attr::TURTLE_EGG_HATCH_CHANCE,
         crate::level::attributes::center(pos),
         level.spawner_env.env.turtle_egg_hatch_chance,
     );

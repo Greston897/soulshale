@@ -28,7 +28,7 @@ pub(super) fn fill(block: BlockId, b: &mut BlockBehaviour) {
 /// `EnvironmentAttributes.EYEBLOSSOM_OPEN` at `pos` (`None`: keep the state).
 fn eyeblossom_open(level: &Level, pos: BlockPos) -> Option<bool> {
     level.tri_state_attribute_at(
-        crate::environment::attr::EYEBLOSSOM_OPEN,
+        soulshale_gamedata::environment::attr::EYEBLOSSOM_OPEN,
         crate::level::attributes::center(pos),
         level.spawner_env.env.eyeblossom_open,
     )

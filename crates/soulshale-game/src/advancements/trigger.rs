@@ -778,7 +778,9 @@ impl World for BlockAt<'_> {
     fn can_see_sky(&self, pos: BlockPos) -> bool {
         self.world.can_see_sky(pos)
     }
-    fn progress(&self) -> Option<&super::PlayerAdvancements> {
+    fn progress(
+        &self,
+    ) -> Option<&dyn soulshale_gamedata::advancements::predicate::AdvancementProgress> {
         self.world.progress()
     }
     fn looking_at(&self) -> Option<&EntityView<'static>> {
@@ -836,7 +838,9 @@ impl World for WithProgress<'_> {
     fn can_see_sky(&self, pos: BlockPos) -> bool {
         self.world.can_see_sky(pos)
     }
-    fn progress(&self) -> Option<&super::PlayerAdvancements> {
+    fn progress(
+        &self,
+    ) -> Option<&dyn soulshale_gamedata::advancements::predicate::AdvancementProgress> {
         Some(self.progress)
     }
     fn looking_at(&self) -> Option<&EntityView<'static>> {

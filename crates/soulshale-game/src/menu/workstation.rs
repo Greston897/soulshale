@@ -12,7 +12,9 @@ use soulshale_protocol::text::Component;
 
 use super::container::{ContainerView, MenuKind};
 use super::{ClickContext, MenuSlots};
+use crate::enchant::enchantment_component;
 use crate::enchant::{self, Enchanting};
+pub use crate::enchant::{crafting_enchantments, set_crafting_enchantments};
 use crate::inventory::Drop;
 use crate::inventory_events;
 use crate::item::{self, ItemStack};
@@ -79,11 +81,6 @@ pub(super) fn may_pickup_result(view: &ContainerView<'_>) -> bool {
     }
 }
 
-/// `EnchantmentHelper.getEnchantmentsForCrafting`: the stored enchantments of books.
-pub fn crafting_enchantments(stack: &ItemStack) -> Vec<(u32, i32)> {
-    enchant::read(stack.component(enchantment_component(stack)))
-}
-
 /// `state.is(BlockTags.ANVIL)` (the anvil class without data packs).
 pub(crate) fn is_anvil_block(
     data: Option<&crate::player::play::GameData>,
@@ -102,24 +99,6 @@ fn can_store_enchantments(stack: &ItemStack) -> bool {
     !stack
         .patch()
         .is_some_and(|p| p.is_removed(enchantment_component(stack)))
-}
-
-fn enchantment_component(stack: &ItemStack) -> u16 {
-    if item::item_id(stack) == items::ENCHANTED_BOOK {
-        components::STORED_ENCHANTMENTS
-    } else {
-        components::ENCHANTMENTS
-    }
-}
-
-/// `EnchantmentHelper.setEnchantments` / `updateEnchantments`.
-pub fn set_crafting_enchantments(stack: &mut ItemStack, list: &[(u32, i32)]) {
-    let id = enchantment_component(stack);
-    if list.is_empty() {
-        stack.patch_mut().unset(id);
-    } else {
-        stack.set_component(id, enchant::write(list));
-    }
 }
 
 /// `EnchantmentHelper.hasAnyEnchantments`.

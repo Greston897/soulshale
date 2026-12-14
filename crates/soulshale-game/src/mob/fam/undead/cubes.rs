@@ -24,13 +24,12 @@ use crate::player::encode::DataWriter;
 mod touch;
 pub use touch::player_touch;
 
-mod archetypes;
 mod interact;
 mod paper;
 mod sulfur;
-pub use archetypes::{ArchetypeItems, Archetypes};
 pub use interact::*;
 pub use paper::*;
+pub use soulshale_gamedata::archetypes::{ArchetypeItems, Archetypes};
 pub use sulfur::*;
 
 /// The state of a cube mob.

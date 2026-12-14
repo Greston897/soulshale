@@ -175,7 +175,7 @@ pub fn apply_stack_entity_data(ents: &mut Entities, id: EntityId, stack: &ItemSt
         return;
     };
     crate::mob::entity_nbt::save_base(ents, id, &mut tag);
-    crate::decoration::stand::merge(&mut tag, &data);
+    tag.merge(&data);
     if let Some(b) = ents.boat_mut(id) {
         crate::mob::nbt::apply_boat(b, &tag);
     } else if let Some(m) = ents.minecart_mut(id) {

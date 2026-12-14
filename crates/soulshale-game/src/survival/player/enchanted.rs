@@ -90,7 +90,7 @@ fn with_damage_context<R>(
         return None;
     }
     let flags = entity.as_ref().flags();
-    let this = crate::predicate::EntityFacts {
+    let this = soulshale_gamedata::predicate::EntityFacts {
         kind: Some(entity.as_ref().kind()),
         on_fire: player.survival.fire_ticks > 0,
         baby: false,
@@ -111,7 +111,7 @@ fn with_damage_context<R>(
         attacker: None,
         direct_attacker: None,
         attacking_player: None,
-        source: Some(crate::predicate::SourceFacts {
+        source: Some(soulshale_gamedata::predicate::SourceFacts {
             kind: source.kind,
             is_direct: source.cause.is_some() && source.cause == source.direct,
             direct: None,

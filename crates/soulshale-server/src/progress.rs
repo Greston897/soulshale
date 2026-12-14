@@ -36,6 +36,7 @@ use crate::commands::Env;
 use crate::global::Global;
 use crate::systems::RegistryTags;
 use crate::world::WorldId;
+use soulshale_game::stats::StatEventsExt as _;
 
 /// The world as the advancement predicates of one player read it.
 struct LevelWorld<'a> {
@@ -754,7 +755,10 @@ fn take_scores(
     if changes.is_empty() {
         return;
     }
-    if let Some(events) = player.stats.prepare_increases(&mut changes, hooks) {
+    if let Some(events) = player
+        .stats
+        .prepare_increases(&mut changes, soulshale_game::stats::listened(hooks))
+    {
         fire.push((id, scores.len(), events));
     }
     scores.push((player.profile.name.clone(), uuid, changes));
@@ -1247,7 +1251,7 @@ impl soulshale_game::loot::LootWorld for LootLevel<'_> {
         &self,
         attribute: u16,
         at: Option<soulshale_base::Vec3>,
-    ) -> Option<soulshale_game::environment::Discrete> {
+    ) -> Option<soulshale_gamedata::environment::Discrete> {
         let global = self.world.global;
         let level = self.world.level;
         let world = global.world.dimensions.world(self.world.dimension)?;
@@ -1267,7 +1271,7 @@ impl soulshale_game::loot::LootWorld for LootLevel<'_> {
         let clock_ticks = |clock: usize| clocks.total_ticks(clock);
         Some(global.world.game().environment.discrete_value(
             attribute,
-            &soulshale_game::environment::Sample {
+            &soulshale_gamedata::environment::Sample {
                 dimension_type,
                 biome: biome.as_deref(),
                 clock_ticks: &clock_ticks,

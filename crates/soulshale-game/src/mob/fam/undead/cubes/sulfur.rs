@@ -1,11 +1,11 @@
 //! Sulfur cube priming and explosion, sounds, knockback and contact damage.
 
-use super::archetypes::SoundSettings;
 use super::{cs, cs_mut, has_body_item};
 use crate::level::Level;
 use crate::mob::{Kind, MobData, Tick};
 use soulshale_base::random::RandomSource;
 use soulshale_base::{BlockPos, Vec3};
+use soulshale_gamedata::archetypes::SoundSettings;
 use soulshale_world::entity::EntityId;
 
 /// `SulfurCube.isPrimed`: the fuse burns.

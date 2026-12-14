@@ -26,7 +26,7 @@ use crate::mob::animal::Interaction;
 use crate::mob::fam::Interact;
 use crate::mob::{Kind, MobData, Tick};
 use crate::survival::player::Env;
-use crate::trading::MerchantOffers;
+use soulshale_gamedata::trading::MerchantOffers;
 
 /// `getAmbientSoundInterval` of villagers and wandering traders (the `Mob` default).
 const AMBIENT_INTERVAL: i32 = 80;
@@ -38,7 +38,10 @@ const LEVEL_XP: [i32; 5] = [0, 10, 70, 150, 250];
 /// `addAdditionalSaveData` of `AbstractVillager`: `Offers` and the inventory.
 pub fn save(m: &Merchant, out: &mut Compound) {
     if let Some(offers) = &m.offers {
-        out.insert("Offers", crate::trading::nbt::offers_to_nbt(offers));
+        out.insert(
+            "Offers",
+            soulshale_gamedata::trading::nbt::offers_to_nbt(offers),
+        );
     }
     let items: Vec<Tag> = m
         .inventory
@@ -52,7 +55,7 @@ pub fn save(m: &Merchant, out: &mut Compound) {
 /// `readAdditionalSaveData` of `AbstractVillager`.
 pub fn load(m: &mut Merchant, tag: &Compound) {
     m.offers = match tag.get("Offers") {
-        Some(Tag::Compound(c)) => Some(crate::trading::nbt::offers_from_nbt(c)),
+        Some(Tag::Compound(c)) => Some(soulshale_gamedata::trading::nbt::offers_from_nbt(c)),
         _ => None,
     };
     if let Some(Tag::List(list)) = tag.get("Inventory") {
@@ -174,7 +177,7 @@ fn add_offers_from_set(
         return;
     };
     let types = TYPES.get_or_init(|| crate::survival::damage::DamageTypes::new(Vec::new()));
-    let facts = crate::predicate::EntityFacts {
+    let facts = soulshale_gamedata::predicate::EntityFacts {
         kind: Some(m.kind.type_id()),
         baby: m.baby,
         on_fire: m.is_on_fire(),
@@ -288,7 +291,7 @@ fn acquire_trades(
     let type_name = m.kind.type_id().name();
     let mut i = start;
     while let Some(offer) = offers.0.get(i) {
-        let snbt = crate::trading::nbt::offer_snbt(offer);
+        let snbt = soulshale_gamedata::trading::nbt::offer_snbt(offer);
         let index = i32::try_from(i).unwrap_or(i32::MAX);
         let world = crate::hooks::HookWorld::split(level, ents);
         match villager_trade(&*hooks, world, kind, uuid, type_name, index, &snbt) {
@@ -298,7 +301,7 @@ fn acquire_trades(
             }
             Some(Some(new)) => {
                 if let (Some(new), Some(slot)) = (
-                    crate::trading::nbt::offer_from_snbt(&new),
+                    soulshale_gamedata::trading::nbt::offer_from_snbt(&new),
                     offers.0.get_mut(i),
                 ) {
                     *slot = new;
@@ -343,12 +346,15 @@ fn replenish_offers(level: &Level, ents: &mut Entities, id: EntityId) {
         };
         let mut replaced = None;
         if offer.uses > 0 {
-            let snbt = crate::trading::nbt::offer_snbt(offer);
+            let snbt = soulshale_gamedata::trading::nbt::offer_snbt(offer);
             let index = i32::try_from(i).unwrap_or(i32::MAX);
             let world = crate::hooks::HookWorld::split(level, ents);
             match villager_trade(&*hooks, world, kind, uuid, type_name, index, &snbt) {
                 None => continue,
-                Some(new) => replaced = new.and_then(|n| crate::trading::nbt::offer_from_snbt(&n)),
+                Some(new) => {
+                    replaced =
+                        new.and_then(|n| soulshale_gamedata::trading::nbt::offer_from_snbt(&n))
+                }
             }
         }
         let Some(offer) = ents
@@ -448,7 +454,7 @@ fn ensure_offers(t: &mut Tick<'_, '_>) {
 /// The `merchant_offers` packet of the merchant's current offers for a menu
 /// (`sendMerchantOffers`).
 pub fn offers_packet(level: &mut Level, id: EntityId, container_id: i32) -> Option<OffersPacket> {
-    let offers = crate::trading::nbt::to_wire(offers_in_level(level, id)?);
+    let offers = soulshale_gamedata::trading::nbt::to_wire(offers_in_level(level, id)?);
     let m = level.entities.mob(id)?;
     let villager = m.kind == Kind::Villager;
     let s = state(m);
@@ -576,9 +582,10 @@ pub fn should_restock(t: &mut Tick<'_, '_>) -> bool {
     let allowed =
         s.restocks_today == 0 || (s.restocks_today < 2 && game_time > s.last_restock + 2400);
     allowed
-        && s.offers
-            .as_ref()
-            .is_some_and(|o| o.0.iter().any(crate::trading::MerchantOffer::needs_restock))
+        && s.offers.as_ref().is_some_and(|o| {
+            o.0.iter()
+                .any(soulshale_gamedata::trading::MerchantOffer::needs_restock)
+        })
 }
 
 /// `Villager.catchUpDemand`.
@@ -1027,14 +1034,19 @@ pub const SOURCE: SoundSource = SoundSource::Neutral;
 
 /// Writes merchant offers as the `Offers` tag (`MerchantOffers.CODEC`); zombie villagers keep
 /// the offers of the villager they were.
-pub fn save_offers(offers: &crate::trading::MerchantOffers, out: &mut Compound) {
-    out.insert("Offers", crate::trading::nbt::offers_to_nbt(offers));
+pub fn save_offers(offers: &soulshale_gamedata::trading::MerchantOffers, out: &mut Compound) {
+    out.insert(
+        "Offers",
+        soulshale_gamedata::trading::nbt::offers_to_nbt(offers),
+    );
 }
 
 /// Reads the `Offers` tag (`None` without one).
-pub fn load_offers(tag: &Compound) -> Option<crate::trading::MerchantOffers> {
+pub fn load_offers(tag: &Compound) -> Option<soulshale_gamedata::trading::MerchantOffers> {
     match tag.get("Offers") {
-        Some(soulshale_nbt::Tag::Compound(c)) => Some(crate::trading::nbt::offers_from_nbt(c)),
+        Some(soulshale_nbt::Tag::Compound(c)) => {
+            Some(soulshale_gamedata::trading::nbt::offers_from_nbt(c))
+        }
         _ => None,
     }
 }

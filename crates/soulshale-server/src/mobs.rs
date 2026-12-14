@@ -713,7 +713,7 @@ impl WorldMobs {
         // `CAN_PILLAGER_PATROL_SPAWN` at the position (the `early_game` timeline, biomes).
         let can_patrol = |level: &Level, pos: BlockPos| {
             level.bool_attribute_at(
-                soulshale_game::environment::attr::CAN_PILLAGER_PATROL_SPAWN,
+                soulshale_gamedata::environment::attr::CAN_PILLAGER_PATROL_SPAWN,
                 soulshale_game::level::attributes::center(pos),
                 env.can_pillager_patrol_spawn,
             )

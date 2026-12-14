@@ -14,19 +14,11 @@ use crate::inventory::Drop;
 use crate::inventory_events;
 use crate::item::{self, ItemStack};
 use crate::level::BlockEntity;
+pub use soulshale_gamedata::banner::BannerPatterns;
 pub use soulshale_item::components::dye_color;
 
 /// `BannerBlockEntity.MAX_PATTERNS`.
 const MAX_PATTERNS: usize = 6;
-
-/// The `minecraft:banner_pattern` registry: names in id order and tags.
-#[derive(Clone, Debug, Default)]
-pub struct BannerPatterns {
-    /// Names by id.
-    pub names: Vec<String>,
-    /// Tag id (without `#`) → pattern ids in tag order.
-    pub tags: std::collections::HashMap<String, Vec<u32>>,
-}
 
 /// The patterns of the `provides_banner_patterns` component (patched or the item's default).
 fn provided_patterns(

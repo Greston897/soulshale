@@ -19,6 +19,7 @@ use super::items::{self, ItemInput};
 use super::select;
 use super::source::CommandSource;
 use super::tracker::Tracker;
+use soulshale_game::loot::RollLoot as _;
 
 fn missing(name: &str) -> CommandError {
     CommandError::new(
@@ -88,7 +89,7 @@ pub fn with_context<R>(
         let clock_ticks = |clock: usize| clocks.total_ticks(clock);
         data.environment.float_value(
             attribute,
-            &soulshale_game::environment::Sample {
+            &soulshale_gamedata::environment::Sample {
                 dimension_type,
                 biome: origin.and(noise_biome.as_deref()),
                 clock_ticks: &clock_ticks,
@@ -536,7 +537,7 @@ fn kill_drops(
         attacker: killer,
         direct_attacker: killer,
         last_damage_player: player,
-        source: Some(soulshale_game::predicate::SourceFacts {
+        source: Some(soulshale_gamedata::predicate::SourceFacts {
             kind: types.magic,
             is_direct: true,
             direct: None,

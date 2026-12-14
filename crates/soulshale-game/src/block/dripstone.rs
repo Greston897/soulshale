@@ -227,7 +227,7 @@ fn is_start(level: &Level, state: BlockState, pos: BlockPos) -> bool {
 /// `#melts_icicle_above` block is one or two below.
 fn icicle_would_melt(level: &Level, pos: BlockPos) -> bool {
     let evaporates = level.bool_attribute_at(
-        crate::environment::attr::WATER_EVAPORATES,
+        soulshale_gamedata::environment::attr::WATER_EVAPORATES,
         crate::level::attributes::center(pos),
         level.settings.water_evaporates,
     );

@@ -47,7 +47,7 @@ fn nether_portal_random_tick(level: &mut Level, _state: BlockState, pos: BlockPo
     if !level.settings.spawning_monsters
         || difficulty == Difficulty::Peaceful
         || !level.bool_attribute_at(
-            crate::environment::attr::NETHER_PORTAL_SPAWNS_PIGLIN,
+            soulshale_gamedata::environment::attr::NETHER_PORTAL_SPAWNS_PIGLIN,
             crate::level::attributes::center(pos),
             level.spawner_env.env.nether_portal_spawns_piglins,
         )

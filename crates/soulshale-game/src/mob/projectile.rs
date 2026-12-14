@@ -957,11 +957,11 @@ fn weapon_hit_values(
     let combat = super::attack::combat_data(env.data);
     let (enchants, tags): (
         &crate::enchant::Enchantments,
-        &dyn crate::predicate::EntityTags,
+        &dyn soulshale_gamedata::predicate::EntityTags,
     ) = (&combat.enchants, combat);
-    let arrow = crate::predicate::EntityFacts {
+    let arrow = soulshale_gamedata::predicate::EntityFacts {
         kind: Some(kind),
-        ..crate::predicate::EntityFacts::default()
+        ..soulshale_gamedata::predicate::EntityFacts::default()
     };
     let cx = crate::enchant::EnchantContext {
         types: env.types,

@@ -370,14 +370,14 @@ fn json_entries(packs: &LoadedPacks, registry: &str) -> Vec<(String, serde_json:
 }
 
 /// The environment attributes of the dimension types, biomes and timelines.
-fn environment(packs: &LoadedPacks) -> soulshale_game::environment::EnvironmentAttributes {
+fn environment(packs: &LoadedPacks) -> soulshale_gamedata::environment::EnvironmentAttributes {
     let clocks = json_entries(packs, "minecraft:world_clock");
     let (dimension_types, biomes, timelines) = (
         json_entries(packs, "minecraft:dimension_type"),
         json_entries(packs, "minecraft:worldgen/biome"),
         json_entries(packs, "minecraft:timeline"),
     );
-    soulshale_game::environment::EnvironmentAttributes::load(
+    soulshale_gamedata::environment::EnvironmentAttributes::load(
         dimension_types.iter().map(|(id, v)| (id.as_str(), v)),
         biomes.iter().map(|(id, v)| (id.as_str(), v)),
         timelines.iter().filter_map(|(id, v)| {
@@ -396,8 +396,8 @@ fn environment(packs: &LoadedPacks) -> soulshale_game::environment::EnvironmentA
 }
 
 /// The villager trades and trade sets.
-fn trades(packs: &LoadedPacks, loot: &LootTables) -> soulshale_game::trading::data::TradeData {
-    soulshale_game::trading::data::TradeData::load(
+fn trades(packs: &LoadedPacks, loot: &LootTables) -> soulshale_gamedata::trading::data::TradeData {
+    soulshale_gamedata::trading::data::TradeData::load(
         &json_entries(packs, "minecraft:villager_trade"),
         &json_entries(packs, "minecraft:trade_set"),
         &|tag| {

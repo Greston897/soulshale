@@ -383,7 +383,7 @@ pub fn apply_entity_data_component(
         return;
     };
     let uuid = tag.get("UUID").cloned();
-    merge(&mut tag, &data);
+    tag.merge(&data);
     if let Some(u) = uuid {
         tag.insert("UUID", u);
     }
@@ -394,16 +394,6 @@ pub fn apply_entity_data_component(
         crate::mob::nbt::apply_mob(m, &tag, game_time, day_time);
         if let Some(mut e) = ents.store.get_mut(id) {
             e.mark_data_dirty();
-        }
-    }
-}
-
-/// `CompoundTag.merge`: compounds merge, other values replace.
-pub(crate) fn merge(into: &mut Compound, from: &Compound) {
-    for (k, v) in from.iter() {
-        match (into.get_mut(k), v) {
-            (Some(Tag::Compound(a)), Tag::Compound(b)) => merge(a, b),
-            _ => into.insert(k, v.clone()),
         }
     }
 }

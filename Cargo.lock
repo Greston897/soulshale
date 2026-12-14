@@ -1790,6 +1790,7 @@ dependencies = [
  "soulshale-base",
  "soulshale-data",
  "soulshale-datapack",
+ "soulshale-nbt",
 ]
 
 [[package]]
@@ -1828,6 +1829,7 @@ dependencies = [
  "soulshale-data",
  "soulshale-datapack",
  "soulshale-game",
+ "soulshale-gamedata",
  "soulshale-item",
  "soulshale-nbt",
  "soulshale-net",
@@ -1999,6 +2001,28 @@ dependencies = [
  "soulshale-config",
  "soulshale-data",
  "soulshale-datapack",
+ "soulshale-gamedata",
+ "soulshale-item",
+ "soulshale-nbt",
+ "soulshale-platform",
+ "soulshale-protocol",
+ "soulshale-world",
+ "soulshale-worldgen",
+ "zip",
+]
+
+[[package]]
+name = "soulshale-gamedata"
+version = "0.1.0-beta.33"
+dependencies = [
+ "log",
+ "serde_json",
+ "soulshale-base",
+ "soulshale-block",
+ "soulshale-command",
+ "soulshale-config",
+ "soulshale-data",
+ "soulshale-datapack",
  "soulshale-item",
  "soulshale-nbt",
  "soulshale-platform",
@@ -2137,6 +2161,7 @@ dependencies = [
  "soulshale-data",
  "soulshale-datapack",
  "soulshale-game",
+ "soulshale-gamedata",
  "soulshale-item",
  "soulshale-multiversion",
  "soulshale-nbt",
@@ -2232,6 +2257,7 @@ dependencies = [
  "soulshale-data",
  "soulshale-datapack",
  "soulshale-game",
+ "soulshale-gamedata",
  "soulshale-light",
  "soulshale-multiversion",
  "soulshale-nbt",

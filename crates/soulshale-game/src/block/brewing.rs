@@ -128,12 +128,14 @@ fn fuel_values(level: &mut Level, pos: BlockPos, stack: &ItemStack) -> (i32, f32
                 Some(p) => {
                     let state = level.block(pos);
                     let mut random = level.lend_random();
-                    let site = crate::block::composter::ProviderSite {
+                    let uses = crate::block::composter::provider_at(
+                        &p,
                         level,
                         pos,
-                        source: None,
-                    };
-                    let uses = p.get(level.game_data(), Some(&site), state, &mut random);
+                        None,
+                        state,
+                        &mut random,
+                    );
                     level.restore_random(random);
                     uses
                 }

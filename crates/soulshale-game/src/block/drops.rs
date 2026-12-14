@@ -10,6 +10,7 @@ use crate::item::ItemStack;
 use crate::item_entity::ItemData;
 use crate::level::Level;
 use crate::loot::BlockLootContext;
+use crate::loot::RollLoot as _;
 
 /// `Block.dropResources(state, level, pos, blockEntity, breaker, tool)` without a tool: the
 /// block's loot at `pos`, if the `doTileDrops` game rule allows. Player breaks evaluate the

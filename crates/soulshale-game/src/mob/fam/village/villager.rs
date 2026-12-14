@@ -1196,7 +1196,7 @@ pub fn cured(
     level: i32,
     finalized: bool,
     gossips: &Gossips,
-    offers: Option<crate::trading::MerchantOffers>,
+    offers: Option<soulshale_gamedata::trading::MerchantOffers>,
     xp: i32,
 ) {
     let s = state_mut(m);

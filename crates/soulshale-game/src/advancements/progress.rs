@@ -684,6 +684,20 @@ fn id_hash(id: &Identifier) -> i32 {
         .wrapping_add(soulshale_base::math::java_string_hash(id.path()))
 }
 
+impl soulshale_gamedata::advancements::predicate::AdvancementProgress for PlayerAdvancements {
+    fn done(&self, id: &str) -> Option<bool> {
+        let index = self.advancements().index(id)?;
+        Some(self.is_done(index))
+    }
+
+    fn criterion_done(&self, id: &str, criterion: &str) -> Option<bool> {
+        let set = self.advancements();
+        let index = set.index(id)?;
+        let c = set.get(index)?.criterion(criterion)?;
+        Some(PlayerAdvancements::criterion_done(self, index, c))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeMap;

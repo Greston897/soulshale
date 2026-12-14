@@ -7,11 +7,11 @@ use super::{
 use crate::enchant::Enchantments;
 use crate::entities::Entities;
 use crate::item::{self, ItemStack};
-use crate::predicate::EntityTags;
 use crate::survival::Effect;
 use crate::survival::damage::DamageSource;
 use crate::survival::player::Env;
 use soulshale_base::Vec3;
+use soulshale_gamedata::predicate::EntityTags;
 use soulshale_protocol::SharedPacket;
 use soulshale_protocol::packets::play::clientbound::SetEntityMotion;
 use soulshale_protocol::types::LpVec3;

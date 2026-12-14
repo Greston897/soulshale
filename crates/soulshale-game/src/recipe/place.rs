@@ -10,6 +10,7 @@
 use soulshale_protocol::components::ids as components;
 
 use super::Ingredient;
+use super::Placement;
 use crate::inventory::{Drop, PlayerInventory};
 use crate::item::{self, ItemStack};
 use crate::menu::MenuSlots;
@@ -313,17 +314,6 @@ impl<'i> Picker<'i> {
         }
         None
     }
-}
-
-/// `PlacementInfo` of a recipe and its shape.
-#[derive(Clone, Debug)]
-pub struct Placement {
-    /// `ingredients`.
-    pub ingredients: Vec<Ingredient>,
-    /// `slotsToIngredientIndex` (`None` = -1).
-    pub slots: Vec<Option<usize>>,
-    /// Width and height of a shaped recipe.
-    pub shaped: Option<(usize, usize)>,
 }
 
 /// A recipe book menu's grid (`RecipeBookMenu.handlePlacement`).

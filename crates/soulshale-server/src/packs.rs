@@ -10,7 +10,7 @@ use std::sync::Arc;
 use soulshale_datapack::repository::Pack;
 use soulshale_datapack::{LoadedPacks, OpenedPack};
 use soulshale_game::player::play::GameData;
-use soulshale_game::registry_errors::{self, ElementError};
+use soulshale_gamedata::registry_errors::{self, ElementError};
 use soulshale_protocol::packets::common::RegistryTags;
 use soulshale_protocol::text::Component;
 

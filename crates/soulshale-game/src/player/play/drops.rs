@@ -4,8 +4,10 @@ use super::{Actor, PlayContext};
 use crate::inventory::Drop;
 use crate::item::ItemStack;
 use crate::loot::BlockLootContext;
+use crate::loot::RollLoot as _;
 use crate::player::world::PlayLevel;
-use soulshale_base::math::{cos, floor, sin};
+pub use soulshale_base::block_pos_of;
+use soulshale_base::math::{cos, sin};
 use soulshale_base::{BlockPos, Vec3};
 use soulshale_data::block::BlockState;
 
@@ -264,9 +266,4 @@ pub fn throw_motion(
             + soulshale_base::jmath::sin(f64::from(dir)) * f64::from(pow2),
     );
     (Vec3::new(pos.x, y, pos.z), velocity)
-}
-
-/// `floor` of a position.
-pub fn block_pos_of(v: Vec3) -> BlockPos {
-    BlockPos::new(floor(v.x), floor(v.y), floor(v.z))
 }

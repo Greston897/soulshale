@@ -38,6 +38,7 @@ mod death;
 pub use death::*;
 
 mod tracker;
+use crate::loot::RollLoot as _;
 pub use tracker::current as combat_tracker;
 
 /// A damage source caused by an entity (`damageSources().mobAttack(mob)` and friends): the
@@ -891,7 +892,7 @@ fn protection_with(
         return 0.0;
     }
     let combat = super::attack::combat_data(data);
-    let tags: &dyn crate::predicate::EntityTags = combat;
+    let tags: &dyn soulshale_gamedata::predicate::EntityTags = combat;
     let cx = super::attack::damage_context(data, ents, types, tags, target, source);
     combat
         .enchants
@@ -931,7 +932,7 @@ fn mob_experience(
         .filter(|(_, s)| !s.is_empty())
         .map(|(slot, s)| (*slot, s))
         .collect();
-    let tags: &dyn crate::predicate::EntityTags = combat;
+    let tags: &dyn soulshale_gamedata::predicate::EntityTags = combat;
     // `Enchantment.entityContext`: only the killed mob and its position.
     let cx = crate::enchant::EnchantContext {
         types,
@@ -990,7 +991,7 @@ fn equipment_drop_chances(
         .filter(|(_, s)| !s.is_empty())
         .map(|(slot, s)| (*slot, s))
         .collect();
-    let tags: &dyn crate::predicate::EntityTags = combat;
+    let tags: &dyn soulshale_gamedata::predicate::EntityTags = combat;
     // `Enchantment.damageContext` with the killer as the entity (as Vanilla passes it).
     let cx = super::attack::damage_context(data, ents, types, tags, killer, source);
     let random: &mut dyn crate::enchant::FloatRandom = if ents.player(killer).is_some() {
@@ -1034,7 +1035,7 @@ fn immune_to_damage(
         return false;
     }
     let combat = super::attack::combat_data(env.data);
-    let tags: &dyn crate::predicate::EntityTags = combat;
+    let tags: &dyn soulshale_gamedata::predicate::EntityTags = combat;
     let cx = super::attack::damage_context(env.data, ents, env.types, tags, target, source);
     combat
         .enchants
@@ -1259,7 +1260,7 @@ pub fn base_mob_attack(
     t: &mut super::Tick<'_, '_>,
     target: EntityId,
 ) -> bool {
-    use crate::predicate::EntityTags;
+    use soulshale_gamedata::predicate::EntityTags;
     let weapon = t
         .mob_ref()
         .equipment
@@ -1431,7 +1432,7 @@ fn named_table_loot(
         attacker,
         direct_attacker: direct,
         last_damage_player: last_player,
-        source: Some(crate::predicate::SourceFacts {
+        source: Some(soulshale_gamedata::predicate::SourceFacts {
             kind: source.kind,
             is_direct: source.cause.is_some() && source.cause == source.direct,
             direct,

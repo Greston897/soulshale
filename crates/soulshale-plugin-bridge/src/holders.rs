@@ -12,7 +12,7 @@ use soulshale_game::block::container::{ContainerRef, items as block_items};
 use soulshale_game::item::ItemStack;
 use soulshale_game::level::Level;
 use soulshale_game::menu::container;
-use soulshale_game::trading::{ItemCost, MerchantOffer as Offer, MerchantOffers};
+use soulshale_gamedata::trading::{ItemCost, MerchantOffer as Offer, MerchantOffers};
 use soulshale_plugin_host::api::{Error, Result};
 use soulshale_world::entity::EntityId;
 

@@ -3,11 +3,11 @@
 use soulshale_base::BlockPos;
 use soulshale_base::random::{LegacyRandom, RandomSource};
 
-use crate::environment::attr;
 use crate::level::Level;
 use crate::level::attributes::center;
 use crate::mob::fam::SpawnReason;
 use crate::mob::{Environment, Kind};
+use soulshale_gamedata::environment::attr;
 
 /// `WorldgenRandom.seedSlimeChunk(x, z, seed, 987234911).nextInt(10) == 0`.
 #[allow(

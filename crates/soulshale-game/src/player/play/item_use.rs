@@ -28,6 +28,7 @@ pub(crate) use buckets::{mob_bucket_kind, mob_bucket_sound, release_mob};
 
 mod adventure;
 mod ray;
+use crate::enchant::world::StateProviderExt as _;
 pub use adventure::*;
 #[allow(
     unused_imports,

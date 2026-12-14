@@ -367,7 +367,7 @@ fn release_occupant(
 ) -> Option<EntityId> {
     let emergency = force || status == ReleaseStatus::Emergency;
     let stay = level.bool_attribute_at(
-        crate::environment::attr::BEES_STAY_IN_HIVE,
+        soulshale_gamedata::environment::attr::BEES_STAY_IN_HIVE,
         crate::level::attributes::center(pos),
         level.spawner_env.env.bees_stay_in_hive,
     );
