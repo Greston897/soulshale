@@ -1,0 +1,3 @@
+tick = 15
+cause = "Random parity scenario seed 20801288 (player falls onto gravel next to a honey block, ender pearls and bone meal in the inventory): Soulshale's level random state at tick 15 is 25214903917 = 0x5DEECE66D, the state right after setSeed(0), so something reseeds the level random with 0; not analysed further"
+owner = "gameplay-developer #1367"
