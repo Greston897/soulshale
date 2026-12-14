@@ -18,7 +18,7 @@ const GUIDE: &str = "docs/architecture/README.md";
 /// The heading of the section that holds the table.
 const SECTION: &str = "## Crates";
 
-type Map = BTreeMap<String, BTreeSet<String>>;
+pub type Map = BTreeMap<String, BTreeSet<String>>;
 
 pub fn check(root: &Path) -> Result<()> {
     let text = std::fs::read_to_string(root.join(GUIDE)).map_err(|e| format!("{GUIDE}: {e}"))?;
@@ -75,7 +75,7 @@ fn ticked(cell: &str) -> BTreeSet<String> {
 }
 
 /// Every package directly in `crates/` with its normal dependencies on such packages.
-fn actual(root: &Path) -> Result<Map> {
+pub fn actual(root: &Path) -> Result<Map> {
     let out = Command::new(std::env::var("CARGO").unwrap_or_else(|_| "cargo".to_owned()))
         .current_dir(root)
         .args(["metadata", "--format-version", "1", "--no-deps", "--locked"])
