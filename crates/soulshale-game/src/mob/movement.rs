@@ -357,7 +357,7 @@ fn destroy_progress(t: &mut Tick<'_, '_>, pos: BlockPos, progress: i32) {
             y: pos.y,
             z: pos.z,
         },
-        progress: u8::try_from(progress).unwrap_or(255),
+        progress: u8::try_from(progress & 0xff).unwrap_or(u8::MAX),
     });
     t.env.out.push(Effect::Nearby {
         pos: Vec3::new(f64::from(pos.x), f64::from(pos.y), f64::from(pos.z)),
