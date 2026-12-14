@@ -317,7 +317,7 @@ pub struct Network {
     runtime: tokio::runtime::Runtime,
     shared: Arc<Shared>,
     local_addr: SocketAddr,
-    /// The accept loop, stopped by [`Network::hand_over`].
+    /// The accept loop, stopped by [`Network::hand_over`] and [`Network::sleep_handover`].
     accept: tokio::task::AbortHandle,
     /// A second descriptor of the listening socket, for [`Network::sleep_handover`].
     #[cfg(unix)]
@@ -696,12 +696,16 @@ impl Network {
     }
 
     /// What sleep mode needs, taken before [`Network::shutdown`]: the listening socket then
-    /// keeps listening, and new connections wait in its backlog.
+    /// keeps listening, and new connections wait in its backlog. Stops accepting at once: a
+    /// login the stopping server accepted while it saves would close with it, and never wake
+    /// the sleeping listener.
     #[cfg(unix)]
     pub fn sleep_handover(&self) -> std::io::Result<SleepHandover> {
         let config = &self.shared.config;
+        let listener = self.listener.try_clone()?;
+        self.accept.abort();
         Ok(SleepHandover {
-            listener: self.listener.try_clone()?,
+            listener,
             protocol: soulshale_protocol::PROTOCOL_VERSION,
             status: config
                 .enable_status
@@ -879,6 +883,42 @@ mod tests {
     use std::time::Duration;
 
     use tokio::io::AsyncWriteExt;
+
+    /// A login while the server stops for sleep mode (saving may take seconds) waits in the
+    /// backlog for the sleeping listener instead of being accepted by the stopping server.
+    #[cfg(unix)]
+    #[test]
+    fn connections_after_the_sleep_handover_wait_for_the_sleeping_listener() {
+        use soulshale_protocol::packets::configuration::clientbound::UpdateTags;
+        let config = super::NetConfig {
+            bind: ([127, 0, 0, 1], 0).into(),
+            ..super::NetConfig::default()
+        };
+        let tags = UpdateTags {
+            registries: Vec::new(),
+        };
+        let configuration = super::ConfigurationData::new(Vec::new(), Vec::new(), &[], &[], &tags);
+        let (network, _arrivals) =
+            super::Network::start(config, &super::StatusInfo::default(), configuration, None)
+                .expect("start");
+        let handover = network.sleep_handover().expect("sleep handover");
+        let client = std::net::TcpStream::connect(network.local_addr()).expect("connect");
+        // Time for a still running accept loop to take the connection first.
+        std::thread::sleep(Duration::from_millis(200));
+        handover
+            .listener
+            .set_nonblocking(true)
+            .expect("nonblocking");
+        let (accepted, _) = handover
+            .listener
+            .accept()
+            .expect("the stopping server took the connection");
+        assert_eq!(
+            accepted.peer_addr().expect("peer"),
+            client.local_addr().expect("local")
+        );
+        network.shutdown();
+    }
 
     /// What a client sends first, and whether the game port hands it to [`NetConfig::http`].
     #[tokio::test]
