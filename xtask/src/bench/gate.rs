@@ -22,6 +22,9 @@ struct Limits {
     regression_percent: f64,
     /// Per scenario: another regression limit (scenarios whose own values scatter more).
     scenario_regression: toml::Table,
+    /// Per scenario and metric (`headline` or a key of [`metrics_of`]): a regression limit of
+    /// its own; such metrics are gated whatever their unit.
+    metric_regression: toml::Table,
     /// Errors that are normal: `<scenario>/<server>@<hardware profile>`.
     known_errors: Vec<String>,
     /// Chunk delivery of Soulshale's servers in [`CHUNK_SCENARIOS`]: per step metric (a path
@@ -66,6 +69,7 @@ fn limits(root: &Path) -> Result<Limits> {
         scenario_band: by_scenario("band_percent_by_scenario"),
         regression_percent: num("regression_percent")?,
         scenario_regression: by_scenario("regression_percent_by_scenario"),
+        metric_regression: by_scenario("regression_percent_by_metric"),
         known_errors: table
             .get("known_errors")
             .and_then(toml::Value::as_array)
@@ -96,6 +100,15 @@ impl Limits {
             .get(scenario)
             .and_then(number)
             .unwrap_or(self.regression_percent)
+    }
+
+    /// The regression limit of one metric of a scenario, when it has its own.
+    fn metric_regression(&self, scenario: &str, key: &str) -> Option<f64> {
+        self.metric_regression
+            .get(scenario)?
+            .as_table()?
+            .get(key)
+            .and_then(number)
     }
 }
 
@@ -417,7 +430,8 @@ fn common_steps(
         .collect()
 }
 
-/// Soulshale's own servers getting slower: their headline and MSPT metrics against the median
+/// Soulshale's own servers getting slower: their headline, MSPT metrics and the metrics with a
+/// limit of their own (`regression_percent_by_metric`) against the median
 /// of their last [`BASE_RUNS`] published runs on the same hardware (one outlying night does not
 /// move the base), one-sided, beyond `regression_percent` and the unit's noise floor. The band
 /// of [`result`] is two-sided against one run and wide enough for the reference servers'
@@ -442,7 +456,10 @@ fn regressions(
         }
         let metrics: Vec<_> = metrics_of(name)
             .into_iter()
-            .filter(|m| m.unit == "ms" && m.key.contains("mspt"))
+            .filter(|m| {
+                m.unit == "ms" && m.key.contains("mspt")
+                    || limits.metric_regression(name, m.key).is_some()
+            })
             .collect();
         let limit = limits.regression(name);
         for server in scenario
@@ -486,6 +503,7 @@ fn regressions(
                     continue;
                 }
                 let percent = worse / base.abs() * 100.0;
+                let limit = limits.metric_regression(name, key).unwrap_or(limit);
                 if percent > limit {
                     findings.push(format!(
                         "{name}/{server}: {label} {base} -> {now} {unit} ({percent:.0} % worse than \

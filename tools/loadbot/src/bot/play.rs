@@ -331,7 +331,8 @@ pub(super) fn after_read(
     }
     if *joined && let Some((x, _, z)) = pos {
         let center = ((x / 16.0).floor() as i32, (z / 16.0).floor() as i32);
-        st.pattern.hop_arrived(&st.loaded, center, bot.metrics);
+        st.pattern
+            .hop_arrived(&st.loaded, center, st.view, bot.metrics);
     }
     if *joined
         && !st.full_view
@@ -371,9 +372,15 @@ pub(super) async fn tick_moves(
     update_wanted(st, bot, center);
     st.near_wait
         .moved(center, &st.loaded, &bot.metrics.near_chunk_ms);
-    st.pattern.hop_arrived(&st.loaded, center, bot.metrics);
+    st.pattern
+        .hop_arrived(&st.loaded, center, st.view, bot.metrics);
     movement_changed(st, bot, tick, (*x, *z));
     let speed = speed(st, bot, conn, (&mut *x, &mut *y, &mut *z))?;
+    if let Some(ms) = st.pattern.arrival_complete(&st.loaded, center, st.view)
+        && let Ok(mut v) = bot.metrics.to_ms.lock()
+    {
+        v.push(ms);
+    }
     if bot.say.has_changed().unwrap_or(false) {
         let text = bot.say.borrow_and_update().clone();
         if let Some(text) = crate::control::addressed(bot.name, &text) {
@@ -388,6 +395,9 @@ pub(super) async fn tick_moves(
                     })?;
                 }
             } else {
+                if text.starts_with("/tp ") {
+                    st.pattern.arm_teleport();
+                }
                 crate::control::say(conn, text, &mut st.sequence, st.screen)?;
             }
         }
@@ -561,6 +571,7 @@ fn speed(
         | Movement::BackForth { .. }
         | Movement::Glide
         | Movement::Hop { .. }
+        | Movement::To { .. }
         | Movement::Look
         | Movement::Mix => 0.0,
         Movement::Straight { speed, turn } => {

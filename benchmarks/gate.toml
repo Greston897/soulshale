@@ -44,3 +44,16 @@ chunks_duplicate_percent = 0.5
 chunks_short_lived_percent = 1.0
 "chunk_work.wasted_percent" = 2.0
 "chunk_work.reloaded_percent" = 2.0
+
+# Soulshale's chunk throughput and teleport arrival (scenario `chunks`, every night), per metric:
+# worse than the median of its last 3 published runs by more than this many percent makes the
+# run red. Bands from 4 runs of one commit per profile on the nightly machine (12/2026), about
+# three times the largest deviation of a run from their median: pre-generation 1.4 % (4 workers)
+# and 0.6 % (1 worker), flight loading 7 %, whole view after a teleport 6 %, first chunk after a
+# teleport 30 % (a time near 0.1 s).
+[regression_percent_by_metric.chunks]
+headline = 5
+pregen_chunks_per_s_1 = 4
+flight_load_chunks_per_s = 15
+teleport_full_view_ms = 15
+teleport_first_chunk_ms = 60
