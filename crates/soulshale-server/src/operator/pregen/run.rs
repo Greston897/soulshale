@@ -1,5 +1,5 @@
 //! A world's part of a pregeneration, kept with its chunk requests: the chunks of the area are
-//! looked up in their order ([`super::Area::chunk`]) in the world's chunk store
+//! looked up in their order ([`super::Order`]) in the world's chunk store
 //! ([`StoreOp::Meta`], answered from the region index without reading the chunk), and only the chunks that are missing or not finished get a ticket. A record
 //! whose status the store does not know (Anvil files keep none in their header) counts as
 //! there: Vanilla saves only chunks it generated.
@@ -133,13 +133,13 @@ impl Run {
         let mut chunks = Vec::new();
         let mut scanned = 0;
         while self.looking + ops.len() + self.queue.len() < LOOKAHEAD
-            && self.next < job.area.order_len()
+            && self.next < job.order.len()
             && scanned < SCAN_PER_TICK
         {
             let index = self.next;
             self.next += 1;
             scanned += 1;
-            let Some(pos) = job.area.chunk(index) else {
+            let Some(pos) = job.order.chunk(index) else {
                 continue;
             };
             if world.chunks().is_full(pos) {
@@ -214,7 +214,7 @@ impl Run {
     }
 
     fn finished(&self) -> bool {
-        self.next >= self.job.area.order_len()
+        self.next >= self.job.order.len()
             && self.looking == 0
             && self.queue.is_empty()
             && self.admitted.is_empty()
