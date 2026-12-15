@@ -144,6 +144,46 @@ if ! $ok && ! $force; then
     exit 3
 fi
 grep -v '^error: gate' "$verdict"
+if [ -s "$work/run/results.json" ]; then xtask bench publish "$work/run/results.json"; fi
+if [ -s "$work/run/results-1c1g.json" ]; then
+    one=$tree/benchmarks/1c1g/results-1c1g.json
+    jq -s '(.[1].scenarios // {}) as $old | .[0] | .scenarios = ($old + .scenarios)' \
+        "$work/run/results-1c1g.json" "$one" > "$work/run/merged-1c1g.json"
+    cp "$work/run/merged-1c1g.json" "$one"
+    for f in README-1c1g.md history-1c1g.json; do
+        if [ -s "$work/run/$f" ]; then cp "$work/run/$f" "$tree/benchmarks/1c1g/$f"; fi
+    done
+fi
+# Compare the actual merged files, including scenarios absent from a partial run.
+# A method change may have removed a baseline on dev since the last publication.
+check_scenarios() {
+    local profile=$1 path=$2 previous
+    previous=$(git -C "$tree" log -1 --format=%H --grep='^Benchmarks: publish' -- "$path")
+    git -C "$tree" show "${previous:-HEAD}:$path" > "$work/run/$profile-previous.json"
+    git -C "$tree" show "HEAD:$path" > "$work/run/$profile-base.json"
+    jq -rs --arg profile "$profile" '
+        (.[0].scenarios + .[1].scenarios | keys) as $old |
+        .[2].scenarios as $new |
+        ($old - ($new | keys))[] | "- \($profile)/\(.): missing from publication"
+    ' "$work/run/$profile-previous.json" "$work/run/$profile-base.json" "$tree/$path"
+}
+{
+    check_scenarios 4c8g benchmarks/results/latest.json
+    check_scenarios 1c1g benchmarks/1c1g/results-1c1g.json
+    # The old save baseline was retired before the replacement was published.
+    if ! jq -e '.scenarios.save.results.soulshale |
+        .status == "ok" and .save_s != null and .settle_s != null and .chunks_written != null' \
+        "$tree/benchmarks/results/latest.json" > /dev/null; then
+        echo "- 4c8g/save: missing current save measurements"
+    fi
+} > "$work/run/missing.txt"
+if [ -s "$work/run/missing.txt" ]; then
+    # nightly-status turns each gate finding into a benchmark signal.
+    echo "SKIPPED: run $id is not normal, incomplete publication" | tee -a "$verdict"
+    tee -a "$verdict" < "$work/run/missing.txt"
+    $dry || remote "cat > $dir/gate.txt" < "$verdict"
+    exit 3
+fi
 body="The run passed the publish gate (cargo xtask bench gate, benchmarks/gate.toml): its 4c8g
 results go into benchmarks/README.md and benchmarks/results/, the 1c1g results into
 benchmarks/1c1g/; scenarios it did not measure keep their last published results."
@@ -163,16 +203,6 @@ if $dry; then
     exit 0
 fi
 
-if [ -s "$work/run/results.json" ]; then xtask bench publish "$work/run/results.json"; fi
-if [ -s "$work/run/results-1c1g.json" ]; then
-    one=$tree/benchmarks/1c1g/results-1c1g.json
-    jq -s '(.[1].scenarios // {}) as $old | .[0] | .scenarios = ($old + .scenarios)' \
-        "$work/run/results-1c1g.json" "$one" > "$work/run/merged-1c1g.json"
-    cp "$work/run/merged-1c1g.json" "$one"
-    for f in README-1c1g.md history-1c1g.json; do
-        if [ -s "$work/run/$f" ]; then cp "$work/run/$f" "$tree/benchmarks/1c1g/$f"; fi
-    done
-fi
 branch=bench/results-$date
 git -C "$tree" checkout --quiet -B "$branch"
 git -C "$tree" add benchmarks
