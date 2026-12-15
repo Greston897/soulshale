@@ -679,34 +679,24 @@ fn spawn_chick(t: &mut MissileTick<'_, '_>, at: Vec3, y_rot: f32, variant: i32) 
     chick.age = crate::mob::age_lock::baby_start_age(chick.kind);
     chick.baby = true;
     chick.variant = variant;
-    let height = f64::from(Kind::Chicken.type_id().info().height * 0.5);
-    let width = f64::from(Kind::Chicken.type_id().info().width * 0.5);
-    // The free centre closest to `at` with a box of the chick's size: the centre may move up
-    // to half the chick's height, which lifts it out of a floor the egg broke on.
-    let mut feet = at.y - height / 2.0;
-    let mut scratch = Vec::new();
-    let boxed = |y: f64| {
-        Aabb::new(
-            at.x - width / 2.0,
-            y,
-            at.z - width / 2.0,
-            at.x + width / 2.0,
-            y + height,
-            at.z + width / 2.0,
-        )
+    let dims = crate::mob::mob_dimensions(&chick);
+    let (width, height) = (f64::from(dims.width), f64::from(dims.height));
+    // fudgePositionAfterSizeChange from zero dimensions, including the horizontal fallback.
+    let allowed = |h: f64| {
+        let w = (width + 1.0e-6) / 2.0;
+        let y = (h + 1.0e-6) / 2.0;
+        Aabb::new(at.x - w, at.y - y, at.z - w, at.x + w, at.y + y, at.z + w)
     };
-    if !physics::no_collision(t.level as &dyn Blocks, &boxed(feet), &mut scratch) {
-        let mut boxes = Vec::new();
-        physics::block_boxes(t.level as &dyn Blocks, &boxed(feet), &mut boxes);
-        let top = boxes.iter().fold(feet, |m, b| m.max(b.max_y));
-        if top - feet > height / 2.0 + 5.0e-7
-            || !physics::no_collision(t.level as &dyn Blocks, &boxed(top), &mut scratch)
-        {
-            return false;
-        }
-        feet = top;
-    }
-    let pos = Vec3::new(at.x, feet, at.z);
+    let free = |h: f64| {
+        crate::experience_orb::find_free_position(t.level, &allowed(h), at, [width, h, width])
+    };
+    let pos = if let Some(p) = free(height) {
+        Vec3::new(p.x, p.y - height / 2.0, p.z)
+    } else if let Some(p) = free(0.0) {
+        Vec3::new(p.x, p.y + 1.0e-6, p.z)
+    } else {
+        return false;
+    };
     let network_ids = std::sync::Arc::clone(t.level.network_ids_arc());
     crate::mob::spawn(
         t.ents,
@@ -716,7 +706,7 @@ fn spawn_chick(t: &mut MissileTick<'_, '_>, at: Vec3, y_rot: f32, variant: i32) 
         Rotation {
             y_rot,
             x_rot: 0.0,
-            y_head_rot: y_rot,
+            y_head_rot: chick.constructor_y_rot,
         },
         chick,
     );

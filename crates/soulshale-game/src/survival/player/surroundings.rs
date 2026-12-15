@@ -555,6 +555,7 @@ pub(super) fn apply_block_effects(
         let veto: Option<fn(&crate::survival::inside::Cell) -> bool> = None;
         blocks::inside_walk(access, facts, way, &path, ahead, veto, each)
     };
+    player.survival.water_touched_while_moving |= inside.water_visited;
     // `BubbleColumnBlock.entityInside` of a player that does not fly: the particles at the
     // top of the column (the drag is the client's), the fall distance reset inside it.
     if !player.survival.flying {

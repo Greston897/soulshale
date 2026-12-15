@@ -614,7 +614,7 @@ fn apply_client_state(
         entity.set_rot(Rotation {
             y_rot: body.y_rot,
             x_rot: body.x_rot,
-            y_head_rot: body.y_rot,
+            y_head_rot: entity.as_ref().rot().y_head_rot,
         });
     }
     entity.set_flags(EntityFlags::ON_GROUND, body.on_ground);

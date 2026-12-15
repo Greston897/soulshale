@@ -550,7 +550,7 @@ pub fn with_attack_pose<R>(
         } else {
             e.as_ref().flags().contains(EntityFlags::SPRINTING)
         };
-        if e.as_ref().pos() != pos {
+        if e.as_ref().pos() == pose.pos && pos != pose.pos {
             e.set_pos(pos);
         }
         let y_head_rot = e.as_ref().rot().y_head_rot;

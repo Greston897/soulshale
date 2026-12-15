@@ -300,18 +300,15 @@ fn travel_in_fluid(t: &mut Tick<'_, '_>, input: Vec3) {
         if !t.exists() {
             return;
         }
-        let threshold = fluid_jump_threshold(t);
-        if t.mob_ref().fluids.lava_height <= threshold {
-            let v = t.velocity().multiply(0.5, f64::from(0.8_f32), 0.5);
-            t.set_velocity(fluid_falling_adjusted(base_gravity, falling, v));
-        } else {
-            let v = t.velocity() * 0.5;
-            t.set_velocity(v);
-        }
-        if base_gravity != 0.0 {
-            let v = t.velocity();
-            t.set_velocity(Vec3::new(v.x, v.y - base_gravity / 4.0, v.z));
-        }
+        let shallow = t.mob_ref().fluids.lava_height <= fluid_jump_threshold(t);
+        let sprinting = t.core().flags().contains(EntityFlags::SPRINTING);
+        t.set_velocity(lava_motion(
+            t.velocity(),
+            base_gravity,
+            falling,
+            shallow,
+            sprinting,
+        ));
     }
     // `jumpOutOfFluid`: 26.4 only while jumping, swimming or steered.
     let v = t.velocity();
@@ -329,6 +326,32 @@ fn travel_in_fluid(t: &mut Tick<'_, '_>, input: Vec3) {
         {
             t.set_velocity(Vec3::new(v.x, f64::from(0.3_f32), v.z));
         }
+    }
+}
+
+/// `travelInLava` after the move. Adding gravity also adds positive zero to both
+/// horizontal components, including a negative zero left by a collision.
+pub(crate) fn lava_motion(
+    v: Vec3,
+    gravity: f64,
+    falling: bool,
+    shallow: bool,
+    sprinting: bool,
+) -> Vec3 {
+    let m = if shallow {
+        let slowed = v.multiply(0.5, f64::from(0.8_f32), 0.5);
+        if sprinting {
+            slowed
+        } else {
+            fluid_falling_adjusted(gravity, falling, slowed)
+        }
+    } else {
+        v.multiply(0.5, 0.5, 0.5)
+    };
+    if gravity == 0.0 {
+        m
+    } else {
+        Vec3::new(m.x + 0.0, m.y - gravity / 4.0, m.z + 0.0)
     }
 }
 

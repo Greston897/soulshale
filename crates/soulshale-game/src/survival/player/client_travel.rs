@@ -315,7 +315,13 @@ pub(super) fn travel_motion(
             v.z * f64::from(slow_down),
         )
     } else if fluids.in_lava() {
-        Vec3::new(v.x * 0.5, fall * 0.5 - gravity / 4.0, v.z * 0.5)
+        crate::mob::living::lava_motion(
+            Vec3::new(v.x, fall, v.z),
+            gravity,
+            v.y <= 0.0,
+            fluids.lava_height <= 0.4,
+            flags.contains(EntityFlags::SPRINTING),
+        )
     } else {
         let pos = entity.as_ref().pos();
         // `getBlockPosBelowThatAffectsMyMovement` before the move.

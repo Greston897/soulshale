@@ -462,7 +462,11 @@ pub fn tick_entity(level: &mut Level, id: EntityId) {
         bubbles,
         stuck,
         water_visited,
+        snowflakes,
     } = walk_inside(level, id, pos, new_pos);
+    if v.x != 0.0 || v.z != 0.0 {
+        crate::item_entity::snow_particles(level, new_pos, &snowflakes);
+    }
     if stuck.is_some() {
         fall_distance = 0.0;
     }
@@ -718,6 +722,7 @@ struct InsideWalk {
     stuck: Option<Vec3>,
     /// `visitedFluidDuringMovement` of water.
     water_visited: bool,
+    snowflakes: Vec<i32>,
 }
 
 /// `applyEffectsFromBlocks`: the blocks on the way (one walk; bubble columns act at once,
@@ -725,6 +730,7 @@ struct InsideWalk {
 #[inline]
 fn walk_inside(level: &Level, id: EntityId, pos: Vec3, new_pos: Vec3) -> InsideWalk {
     let dims = level.entities.store.get(id).map(|e| e.dims());
+    let mut snowflakes = Vec::new();
     let mut cacti = 0;
     // The `InsideBlockEffectType`s of the walk: fire damage, lava, extinguishing.
     let mut fire: Option<(f32, u8)> = None;
@@ -758,6 +764,9 @@ fn walk_inside(level: &Level, id: EntityId, pos: Vec3, new_pos: Vec3) -> InsideW
             }
             if cell.in_block {
                 use soulshale_data::block::ids;
+                if block == ids::POWDER_SNOW {
+                    snowflakes.push(cell.pos.y);
+                }
                 if block == ids::LAVA_CAULDRON {
                     lava = lava.saturating_add(1);
                 } else if block == ids::WATER_CAULDRON
@@ -801,6 +810,7 @@ fn walk_inside(level: &Level, id: EntityId, pos: Vec3, new_pos: Vec3) -> InsideW
         bubbles,
         stuck,
         water_visited,
+        snowflakes,
     }
 }
 

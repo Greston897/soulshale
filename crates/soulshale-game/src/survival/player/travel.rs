@@ -201,17 +201,13 @@ fn travel_in_fluid(entity: &mut EntityMut<'_>, player: &mut PlayerData, env: &mu
         );
         entity.set_velocity(adjusted(m));
     } else {
-        let m = if player.survival.fluids.lava_height <= 0.4 {
-            adjusted(movement.multiply(0.5, f64::from(0.8_f32), 0.5))
-        } else {
-            movement * 0.5
-        };
-        let m = if gravity == 0.0 {
-            m
-        } else {
-            Vec3::new(m.x, m.y - gravity / 4.0, m.z)
-        };
-        entity.set_velocity(m);
+        entity.set_velocity(crate::mob::living::lava_motion(
+            movement,
+            gravity,
+            falling,
+            player.survival.fluids.lava_height <= 0.4,
+            entity.as_ref().flags().contains(EntityFlags::SPRINTING),
+        ));
     }
     // `jumpOutOfFluid`.
     let v = entity.as_ref().velocity();

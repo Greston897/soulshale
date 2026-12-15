@@ -434,6 +434,12 @@ pub fn do_tick_ai(
             result = TickResult::Credits;
         }
     }
+    // Player.aiStep turns the head after travel. Earlier attacks still see the previous facing.
+    let mut rot = entity.as_ref().rot();
+    if rot.y_head_rot.to_bits() != rot.y_rot.to_bits() {
+        rot.y_head_rot = rot.y_rot;
+        entity.set_rot(rot);
+    }
     result
 }
 

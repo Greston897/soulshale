@@ -477,15 +477,8 @@ fn splash_effects(level: &mut crate::level::Level, id: EntityId, splash: Splash)
     );
 }
 
-/// Tells the world what fire, lava and water did to the item entity `id` ([`Burn`]): the
-/// splashes, the `ENTITY_DAMAGE` game events, the burn and extinguish sounds, and for a
-/// destroyed item the contents it leaves (`Item.onDestroyed`) and its removal.
-pub fn burn_effects(level: &mut crate::level::Level, id: EntityId, burn: &Burn) {
-    let Some(e) = level.entities.store.get(id) else {
-        return;
-    };
-    let pos = e.pos();
-    for &snow_y in &burn.snowflakes {
+pub(crate) fn snow_particles(level: &mut crate::level::Level, pos: Vec3, snowflakes: &[i32]) {
+    for &snow_y in snowflakes {
         use soulshale_base::random::RandomSource;
         let r = level.random();
         if r.next_boolean() {
@@ -498,6 +491,17 @@ pub fn burn_effects(level: &mut crate::level::Level, id: EntityId, burn: &Burn) 
             ));
         }
     }
+}
+
+/// Tells the world what fire, lava and water did to the item entity `id` ([`Burn`]): the
+/// splashes, the `ENTITY_DAMAGE` game events, the burn and extinguish sounds, and for a
+/// destroyed item the contents it leaves (`Item.onDestroyed`) and its removal.
+pub fn burn_effects(level: &mut crate::level::Level, id: EntityId, burn: &Burn) {
+    let Some(e) = level.entities.store.get(id) else {
+        return;
+    };
+    let pos = e.pos();
+    snow_particles(level, pos, &burn.snowflakes);
     if let Some(snow) = burn.melt_snow
         && level.settings.mob_griefing
     {
