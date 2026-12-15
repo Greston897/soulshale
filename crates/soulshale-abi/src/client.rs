@@ -18,8 +18,8 @@ decl! {
             SWING_MAIN_HAND = 0,
             /// Swings the off hand.
             SWING_OFF_HAND = 1,
-            /// Leaves the bed. The `entity` argument must refer to a player; sending this animation
-            /// another entity can disconnect clients.
+            /// Leaves the bed. The `entity` argument must refer to a player. Sending this animation
+            /// for another entity can disconnect clients.
             WAKE_UP = 2,
             /// The particles of a critical hit around the entity.
             CRITICAL_HIT = 3,
