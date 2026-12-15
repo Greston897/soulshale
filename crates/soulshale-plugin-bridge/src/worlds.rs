@@ -185,7 +185,14 @@ impl WorldsGlobal for Services {
             (folder.is_some()
                 && Path::new(&dimension_dir)
                     .starts_with(Path::new(&self.level_name).join("dimensions")))
-            .then(|| dimension_dir.clone())
+            .then(|| {
+                soulshale_storage::dimension_dir(
+                    Path::new(&self.level_name),
+                    dims.name_or_overworld(id),
+                )
+                .to_string_lossy()
+                .into_owned()
+            })
         });
         out(&WorldInfo {
             size: soulshale_abi::size_of::<WorldInfo>(),

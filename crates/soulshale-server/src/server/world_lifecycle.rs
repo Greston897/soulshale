@@ -100,7 +100,7 @@ impl Server {
         }
         crate::worlds::adopt_old_plugin_world(&self.dir, &self.dir.join(level_name), &key)
             .map_err(StartError::Io)?;
-        let place = crate::worlds::world_folder(&self.dir, level_name, name, &key);
+        let place = crate::worlds::world_folder(&self.dir, level_name, name, &key)?;
         let folder = place.path.clone();
         let packs = self.factory.packs.clone();
         let saved = crate::worlds::saved_world(&folder, &key, spec.environment)?;
@@ -121,10 +121,15 @@ impl Server {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .insert(key.clone(), world_gen.clone());
-        if place.in_default {
+        if place.direct {
             log::info!(
-                "World {name} is a dimension of the default world: {} in place, in {}",
+                "World {name}: {} in place, in {}",
                 if new_world { "created" } else { "opened" },
+                place.relative(&self.dir)
+            );
+        } else {
+            log::info!(
+                "World {name}: loading {files} from {}",
                 place.relative(&self.dir)
             );
         }
@@ -189,7 +194,7 @@ impl Server {
         let packs = self.factory.packs.clone();
         let used = fs::read_dir(folder).is_ok_and(|mut d| d.next().is_some());
         // A default-world dimension folder has no level.dat (a plugin may have put data).
-        if used && !place.in_default && !folder.join("level.dat").exists() {
+        if used && !place.direct && !folder.join("level.dat").exists() {
             return Err(StartError::Io(format!("{name}/ exists and holds no world")));
         }
         fs::create_dir_all(folder).map_err(|e| StartError::io(folder, &e))?;
@@ -200,7 +205,7 @@ impl Server {
         let kind = spec.kind(packs.as_deref()).map_err(StartError::Io)?;
         // In a dimension folder the settings hold the dimension under the Vanilla key
         // of its environment, as Paper 26 writes and reads them.
-        let stem = if place.in_default {
+        let stem = if place.direct {
             spec.environment.kind()
         } else {
             key
@@ -292,7 +297,7 @@ impl Server {
         (generator, new_world): (&str, bool),
     ) -> Result<(ServerWorld, WorldPrep), StartError> {
         let folder = place.path.as_path();
-        let in_default = place.in_default;
+        let direct = place.direct;
         let name = folder
             .file_name()
             .map(|f| f.to_string_lossy().into_owned())
@@ -429,7 +434,7 @@ impl Server {
                     .unwrap_or_else(|| soulshale_storage::level_dat::LevelData::new(&name)),
                 folder: folder.to_owned(),
                 fixed: None,
-                paper_defaults: in_default
+                paper_defaults: direct
                     .then(|| crate::worlds::level_overrides_defaults(&self.global.world.level)),
             }),
         };

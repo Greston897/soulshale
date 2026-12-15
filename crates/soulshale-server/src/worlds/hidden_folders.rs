@@ -72,12 +72,11 @@ pub(crate) fn uncover_own_folder_worlds(
 
 /// Whether the dimension folder `dir` holds a world: world settings, a `level.dat` or chunk,
 /// entity or POI files.
-fn holds_world(dir: &Path) -> bool {
+pub(super) fn holds_world(dir: &Path) -> bool {
     super::holds_world_settings(dir)
         || dir.join("level.dat").is_file()
-        || ["region", "entities", "poi"]
-            .iter()
-            .any(|d| has_files(&dir.join(d)))
+        || dir.join("dimensions").is_dir()
+        || super::has_regions(dir).unwrap_or(true)
 }
 
 /// Whether `dir` or a folder in it holds a file.

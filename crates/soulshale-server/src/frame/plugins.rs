@@ -114,9 +114,9 @@ impl PluginFrame for Frame {
             log::warn!("Cannot load the world {}: {e}", spec.name);
             status::INVALID_ARGUMENT
         })?;
-        let folder = crate::worlds::world_folder(dir, level_name, &spec.name, &key);
-        let saved =
-            crate::worlds::saved_world(&folder.path, &key, spec.environment).map_err(|e| {
+        let saved = crate::worlds::world_folder(dir, level_name, &spec.name, &key)
+            .and_then(|folder| crate::worlds::saved_world(&folder.path, &key, spec.environment))
+            .map_err(|e| {
                 log::warn!("Cannot load the world {}: {e}", spec.name);
                 status::INVALID_ARGUMENT
             })?;
