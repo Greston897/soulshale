@@ -101,6 +101,8 @@ public final class ParityAgent {
                 case "net/minecraft/world/level/chunk/storage/EntityStorage" -> deferLoad(bytes);
                 case "net/minecraft/world/entity/ai/behavior/ShufflingList" ->
                     constructorRandom(bytes, "shuffleRandom");
+                case "net/minecraft/server/level/PlayerSpawnFinder" ->
+                    constructorRandom(bytes, "createThreadLocalInstance", "spawnRandom");
                 case "net/minecraft/world/entity/raid/Raid" -> constructorRandom(bytes, "raidRandom");
                 case "net/minecraft/world/entity/npc/wanderingtrader/WanderingTraderSpawner" ->
                     constructorRandom(bytes, "shuffleRandom");
@@ -266,6 +268,10 @@ public final class ParityAgent {
    * ShufflingList}: {@code shuffleRandom}, {@code Raid}: {@code raidRandom}).
    */
   private static byte[] constructorRandom(byte[] bytes, String hook) {
+    return constructorRandom(bytes, "create", hook);
+  }
+
+  private static byte[] constructorRandom(byte[] bytes, String factory, String hook) {
     ClassFile cf = ClassFile.of();
     ClassModel model = cf.parse(bytes);
     ClassDesc random = ClassDesc.of("net.minecraft.util.RandomSource");
@@ -277,7 +283,7 @@ public final class ParityAgent {
                   if (e instanceof InvokeInstruction i
                       && i.opcode() == Opcode.INVOKESTATIC
                       && i.owner().asSymbol().equals(random)
-                      && i.name().equalsString("create")
+                      && i.name().equalsString(factory)
                       && i.typeSymbol().parameterCount() == 0) {
                     b.invokestatic(HOOKS, hook, MethodTypeDesc.of(random));
                   } else {

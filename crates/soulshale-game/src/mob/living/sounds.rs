@@ -50,7 +50,7 @@ pub(super) fn movement_emission(
     );
     let supporting_pos = on_pos(t, f64::from(1.0e-5_f32));
     let supporting = t.level.block(supporting_pos);
-    let climbing = t.env.facts.is_climbable(supporting.block());
+    let climbing = t.env.facts.step_climbable(supporting.block());
     {
         let m = t.mob();
         m.move_dist += if climbing { moved } else { horizontal };
@@ -70,7 +70,7 @@ pub(super) fn movement_emission(
         .contains(soulshale_world::entity::EntityFlags::SWIMMING);
     let pos = t.pos();
     let steps = |t: &Tick<'_, '_>, st: BlockState| {
-        !st.is_air() && (on_ground || t.env.facts.is_climbable(st.block())) && !swimming
+        !st.is_air() && (on_ground || t.env.facts.step_climbable(st.block())) && !swimming
     };
     let only_effect = supporting_pos == effect_pos;
     let mut produced = false;

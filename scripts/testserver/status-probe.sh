@@ -62,7 +62,7 @@ EOF
         state=/var/lib/soulshale-bench-auto
         run=$(readlink -f /opt/soulshale/bench/auto/latest) || exit 3
         echo "${run##*/} $(cat "$state/last-finished" 2> /dev/null || echo 0) $(cut -c1-12 "$state/failed-code" 2> /dev/null)"
-        cat "$run/gate.txt" 2> /dev/null
+        if [ -e "$run/gate.txt" ]; then cat "$run/gate.txt"; fi
         ;;
     arena)
         find /var/lib/soulbot-arena/findings -type f 2> /dev/null | sort

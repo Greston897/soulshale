@@ -457,7 +457,7 @@ export async function start(id, { eulaAccepted = false, memoryMiB, tunnelTicket,
     defaults({ memoryMiB });
     const { module: compiledModule, limits } = await module();
     onEvent({ event: 'storage', ...(await storage.estimate()) });
-    const session = await launch(current, { memoryMiB, tunnelTicket, compiledModule, limits, onOutput, onEvent, onExit, releaseAll });
+    const session = await launch(current, { memoryMiB, tunnelTicket, relay, compiledModule, limits, onOutput, onEvent, onExit, releaseAll });
     return session;
   } catch (error) {
     releaseAll();
@@ -531,7 +531,7 @@ async function acceptEula(value, accepted) {
     + `#${date}\neula=true\n`);
 }
 
-async function launch(value, { memoryMiB, tunnelTicket, compiledModule, limits, onOutput, onEvent, onExit, releaseAll }) {
+async function launch(value, { memoryMiB, tunnelTicket, relay, compiledModule, limits, onOutput, onEvent, onExit, releaseAll }) {
   const id = value.id;
   const listeners = new Set();
   const timers = [];

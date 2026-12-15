@@ -17,6 +17,7 @@ impl Default for Survival {
             air: MAX_AIR,
             max_air: None,
             fire_ticks: 0,
+            extinguish_sound_cooldown: 0,
             fall_distance: 0.0,
             hurt_time: 0,
             arrows: crate::mob::projectile::StuckArrows::default(),

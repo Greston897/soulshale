@@ -713,6 +713,31 @@ impl Movement {
             && (!fall_flying || ctx.elytra_movement_check)
     }
 
+    /// The speed check subtracts the current velocity. When a batch crosses its distance
+    /// limit, earlier jumps and collisions must have run before checking the next move.
+    pub(super) fn needs_move_effects(
+        &self,
+        packet: &soulshale_protocol::sets::ServerboundPlay,
+        ctx: MoveContext<'_>,
+        fall_flying: bool,
+    ) -> bool {
+        use soulshale_protocol::sets::ServerboundPlay;
+        if self.moves.is_empty()
+            || !ctx.runs_normally
+            || !self.should_check_movement(ctx, fall_flying)
+        {
+            return false;
+        }
+        let target = match packet {
+            ServerboundPlay::MovePlayerPos(p) => Vec3::new(p.x, p.y, p.z),
+            ServerboundPlay::MovePlayerPosRot(p) => Vec3::new(p.x, p.y, p.z),
+            _ => return false,
+        };
+        let limit = if fall_flying { 300.0 } else { 100.0 };
+        target.distance_to_sqr(self.first_good) > limit
+            && self.last_good.distance_to_sqr(self.first_good) <= limit
+    }
+
     /// `ctx` with no "moved wrongly" check while changing dimension (`isChangingDimension`).
     fn while_changing_dimension<'c>(&self, ctx: MoveContext<'c>) -> MoveContext<'c> {
         MoveContext {
@@ -808,6 +833,7 @@ impl Movement {
         // `oyDist`: the reported height change, before a stuck block slows the move.
         let reported_dy = delta.y;
         let stands_on_something = self.floating.player_below;
+        let stuck = !ctx.no_physics && self.stuck.length_sqr() > 1.0e-7;
         let delta = self.stuck_move(body, delta, ctx.no_physics);
         let (mut allowed, moved_to, hit, delta) = self.collision_allows(body, target, delta, ctx);
         if on_ground && !stands_on_something {
@@ -846,16 +872,13 @@ impl Movement {
                 sprinting: false,
                 y_rot: jump_y_rot,
                 known_movement: self.known_movement,
+                stuck,
                 collision: hit,
             });
             return;
         }
         let jump_y_rot = body.y_rot;
-        body.pos = Vec3::new(
-            clamp_horizontal(target.x),
-            target.y,
-            clamp_horizontal(target.z),
-        );
+        body.pos = target;
         snap_rotation(body, y_rot, x_rot);
         // `clientIsFloating`: its `oyDist` is the reported move, kept before the move (and
         // the stuck speed) changes it, so a falling player never floats.
@@ -888,6 +911,7 @@ impl Movement {
             accepted: true,
             sprinting: false,
             y_rot: jump_y_rot,
+            stuck,
             collision: hit,
             known_movement,
         });

@@ -177,7 +177,8 @@ replays() {
     registered=$(git ls-tree --name-only origin/dev crates/soulshale-test/scenarios/divergences/ |
         sed -n 's#.*/\(.*\)\.toml$#\1#p')
     known=$(git show origin/dev:scripts/testserver/replays-known.txt 2> /dev/null |
-        sed -n 's/^\([0-9][0-9_-]*\) .*/\1/p')
+        awk '/^[0-9]/ {print $1 ($3 == "stray" ? " " $4 : "")}')
+    local stray='^not compared, the replay strays: (p[0-9]+) does not follow its recorded moves from tick ([0-9]+) on:'
     local before=$reds diverging=0 kind session rest name
     # Unregistered divergence name -> its recordings, one red line per name; the same for the
     # verdicts of failed replays (aborted, rejected by Vanilla).
@@ -192,6 +193,10 @@ replays() {
                 done
                 ;;
             FAIL)
+                if [[ "$rest" =~ $stray ]] &&
+                    grep -qxF "$session ${BASH_REMATCH[1]}@${BASH_REMATCH[2]}" <<< "$known"; then
+                    continue
+                fi
                 grep -qxF "${session##*/}" <<< "$known" || failed[$rest]+=" $session"
                 ;;
             WORKER)
@@ -215,7 +220,7 @@ replays() {
 
 # --- 4. Benchmark series ---------------------------------------------------------------------
 bench_series() {
-    local out id finished unbuildable age
+    local out id finished unbuildable age status="gate passed"
     out=$(probe "$bench" bench 2>&1) || { red bench unreadable "cannot read the benchmark series: $out"; return; }
     read -r id finished unbuildable <<< "$(head -n 1 <<< "$out")"
     age=$(hours_since "$finished")
@@ -223,6 +228,7 @@ bench_series() {
     [ -z "$unbuildable" ] || red bench "unbuildable:$unbuildable" "dev $unbuildable does not build on the benchmark machine"
     [ "$age" -le "$bench_age" ] || red bench stale "no finished benchmark run for ${age} h (newest $id)"
     if [ "$(wc -l <<< "$out")" -le 1 ]; then
+        status="not yet gated"
         [ "$age" -le 24 ] || red bench ungated "run $id finished ${age} h ago and was never gated (scripts/bench/publish-nightly.sh)"
     elif grep -q 'not normal' <<< "$out" && ! grep -qE '^(published|forced by hand)' <<< "$out"; then
         # One red line per gate section and kind of finding (a server that does not speak the
@@ -247,7 +253,7 @@ bench_series() {
             red bench "gate:$k" "run $id is not published, gate $k: ${gate[$k]#; }"
         done
     fi
-    [ "$before" = "$reds" ] && ok bench "run $id: gate passed, finished ${age} h ago"
+    [ "$before" = "$reds" ] && ok bench "run $id: $status, finished ${age} h ago"
 }
 
 # --- 5. Bot arena ----------------------------------------------------------------------------

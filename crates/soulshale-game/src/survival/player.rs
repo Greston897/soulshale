@@ -357,6 +357,7 @@ pub struct Survival {
     pub max_air: Option<i32>,
     /// `remainingFireTicks`.
     pub fire_ticks: i32,
+    pub(crate) extinguish_sound_cooldown: u8,
     pub fall_distance: f64,
     pub hurt_time: i32,
     /// `DATA_ARROW_COUNT_ID`, `removeArrowTime`.
@@ -743,6 +744,8 @@ pub struct MoveRecord {
     /// The yaw before the packet turned the player: `jumpFromGround` comes before the move
     /// takes the packet's rotation, so a sprint jump pushes along the earlier look.
     pub y_rot: f32,
+    /// The move consumed a stuck speed multiplier, stopping motion after the jump.
+    pub stuck: bool,
     /// The server's collision move of the packet (`Entity.move(MoverType.PLAYER)`), also of a
     /// rejected one; `None` without one (no physics, no blocks or no movement check).
     pub collision: Option<MoveCollision>,

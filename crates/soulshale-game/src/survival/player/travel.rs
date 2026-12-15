@@ -386,6 +386,7 @@ fn simulate_move(
             accepted: true,
             sprinting: false,
             y_rot: entity.as_ref().rot().y_rot,
+            stuck: false,
             collision: None,
             known_movement: player.connection.movement.known_movement,
         };

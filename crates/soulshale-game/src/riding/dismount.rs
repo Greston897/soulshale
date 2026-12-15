@@ -97,6 +97,7 @@ pub(super) fn dismount_to(
     }
     if let Some(mut e) = ents.store.get_mut(passenger) {
         e.set_pos(target);
+        e.set_velocity(body.velocity);
         // `snapTo` / the player's teleport: `setOldPosAndRot`.
         e.set_old_pos();
         let old = e.as_ref().rot();

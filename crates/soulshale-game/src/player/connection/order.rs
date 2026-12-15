@@ -38,7 +38,14 @@ impl Connection {
         let mut rest = None;
         let mut packets = taken.drain(..);
         while let Some(inbound) = packets.next() {
-            if !disconnected && self.waits_for_actions(&inbound.packet) {
+            if !disconnected
+                && (self.waits_for_actions(&inbound.packet)
+                    || self.movement.needs_move_effects(
+                        &inbound.packet,
+                        ctx,
+                        state.body.fall_flying,
+                    ))
+            {
                 rest = Some(
                     std::iter::once(inbound)
                         .chain(packets.by_ref())

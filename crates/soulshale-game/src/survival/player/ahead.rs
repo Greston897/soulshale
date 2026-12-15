@@ -48,6 +48,7 @@ struct StepKey {
     delta: [u64; 3],
     on_ground: bool,
     edge_fall: Option<u64>,
+    fast_fall: bool,
     solid: Vec<[u64; 6]>,
 }
 
@@ -106,7 +107,8 @@ impl PlayerAhead {
         let asked = server_step_delta(entity.velocity(), stuck);
         let on_ground = flags.contains(EntityFlags::ON_GROUND);
         let edge_fall = edge_fall(flags, player);
-        let step = (aabb, asked, on_ground, edge_fall);
+        let fast_fall = player.survival.fall_distance > 2.5;
+        let step = (aabb, asked, on_ground, edge_fall, fast_fall);
         let (delta, movement) = server_collide(blocks, border, step, solid);
         // The walk of the tick: the packets' moves, then the way of the server's step, to
         // where the step took the player.
@@ -140,6 +142,7 @@ impl PlayerAhead {
         key.aabb = box_bits(&aabb);
         key.delta = vec_bits(asked);
         key.on_ground = on_ground;
+        key.fast_fall = fast_fall;
         key.edge_fall = edge_fall.map(f64::to_bits);
         key.solid.clear();
         key.solid.extend(solid.iter().map(box_bits));
@@ -176,13 +179,14 @@ impl PlayerAhead {
     pub(super) fn step(
         &self,
         blocks: &dyn BlockAccess,
-        (aabb, delta, on_ground, edge_fall): StepQuestion,
+        (aabb, delta, on_ground, edge_fall, fast_fall): StepQuestion,
         solid: &[Aabb],
     ) -> Option<(Vec3, Vec3)> {
         let (key, movement) = self.step.as_ref()?;
         (key.aabb == box_bits(&aabb)
             && key.delta == vec_bits(delta)
             && key.on_ground == on_ground
+            && key.fast_fall == fast_fall
             && key.edge_fall == edge_fall.map(f64::to_bits)
             && key.solid.len() == solid.len()
             && key.solid.iter().zip(solid).all(|(k, b)| *k == box_bits(b))

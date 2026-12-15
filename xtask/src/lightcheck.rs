@@ -29,6 +29,7 @@ struct Args {
     radius: i32,
     workers: u32,
     binary: Option<PathBuf>,
+    prepare: Option<PathBuf>,
 }
 
 fn parse(args: &[&str]) -> Result<Args> {
@@ -37,6 +38,7 @@ fn parse(args: &[&str]) -> Result<Args> {
         radius: 384,
         workers: 4,
         binary: None,
+        prepare: None,
     };
     let mut it = args.iter();
     while let Some(arg) = it.next() {
@@ -57,10 +59,11 @@ fn parse(args: &[&str]) -> Result<Args> {
                     .map_err(|_| format!("light-check: --radius {value} is too large"))?;
             }
             "--workers" => a.workers = number(value)?,
+            "--prepare" => a.prepare = Some(PathBuf::from(value)),
             "--binary" => a.binary = Some(PathBuf::from(value)),
             other => {
                 return Err(format!(
-                    "light-check: unknown argument {other} (--runs, --radius, --workers, --binary)"
+                    "light-check: unknown argument {other} (--runs, --radius, --workers, --binary, --prepare)"
                 ));
             }
         }
@@ -90,6 +93,17 @@ pub fn run(root: &Path, args: &[&str]) -> Result<()> {
         let chunks = pregen(&binary, &out, &a)?;
         let pregen_s = t.elapsed().as_secs_f64();
         let world = out.join("world/dimensions/minecraft/overworld");
+        if let Some(path) = &a.prepare {
+            // The nightly runs the same test in nextest alongside the Vanilla comparison.
+            return std::fs::write(
+                path,
+                format!(
+                    "SOULSHALE_STORED_LIGHT_WORLD={}\nSOULSHALE_STORED_LIGHT_AREA={area}\n",
+                    world.display()
+                ),
+            )
+            .map_err(|e| format!("{}: {e}", path.display()));
+        }
         let (ok, summary) = check(root, &world, &area)?;
         println!(
             "light-check run {run}/{}: {chunks} chunks pregenerated in {pregen_s:.0} s; {summary}",
@@ -195,8 +209,8 @@ fn check(root: &Path, world: &Path, area: &str) -> Result<(bool, String)> {
         .args(["test", "--profile", "release-fast", "--locked"])
         .args(["-p", "soulshale-light", "--test", "stored_world_light"])
         .args(["--", "--ignored", "--nocapture"])
-        .env("SOULSHALE_LIGHT_WORLD", world)
-        .env("SOULSHALE_LIGHT_AREA", area)
+        .env("SOULSHALE_STORED_LIGHT_WORLD", world)
+        .env("SOULSHALE_STORED_LIGHT_AREA", area)
         .env("SOULSHALE_LIGHT_VERBOSE", "20")
         .stderr(Stdio::inherit())
         .output()

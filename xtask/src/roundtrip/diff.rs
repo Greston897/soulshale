@@ -198,7 +198,56 @@ fn load_dat(p: &Path) -> Result<Tag> {
     } else {
         b
     };
-    nbt_root(&b).map_err(|e| format!("{}: {e}", p.display()))
+    let mut root = nbt_root(&b).map_err(|e| format!("{}: {e}", p.display()))?;
+    if p.ends_with("data/minecraft/scoreboard.dat") {
+        normalize_scoreboard(&mut root);
+    }
+    Ok(root)
+}
+
+// Vanilla leaves an unchanged scoreboard at its original data version. Compare its
+// legacy JSON text and string attributes with the NBT components an upgrade writes.
+fn normalize_scoreboard(root: &mut Tag) {
+    let Tag::Compound(root) = root else { return };
+    if !matches!(root.get("DataVersion"), Some(Tag::Int(v)) if *v < 4290) {
+        return;
+    }
+    let Some(Tag::Compound(data)) = root.get_mut("data") else {
+        return;
+    };
+    for (list, fields) in [
+        ("Objectives", &["DisplayName"][..]),
+        (
+            "Teams",
+            &["DisplayName", "MemberNamePrefix", "MemberNameSuffix"][..],
+        ),
+        ("PlayerScores", &["display"][..]),
+    ] {
+        let Some(Tag::List(entries)) = data.get_mut(list) else {
+            continue;
+        };
+        for entry in entries {
+            let Tag::Compound(entry) = entry else {
+                continue;
+            };
+            for field in fields {
+                let Some(tag) = entry.get_mut(*field) else {
+                    continue;
+                };
+                let Tag::String(json) = tag else { continue };
+                if let Ok(value) = serde_json::from_str::<String>(json) {
+                    *tag = Tag::String(value);
+                } else if let Ok(attrs) = serde_json::from_str::<BTreeMap<String, String>>(json) {
+                    *tag = Tag::Compound(
+                        attrs
+                            .into_iter()
+                            .map(|(k, v)| (k, Tag::String(v)))
+                            .collect(),
+                    );
+                }
+            }
+        }
+    }
 }
 
 /// The chunks (or entity/POI records) of a region file by position.

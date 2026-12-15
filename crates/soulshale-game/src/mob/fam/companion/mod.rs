@@ -1128,6 +1128,13 @@ impl FamilyHooks for Hooks {
     fn goal_can_continue(t: &mut Tick<'_, '_>, g: &mut Goal) -> bool {
         match g {
             Goal::Idle => false,
+            // NonTameRandomTargetGoal rechecks the full targeting conditions every time.
+            Goal::Guard(Cond::NotTame, CommonGoal::NearestAttackable { found, filter, .. }) => {
+                let range = t.mob_ref().attrs.follow_range;
+                found.is_some_and(|id| {
+                    filter(t, id) && crate::mob::common::test_combat(t, id, range, true)
+                })
+            }
             Goal::Guard(c, cg) => cond_holds(t, *c) && crate::mob::common::can_continue(t, cg),
             Goal::TamePanic { .. } => !t.nav_ref().is_done(),
             Goal::Horse(g) => horse::can_continue(t, g),

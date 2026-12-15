@@ -637,26 +637,34 @@ pub(super) fn apply_block_effects(
     if was_on_fire && player.survival.fire_ticks <= 0
         || was_freezing && player.survival.ticks_frozen <= 0
     {
-        // `playEntityOnFireExtinguishedSound`: the player's own random.
-        let r = &mut player.survival.random;
-        let pitch = 1.6 + (r.next_float() - r.next_float()) * 0.4;
-        let seed = crate::survival::sound_seed(env.seeds);
-        play_sound(
-            env.out,
-            Some(id),
-            pos,
-            "minecraft:entity.generic.extinguish_fire",
-            SoundSource::Players,
-            0.7,
-            pitch,
-            seed,
-        );
+        extinguish_sound(player, env, id, pos);
     }
     let ignited = player.survival.fire_ticks > previous;
     let s = &mut player.survival;
     if s.fire_ticks <= 0 && !ignited {
         s.fire_ticks = -FIRE_IMMUNE_TICKS;
     }
+}
+
+fn extinguish_sound(player: &mut PlayerData, env: &mut Env<'_>, id: EntityId, pos: Vec3) {
+    if player.survival.extinguish_sound_cooldown != 0 {
+        return;
+    }
+    player.survival.extinguish_sound_cooldown = 20;
+    // `playEntityOnFireExtinguishedSound`: the player's own random.
+    let r = &mut player.survival.random;
+    let pitch = 1.6 + (r.next_float() - r.next_float()) * 0.4;
+    let seed = crate::survival::sound_seed(env.seeds);
+    play_sound(
+        env.out,
+        Some(id),
+        pos,
+        "minecraft:entity.generic.extinguish_fire",
+        SoundSource::Players,
+        0.7,
+        pitch,
+        seed,
+    );
 }
 
 /// `igniteForTicks` behind Bukkit's `EntityCombustEvent` (`by`; the world lent with the

@@ -39,6 +39,9 @@ pub fn on_move(
         };
         cause_food_exhaustion(player, cost, reason);
     }
+    if mv.stuck {
+        entity.set_velocity(Vec3::ZERO);
+    }
     // `Entity.move(MoverType.PLAYER)` of a vertical move sets the ground state where the
     // collision took the player (its step sounds stand on that), then the client's ground
     // state and move set it at the target (`setOnGroundWithMovement`, then again in
@@ -234,7 +237,7 @@ pub(super) fn movement_emission(
     let Some(supporting) = state(supporting_pos) else {
         return;
     };
-    let climbing = env.facts.is_climbable(supporting.block());
+    let climbing = env.facts.step_climbable(supporting.block());
     let swimming = entity.as_ref().flags().contains(EntityFlags::SWIMMING);
     // `isCrouching`: the pose, which follows the sneak key only at the end of the tick.
     let crouching = entity.as_ref().pose() == Pose::Crouching;
@@ -250,7 +253,7 @@ pub(super) fn movement_emission(
         if st.is_air() {
             return false;
         }
-        let climbable = env.facts.is_climbable(st.block());
+        let climbable = env.facts.step_climbable(st.block());
         if (mv.on_ground || climbable || crouching && delta.y == 0.0) && !swimming {
             if vibrate {
                 out.push((crate::level::game_event::events().step, pos, Some(st)));

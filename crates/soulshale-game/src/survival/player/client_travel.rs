@@ -113,12 +113,13 @@ pub(super) fn server_step(
     solid: &[Aabb],
     stuck: Option<Vec3>,
     edge_fall: Option<f64>,
+    fast_fall: bool,
 ) -> (Vec3, VerticalCollision) {
     let e = entity.as_ref();
     let asked = server_step_delta(e.velocity(), stuck);
     let (aabb, on_ground) = (e.aabb(), e.flags().contains(EntityFlags::ON_GROUND));
     let row = usize::try_from(e.kind_row()).unwrap_or(usize::MAX);
-    let step = (aabb, asked, on_ground, edge_fall);
+    let step = (aabb, asked, on_ground, edge_fall, fast_fall);
     let (delta, movement) = env
         .ahead
         .get(row)
@@ -190,7 +191,7 @@ pub(super) fn edge_fall(flags: EntityFlags, player: &PlayerData) -> Option<f64> 
 
 /// The question of the server's step: the box, the motion, `onGround` and the fall distance
 /// of a player that backs off from edges ([`edge_fall`]).
-pub(super) type StepQuestion = (Aabb, Vec3, bool, Option<f64>);
+pub(super) type StepQuestion = (Aabb, Vec3, bool, Option<f64>, bool);
 
 /// The motion of the server's step of the box past the edges it backs off from
 /// (`maybeBackOffFromEdge`) and how far that takes it past the blocks and the `solid` entity
@@ -198,7 +199,7 @@ pub(super) type StepQuestion = (Aabb, Vec3, bool, Option<f64>);
 pub(super) fn server_collide(
     blocks: &dyn super::BlockAccess,
     border: Option<&crate::level::border::WorldBorder>,
-    (aabb, delta, on_ground, edge_fall): StepQuestion,
+    (aabb, delta, on_ground, edge_fall, fast_fall): StepQuestion,
     solid: &[Aabb],
 ) -> (Vec3, Vec3) {
     let blocks = MoveBlocks(blocks, border);
@@ -218,7 +219,11 @@ pub(super) fn server_collide(
         on_ground,
         &mut Vec::new(),
         false,
-        crate::mob::physics::SnowCollision::None,
+        if fast_fall {
+            crate::mob::physics::SnowCollision::Falling
+        } else {
+            crate::mob::physics::SnowCollision::None
+        },
         true,
         solid,
     );
@@ -242,7 +247,9 @@ pub(super) fn travel_motion(
     climbing: bool,
     support_before: SupportingBlock,
 ) {
-    let v = entity.as_ref().velocity();
+    // aiStep cuts off small motion before the collision. A wall stopping one
+    // horizontal component must not zero the other one a second time.
+    let v = server_step_delta(entity.as_ref().velocity(), None);
     // `Entity.restituteMovementAfterCollisions`: a collision on a horizontal axis turns the
     // motion along it around by the player's bounciness (none while sneaking).
     let crouching = entity.as_ref().flags().contains(EntityFlags::CROUCHING);
@@ -256,13 +263,6 @@ pub(super) fn travel_motion(
         v.y,
         if vertical.z { -v.z * restitution } else { v.z },
     );
-    let (x, z) = if v.x * v.x + v.z * v.z < 9.0e-6 {
-        (0.0, 0.0)
-    } else {
-        (v.x, v.z)
-    };
-    let y = if v.y.abs() < 0.003 { 0.0 } else { v.y };
-    let v = Vec3::new(x, y, z);
     // A dying player travels on as well (`aiStep` only drops its input): its knockback decays
     // with friction and gravity, and `pushEntities` pushes from where that takes it.
     let flags = entity.as_ref().flags();
@@ -385,6 +385,7 @@ fn step_emission(
         accepted: true,
         sprinting: false,
         y_rot: entity.as_ref().rot().y_rot,
+        stuck: false,
         collision: None,
         known_movement: player.connection.movement.known_movement,
     };
