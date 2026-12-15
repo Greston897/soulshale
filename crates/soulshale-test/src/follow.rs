@@ -35,7 +35,7 @@ pub struct Stray {
     /// The tick of the first move it did not follow.
     pub tick: u32,
     /// Where it was then, and where the move put it in the recording.
-    pub at: [f64; 3],
+    pub at: Option<[f64; 3]>,
     pub recorded: [f64; 3],
     /// The most blocks it was off in the [`STRAY_MOVES`] moves.
     pub off: f64,
@@ -43,7 +43,13 @@ pub struct Stray {
 
 impl fmt::Display for Stray {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let [x, y, z] = self.at;
+        let Some([x, y, z]) = self.at else {
+            return write!(
+                f,
+                "{} does not follow its recorded moves from tick {} on: player missing from the replay during recorded movement",
+                self.player, self.tick
+            );
+        };
         let [rx, ry, rz] = self.recorded;
         write!(
             f,
@@ -103,10 +109,12 @@ fn player_stray(player: &str, moves: &BTreeMap<u32, [f64; 3]>, trace: &Trace) ->
         let off = at.map_or(0.0, |at| {
             (0..3).fold(0.0_f64, |m, i| m.max((at[i] - recorded[i]).abs()))
         });
-        let Some(at) = at.filter(|_| off > TOLERANCE) else {
+        // After an early death the player can disappear from the trace while the
+        // recording still moves. Those moves were rejected too.
+        if at.is_some() && off <= TOLERANCE {
             (run, count) = (None, 0);
             continue;
-        };
+        }
         count += 1;
         let s = run.get_or_insert(Stray {
             player: player.to_owned(),
@@ -182,8 +190,14 @@ mod tests {
         let (scenario, trace) = replay(100, 40);
         let stray = stray(&scenario, &trace).expect("strays");
         assert_eq!((stray.player.as_str(), stray.tick), ("p0", 41));
-        assert_eq!(stray.at, [40.0, 64.0, 0.5]);
+        assert_eq!(stray.at, Some([40.0, 64.0, 0.5]));
         assert_eq!(stray.recorded, [41.0, 64.0, 0.5]);
+        let mut missing = trace;
+        for frame in &mut missing.frames[41..] {
+            frame.entities.clear();
+        }
+        let absent = super::stray(&scenario, &missing).expect("missing player");
+        assert_eq!((absent.tick, absent.at), (41, None));
     }
 
     #[test]
