@@ -170,6 +170,19 @@ impl Connection {
     /// the inventory at once (drops, menus, picks, item uses), while a queued action still
     /// acts on the stacks as they were when its packet came.
     pub(super) fn waits_for_actions(&self, packet: &ServerboundPlay) -> bool {
+        if self.entity_actions.is_empty() {
+            return false;
+        }
+        // A later position must not change the reach of an earlier interaction.
+        if matches!(
+            packet,
+            ServerboundPlay::MovePlayerPos(_) | ServerboundPlay::MovePlayerPosRot(_)
+        ) {
+            return self
+                .entity_actions
+                .iter()
+                .any(|a| matches!(a, EntityAction::Interact { .. }));
+        }
         changes_inventory(packet) && self.entity_actions.iter().any(EntityAction::uses_inventory)
     }
 

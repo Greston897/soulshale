@@ -342,6 +342,7 @@ impl ServerWorld {
                 world.server.world(id).level_mut().entities.day_time = time.rem_euclid(24_000);
             }
         }
+        world.level_mut().set_entity_seed(!spec.seed);
         Ok(world)
     }
 
@@ -971,6 +972,7 @@ impl ScenarioWorld for ServerWorld {
     /// Players (through the join), every level random reseeded with the world seed, then the
     /// other entities in the overworld.
     fn add_entities(&mut self, entities: &[EntitySpec], entity_seed: i64) -> Result<(), String> {
+        self.level_mut().seeds.parity_mut().set_entity_stream(None);
         for (i, spec) in entities.iter().enumerate() {
             if spec.is_player() && spec.join.is_none() {
                 self.add_player(spec, i)?;

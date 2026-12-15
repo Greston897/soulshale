@@ -657,20 +657,6 @@ public final class ScenarioRecorder {
       // The setup may draw from the level random (blocks that schedule a random delay when
       // placed): it starts from the world seed, like Soulshale's new level.
       seedLevels(server, level, seed, dimensions, false);
-      if (scenario.has("setup")) {
-        for (JsonElement op : scenario.getAsJsonArray("setup")) {
-          apply(levelOf(server, op.getAsJsonObject()), op.getAsJsonObject(), false);
-        }
-      }
-      // Light is settled whenever a tick starts (see `ParityServer.settleLight`): after the
-      // setup, the entities, the actions of a tick and the tick. Not across dimensions: chunks
-      // generate there meanwhile, and waiting for their light would let more of them load.
-      boolean settleLight = !dimensions;
-      if (settleLight) {
-        server.settleLight();
-      }
-
-      timeAndDifficulty(server, level, scenario);
       entities = new ScenarioEntities(server, server.overworld());
       entities.viewDistance = viewDistance;
       if (dimensions && snapshot != null && snapshotEntities) {
@@ -685,6 +671,23 @@ public final class ScenarioRecorder {
         }
         entities.continueIds(highest);
       }
+      // Drops from block updates during setup need their own stream, disjoint from tick UUIDs.
+      ParityHooks.startStream(~seed);
+      if (scenario.has("setup")) {
+        for (JsonElement op : scenario.getAsJsonArray("setup")) {
+          apply(levelOf(server, op.getAsJsonObject()), op.getAsJsonObject(), false);
+        }
+      }
+      ParityHooks.stopStream();
+      // Light is settled whenever a tick starts (see `ParityServer.settleLight`): after the
+      // setup, the entities, the actions of a tick and the tick. Not across dimensions: chunks
+      // generate there meanwhile, and waiting for their light would let more of them load.
+      boolean settleLight = !dimensions;
+      if (settleLight) {
+        server.settleLight();
+      }
+
+      timeAndDifficulty(server, level, scenario);
       if (dimensions && normalEnd) {
         renumberEndCrystals(server);
       }

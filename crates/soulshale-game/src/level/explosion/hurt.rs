@@ -515,7 +515,7 @@ impl Level {
                     let y = lerp(yy, bb.min_y, bb.max_y);
                     let z = lerp(zz, bb.min_z, bb.max_z);
                     let from = Vec3::new(x + x_offset, y, z + z_offset);
-                    if !self.clip_hits(shapes, from, center) {
+                    if !self.clip_hits(shapes, from, center, bb.min_y) {
                         hits += 1;
                     }
                     count += 1;
@@ -530,7 +530,7 @@ impl Level {
 
     /// `clip(new ClipContext(from, to, COLLIDER, NONE, entity)).getType() != MISS`: whether a
     /// collision shape lies on the line (`BlockGetter.traverseBlocks`).
-    fn clip_hits(&self, shapes: &mut Shapes, from: Vec3, to: Vec3) -> bool {
+    fn clip_hits(&self, shapes: &mut Shapes, from: Vec3, to: Vec3, bottom: f64) -> bool {
         if from == to {
             return false;
         }
@@ -544,7 +544,7 @@ impl Level {
         let mut by = floor(from_y);
         let mut bz = floor(from_z);
         let pos = BlockPos::new(bx, by, bz);
-        if shapes.clips(self, pos, from, to) {
+        if shapes.clips(self, pos, from, to, bottom) {
             return true;
         }
         let dx = to_x - from_x;
@@ -585,7 +585,7 @@ impl Level {
                 tz += tdz;
             }
             let pos = BlockPos::new(bx, by, bz);
-            if shapes.clips(self, pos, from, to) {
+            if shapes.clips(self, pos, from, to, bottom) {
                 return true;
             }
         }
@@ -594,8 +594,14 @@ impl Level {
 }
 
 /// `VoxelShape.clip(from, to, pos) != null` for the collision shape of `state` at `pos`.
-pub(super) fn shape_clips(state: BlockState, pos: BlockPos, from: Vec3, to: Vec3) -> bool {
-    let shape = state.collision_shape();
+pub(super) fn shape_clips(
+    state: BlockState,
+    pos: BlockPos,
+    from: Vec3,
+    to: Vec3,
+    bottom: f64,
+) -> bool {
+    let shape = crate::mob::physics::context_shape(state, f64::from(pos.y), Some(bottom));
     if shape.is_empty() {
         return false;
     }

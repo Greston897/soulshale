@@ -119,7 +119,7 @@ impl Shapes {
     /// [`shape_clips`] of the block at `pos`; blocks without a collision shape are marked
     /// once and skipped.
     #[inline(always)]
-    fn clips(&mut self, level: &Level, pos: BlockPos, from: Vec3, to: Vec3) -> bool {
+    fn clips(&mut self, level: &Level, pos: BlockPos, from: Vec3, to: Vec3, bottom: f64) -> bool {
         let (x, y, z) = (
             (pos.x - self.min.x) as u32,
             (pos.y - self.min.y) as u32,
@@ -131,24 +131,32 @@ impl Shapes {
             match self.states[cell] {
                 Self::EMPTY => return false,
                 Self::UNKNOWN => {}
-                state => return shape_clips(BlockState(state), pos, from, to),
+                state => return shape_clips(BlockState(state), pos, from, to, bottom),
             }
-            return self.learn(level, cell, pos, from, to);
+            return self.learn(level, cell, pos, from, to, bottom);
         }
-        shape_clips(level.block(pos), pos, from, to)
+        shape_clips(level.block(pos), pos, from, to, bottom)
     }
 
     /// [`Shapes::clips`] of a block not read yet.
     #[cold]
     #[inline(never)]
-    fn learn(&mut self, level: &Level, cell: usize, pos: BlockPos, from: Vec3, to: Vec3) -> bool {
+    fn learn(
+        &mut self,
+        level: &Level,
+        cell: usize,
+        pos: BlockPos,
+        from: Vec3,
+        to: Vec3,
+        bottom: f64,
+    ) -> bool {
         let state = level.block(pos);
         if state.collision_shape().is_empty() {
             self.states[cell] = Self::EMPTY;
             return false;
         }
         self.states[cell] = state.0;
-        shape_clips(state, pos, from, to)
+        shape_clips(state, pos, from, to, bottom)
     }
 }
 
@@ -1070,6 +1078,18 @@ fn java_hash_set_order(positions: &mut [BlockPos]) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn exposure_uses_the_targets_feet_even_for_cached_scaffolding() {
+        let mut level = crate::level::tests::flat_level();
+        let pos = BlockPos::new(6, 0, 8);
+        level.set_block(pos, ids::SCAFFOLDING.default_state(), update::CLIENTS);
+        let from = Vec3::new(6.5, 1.5, 8.5);
+        let to = Vec3::new(6.5, 0.5, 8.5);
+        let mut shapes = Shapes::new(to, 2.0, Vec::new());
+        assert!(!shapes.clips(&level, pos, from, to, 0.0));
+        assert!(shapes.clips(&level, pos, from, to, 1.0));
+    }
 
     /// The cube's rays blow up the same blocks in the same order with the same random calls as the plain rays, also where rays leave
     /// the world at the bottom and the top.

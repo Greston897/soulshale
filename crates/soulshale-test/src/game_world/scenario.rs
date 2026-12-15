@@ -287,6 +287,7 @@ impl ScenarioWorld for GameWorld {
 
     /// Players, the level random reseeded with the world seed, then the other entities.
     fn add_entities(&mut self, entities: &[EntitySpec], entity_seed: i64) -> Result<(), String> {
+        self.level.seeds.parity_mut().set_entity_stream(None);
         for (i, spec) in entities.iter().enumerate() {
             if spec.is_player() && spec.join.is_none() {
                 self.add_player(spec, i)?;
