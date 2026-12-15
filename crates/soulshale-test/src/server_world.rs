@@ -1299,6 +1299,9 @@ impl ScenarioWorld for ServerWorld {
                 sequence: 0,
             })
         } else {
+            // The recorder calls ServerPlayerGameMode.useItemOn directly, even
+            // while a teleport is pending. Keep the movement state untouched.
+            p.connection.play.direct_block_use = true;
             // The face's centre unless `hit` says otherwise.
             let [x, y, z] = click.hit.unwrap_or(match face {
                 0 => [0.5, 0.0, 0.5],

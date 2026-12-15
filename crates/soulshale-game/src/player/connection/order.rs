@@ -64,8 +64,14 @@ impl Connection {
             play.actor.sneaking = state.shift_key_down;
             let deferred = play.hooks.deferred_writes();
             let dropped = play.drops.len();
+            #[cfg(feature = "test-support")]
+            let block_use = matches!(inbound.packet, ServerboundPlay::UseItemOn(_));
             if let Err(Kick(reason)) = self.handle(inbound.packet, state, ctx, chat, play) {
                 return Handled::Kick(reason);
+            }
+            #[cfg(feature = "test-support")]
+            if block_use {
+                self.play.direct_block_use = false;
             }
             if play.drops.len() > dropped {
                 let a = &play.actor;
