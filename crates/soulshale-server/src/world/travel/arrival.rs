@@ -473,6 +473,12 @@ impl ServerWorld {
                 // `restoreFrom` → `setGameModeForPlayer`: the new player's abilities.
                 data.survival.update_abilities(data.game_mode);
             }
+            // PlayerList.respawn constructs a new ServerPlayer even after the credits.
+            // Its UUID comes from the profile and LivingEntity draws the initial yaw.
+            let seed = self.level.seeds.entity_seed();
+            let _ = self.level.seeds.parity_uuid();
+            data.survival.random = soulshale_base::random::LegacyRandom::new(seed);
+            soulshale_base::random::RandomSource::next_float(&mut data.survival.random);
         }
         drop(rules);
     }

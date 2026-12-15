@@ -713,6 +713,31 @@ impl Movement {
             && (!fall_flying || ctx.elytra_movement_check)
     }
 
+    /// The speed check subtracts the current velocity. When a batch crosses its distance
+    /// limit, earlier jumps and collisions must have run before checking the next move.
+    pub(super) fn needs_move_effects(
+        &self,
+        packet: &soulshale_protocol::sets::ServerboundPlay,
+        ctx: MoveContext<'_>,
+        fall_flying: bool,
+    ) -> bool {
+        use soulshale_protocol::sets::ServerboundPlay;
+        if self.moves.is_empty()
+            || !ctx.runs_normally
+            || !self.should_check_movement(ctx, fall_flying)
+        {
+            return false;
+        }
+        let target = match packet {
+            ServerboundPlay::MovePlayerPos(p) => Vec3::new(p.x, p.y, p.z),
+            ServerboundPlay::MovePlayerPosRot(p) => Vec3::new(p.x, p.y, p.z),
+            _ => return false,
+        };
+        let limit = if fall_flying { 300.0 } else { 100.0 };
+        target.distance_to_sqr(self.first_good) > limit
+            && self.last_good.distance_to_sqr(self.first_good) <= limit
+    }
+
     /// `ctx` with no "moved wrongly" check while changing dimension (`isChangingDimension`).
     fn while_changing_dimension<'c>(&self, ctx: MoveContext<'c>) -> MoveContext<'c> {
         MoveContext {

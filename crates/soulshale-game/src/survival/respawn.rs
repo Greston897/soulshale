@@ -257,10 +257,12 @@ pub fn find_spawn(
     let side = i64::from(radius) * 2 + 1;
     let count = i32::try_from((side * side).min(1024)).unwrap_or(1024);
     let coprime = if count <= 16 { count - 1 } else { 17 };
-    // `RandomSource.createThreadLocalInstance()`: an unseeded random.
-    let seed = soulshale_platform::time::wall()
-        .duration_since(soulshale_platform::time::UNIX_EPOCH)
-        .map_or(0, |d| d.as_nanos() as i64);
+    // PlayerSpawnFinder's independent random, seeded in parity runs like ParityHooks.spawnRandom.
+    let seed = level.seeds.parity_shuffle_seed().unwrap_or_else(|| {
+        soulshale_platform::time::wall()
+            .duration_since(soulshale_platform::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_nanos() as i64)
+    });
     let offset = LegacyRandom::new(seed).next_int_bounded(count);
     let width = radius * 2 + 1;
     let center = suggestion.chunk();
