@@ -353,7 +353,7 @@ impl Level {
     }
 
     /// [`Self::load_entity`] of an entity whose constructor already took `seed` from the
-    /// entity seed stream (`/summon`): an arrow's own random starts from it instead of taking
+    /// entity seed stream (`/summon`): a projectile's own random starts from it instead of taking
     /// another seed.
     pub fn load_entity_seeded(&mut self, nbt: Compound, seed: Option<i64>) -> bool {
         self.next_entity_seed = seed;
@@ -1204,7 +1204,8 @@ fn create_entity_in(
         new.rot = e.rot;
         return Some(Some(ents.spawn_arrow(new, data)));
     }
-    if let Some((e, data)) = crate::mob::missile::load(seeds, game_data, &nbt) {
+    if let Some((e, mut data)) = crate::mob::missile::load(seeds, game_data, &nbt) {
+        data.random_state = soulshale_base::random::LegacyRandom::new(seed).state();
         let mut new = NewEntity::new(data.kind.type_id(), network_ids.next(), e.uuid, e.pos);
         new.velocity = e.velocity;
         new.rot = e.rot;
