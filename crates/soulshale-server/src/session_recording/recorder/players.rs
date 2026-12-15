@@ -15,7 +15,7 @@ use super::super::{
 use super::{Recorded, Recorder, Session};
 use crate::world::WorldId;
 
-/// Why a player changed dimension, as a `dimension` entry's `cause` says.
+/// Why a player arrived, as a `dimension` entry's `cause` says.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Cause {
     /// Through a nether or end portal (also riding through one).
@@ -142,12 +142,18 @@ impl Recorder {
             return;
         }
         let mut state = self.state();
+        let checkpoints = state.checkpoint_ticks != 0;
         let Some(session) = &mut state.session else {
             return;
         };
         if let Some(i) = session.players.iter().position(|p| p.uuid == uuid) {
             session.arrive(i, world, id, network_id);
             session.dimension_change(i, dimension, cause, pos, rot);
+            // Compare through the respawn. Start the next segment with the actual
+            // inventory, drops and spawn even if random mob attacks did not recur.
+            if checkpoints && cause == Cause::Respawn {
+                session.resume.get_or_insert(session.tick + 1);
+            }
         }
     }
 
@@ -209,8 +215,7 @@ impl Session {
         p.network_id = network;
     }
 
-    /// A `dimension` entry when the recorded player `i` is in another dimension than its last
-    /// recorded one (a respawn in its dimension or a way back is none).
+    /// A `dimension` entry for a change of dimension or a respawn in place.
     fn dimension_change(
         &mut self,
         i: usize,
@@ -219,7 +224,7 @@ impl Session {
         pos: soulshale_base::Vec3,
         rot: soulshale_world::entity::Rotation,
     ) {
-        if self.players[i].dimension == dimension {
+        if cause != Cause::Respawn && self.players[i].dimension == dimension {
             return;
         }
         dimension.clone_into(&mut self.players[i].dimension);
