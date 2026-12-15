@@ -203,7 +203,7 @@ pub fn tick_move_control(t: &mut Tick<'_, '_>) {
             rot.y_rot = rotlerp(rot.y_rot, y_rot_d, 90.0);
             t.core_mut().set_rot(rot);
             let width = t.core().dims().width;
-            let step = t.mob_ref().attrs.step_height;
+            let step = f64::from(t.mob_ref().attrs.step_height as f32);
             set_speed(t, (ctl.speed_modifier * speed_attr) as f32);
             let pos = t.block_pos();
             let state = t.level.block(pos);

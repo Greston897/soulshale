@@ -761,7 +761,11 @@ pub fn tick(t: &mut Tick<'_, '_>, g: &mut CommonGoal) {
             sprint,
             ..
         } => {
-            let Some(pos) = to_avoid.and_then(|id| t.other(id)).map(|o| o.pos) else {
+            // The path outlives the threat. Even a dying target still sets the pace.
+            let Some(pos) = to_avoid
+                .and_then(|id| t.ents.store.get(id))
+                .map(|e| e.pos())
+            else {
                 return;
             };
             let speed = if distance_sqr(t, pos) < 49.0 {

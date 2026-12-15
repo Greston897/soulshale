@@ -598,7 +598,7 @@ final class ScenarioEntities {
             new UUID(
                 Long.parseUnsignedLong(digits.substring(0, 16), 16),
                 Long.parseUnsignedLong(digits.substring(16), 16));
-        Entity target = level.getEntity(targetUuid);
+        Entity target = p.level().getEntity(targetUuid);
         if (target != null) {
           targetId = target.getId();
         }

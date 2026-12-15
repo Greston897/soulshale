@@ -771,6 +771,7 @@ pub fn load_arrow(
             knockback: 0.0,
             fire: int(tag, "Fire").unwrap_or(0).max(0),
             touching_water: false,
+            fluid_tracked: false,
             item,
             in_ground_time: 0,
             spectral_duration: int(tag, "Duration").unwrap_or(200),

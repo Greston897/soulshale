@@ -513,13 +513,14 @@ fn after_step(
     // `baseTick`: the water contact (`updateFluidInteraction`), then the
     // fire burns down while the arrow flies.
     let moved_box = start_box.offset(pos.x - start.x, pos.y - start.y, pos.z - start.z);
-    a.touching_water = crate::survival::blocks::fluid_contact(
-        &level.view(),
-        crate::survival::blocks::fluid_facts(),
+    (a.touching_water, a.fluid_tracked) = super::flight_fluids(
+        level,
         moved_box,
         pos,
-    )
-    .in_water();
+        velocity,
+        a.fluid_tracked,
+        !a.in_ground,
+    );
     if a.fire > 0 {
         a.fire -= 1;
     }

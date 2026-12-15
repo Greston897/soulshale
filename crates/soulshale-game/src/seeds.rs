@@ -298,6 +298,23 @@ mod tests {
         assert_eq!(seeds.parity_uuid(), None);
     }
 
+    #[test]
+    fn cloud_takes_a_constructor_seed_before_the_next_projectile() {
+        let seeds = Seeds::default();
+        seeds.parity_mut().set_entity_stream(Some(5));
+        crate::effect::cloud::spawn_cloud(
+            &seeds,
+            &mut crate::entities::Entities::new(),
+            None,
+            &soulshale_world::entity::NetworkIds::new(),
+            Vec3::default(),
+            crate::effect::cloud::CloudData::default(),
+        );
+        let mut expected = LegacyRandom::new(5);
+        let _cloud = expected.next_long();
+        assert_eq!(seeds.entity_seed(), expected.next_long());
+    }
+
     /// Levels sharing the parity streams draw from one stream in creation order.
     #[test]
     fn shared_parity_is_one_stream() {
