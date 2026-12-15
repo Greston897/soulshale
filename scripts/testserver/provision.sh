@@ -2848,7 +2848,7 @@ echo "== public test server (Soulshale 30100: friends, session recording, #375)"
 # Public: no whitelist, survival, difficulty normal, a world of its own (random seed, Anvil), profile
 # vanilla so its recorded sessions replay against Vanilla. The test accounts keep OP 4 (ops.json
 # from Paper) but are not forced into creative mode here. Tighter limits than the other
-# instances, so a crowd of players cannot starve them (4 cores, 10 GiB on this machine).
+# instances, so a crowd of players cannot starve them (2 cores, 1.5 GiB on this machine).
 install -d /etc/systemd/system/soulshale@30100.service.d
 write_if_changed /etc/systemd/system/soulshale@30100.service.d/public.conf <<'EOF'
 [Service]
@@ -2868,7 +2868,7 @@ MemorySwapMax=0
 MemoryMin=1G
 MemoryLow=1536M
 OOMScoreAdjust=-600
-CPUQuota=150%
+CPUQuota=200%
 CPUWeight=50
 IOWeight=50
 EOF
