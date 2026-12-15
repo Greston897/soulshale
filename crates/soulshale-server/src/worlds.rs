@@ -602,16 +602,15 @@ pub(crate) struct SavedWorld {
 pub(crate) struct WorldFolder {
     /// The world folder: Paper's dimension folder, or an older world's own `<name>/`.
     pub(crate) path: PathBuf,
-    /// A dimension folder of the default world, `<level>/dimensions/minecraft/<name>/`, as
-    /// Paper 26 keeps the worlds it creates (and Soulshale every new one): its chunks
-    /// (`region/`, `entities/`, `poi/`) and its own `data/` directly in it.
-    pub(crate) in_default: bool,
+    /// The folder itself holds the dimension. A complete save can also live inside
+    /// the default world's dimensions tree, with its own dimensions below it.
+    pub(crate) direct: bool,
 }
 
 impl WorldFolder {
     /// The folder of the world's chunks; `files` is [`SavedWorld::files`].
     pub(crate) fn dimension_dir(&self, files: &str) -> PathBuf {
-        if self.in_default {
+        if self.direct {
             self.path.clone()
         } else {
             soulshale_storage::dimension_dir(&self.path, files)
@@ -647,24 +646,62 @@ pub(crate) fn world_folder(
     level_name: &str,
     name: &str,
     key: &str,
-) -> WorldFolder {
-    if let Some(path) = plugin_key_dir(&server_dir.join(level_name), key) {
-        return WorldFolder {
-            path,
-            in_default: true,
-        };
-    }
+) -> Result<WorldFolder, StartError> {
+    let dimension = soulshale_storage::dimension_dir(&server_dir.join(level_name), key);
     let own = server_dir.join(name);
-    if own.join("level.dat").is_file() || holds_world_settings(&own) {
-        return WorldFolder {
-            path: own,
-            in_default: false,
+    let separate = key.starts_with("minecraft:")
+        && (own.join("level.dat").is_file() || holds_world_settings(&own));
+    if separate && hidden_folders::holds_world(&dimension) {
+        return Err(conflicting_worlds(&own, &dimension));
+    }
+    let path = if separate { own } else { dimension };
+    // Check before file fixes can move old regions, then use the upgraded layout.
+    if has_regions(&path)? {
+        for files in std::iter::once(key).chain(crate::server::VANILLA_DIMENSIONS) {
+            let nested = soulshale_storage::dimension_dir(&path, files);
+            if has_regions(&nested)? {
+                return Err(conflicting_worlds(&path, &nested));
+            }
+        }
+    }
+    let fixed = soulshale_storage::world_fix::fix_world_dir(&path);
+    log_world_fix(&path.display().to_string(), fixed)?;
+    let direct = has_regions(&path)?
+        || (!separate
+            && !path
+                .join("dimensions")
+                .try_exists()
+                .map_err(|e| StartError::io(&path, &e))?);
+    Ok(WorldFolder { path, direct })
+}
+
+fn conflicting_worlds(first: &Path, second: &Path) -> StartError {
+    StartError::Io(format!(
+        "world data in both {} and {}. Back up both and move one aside before loading",
+        first.display(),
+        second.display()
+    ))
+}
+
+/// Empty folders are harmless. Never split terrain, entities and POI across saves.
+fn has_regions(dir: &Path) -> Result<bool, StartError> {
+    for stream in ["region", "entities", "poi"] {
+        let path = dir.join(stream);
+        let mut entries = match soulshale_platform::fs::read_dir(&path) {
+            Ok(entries) => entries,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(e) => return Err(StartError::io(&path, &e)),
         };
+        if entries
+            .next()
+            .transpose()
+            .map_err(|e| StartError::io(&path, &e))?
+            .is_some()
+        {
+            return Ok(true);
+        }
     }
-    WorldFolder {
-        path: soulshale_storage::dimension_dir(&server_dir.join(level_name), key),
-        in_default: true,
-    }
+    Ok(false)
 }
 
 /// Whether `dir` holds saved world settings (`data/minecraft/world_gen_settings.dat`).
@@ -684,7 +721,7 @@ pub(crate) fn read_level_data(
 ) -> std::io::Result<Option<soulshale_storage::level_dat::LevelData>> {
     use soulshale_storage::level_dat::LevelData;
     let level = LevelData::read(&place.path)?;
-    if !place.in_default {
+    if !place.direct {
         return Ok(level);
     }
     let overrides =
@@ -791,10 +828,16 @@ pub(crate) fn saved_world(
     key: &str,
     environment: Environment,
 ) -> Result<Option<SavedWorld>, StartError> {
-    // An extra world saved before 26.1 gets Vanilla's file fixes first.
-    let fixed = soulshale_storage::world_fix::fix_world_dir(folder);
-    log_world_fix(&folder.display().to_string(), fixed)?;
     let Some(saved) = WorldGen::load(folder)? else {
+        if folder.join("level.dat").is_file()
+            || folder.join("dimensions").is_dir()
+            || has_regions(folder)?
+        {
+            return Err(StartError::Io(format!(
+                "missing world settings in {}",
+                folder.display()
+            )));
+        }
         return Ok(None);
     };
     let files = [key, environment.kind()]
@@ -802,7 +845,10 @@ pub(crate) fn saved_world(
         .chain(crate::server::VANILLA_DIMENSIONS)
         .find(|d| saved.kind_of(d).is_some());
     let Some(files) = files else {
-        return Ok(None);
+        return Err(StartError::Io(format!(
+            "no matching dimension in {}",
+            folder.display()
+        )));
     };
     let kind = saved.kind_of(files).unwrap_or_default().to_owned();
     Ok(Some(SavedWorld {

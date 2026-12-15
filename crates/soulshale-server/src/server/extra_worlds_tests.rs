@@ -142,10 +142,19 @@ fn to(services: &crate::plugins::Services, world: WorldId) -> Location {
 }
 
 fn open(services: &crate::plugins::Services, name: &str, flags: u32) -> Result<WorldHandle, i32> {
+    open_in(services, name, flags, environment::NETHER)
+}
+
+fn open_in(
+    services: &crate::plugins::Services,
+    name: &str,
+    flags: u32,
+    environment: u32,
+) -> Result<WorldHandle, i32> {
     let spec = WorldCreate {
         size: soulshale_abi::size_of::<WorldCreate>(),
         name: Str::new(name),
-        environment: environment::NETHER,
+        environment,
         generator: Str::new("void"),
         seed: 7,
         flags,
@@ -329,6 +338,68 @@ fn extra_worlds_load_move_players_and_unload() {
     assert_eq!(dims.seed(lobby), Some(42));
 
     server.shutdown();
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn imported_save_keeps_its_nested_dimension_across_restart() {
+    use soulshale_storage::level_dat::{LevelData, Spawn};
+
+    let (dir, mut server) = start("nested", "");
+    let root = "world/dimensions/minecraft/imported";
+    let folder = dir.join(root);
+    let nested = "dimensions/minecraft/overworld";
+    let region = folder.join(nested).join("region");
+    fs::create_dir_all(&region).unwrap();
+    fs::create_dir_all(folder.join("region")).unwrap();
+    let file = region.join("r.10.10.mca");
+    fs::write(&file, [0; 8192]).unwrap();
+    let key = "minecraft:overworld";
+    crate::world_setup::WorldGen::create_single(&folder, (key, key), None, 37, true).unwrap();
+    let mut level = LevelData::new("Imported");
+    level.spawn = Some(Spawn {
+        dimension: key.to_owned(),
+        pos: [0, 64, 0],
+        yaw: 0.0,
+        pitch: 0.0,
+    });
+    level.write(&folder).unwrap();
+
+    let check = |server: &Server, id| {
+        let (_, _, seed, world, chunks) = info(&server.services(), id);
+        assert_eq!(seed, 37);
+        assert_eq!(world, root);
+        assert_eq!(chunks, format!("{root}/{nested}"));
+    };
+    let handle = open_in(
+        &server.services(),
+        "Imported",
+        world_create_flag::EXISTING,
+        environment::NORMAL,
+    )
+    .unwrap();
+    let id = WorldId(u16::try_from(handle.index).unwrap());
+    server.step_until_loaded(id);
+    check(&server, id);
+    server.shutdown();
+
+    let server = start_in(&dir, "[extra-worlds.Imported]\n");
+    let id = server
+        .global
+        .world
+        .dimensions
+        .world("minecraft:imported")
+        .unwrap();
+    check(&server, id);
+    server.shutdown();
+
+    let entities = folder.join("entities");
+    fs::create_dir_all(&entities).unwrap();
+    let other = entities.join("r.10.10.mca");
+    fs::write(&other, b"other").unwrap();
+    assert!(crate::worlds::world_folder(&dir, "world", "Imported", "minecraft:imported").is_err());
+    assert_eq!(fs::read(file).unwrap(), [0; 8192]);
+    assert_eq!(fs::read(other).unwrap(), b"other");
     let _ = fs::remove_dir_all(&dir);
 }
 

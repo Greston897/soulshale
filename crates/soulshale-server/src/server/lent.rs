@@ -118,17 +118,17 @@ impl<'a> LentWorlds<'a> {
         let key = crate::worlds::dimension_key(&spec.name).map_err(|_| status::INVALID_ARGUMENT)?;
         if !create {
             let dir = &self.server.dir;
-            let folder = crate::worlds::world_folder(
+            let saved = crate::worlds::world_folder(
                 dir,
                 &self.server.config.properties.level_name,
                 &spec.name,
                 &key,
-            );
-            let saved =
-                crate::worlds::saved_world(&folder.path, &key, spec.environment).map_err(|e| {
-                    log::warn!("Cannot load the world {}: {e}", spec.name);
-                    status::INVALID_ARGUMENT
-                })?;
+            )
+            .and_then(|folder| crate::worlds::saved_world(&folder.path, &key, spec.environment))
+            .map_err(|e| {
+                log::warn!("Cannot load the world {}: {e}", spec.name);
+                status::INVALID_ARGUMENT
+            })?;
             if saved.is_none() {
                 return Err(status::NOT_FOUND);
             }
