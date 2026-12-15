@@ -530,6 +530,7 @@ impl GameWorld {
             // Their ids are free again: the recorder's counter starts at 0 (`ScenarioEntities`).
             world.network_ids.continue_after(0);
         }
+        world.level.set_entity_seed(!spec.seed);
         Ok(world)
     }
 

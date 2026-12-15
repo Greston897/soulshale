@@ -1,3 +1,0 @@
-tick = 0
-cause = "not reproducible: an item entity created by the setup (a poppy losing its support when water is placed) is seeded before the entity seed stream starts, in Vanilla from RandomSource.create() (a counter of every such call since the scenario started), in Soulshale from a unique seed of the process, so its motion differs from run to run (no scenario kept). Fix in the recording contract: seed setup entities from a stream on both sides"
-owner = "game-systems-developer #352 (recorder)"

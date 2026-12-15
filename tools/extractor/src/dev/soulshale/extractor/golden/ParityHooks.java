@@ -204,6 +204,10 @@ public final class ParityHooks {
     stream = RandomSource.create(seed);
   }
 
+  public static synchronized void stopStream() {
+    stream = null;
+  }
+
   /**
    * Called at the start of {@code EntityType.create(ValueInput, Level, EntitySpawnRequest)}: in a
    * scenario, an entity loaded from storage is seeded from its UUID and the game time.
