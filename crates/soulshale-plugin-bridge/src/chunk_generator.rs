@@ -28,6 +28,7 @@ use soulshale_chunk::slots::{
 };
 use soulshale_chunk::{Biomes, PalettedContainer};
 use soulshale_data::block::BlockState;
+use soulshale_nbt::{Compound, List, Tag};
 use soulshale_plugin_host::{
     GeneratorInstance, GeneratorProvider, GeneratorWorld, MissingGeneratorGuard, PluginHost,
 };
@@ -372,10 +373,27 @@ impl PluginGenerator {
                 .zip(blocks.iter_mut().zip(biomes.iter_mut()))
                 .map(|(t, (b, q))| area.record(t.pos, Some(b), q))
                 .collect();
-            if !self.run(gen_step::POPULATE, &records) {
+            let mut entities = std::collections::BTreeMap::<ChunkPos, Vec<Tag>>::new();
+            if !self.inner.populate(&records, |bytes| {
+                let Some((pos, entity)) = population_entity(bytes, &records) else {
+                    return false;
+                };
+                entities.entry(pos).or_default().push(Tag::Compound(entity));
+                true
+            }) {
                 return;
             }
             drop(records);
+            for (pos, added) in entities {
+                let chunk = group
+                    .iter_mut()
+                    .find(|t| t.pos == pos)
+                    .or_else(|| neighbours.get_mut(pos));
+                if !chunk.is_some_and(|chunk| append_entities(chunk, added).is_some()) {
+                    self.inner.fail_population();
+                    return;
+                }
+            }
             for (t, (b, q)) in group.iter_mut().zip(blocks.iter().zip(&biomes)) {
                 for (ox, oz, pos) in area.chunks(t.pos) {
                     if pos == t.pos {
@@ -431,6 +449,53 @@ impl PluginGenerator {
             }
         });
     }
+}
+
+/// Only positions in the batch's writable area can receive generation entities.
+fn population_entity(bytes: &[u8], records: &[GenChunk]) -> Option<(ChunkPos, Compound)> {
+    let entity = soulshale_nbt::snbt::parse_compound(std::str::from_utf8(bytes).ok()?).ok()?;
+    entity.get("id")?.as_str()?;
+    let at = soulshale_game::mob::nbt_vec3(entity.get("Pos"))?;
+    if !at.x.is_finite() || !at.y.is_finite() || !at.z.is_finite() {
+        return None;
+    }
+    let pos = soulshale_base::BlockPos::containing(at.x, at.y, at.z).chunk();
+    records
+        .iter()
+        .any(|r| {
+            pos.x.abs_diff(r.x) <= r.radius
+                && pos.z.abs_diff(r.z) <= r.radius
+                && (f64::from(r.min_y)..f64::from(r.min_y) + f64::from(r.height)).contains(&at.y)
+        })
+        .then_some((pos, entity))
+}
+
+/// Use the same stored list as terrain features. The world consumes it once on
+/// promotion to a full chunk, including when a partial chunk was saved and reloaded.
+fn append_entities(chunk: &mut ProtoChunk, added: Vec<Tag>) -> Option<()> {
+    let mut tags = match &chunk.extra {
+        Some(bytes) => {
+            let Tag::Compound(tags) = soulshale_nbt::read::read_network(
+                &mut &bytes[..],
+                &mut soulshale_nbt::read::Budget::record(bytes.len()),
+            )
+            .ok()??
+            else {
+                return None;
+            };
+            tags
+        }
+        None => Compound::new(),
+    };
+    match tags.get_mut("entities") {
+        Some(Tag::List(list)) => list.0.extend(added),
+        None => tags.insert("entities", List(added)),
+        Some(_) => return None,
+    }
+    let mut bytes = Vec::new();
+    soulshale_nbt::write::write_network_compound(&tags, &mut bytes).ok()?;
+    chunk.extra = Some(bytes.into());
+    Some(())
 }
 
 impl ChunkGenerator for PluginGenerator {

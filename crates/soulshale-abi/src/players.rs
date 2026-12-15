@@ -375,7 +375,7 @@ output_by_pointer!(PlayerInfo, PlayerState, PlayTimes, PlayerPosition);
 
 interface! {
     /// Online players.
-    pub interface Players = "soulshale.players" (1, 16), export soulshale_players {
+    pub interface Players = "soulshale.players" (1, 17), export soulshale_players {
         /// The online players.
         fn online(plugin: PluginId) -> Each<Uuid> [global];
         /// The UUID of an online player by name (case-insensitive); [`status::NOT_FOUND`] for
@@ -574,6 +574,12 @@ interface! {
         /// `deleteMessage`): `signature` the message's 256-byte signature.
         /// [`status::INVALID`] for another length.
         fn delete_chat(plugin: PluginId, player: Uuid, signature: Bytes) [global];
+        /// Since 1.17. Sends the open menu, including the carried stack, again.
+        fn resend_inventory(ctx: Ctx, player: Uuid) [write(player)];
+        /// Since 1.17. Requests a dead player's respawn through the normal client request path.
+        fn request_respawn(ctx: Ctx, player: Uuid) [write(player)];
+        /// Since 1.17. Entity the player spectates, NOT_FOUND for the player's own view.
+        fn spectator_target(ctx: Ctx, player: Uuid) -> Uuid [read(player)];
     }
 }
 

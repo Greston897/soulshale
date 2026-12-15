@@ -319,6 +319,42 @@ impl GeneratorInstance {
         true
     }
 
+    /// Runs population once, forwarding generated entities to the batch's owner. An
+    /// invalid entity fails generation just like a failed block callback.
+    pub fn populate(&self, records: &[GenChunk], mut add: impl FnMut(&[u8]) -> bool) -> bool {
+        let Some(populate) = self.spec.populate else {
+            return self.run(gen_step::POPULATE, records);
+        };
+        if self.failed() {
+            return false;
+        }
+        self.plugin.writes.fetch_add(1, Ordering::Relaxed);
+        let mut valid = true;
+        let result = self.plugin.call_provider(|| {
+            crate::sink::with_byte_sink(
+                |bytes| valid &= add(bytes),
+                |sink| {
+                    // SAFETY: the instance, records, arrays and sink live through this call.
+                    unsafe { populate(self.instance.0, Items::new(records), sink) }
+                },
+            )
+        });
+        if result != status::OK {
+            self.fail("populators", result);
+        } else if !valid {
+            self.fail_population();
+        }
+        valid && result == status::OK
+    }
+
+    /// Refuse a batch whose entities could not be stored with their chunks.
+    pub fn fail_population(&self) {
+        self.fail(
+            "invalid population entity or destination",
+            status::INVALID_ARGUMENT,
+        );
+    }
+
     /// Whether the plugin answers biomes at single cells ([`Self::biomes_at`]).
     pub fn has_biomes_at(&self) -> bool {
         self.spec.biomes.is_some()
