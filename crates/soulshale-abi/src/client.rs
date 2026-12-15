@@ -18,7 +18,7 @@ decl! {
             SWING_MAIN_HAND = 0,
             /// Swings the off hand.
             SWING_OFF_HAND = 1,
-            /// Leaves the bed.
+            /// Leaves the bed. The target must be a player; other entity types may disconnect clients.
             WAKE_UP = 2,
             /// The particles of a critical hit around the entity.
             CRITICAL_HIT = 3,

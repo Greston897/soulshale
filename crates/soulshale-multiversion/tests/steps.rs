@@ -200,6 +200,40 @@ fn login_down_every_step() {
     }
 }
 
+#[test]
+fn animation_packets_down_every_supported_version() {
+    for version in soulshale_multiversion::SUPPORTED {
+        let dir = version.id;
+        let ids = Ids::load(dir);
+        let (_, mut c) = ids.halves();
+
+        for (hand, legacy_action) in [(0, 0), (1, 3)] {
+            let fields = [varint(300), varint(hand), varint(1), varint(6)].concat();
+            let got = cb(&mut c, &ids.new_cb("swing_animation", &fields));
+            let (packet, expected) = if dir == "26.3" {
+                ("swing_animation", fields)
+            } else {
+                ("animate", [varint(300), varint(legacy_action)].concat())
+            };
+            assert_eq!(
+                got,
+                Some(ids.old_cb(packet, &expected)),
+                "swing hand {hand} for {dir}"
+            );
+        }
+
+        for (action, old_action) in [(0, 2), (1, 4), (2, 5)] {
+            let fields = [varint(300), varint(action)].concat();
+            let expected_action = if dir == "26.3" { action } else { old_action };
+            assert_eq!(
+                cb(&mut c, &ids.new_cb("animate", &fields)),
+                Some(ids.old_cb("animate", &[varint(300), varint(expected_action)].concat())),
+                "animate action {action} for {dir}"
+            );
+        }
+    }
+}
+
 /// Step 26.1 ↔ 26.2: team parameters in the old order with a colour enum (`RESET` for none).
 #[test]
 fn step_26_1_team() {
