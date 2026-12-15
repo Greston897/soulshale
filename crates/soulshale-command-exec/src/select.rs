@@ -18,7 +18,7 @@ use soulshale_command::selector::{AdvancementCheck, EntitySelector, Filter, Orde
 use soulshale_data::entity::{EntityTypeId, ids};
 use soulshale_game::entities::Entities;
 use soulshale_protocol::text::Component;
-use soulshale_world::entity::EntityId;
+use soulshale_world::entity::{EntityId, KindSet};
 
 use super::Env;
 use super::source::{CommandSource, SourceEntity};
@@ -240,7 +240,15 @@ fn rotation_matches(range: &soulshale_command::bounds::FloatRange, rot: f32) -> 
 /// `EntitySelector.createAabb` moved to the origin.
 fn volume(selector: &EntitySelector, origin: Vec3) -> Option<Aabb> {
     if selector.delta.iter().all(Option::is_none) {
-        return None;
+        let max = selector.distance.as_ref()?.max?;
+        return Some(Aabb::new(
+            origin.x - max,
+            origin.y - max,
+            origin.z - max,
+            origin.x + (max + 1.0),
+            origin.y + (max + 1.0),
+            origin.z + (max + 1.0),
+        ));
     }
     let [dx, dy, dz] = selector.delta.map(|d| d.unwrap_or(0.0));
     let span = |d: f64| if d < 0.0 { (d, 1.0) } else { (0.0, d + 1.0) };
@@ -268,6 +276,36 @@ struct Ctx<'a> {
     aabb: Option<Aabb>,
 }
 
+fn has_tag(tags: &[String], tag: &str) -> bool {
+    if tag.is_empty() {
+        tags.is_empty()
+    } else {
+        tags.iter().any(|t| t == tag)
+    }
+}
+
+/// Reject tag misses before building names and display data. Never skip a preceding
+/// predicate, which may consume randomness.
+fn matching_local(
+    selector: &EntitySelector,
+    ctx: &Ctx<'_>,
+    world: WorldId,
+    id: EntityId,
+) -> Option<Target> {
+    for filter in &selector.filters {
+        match filter {
+            Filter::Tag { tag, inverted }
+                if has_tag(ctx.entities.tags_of(id), tag) == *inverted =>
+            {
+                return None;
+            }
+            Filter::Predicate { .. } => break,
+            _ => {}
+        }
+    }
+    local(ctx.entities, world, id).filter(|t| matches(ctx.level.game_data(), selector, t, ctx))
+}
+
 /// Whether a target passes the selector's predicates (`EntitySelector.getPredicate`).
 fn matches(
     data: Option<&soulshale_gamedata::GameData>,
@@ -280,7 +318,10 @@ fn matches(
             return false;
         };
         let d = pos - ctx.origin;
-        if !range.matches((d.x * d.x + d.y * d.y + d.z * d.z).sqrt()) {
+        let squared = d.x * d.x + d.y * d.y + d.z * d.z;
+        if range.min.is_some_and(|min| squared < min * min)
+            || range.max.is_some_and(|max| squared > max * max)
+        {
             return false;
         }
     }
@@ -362,12 +403,7 @@ fn filter_matches(
         }
         Filter::Tag { tag, inverted } => {
             let tags = target.entity.map_or(&[][..], |id| ctx.entities.tags_of(id));
-            let has = if tag.is_empty() {
-                tags.is_empty()
-            } else {
-                tags.iter().any(|t| t == tag)
-            };
-            has != *inverted
+            has_tag(tags, tag) != *inverted
         }
         Filter::Nbt { nbt, inverted } => {
             let data = target
@@ -507,11 +543,14 @@ pub fn select(selector: &EntitySelector, source: &CommandSource, env: &Env<'_>) 
         if only_players && !own.is_player() {
             return Vec::new();
         }
-        let target = match own.id.filter(|_| own.world == here) {
-            Some(id) => local(entities, here, id),
-            None => players().into_iter().find(|p| p.uuid == own.uuid),
-        };
-        return target
+        if let Some(id) = own.id.filter(|_| own.world == here) {
+            return matching_local(selector, &ctx, here, id)
+                .into_iter()
+                .collect();
+        }
+        return players()
+            .into_iter()
+            .find(|p| p.uuid == own.uuid)
             .filter(|t| matches(env.level.game_data(), selector, t, &ctx))
             .into_iter()
             .collect();
@@ -578,17 +617,30 @@ fn select_entities(
         .limit_to_type
         .as_deref()
         .and_then(EntityTypeId::by_name);
-    // The source's world first, then the players of the other worlds.
+    if let Some(bounds) = &ctx.aabb {
+        // Section order also determines which entities survive an arbitrary limit.
+        let visit = |id| {
+            if found.len() < limit
+                && let Some(t) = matching_local(selector, ctx, here, id)
+            {
+                found.push(t);
+            }
+        };
+        if let Some(kind) = type_id {
+            entities
+                .store
+                .for_each_of_kinds_in(bounds, &KindSet::of(&[kind]), visit);
+        } else {
+            entities.store.for_each_in(bounds, false, visit);
+        }
+        return;
+    }
     for id in entities.store.ids() {
-        let kind = entities.store.loc(id).map(|l| l.kind);
         if found.len() >= limit {
             break;
         }
-        if type_id.is_some_and(|t| kind != Some(t)) {
-            continue;
-        }
-        if let Some(t) = local(entities, here, id)
-            && matches(env.level.game_data(), selector, &t, ctx)
+        if type_id.is_none_or(|t| entities.store.loc(id).is_some_and(|l| l.kind == t))
+            && let Some(t) = matching_local(selector, ctx, here, id)
         {
             found.push(t);
         }
@@ -611,11 +663,11 @@ fn select_entities(
                 if type_id.is_some_and(|t| kind != Some(t)) {
                     continue;
                 }
-                if let Some(t) = local(&level.entities, world, id)
-                    && !t.is_player()
-                    && matches(env.level.game_data(), selector, &t, &ctx)
-                    && let Some(t) = remote_target(&level.entities, world, id)
+                if kind != Some(ids::PLAYER)
+                    && let Some(mut t) = matching_local(selector, &ctx, world, id)
                 {
+                    t.entity = None;
+                    t.place = None;
                     found.push(t);
                 }
             }
