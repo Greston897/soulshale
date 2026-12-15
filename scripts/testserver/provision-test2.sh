@@ -318,17 +318,22 @@ exec 9>> /run/soulshale-lock
 flock -w 3600 9 || { echo "lock held for an hour by $(cat /run/soulshale-lock.owner)" >&2; exit 1; }
 echo "soulshale-nightly since $(date -u '+%Y-%m-%d %H:%M UTC')" > /run/soulshale-lock.owner
 
-sha=$(curl -fsS -H 'Accept: application/vnd.github+json' \
-    "$api/actions/workflows/ci.yml/runs?branch=dev&event=push&status=success&per_page=1" \
-    | jq -r '.workflow_runs[0].head_sha // empty')
-[ -n "$sha" ] || { echo "no green dev commit found (GitHub API unavailable?)" >&2; exit 1; }
 git_work() {
     runuser -u soulshale-work -- git --git-dir="$work/repo.git" --work-tree="$work/src" "$@"
 }
 [ -d "$work/repo.git" ] || runuser -u soulshale-work -- git clone --quiet --bare "$repo" "$work/repo.git"
 git_work fetch --quiet origin "+refs/heads/dev:refs/heads/dev" || { echo "cannot fetch dev" >&2; exit 1; }
-git_work reset --quiet --hard "$sha"
-git_work clean -qffdx -e /target
+# Scheduled runs use the newest green commit. A manual start tests exactly the fetched dev.
+if [ -n "${TRIGGER_UNIT:-}" ]; then
+    sha=$(curl -fsS -H 'Accept: application/vnd.github+json' \
+        "$api/actions/workflows/ci.yml/runs?branch=dev&event=push&status=success&per_page=1" \
+        | jq -r '.workflow_runs[0].head_sha // empty')
+    [ -n "$sha" ] || { echo "no green dev commit found (GitHub API unavailable?)" >&2; exit 1; }
+else
+    sha=$(git_work rev-parse --verify 'refs/heads/dev^{commit}') || exit 1
+fi
+git_work reset --quiet --hard "$sha" || exit 1
+git_work clean -qffdx -e /target || exit 1
 out=$state/$(date -u +%Y%m%d-%H%M)-${sha:0:7}
 install -d -o soulshale-work -g soulshale-work "$out"
 echo "$sha" > "$out/commit"
@@ -348,7 +353,7 @@ EOF
 # it still run.
 write_if_changed /etc/systemd/system/soulshale-nightly.service <<'EOF'
 [Unit]
-Description=Nightly heavy tests of the newest green dev (scripts/testserver/nightly.sh)
+Description=Nightly heavy tests of dev (scripts/testserver/nightly.sh)
 After=network-online.target
 Wants=network-online.target
 [Service]
@@ -397,15 +402,20 @@ end=$(TZ=Europe/Berlin date -d 'tomorrow 00:15' +%s)
 [ "$(TZ=Europe/Berlin date +%H)" -ge 12 ] || end=$(TZ=Europe/Berlin date -d 'today 00:15' +%s)
 [ "$end" -gt "$now" ] && [ $((end - now)) -le 7200 ] || end=$((now + 7200))
 
-sha=$(curl -fsS -H 'Accept: application/vnd.github+json' \
-    "$api/actions/workflows/ci.yml/runs?branch=dev&event=push&status=success&per_page=1" \
-    | jq -r '.workflow_runs[0].head_sha // empty')
-[ -n "$sha" ] || { echo "no green dev commit found (GitHub API unavailable?)" >&2; exit 1; }
 git_work() {
     runuser -u soulshale-work -- git --git-dir="$work/repo.git" --work-tree="$work/src" "$@"
 }
 [ -d "$work/repo.git" ] || runuser -u soulshale-work -- git clone --quiet --bare "$repo" "$work/repo.git"
 git_work fetch --quiet origin "+refs/heads/dev:refs/heads/dev" || { echo "cannot fetch dev" >&2; exit 1; }
+# Scheduled runs use the newest green commit. A manual start tests exactly the fetched dev.
+if [ -n "${TRIGGER_UNIT:-}" ]; then
+    sha=$(curl -fsS -H 'Accept: application/vnd.github+json' \
+        "$api/actions/workflows/ci.yml/runs?branch=dev&event=push&status=success&per_page=1" \
+        | jq -r '.workflow_runs[0].head_sha // empty')
+    [ -n "$sha" ] || { echo "no green dev commit found (GitHub API unavailable?)" >&2; exit 1; }
+else
+    sha=$(git_work rev-parse --verify 'refs/heads/dev^{commit}') || exit 1
+fi
 if [ -s /etc/soulshale-replay-worker.ref ]; then
     ref=$(cat /etc/soulshale-replay-worker.ref)
     git_work ls-remote --exit-code --heads origin "$ref" > /dev/null
@@ -423,8 +433,8 @@ if [ -s /etc/soulshale-replay-worker.ref ]; then
         ;;
     esac
 fi
-git_work reset --quiet --hard "$sha"
-git_work clean -qffdx -e /target
+git_work reset --quiet --hard "$sha" || exit 1
+git_work clean -qffdx -e /target || exit 1
 echo "replaying with ${sha:0:12}"
 cd "$work/src" || exit 1
 exec runuser -u soulshale-work -- env HOME="$work" PATH="$work/.cargo/bin:/usr/bin:/bin" \
@@ -515,7 +525,7 @@ EOF
 write_if_changed /etc/systemd/system/soulshale-replay-worker.service <<'EOF'
 [Unit]
 Description=Continuous session replay of the recordings of soulshale-test (#392)
-After=network-online.target
+After=network-online.target soulshale-nightly.service
 Wants=network-online.target
 [Service]
 Type=oneshot
