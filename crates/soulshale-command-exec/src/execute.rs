@@ -870,8 +870,10 @@ fn summon_with_data(
         ]),
     );
     full.insert("UUID", Tag::uuid(uuid));
-    // An arrow's own random starts from the seed its constructor took.
-    let seed = fresh_seed.filter(|_| soulshale_game::mob::is_arrow_kind(kind));
+    // A projectile's own random starts from the seed its constructor took.
+    let seed = fresh_seed.filter(|_| {
+        soulshale_game::mob::is_arrow_kind(kind) || soulshale_game::mob::is_missile_kind(kind)
+    });
     if !env.level.load_entity_seeded(full, seed) {
         return Err(failed());
     }
