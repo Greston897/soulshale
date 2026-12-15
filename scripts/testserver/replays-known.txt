@@ -19,3 +19,13 @@
 2026-12-05_06-03-01 game-systems-developer: the replay strays from tick 398 (Vanilla rejects p0's moves, 1 block off: Vanilla's p0 at y 65.75 where the recording has 66.0); p0 picks up a dirt item at tick 489 only in Soulshale, not analysed further
 2026-12-13_06-53-24 game-systems-developer: segment s1 (from checkpoint 854) strays from tick 119 (Vanilla rejects p0's moves, 2 blocks off: recorded y 65.92 against Vanilla's 66.0); the other four segments replay equal, not analysed further
 2026-12-05_21-51-53 rust-developer-2: segment s1 strayed on the test host from tick 551 (Vanilla rejects p0's moves, up to 8.2 blocks off) with dev 8723e467 but replays equal locally twice from the same kept copy with dev 9c32d585 (no movement change in between): a stray that does not reproduce, not analysed further
+# Historical strays match only the exact session, player and first rejected tick.
+30001/2026-11-27_19-48-45 gameplay-developer: stray p2@624 Solo replay lacks the other player's ground changes near (5,63,-14). The joint replay matches.
+30100/2026-11-29_09-00-29 gameplay-developer: stray p0@845 The snapshot has only biomes in chunk (-4,-1), with no floor for the recorded jump at (-51,78,-6).
+30001/2026-11-30_12-51-29 gameplay-developer: stray p1@2730 Checkpoint 12000 lacks chunk (-474,51) at the rejected move in segment 1.
+30100/2026-12-01_20-51-07 gameplay-developer: stray p1@1240 Solo replay lacks p0's give command before p1 builds at (-101,74,105). The joint replay matches.
+30100/2026-12-02_19-56-47 gameplay-developer: stray p0@779 Chunk (-6,2) only reached terrain in the recording, before decoration near (-84,69,32).
+30100/2026-12-07_13-37-19 gameplay-developer: stray p1@4394 The recorded teleport at tick 4392 names the original players and cannot resolve the anonymous targets.
+30100/2026-12-09_14-42-20 gameplay-developer: stray p0@277 The recording lacks operator status for the spectator switch at tick 111. Survival rejects flight through the fences.
+30100/2026-12-12_20-56-24 gameplay-developer: stray p0@1112 The recording lacks the random respawn column after death. Both runners respawn at (144,70,-742) and reject moves from (132,75,-750).
+30100/2026-12-13_12-41-12 gameplay-developer: stray p0@1148 Solo replay lacks the 298-block teleport to spawn. The joint replay matches.

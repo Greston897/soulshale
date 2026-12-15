@@ -177,7 +177,8 @@ replays() {
     registered=$(git ls-tree --name-only origin/dev crates/soulshale-test/scenarios/divergences/ |
         sed -n 's#.*/\(.*\)\.toml$#\1#p')
     known=$(git show origin/dev:scripts/testserver/replays-known.txt 2> /dev/null |
-        sed -n 's/^\([0-9][0-9_-]*\) .*/\1/p')
+        awk '/^[0-9]/ {print $1 ($3 == "stray" ? " " $4 : "")}')
+    local stray='^not compared, the replay strays: (p[0-9]+) does not follow its recorded moves from tick ([0-9]+) on:'
     local before=$reds diverging=0 kind session rest name
     # Unregistered divergence name -> its recordings, one red line per name; the same for the
     # verdicts of failed replays (aborted, rejected by Vanilla).
@@ -192,6 +193,10 @@ replays() {
                 done
                 ;;
             FAIL)
+                if [[ "$rest" =~ $stray ]] &&
+                    grep -qxF "$session ${BASH_REMATCH[1]}@${BASH_REMATCH[2]}" <<< "$known"; then
+                    continue
+                fi
                 grep -qxF "${session##*/}" <<< "$known" || failed[$rest]+=" $session"
                 ;;
             WORKER)
