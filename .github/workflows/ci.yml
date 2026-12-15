@@ -161,11 +161,7 @@ jobs:
       # The workflows (actionlint, with shellcheck over every `run:`), rustup installs that
       # silently skip components and keys Cargo ignores in a Cargo.toml; about 1 s.
       - run: python3 scripts/ci-lint.py
-      - run: |
-          if ! out=$(cargo fmt --all --check 2>&1); then
-            printf '%s\n' "$out" | python3 -c 'import sys; s=sys.stdin.read(); [print("::error::" + s[i:i+3000].replace("%","%25").replace("\r","%0D").replace("\n","%0A")) for i in range(0, min(len(s), 27000), 3000)]'
-            exit 1
-          fi
+      - run: cargo fmt --all --check
       - run: cargo fmt --check --manifest-path fuzz/Cargo.toml
       # No foreign licence headers, decompiler artefacts or Minecraft assets (#534); about 1 s.
       - run: python3 scripts/provenance.py headers

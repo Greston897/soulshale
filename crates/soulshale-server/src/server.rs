@@ -423,9 +423,8 @@ impl Server {
     /// ([`ServerBuilder::sleep`]): it stopped like `/stop`, but the listener stays open; and
     /// with [`Ended::KeepPlayers`] after a restart with `restart.keep-players`.
     pub fn run_or_sleep(mut self) -> Ended {
-        let _game = soulshale_game::player::play::bind_game_data(Arc::clone(
-            self.global.world.game_cell(),
-        ));
+        let _game =
+            soulshale_game::player::play::bind_game_data(Arc::clone(self.global.world.game_cell()));
         self.sleep.prepare(&self.config, &self.global);
         let clock = self.global.ticking.clock;
         self.next_tick = clock.now();
