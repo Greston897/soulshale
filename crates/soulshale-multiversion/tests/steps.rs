@@ -69,6 +69,18 @@ impl Ids {
         i32::try_from(pos).unwrap()
     }
 
+    fn has(list: &Value, name: &str) -> bool {
+        let name = if name.contains(':') {
+            name.to_owned()
+        } else {
+            format!("minecraft:{name}")
+        };
+        list.as_array()
+            .unwrap()
+            .iter()
+            .any(|entry| entry.as_str() == Some(name.as_str()))
+    }
+
     fn old_id(&self, registry: &str, name: &str) -> i32 {
         Self::find(&self.old[registry]["entries"], name)
     }
@@ -206,11 +218,13 @@ fn animation_packets_down_every_supported_version() {
         let dir = version.id;
         let ids = Ids::load(dir);
         let (_, mut c) = ids.halves();
+        let has_swing_animation =
+            Ids::has(&ids.old_packets["play"]["clientbound"], "swing_animation");
 
         for (hand, legacy_action) in [(0, 0), (1, 3)] {
             let fields = [varint(300), varint(hand), varint(1), varint(6)].concat();
             let got = cb(&mut c, &ids.new_cb("swing_animation", &fields));
-            let (packet, expected) = if dir == "26.3" {
+            let (packet, expected) = if has_swing_animation {
                 ("swing_animation", fields)
             } else {
                 ("animate", [varint(300), varint(legacy_action)].concat())
@@ -224,7 +238,11 @@ fn animation_packets_down_every_supported_version() {
 
         for (action, old_action) in [(0, 2), (1, 4), (2, 5)] {
             let fields = [varint(300), varint(action)].concat();
-            let expected_action = if dir == "26.3" { action } else { old_action };
+            let expected_action = if has_swing_animation {
+                action
+            } else {
+                old_action
+            };
             assert_eq!(
                 cb(&mut c, &ids.new_cb("animate", &fields)),
                 Some(ids.old_cb("animate", &[varint(300), varint(expected_action)].concat())),
