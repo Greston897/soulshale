@@ -71,10 +71,13 @@ struct SaveDone {
 }
 
 impl SaveDone {
-    fn world_saved(&self) {
-        if self.remaining.fetch_sub(1, Ordering::AcqRel) != 1 {
-            return;
+    pub(super) fn world_saved(&self) {
+        if self.remaining.fetch_sub(1, Ordering::AcqRel) == 1 {
+            self.finish();
         }
+    }
+
+    fn finish(&self) {
         if let Some(writer) = &self.writer {
             writer.flush();
         }
@@ -118,12 +121,13 @@ type Routes = Arc<std::sync::RwLock<Vec<Option<Route>>>>;
 enum Worlds {
     /// The server thread ticks all worlds one after another (exact Vanilla order).
     Sequential(Vec<Option<ServerWorld>>),
-    /// Each world has its own thread; the server thread coordinates.
-    Parallel(Vec<Option<WorldThread>>),
+    /// `WorldId(0)` lives on the server thread; every other world has its own thread.
+    Parallel(Vec<Option<ParallelWorld>>),
 }
 
-/// Puts a built world into the slot of its index: on its own thread in parallel mode, with a
-/// chunk waker through the server thread in sequential mode.
+/// Puts a built world into the slot of its index: in parallel mode `WorldId(0)` stays on the
+/// server thread and every other world gets its own thread; in sequential mode every world
+/// uses the server thread.
 #[allow(clippy::too_many_arguments, reason = "wires up separate parts")]
 fn attach_world(
     worlds: &mut Worlds,
@@ -139,13 +143,21 @@ fn attach_world(
     world.start_reports();
     watch.register_world(world.dimension(), Arc::clone(&world.phase));
     let route = match worlds {
-        Worlds::Parallel(threads) => {
+        Worlds::Parallel(slots) if id == WorldId(0) => {
+            let wake = sender.clone();
+            world.set_chunk_waker(Arc::new(move || {
+                let _ = wake.send(ServerMsg::WorldTask(id, Box::new(ServerWorld::pump_chunks)));
+            }));
+            put(slots, id, ParallelWorld::Local(Box::new(world)));
+            Route::Server
+        }
+        Worlds::Parallel(slots) => {
             let heartbeat = Arc::new(Heartbeat::new(format!("World {}", world.dimension())));
             watch.register(Arc::clone(&heartbeat));
             let thread =
                 spawn_world_thread(world, compute, budget, global, sender.clone(), heartbeat)?;
             let route = Route::World(thread.sender.clone());
-            put(threads, id, thread);
+            put(slots, id, ParallelWorld::Thread(thread));
             route
         }
         Worlds::Sequential(worlds) => {
@@ -240,6 +252,8 @@ pub struct Server {
     receiver: Receiver<ServerMsg>,
     /// Console commands and global tasks waiting for the next global pre-phase.
     global_queue: VecDeque<ServerMsg>,
+    /// Reused per-world cross-dimension task buffers collected during [`Server::tick_worlds`].
+    outboxes: Vec<Vec<(WorldId, WorldTask)>>,
     tick_count: u64,
     next_tick: u64,
     empty_ticks: u64,
@@ -409,6 +423,9 @@ impl Server {
     /// ([`ServerBuilder::sleep`]): it stopped like `/stop`, but the listener stays open; and
     /// with [`Ended::KeepPlayers`] after a restart with `restart.keep-players`.
     pub fn run_or_sleep(mut self) -> Ended {
+        let _game = soulshale_game::player::play::bind_game_data(Arc::clone(
+            self.global.world.game_cell(),
+        ));
         self.sleep.prepare(&self.config, &self.global);
         let clock = self.global.ticking.clock;
         self.next_tick = clock.now();
@@ -555,11 +572,13 @@ impl Server {
         }
 
         self.tick_count += 1;
-        self.global.diagnostics.session.begin_server_tick(
-            self.tick_count,
-            &self.loaded_worlds(),
-            &self.global,
-        );
+        if self.global.diagnostics.session.is_on() {
+            self.global.diagnostics.session.begin_server_tick(
+                self.tick_count,
+                &self.loaded_worlds(),
+                &self.global,
+            );
+        }
         self.global.ticking.tick_rate().tick();
         if self.global.plugin.plugins.wants_ticks() {
             self.global
@@ -930,8 +949,8 @@ impl Server {
             Worlds::Sequential(worlds) => worlds.len(),
             Worlds::Parallel(threads) => threads.len(),
         };
-        let mut outboxes: Vec<Vec<(WorldId, WorldTask)>> =
-            std::iter::repeat_with(Vec::new).take(slots).collect();
+        let mut outboxes = std::mem::take(&mut self.outboxes);
+        outboxes.resize_with(slots, Vec::new);
         match &mut self.worlds {
             Worlds::Sequential(worlds) => {
                 for (index, outbox) in outboxes.iter_mut().enumerate() {
@@ -957,10 +976,16 @@ impl Server {
                     world.tick(&mut ctx);
                 }
             }
-            Worlds::Parallel(threads) => {
+            Worlds::Parallel(slots) => {
                 let mut allow_skip: Option<bool> = None;
                 let mut remaining = 0;
-                for thread in threads.iter_mut().flatten() {
+                for slot in slots.iter_mut().flatten() {
+                    let ParallelWorld::Thread(thread) = slot else {
+                        continue;
+                    };
+                    if thread.crashed {
+                        continue;
+                    }
                     if let Some(seq) = thread.idle_at
                         && thread.sender.activity() == seq
                         && *allow_skip.get_or_insert_with(|| {
@@ -971,6 +996,8 @@ impl Server {
                         continue;
                     }
                     thread.idle_at = None;
+                    thread.save_clean_at.store(u64::MAX, Ordering::Relaxed);
+                    thread.ticking = true;
                     thread.pending_seq = thread.sender.send_tick(WorldMsg::Tick {
                         tick,
                         packet_time,
@@ -979,44 +1006,34 @@ impl Server {
                     });
                     remaining += 1;
                 }
-                let mut idling = Vec::new();
-                while remaining > 0 {
-                    let Ok(msg) = self.receiver.recv() else {
-                        break;
+                for (slot, outbox) in slots.iter_mut().zip(outboxes.iter_mut()) {
+                    let Some(ParallelWorld::Local(world)) = slot else {
+                        continue;
                     };
-                    match msg {
-                        ServerMsg::WorldTicked(id, outbox, idle) => {
-                            if idle {
-                                idling.push(id);
-                            }
-                            if let Some(slot) = outboxes.get_mut(id.index()) {
-                                *slot = outbox;
-                            }
-                            remaining -= 1;
-                        }
-                        ServerMsg::WorldCrashed(id) => {
-                            self.world_crashed(id);
-                            remaining -= 1;
-                        }
-                        other => self.global_queue.push_back(other),
-                    }
+                    let mut ctx = TickContext::new(
+                        world.id(),
+                        tick,
+                        packet_time,
+                        runs_normally,
+                        deadline,
+                        &self.compute,
+                        &self.global,
+                        &self.frame,
+                        outbox,
+                    );
+                    world.tick(&mut ctx);
                 }
-                if !idling.is_empty()
-                    && let Worlds::Parallel(threads) = &mut self.worlds
-                {
-                    for id in idling {
-                        if let Some(Some(thread)) = threads.get_mut(id.index())
-                            && thread.pending_seq.is_multiple_of(2)
-                        {
-                            thread.idle_at = Some(thread.pending_seq);
-                        }
-                    }
+                if remaining > 0 {
+                    self.wait_parallel_worlds(remaining, &mut outboxes);
                 }
             }
         }
-        for (target, op) in outboxes.into_iter().flatten() {
-            self.run_in_world(target, op);
+        for tasks in &mut outboxes {
+            for (target, op) in tasks.drain(..) {
+                self.run_in_world(target, op);
+            }
         }
+        self.outboxes = outboxes;
     }
 
     /// G2: player list and autosave.
@@ -1052,7 +1069,11 @@ impl Server {
                 self.tick_count.is_multiple_of(20),
             );
             if sample_due || (query_due && properties.enable_query) {
-                let players = self.global.roster.players.snapshot();
+                let players = if online > 0 {
+                    self.global.roster.players.snapshot()
+                } else {
+                    Vec::new()
+                };
                 if sample_due {
                     let listed: Vec<(String, u128, bool)> = players
                         .iter()
@@ -1062,8 +1083,11 @@ impl Server {
                 }
                 if properties.enable_query {
                     net.query.set(players.into_iter().map(|p| p.name).collect());
-                    let mut plugins = self.global.plugin.plugins.list();
-                    plugins.retain(|_| self.config.server.admin.query_plugins);
+                    let plugins = if self.config.server.admin.query_plugins {
+                        self.global.plugin.plugins.list()
+                    } else {
+                        Vec::new()
+                    };
                     net.query
                         .set_plugins(&crate::commands::plugins_cmd::query_plugins(
                             &self.global.edge.version,
@@ -1193,6 +1217,12 @@ impl Server {
             "The thread of world {} crashed; stopping the server",
             self.global.world.dimensions.name(id).unwrap_or("?")
         );
+        if let Worlds::Parallel(slots) = &mut self.worlds
+            && let Some(Some(ParallelWorld::Thread(thread))) = slots.get_mut(id.index())
+        {
+            thread.crashed = true;
+            thread.idle_at = None;
+        }
         self.running = false;
         self.crashed = Some(id);
     }
@@ -1206,8 +1236,12 @@ impl Server {
                 Some(world) => task(world),
                 None => log::warn!("Task for unknown world {} dropped", id.0),
             },
-            Worlds::Parallel(threads) => match threads.get(id.index()).and_then(Option::as_ref) {
-                Some(thread) => {
+            Worlds::Parallel(slots) => match slots.get_mut(id.index()).and_then(Option::as_mut) {
+                Some(ParallelWorld::Local(world)) => task(world),
+                Some(ParallelWorld::Thread(thread)) if thread.crashed => {
+                    log::warn!("Task for crashed world {} dropped", id.0);
+                }
+                Some(ParallelWorld::Thread(thread)) => {
                     if thread.sender.send(WorldMsg::Task(task)).is_err() {
                         log::warn!("Task for stopped world {} dropped", id.0);
                     }
@@ -1275,45 +1309,29 @@ impl Server {
     }
 
     /// Runs `each` on every loaded world between its ticks (on its thread), then `then` with
-    /// the results in world order once every world ran it. Worlds that unload first never
-    /// answer; `then` does not run then.
+    /// the results in world order once every world ran or dropped it (e.g. unload or crash).
     pub(crate) fn gather_worlds<T: Send + 'static>(
         &mut self,
         each: impl Fn(&mut ServerWorld) -> T + Send + Sync + 'static,
         then: impl FnOnce(Vec<T>) + Send + 'static,
     ) {
-        type Pending<T, F> = (Vec<Option<T>>, usize, Option<F>);
         let worlds = self.loaded_worlds();
         if worlds.is_empty() {
             then(Vec::new());
             return;
         }
         let each = Arc::new(each);
-        let state: Arc<Mutex<Pending<T, _>>> = Arc::new(Mutex::new((
+        let state: Arc<Mutex<GatherPending<T, _>>> = Arc::new(Mutex::new((
             std::iter::repeat_with(|| None).take(worlds.len()).collect(),
             worlds.len(),
             Some(then),
         )));
         for (index, id) in worlds.into_iter().enumerate() {
             let each = Arc::clone(&each);
-            let state = Arc::clone(&state);
+            let ticket = GatherTicket::new(Arc::clone(&state), index);
             self.run_in_world(
                 id,
-                Box::new(move |w: &mut ServerWorld| {
-                    let result = each(w);
-                    let mut s = state.lock().unwrap_or_else(PoisonError::into_inner);
-                    if let Some(slot) = s.0.get_mut(index) {
-                        *slot = Some(result);
-                    }
-                    s.1 = s.1.saturating_sub(1);
-                    if s.1 == 0
-                        && let Some(then) = s.2.take()
-                    {
-                        let results = std::mem::take(&mut s.0).into_iter().flatten().collect();
-                        drop(s);
-                        then(results);
-                    }
-                }),
+                Box::new(move |w: &mut ServerWorld| ticket.finish(each(w))),
             );
         }
     }
@@ -1391,14 +1409,18 @@ impl Server {
             then: Mutex::new(then),
             events: self.events.clone(),
         });
+        if loaded.is_empty() {
+            done.finish();
+            return;
+        }
         for id in loaded {
-            let done = Arc::clone(&done);
+            let ticket = SaveTicket(Some(Arc::clone(&done)));
             // `then` (backups) waits until the world's save round is committed.
             self.run_in_world(
                 id,
                 Box::new(move |w| {
                     w.save(flush, skip_chunks);
-                    w.when_saved(Box::new(move || done.world_saved()));
+                    w.when_saved(Box::new(move || drop(ticket)));
                 }),
             );
         }
@@ -1425,7 +1447,6 @@ mod status;
 #[cfg(feature = "test-support")]
 use builder::GeneratorWrap;
 pub use builder::ServerBuilder;
-use world_thread::WorldMsg;
 mod harness;
 mod world_lifecycle;
 pub use idle::Ended;
@@ -1459,7 +1480,10 @@ mod world_prep;
 mod world_thread;
 pub use start_error::StartError;
 use world_prep::{NewSpawn, WorldPrep};
-use world_thread::{WorldSender, WorldThread, spawn_world_thread};
+use world_thread::{
+    GatherPending, GatherTicket, ParallelWorld, SaveTicket, WorldMsg, WorldSender,
+    spawn_world_thread,
+};
 
 #[cfg(test)]
 #[path = "server/extra_worlds_tests.rs"]

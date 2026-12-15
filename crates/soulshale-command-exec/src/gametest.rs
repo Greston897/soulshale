@@ -705,6 +705,10 @@ fn with_tests<R>(env: &mut Env<'_>, f: impl FnOnce(&mut GameTests, &mut Step<'_,
             deferred: Deferred::default(),
         };
         let result = f(&mut tests, &mut step);
+        global
+            .systems
+            .game
+            .set_game_tests_active(tests.runner.is_some());
         (result, step.deferred)
     };
     deferred.run(env);

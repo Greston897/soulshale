@@ -206,6 +206,10 @@ impl WorldMobs {
     pub(crate) fn is_idle(&self) -> bool {
         self.generated.is_empty()
             && self.cx.dragon_events.is_empty()
+            && self.cx.actions.is_empty()
+            && self.cx.gateways.is_empty()
+            && self.cx.boss_bars.is_empty()
+            && self.cx.paths.is_empty()
             && self.fight.as_ref().is_none_or(DragonFight::is_idle)
     }
 
@@ -795,6 +799,10 @@ impl WorldMobs {
     ) {
         self.ticks += 1;
         level.flush_poi_changes();
+        if self.can_skip_entity_tick(level, survival) {
+            survival.deliver(level, global, frame);
+            return;
+        }
         // `detectEquipmentUpdates` of the mobs whose equipment a menu changed.
         for id in std::mem::take(&mut level.entities.equipment_updates) {
             if let Some(e) = soulshale_game::mob::equipment::tracking_update(&level.entities, id) {
@@ -825,7 +833,9 @@ impl WorldMobs {
             .map_or(1, crate::compute::Compute::phase_threads);
         self.cx.paths.enabled = self.settings.parallel_pathfinding;
         self.cx.begin_tick(env, self.settings, has_players);
-        self.cx.team_push = crate::scoreboard::team_push(&global.parts());
+        self.cx.team_push = (level.entities.store.len() >= 2)
+            .then(|| crate::scoreboard::team_push(&global.parts()))
+            .flatten();
         self.anger_piglins(level, survival, global, dimension, &rules, &hooks);
         // What spawner blocks read when the block entities tick after the entities.
         level.spawner_env = soulshale_game::block::spawner::SpawnerEnv {

@@ -11,6 +11,25 @@ use crate::global::Global;
 use crate::survival::{WorldBlocks, WorldSurvival};
 
 impl WorldMobs {
+    /// Whether the entity tick can return immediately without cloning rules or locking the
+    /// scoreboard (empty world with no pending mob, spawner or survival follow-ups).
+    pub(super) fn can_skip_entity_tick(&self, level: &mut Level, survival: &WorldSurvival) -> bool {
+        if !level.entities.store.is_empty()
+            || !level.entities.equipment_updates.is_empty()
+            || !level.block_entities.is_empty()
+            || !self.cx.actions.is_empty()
+            || !self.cx.gateways.is_empty()
+            || !self.cx.boss_bars.is_empty()
+            || !self.cx.paths.is_empty()
+            || self.profiling
+            || survival.unsettled(level)
+        {
+            return false;
+        }
+        let out = level.output();
+        out.summon_checks.is_empty() && out.piglin_anger.is_empty()
+    }
+
     /// `PiglinAi.angerNearbyPiglins` of the block uses and breaks of the players' packets.
     #[inline]
     pub(super) fn anger_piglins(

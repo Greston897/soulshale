@@ -1,7 +1,7 @@
 //! `performance.memory.release-when-empty`: what an empty server frees, and when; and
 //! `performance.sleep`: when a paused empty server goes to sleep.
 
-use super::Server;
+use super::{ParallelWorld, Server, WorldMsg, Worlds};
 use crate::global::Global;
 use crate::world::ServerWorld;
 use std::sync::atomic::Ordering;
@@ -68,11 +68,40 @@ impl Server {
     fn step_save_rounds(&mut self) {
         let clock = self.global.ticking.clock;
         let left = Duration::from_nanos(self.next_tick.saturating_sub(clock.now()));
-        for id in self.loaded_worlds() {
-            self.run_in_world(
-                id,
-                Box::new(move |w: &mut ServerWorld| w.step_save_round(left)),
-            );
+        match &mut self.worlds {
+            Worlds::Sequential(worlds) => {
+                for world in worlds.iter_mut().flatten() {
+                    if world.has_actionable_save() {
+                        world.step_save_round(left);
+                    }
+                }
+            }
+            Worlds::Parallel(slots) => {
+                for slot in slots.iter_mut().flatten() {
+                    match slot {
+                        ParallelWorld::Local(world) => {
+                            if world.has_actionable_save() {
+                                world.step_save_round(left);
+                            }
+                        }
+                        ParallelWorld::Thread(thread) => {
+                            if thread.crashed {
+                                continue;
+                            }
+                            let seq = thread.sender.activity();
+                            if seq.is_multiple_of(2)
+                                && (thread.idle_at == Some(seq)
+                                    || thread.save_clean_at.load(Ordering::SeqCst) == seq)
+                            {
+                                continue;
+                            }
+                            let _ = thread
+                                .sender
+                                .send_maintenance(WorldMsg::StepSave { budget: left, seq });
+                        }
+                    }
+                }
+            }
         }
     }
 

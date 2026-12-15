@@ -377,6 +377,10 @@ struct Dead {
 }
 
 impl Dead {
+    pub(super) fn is_empty(&self) -> bool {
+        self.chunks.is_empty() && self.other.is_empty()
+    }
+
     /// A chunk version the world thread lets go: kept for the job if this is the last
     /// reference (a shared one only loses a count, and must not stay shared: a writer would
     /// copy it).
@@ -1023,6 +1027,19 @@ impl Chunks {
             && (self.defer_ticking || !self.ticking_changed || self.unpack_ticks.is_empty())
             && self.unload_candidates.is_empty()
             && self.visibility_changes.is_empty()
+            && self.visibility_check.is_empty()
+            && self.level_changes.is_empty()
+            && self.dead.is_empty()
+    }
+
+    /// Whether a save round, encode job, commit or buffered unload save is still pending.
+    pub fn has_pending_save(&self) -> bool {
+        self.save.has_pending()
+    }
+
+    /// Whether [`Chunks::autosave_step`] has work to run at the current tick.
+    pub fn has_actionable_save(&self) -> bool {
+        self.save.has_actionable(self.tick)
     }
 
     /// Whether neither load nor generation tickets are currently held.

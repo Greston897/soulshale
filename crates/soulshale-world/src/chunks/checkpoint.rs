@@ -62,6 +62,9 @@ impl Chunks {
     /// but at least the minimum per tick; seals and commits the round once every chunk is
     /// captured and submitted. Saves of unloaded chunks are committed every commit interval.
     pub fn autosave_step(&mut self, budget: Duration) {
+        if !self.save.has_actionable(self.tick) {
+            return;
+        }
         self.with_system(|system, world| world.autosave_step_with(budget, system));
     }
 

@@ -108,13 +108,14 @@ pub fn clear(args: &Args, source: &CommandSource, env: &mut Env<'_>) -> Result<i
 pub fn tick(env: &mut Env<'_>) {
     let global = env.global;
     let now = global.world.level.game_time();
+    let Some(first) = global.systems.game.scheduled().next_due(now) else {
+        return;
+    };
     let Some(sender) = functions::game_loop_sender(global, env.frame) else {
         return;
     };
-    loop {
-        let Some(event) = global.systems.game.scheduled().next_due(now) else {
-            break;
-        };
+    let mut next = Some(first);
+    while let Some(event) = next {
         let library = global.systems.game.functions();
         match &event.callback {
             TimerCallback::Function(id) => {
@@ -128,5 +129,6 @@ pub fn tick(env: &mut Env<'_>) {
                 }
             }
         }
+        next = global.systems.game.scheduled().next_due(now);
     }
 }

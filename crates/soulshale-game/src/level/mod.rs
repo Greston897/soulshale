@@ -756,6 +756,11 @@ impl Level {
         std::mem::take(&mut self.player_block_uses)
     }
 
+    /// Whether any deferred bed or respawn-anchor use is queued for this tick.
+    pub fn has_player_block_uses(&self) -> bool {
+        !self.player_block_uses.is_empty()
+    }
+
     /// `setChanged` + `sendBlockUpdated` of a block entity whose client data changed: the
     /// clients near it get its data again.
     pub fn block_entity_changed(&mut self, pos: BlockPos) {

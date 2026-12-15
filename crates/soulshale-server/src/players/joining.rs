@@ -378,6 +378,16 @@ impl WorldPlayers {
         resume: bool,
     ) {
         self.waiting = false;
+        if level.entities.no_players()
+            && self.chatting.is_empty()
+            && self.leaving.is_empty()
+            && self.reconfiguring.is_empty()
+            && level.pushed_up_players.is_empty()
+            && !level.has_player_block_uses()
+            && !global.diagnostics.session.is_on()
+        {
+            return;
+        }
         let (movement_check, elytra_movement_check) = {
             use soulshale_game::survival::rules::Rule;
             let game_rules = global.world.level.rules();

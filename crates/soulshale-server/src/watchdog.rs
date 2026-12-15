@@ -197,10 +197,12 @@ impl WatchState {
 
     /// Registers a heartbeat to report.
     pub fn register(&self, heartbeat: Arc<Heartbeat>) {
-        self.heartbeats
+        let mut heartbeats = self
+            .heartbeats
             .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .push(heartbeat);
+            .unwrap_or_else(PoisonError::into_inner);
+        heartbeats.retain(|h| Arc::strong_count(h) > 1);
+        heartbeats.push(heartbeat);
     }
 
     /// Registers the tick phase of the world `name` to report.

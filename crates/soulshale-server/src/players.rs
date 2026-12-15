@@ -193,11 +193,16 @@ impl FanOut {
             }
             return;
         }
+        let mut parts = parts.into_iter().enumerate();
+        let Some((_, first)) = parts.next() else {
+            return;
+        };
         compute.scope(|scope| {
             let send = &send;
-            for (index, part) in parts.into_iter().enumerate() {
+            for (index, part) in parts {
                 scope.spawn(move || send(index * per_range, part));
             }
+            send(0, first);
         });
     }
 
@@ -384,7 +389,7 @@ impl FanOut {
                 }
             }
         };
-        let per_job = self
+        let mut per_job = self
             .batches
             .iter_mut()
             .zip(&self.last_sizes)
@@ -393,12 +398,13 @@ impl FanOut {
             for ((batches, sizes), range) in per_job {
                 fill(range, batches, sizes);
             }
-        } else {
+        } else if let Some(((first_batches, first_sizes), first_range)) = per_job.next() {
             compute.scope(|scope| {
                 let fill = &fill;
                 for ((batches, sizes), range) in per_job {
                     scope.spawn(move || fill(range, batches, sizes));
                 }
+                fill(first_range, first_batches, first_sizes);
             });
         }
         jobs
@@ -496,6 +502,17 @@ fn chunk_of(pos: Vec3) -> ChunkPos {
 }
 
 impl WorldPlayers {
+    /// Whether no per-player deferred leave, chat, respawn, wait or attribute update is pending.
+    pub(crate) fn is_idle(&self) -> bool {
+        self.leaving.is_empty()
+            && self.left.is_empty()
+            && self.reconfiguring.is_empty()
+            && self.chatting.is_empty()
+            && self.respawns.is_empty()
+            && !self.waiting
+            && self.dirty_attributes.is_empty()
+    }
+
     pub(crate) fn new(level: LevelInfo, store: PlayerDataStore) -> WorldPlayers {
         WorldPlayers {
             view_distance: level.view_distance,

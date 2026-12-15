@@ -67,7 +67,7 @@ impl ComputePool {
         }
         let mut threads = self.threads.lock().unwrap_or_else(PoisonError::into_inner);
         let state = self.shared.plugin_state.load(Ordering::Acquire);
-        if state != PLUGIN_THREADS_IDLE {
+        if state != PLUGIN_THREADS_IDLE || self.shared.stopping.load(Ordering::SeqCst) {
             return state == PLUGIN_THREADS_RUNNING;
         }
         let mut started = 0;
@@ -121,6 +121,10 @@ struct Shared {
     failed_generation: AtomicU64,
     /// Jobs taken since the current generation began.
     jobs_taken: AtomicU64,
+    /// Cumulative jobs taken per role, so idle memory releases skip untouched thread groups.
+    worker_jobs: AtomicU64,
+    plugin_jobs: AtomicU64,
+    helper_jobs: AtomicU64,
     /// Plugin threads; 0 = plugin jobs are background jobs (the workers keep the normal
     /// priority, or a pool without a budget).
     plugin_threads: usize,
@@ -150,6 +154,8 @@ struct Urgent {
 struct Queue {
     inbox: Inbox<BackgroundJob>,
     sorted: Mutex<BinaryHeap<BackgroundJob>>,
+    /// At least one queued job was held back by the budget (cleared when woken or drained).
+    held: AtomicBool,
     /// Signalled for every queued job.
     ready: Event,
 }
@@ -172,12 +178,31 @@ impl Queue {
         let mut sorted = self.sorted.lock().unwrap_or_else(PoisonError::into_inner);
         self.inbox.drain(|job| sorted.push(job));
         if sorted.is_empty() {
+            if self.held.load(Ordering::Relaxed) {
+                self.held.store(false, Ordering::Relaxed);
+            }
             return Next::Empty;
         }
-        if let Some(wait) = budget.and_then(Budget::background_wait) {
-            return Next::Wait(wait);
+        if let Some(budget) = budget
+            && budget.is_scarce()
+        {
+            // Stored before reading `in_tick`/`blocked` in `background_wait`, paired with the
+            // `SeqCst` stores in `leave_tick`/`set_blocked` followed by `wake_held`.
+            self.held.store(true, Ordering::SeqCst);
+            if let Some(wait) = budget.background_wait() {
+                return Next::Wait(wait);
+            }
+            if sorted.len() <= 1 {
+                self.held.store(false, Ordering::Relaxed);
+            }
         }
         sorted.pop().map_or(Next::Empty, |job| Next::Job(job.job))
+    }
+
+    fn wake_held(&self) {
+        if self.held.load(Ordering::SeqCst) && self.held.swap(false, Ordering::SeqCst) {
+            self.ready.notify_all();
+        }
     }
 }
 
@@ -241,6 +266,29 @@ impl Shared {
         self.urgent_ready.notify_all();
     }
 
+    /// Wakes only the pool threads that ran work since the last idle release, without taking
+    /// `urgent` from a lowered-priority worker (which would risk priority inversion with the
+    /// tick threads).
+    fn wake_idle(&self, last: &[AtomicU64; 3]) {
+        let worker = self.worker_jobs.load(Ordering::Relaxed);
+        if last[0].swap(worker, Ordering::Relaxed) != worker {
+            self.background.ready.notify_all();
+        }
+        let plugin = self.plugin_jobs.load(Ordering::Relaxed);
+        if last[1].swap(plugin, Ordering::Relaxed) != plugin
+            && self.plugin_state.load(Ordering::Acquire) == PLUGIN_THREADS_RUNNING
+        {
+            self.plugin.ready.notify_all();
+        }
+        let helper = self.helper_jobs.load(Ordering::Relaxed);
+        if self.helpers > 0 && last[2].swap(helper, Ordering::Relaxed) != helper {
+            if !LOWERED.get() {
+                drop(self.urgent.lock().unwrap_or_else(PoisonError::into_inner));
+            }
+            self.urgent_ready.notify_all();
+        }
+    }
+
     /// Wakes a thread for a new urgent job.
     fn wake_urgent(&self) {
         if self.helpers == 0 {
@@ -291,6 +339,9 @@ impl ComputePool {
             generation: AtomicU64::new(0),
             failed_generation: AtomicU64::new(0),
             jobs_taken: AtomicU64::new(0),
+            worker_jobs: AtomicU64::new(0),
+            plugin_jobs: AtomicU64::new(0),
+            helper_jobs: AtomicU64::new(0),
             plugin_threads,
             plugin_state: AtomicU8::new(PLUGIN_THREADS_IDLE),
             helpers,
@@ -300,18 +351,28 @@ impl ComputePool {
             let weak = Arc::downgrade(&shared);
             budget.set_wake(Box::new(move || {
                 if let Some(shared) = weak.upgrade() {
-                    shared.background.ready.notify_all();
-                    shared.plugin.ready.notify_all();
+                    shared.background.wake_held();
+                    shared.plugin.wake_held();
                 }
             }));
             let weak = Arc::downgrade(&shared);
-            budget.add_idle_waker(Box::new(move || {
-                if let Some(shared) = weak.upgrade() {
-                    shared.wake_all();
-                }
+            let last = [AtomicU64::new(0), AtomicU64::new(0), AtomicU64::new(0)];
+            budget.add_cancellable_idle_waker(Box::new(move || {
+                let Some(shared) = weak.upgrade() else {
+                    return false;
+                };
+                shared.wake_idle(&last);
+                true
             }));
         }
-        let handles = spawn_threads(&shared, count, 0)?;
+        let handles = match spawn_threads(&shared, count, 0) {
+            Ok(handles) => handles,
+            Err(e) => {
+                shared.stopping.store(true, Ordering::SeqCst);
+                shared.wake_all();
+                return Err(e);
+            }
+        };
         Ok(ComputePool {
             shared,
             threads: Mutex::new(Threads {
@@ -408,6 +469,7 @@ fn helper(shared: &Shared, generation: u64) {
             Some(job) => {
                 drop(urgent);
                 shared.jobs_taken.fetch_add(1, Ordering::Relaxed);
+                shared.helper_jobs.fetch_add(1, Ordering::Relaxed);
                 run_job(job);
                 urgent = shared.lock_urgent();
             }
@@ -446,7 +508,13 @@ fn worker(shared: &Shared, generation: u64) {
             Some(job) => Next::Job(job),
             None => shared.background.next(shared.budget.as_deref()),
         };
-        if !take(shared, next, &shared.background.ready, &mut listening) {
+        if !take(
+            shared,
+            next,
+            &shared.background.ready,
+            &shared.worker_jobs,
+            &mut listening,
+        ) {
             return;
         }
     }
@@ -458,7 +526,13 @@ fn plugin_worker(shared: &Shared) {
     let mut listening = None;
     loop {
         let next = shared.plugin.next(shared.budget.as_deref());
-        if !take(shared, next, &shared.plugin.ready, &mut listening) {
+        if !take(
+            shared,
+            next,
+            &shared.plugin.ready,
+            &shared.plugin_jobs,
+            &mut listening,
+        ) {
             return;
         }
     }
@@ -471,12 +545,14 @@ fn take<'a>(
     shared: &Shared,
     next: Next,
     ready: &'a Event,
+    role_jobs: &AtomicU64,
     listening: &mut Option<Listener<'a>>,
 ) -> bool {
     let sleep = match next {
         Next::Job(job) => {
             drop(listening.take());
             shared.jobs_taken.fetch_add(1, Ordering::Relaxed);
+            role_jobs.fetch_add(1, Ordering::Relaxed);
             run_job(job);
             return true;
         }
@@ -531,8 +607,13 @@ impl Scheduler for ComputePool {
     }
 
     fn spawn_urgent(&self, job: Job) {
-        self.shared.lock_urgent().jobs.push_back(job);
-        self.shared.wake_urgent();
+        let mut urgent = self.shared.lock_urgent();
+        urgent.jobs.push_back(job);
+        let wake = self.shared.helpers == 0 || urgent.idle_helpers > urgent.reserved;
+        drop(urgent);
+        if wake {
+            self.shared.wake_urgent();
+        }
     }
 
     fn try_spawn_urgent(&self, job: Job) -> Result<(), Job> {
@@ -540,14 +621,17 @@ impl Scheduler for ComputePool {
             self.shared.helpers == 0 || !LOWERED.get(),
             "a compute worker at the lowered priority queued an urgent job"
         );
-        match self.shared.urgent.try_lock() {
-            Ok(mut urgent) => urgent.jobs.push_back(job),
-            Err(std::sync::TryLockError::Poisoned(poisoned)) => {
-                poisoned.into_inner().jobs.push_back(job);
-            }
+        let mut urgent = match self.shared.urgent.try_lock() {
+            Ok(urgent) => urgent,
+            Err(std::sync::TryLockError::Poisoned(poisoned)) => poisoned.into_inner(),
             Err(std::sync::TryLockError::WouldBlock) => return Err(job),
+        };
+        urgent.jobs.push_back(job);
+        let wake = self.shared.helpers == 0 || urgent.idle_helpers > urgent.reserved;
+        drop(urgent);
+        if wake {
+            self.shared.wake_urgent();
         }
-        self.shared.wake_urgent();
         Ok(())
     }
 
@@ -581,18 +665,35 @@ impl Scheduler for ComputePool {
     fn spawn_gang(&self, jobs: Vec<Job>, reserved: usize) {
         let mut urgent = self.shared.lock_urgent();
         urgent.reserved = urgent.reserved.saturating_sub(reserved);
-        let mut overflow = Vec::new();
+        let gang_slots = if self.shared.helpers == 0 {
+            0
+        } else {
+            reserved
+        };
+        let mut overflowed = false;
         for (i, job) in jobs.into_iter().enumerate() {
-            if i < reserved {
+            if i < gang_slots {
                 urgent.gang.push_back(job);
             } else {
-                overflow.push(job);
+                urgent.jobs.push_back(job);
+                overflowed = true;
             }
         }
-        let overflowed = !overflow.is_empty();
-        urgent.jobs.extend(overflow);
+        let idle_helpers = urgent.idle_helpers;
+        let eligible_jobs = if idle_helpers > urgent.reserved {
+            urgent.jobs.len()
+        } else {
+            0
+        };
+        let to_wake = urgent.gang.len() + eligible_jobs;
         drop(urgent);
-        self.shared.urgent_ready.notify_all();
+        if idle_helpers > 0 && to_wake > 0 {
+            if to_wake == 1 || idle_helpers == 1 {
+                self.shared.urgent_ready.notify_one();
+            } else {
+                self.shared.urgent_ready.notify_all();
+            }
+        }
         if overflowed && self.shared.helpers == 0 {
             self.shared.background.ready.notify_all();
         }

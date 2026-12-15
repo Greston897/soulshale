@@ -340,7 +340,13 @@ impl ChunkSystem {
 
     /// Whether nothing is queued, in flight or waiting to unload.
     pub(super) fn is_idle(&self) -> bool {
-        self.in_flight == 0 && self.check.is_empty() && self.unload_candidates.is_empty()
+        self.in_flight == 0
+            && self.check.is_empty()
+            && self.unload_candidates.is_empty()
+            && self.relighting.is_empty()
+            && self.loaded_between_ticks.is_empty()
+            && self.due_next_tick.is_empty()
+            && self.dead.is_empty()
     }
 
     /// Whether a check or job may still make progress ([`super::Chunks::run_blocking`]).

@@ -178,6 +178,8 @@ pub struct GameSystems {
     waypoints: CheckedMutex<std::collections::BTreeMap<u128, WaypointIcon>>,
     bossbars: CheckedMutex<crate::bossbars::CustomBossEvents>,
     game_tests: CheckedMutex<crate::gametest::GameTests>,
+    /// Whether `game_tests.runner` is `Some`, letting every world tick skip the lock when idle.
+    game_tests_active: AtomicBool,
 }
 
 /// Registry tags: registry name → tag id → resolved entry ids.
@@ -233,7 +235,17 @@ impl GameSystems {
                 "systems.game_tests",
                 crate::gametest::GameTests::default(),
             ),
+            game_tests_active: AtomicBool::new(false),
         }
+    }
+
+    /// Whether a game test runner is currently active (fast path before [`Self::game_tests`]).
+    pub(crate) fn has_game_tests(&self) -> bool {
+        self.game_tests_active.load(Ordering::Acquire)
+    }
+
+    pub(crate) fn set_game_tests_active(&self, active: bool) {
+        self.game_tests_active.store(active, Ordering::Release);
     }
 
     /// The game tests (`GameTestTicker.SINGLETON`, `FailedTestTracker`).

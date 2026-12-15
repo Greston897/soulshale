@@ -25,62 +25,70 @@ impl WorldPlayers {
         blocks: &mut WorldBlocks<'_>,
         compute: &Compute,
     ) {
-        crate::commands::answer_suggestions(&mut level.entities, &global.parts(), &**frame, world);
-        for (uuid, reconfigured) in std::mem::take(&mut self.left) {
-            crate::scoreboard::left(&global.parts(), uuid);
-            crate::client_views::left(&**frame, uuid, reconfigured);
-            global.systems.game.bossbars().player_disconnected(uuid);
-            if let Some(entry) = global.roster.players.remove(Uuid(uuid)) {
-                global
-                    .roster
-                    .players
-                    .broadcast(&join::player_info_remove(uuid), None);
-                if !reconfigured {
-                    crate::plugins::connection_close(&**frame, &entry);
+        if !level.entities.no_players() || !self.left.is_empty() {
+            crate::commands::answer_suggestions(
+                &mut level.entities,
+                &global.parts(),
+                &**frame,
+                world,
+            );
+            for (uuid, reconfigured) in std::mem::take(&mut self.left) {
+                crate::scoreboard::left(&global.parts(), uuid);
+                crate::client_views::left(&**frame, uuid, reconfigured);
+                global.systems.game.bossbars().player_disconnected(uuid);
+                if let Some(entry) = global.roster.players.remove(Uuid(uuid)) {
+                    global
+                        .roster
+                        .players
+                        .broadcast(&join::player_info_remove(uuid), None);
+                    if !reconfigured {
+                        crate::plugins::connection_close(&**frame, &entry);
+                    }
                 }
             }
-        }
-        self.tick_players(level, global, frame, world, blocks);
-        crate::progress::tick_location(
-            level,
-            global,
-            frame,
-            world,
-            self.level.dimension.as_str(),
-            compute,
-            &self.structures,
-        );
-        let entities = &mut level.entities;
-        let (store, kinds) = entities.split_kinds();
-        let mut floating = Vec::new();
-        for (id, player) in kinds.players.iter_mut() {
-            if let Some(entity) = store.get(id) {
-                let body = Body {
-                    pos: entity.pos(),
-                    velocity: entity.velocity(),
-                    y_rot: entity.rot().y_rot,
-                    x_rot: entity.rot().x_rot,
-                    on_ground: entity.flags().contains(EntityFlags::ON_GROUND),
-                    horizontal_collision: false,
-                    fall_flying: entity.flags().contains(EntityFlags::FALL_FLYING),
-                };
-                player.connection.movement.tick(&body);
+            self.tick_players(level, global, frame, world, blocks);
+            crate::progress::tick_location(
+                level,
+                global,
+                frame,
+                world,
+                self.level.dimension.as_str(),
+                compute,
+                &self.structures,
+            );
+            let entities = &mut level.entities;
+            let (store, kinds) = entities.split_kinds();
+            let mut floating = Vec::new();
+            for (id, player) in kinds.players.iter_mut() {
+                if let Some(entity) = store.get(id) {
+                    let body = Body {
+                        pos: entity.pos(),
+                        velocity: entity.velocity(),
+                        y_rot: entity.rot().y_rot,
+                        x_rot: entity.rot().x_rot,
+                        on_ground: entity.flags().contains(EntityFlags::ON_GROUND),
+                        horizontal_collision: false,
+                        fall_flying: entity.flags().contains(EntityFlags::FALL_FLYING),
+                    };
+                    player.connection.movement.tick(&body);
+                }
+                if player.connection.movement.floating.active() {
+                    floating.push(id);
+                } else {
+                    player.connection.movement.floating.rest();
+                }
+                player.connection.chat.chat_spam.tick();
+                player.connection.chat.command_spam.tick();
             }
-            if player.connection.movement.floating.active() {
-                floating.push(id);
-            } else {
-                player.connection.movement.floating.rest();
-            }
-            player.connection.chat.chat_spam.tick();
-            player.connection.chat.command_spam.tick();
+            self.kick_floating(level, global, frame, world, floating);
         }
-        self.kick_floating(level, global, frame, world, floating);
         let entities = &mut level.entities;
         self.waypoints
             .tick(entities, global, compute, &global.plugin.packet_tap, tick);
         // `PlayerList.tick`: latencies for the tab list. The first world sends them for all.
         if tick.is_multiple_of(LATENCY_UPDATE_TICKS)
             && self.level.dimension.as_str() == "minecraft:overworld"
+            && global.roster.players.count() > 0
         {
             let entries = global.roster.players.info_entries();
             if !entries.is_empty() {

@@ -39,6 +39,8 @@ impl ServerWorld {
 
     /// Takes what this world measured for the last measurement, with its dimension name.
     pub(crate) fn take_profile(&mut self) -> Option<(String, WorldProfile)> {
+        self.profiling = false;
+        self.mobs.profiling = false;
         self.park_block_timings();
         let mut profile = *self.profile.take()?;
         if let Some(entities) = self.mobs.take_entity_profile() {

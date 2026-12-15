@@ -281,8 +281,9 @@ pub struct Budget {
     /// Bumped by [`Budget::release_memory`]: threads that saw an older round run
     /// `thread_release` at their next idle point ([`Budget::release_thread_memory`]).
     release_round: AtomicU64,
-    /// Wake threads that sleep until work comes, so they reach their idle point.
-    idle_wakers: Mutex<Vec<Box<dyn Fn() + Send + Sync>>>,
+    /// Wake threads that sleep until work comes, so they reach their idle point; returning
+    /// `false` removes a waker whose target is gone.
+    idle_wakers: Mutex<Vec<Box<dyn Fn() -> bool + Send + Sync>>>,
     /// Idle releases keep what is slow to build or read again ([`Budget::keep_rebuildable`]).
     keep_rebuildable: AtomicBool,
     /// `performance.memory.huge-pages`.
@@ -425,6 +426,14 @@ impl Budget {
     /// Registers a wake-up for threads that sleep until work comes (they then call
     /// [`Budget::release_thread_memory`] and sleep again).
     pub fn add_idle_waker(&self, wake: Box<dyn Fn() + Send + Sync>) {
+        self.add_cancellable_idle_waker(Box::new(move || {
+            wake();
+            true
+        }));
+    }
+
+    /// Like [`Budget::add_idle_waker`], dropping the entry once it returns `false`.
+    pub(crate) fn add_cancellable_idle_waker(&self, wake: Box<dyn Fn() -> bool + Send + Sync>) {
         self.idle_wakers
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
@@ -438,16 +447,12 @@ impl Budget {
             release();
         }
         if self.thread_release.get().is_some() {
-            let round = self.release_round.fetch_add(1, Ordering::Relaxed) + 1;
+            let round = self.release_round.fetch_add(1, Ordering::SeqCst) + 1;
             RELEASED_ROUND.set(round);
-            for wake in self
-                .idle_wakers
+            self.idle_wakers
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner)
-                .iter()
-            {
-                wake();
-            }
+                .retain(|wake| wake());
         }
     }
 
@@ -468,8 +473,13 @@ impl Budget {
     /// Whether [`Budget::release_thread_memory`] would hand back memory on this thread.
     #[inline]
     pub fn thread_release_due(&self) -> bool {
-        let round = self.release_round.load(Ordering::Relaxed);
+        let round = self.release_round.load(Ordering::SeqCst);
         round != 0 && RELEASED_ROUND.get() != round
+    }
+
+    /// Whether the CPU budget is scarce (below two cores), so background jobs yield during ticks.
+    pub(crate) fn is_scarce(&self) -> bool {
+        self.scarce
     }
 
     /// [`Budget::release_memory`] for a server nobody plays on: the program's own code and
@@ -494,7 +504,7 @@ impl Budget {
         let avg = self.tick_nanos.load(Ordering::Relaxed);
         self.tick_nanos
             .store(avg - avg / 8 + nanos / 8, Ordering::Relaxed);
-        self.in_tick.store(false, Ordering::Release);
+        self.in_tick.store(false, Ordering::SeqCst);
         if self.scarce {
             self.wake();
         }
@@ -504,7 +514,7 @@ impl Budget {
     /// background work runs even during the tick.
     pub fn set_blocked(&self, blocked: bool) {
         if blocked {
-            self.blocked.fetch_add(1, Ordering::AcqRel);
+            self.blocked.fetch_add(1, Ordering::SeqCst);
             if self.scarce {
                 self.wake();
             }
@@ -526,10 +536,10 @@ impl Budget {
     /// Whether a compute worker may start a background job now: `None` if it may, else how
     /// long to wait at most before asking again (a wake-up may come earlier).
     pub(crate) fn background_wait(&self) -> Option<Duration> {
-        if !self.scarce || self.blocked.load(Ordering::Acquire) > 0 {
+        if !self.scarce || self.blocked.load(Ordering::SeqCst) > 0 {
             return None;
         }
-        if self.in_tick.load(Ordering::Acquire) {
+        if self.in_tick.load(Ordering::SeqCst) {
             // The end of the tick wakes the workers. A tick that runs long may be waiting for
             // background work somewhere: it is held back at most `MAX_HOLD`.
             let running = self

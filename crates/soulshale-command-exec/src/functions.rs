@@ -719,15 +719,23 @@ pub fn tick(env: &mut Env<'_>) {
     let global = env.global;
     let library = global.systems.game.functions();
     let load = global.systems.game.take_post_reload();
+    let load_fns = load
+        .then(|| library.tag("minecraft:load"))
+        .flatten()
+        .filter(|fns| !fns.is_empty());
+    let tick_fns = library.tag("minecraft:tick").filter(|fns| !fns.is_empty());
+    if load_fns.is_none() && tick_fns.is_none() {
+        return;
+    }
     let Some(sender) = game_loop_sender(global, env.frame) else {
         return;
     };
-    if load && let Some(functions) = library.tag("minecraft:load") {
+    if let Some(functions) = load_fns {
         for f in functions {
             run_function(f, &sender, env);
         }
     }
-    if let Some(functions) = library.tag("minecraft:tick") {
+    if let Some(functions) = tick_fns {
         for f in functions {
             run_function(f, &sender, env);
         }

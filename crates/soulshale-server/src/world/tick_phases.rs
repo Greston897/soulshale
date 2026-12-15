@@ -171,7 +171,7 @@ impl ServerWorld {
             .level
             .time_sync
             .load(std::sync::atomic::Ordering::Relaxed);
-        if sync != i64::MIN {
+        if sync != i64::MIN && !self.level.entities.no_players() {
             let packet =
                 soulshale_protocol::SharedPacket::of(&crate::survival::game_time_sync(sync));
             for (_, player) in self.level.entities.all_players() {
