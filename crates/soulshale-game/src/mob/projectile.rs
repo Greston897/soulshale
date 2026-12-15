@@ -631,6 +631,10 @@ pub fn bubble_columns(
             walker.walk(&way, |cell| {
                 if cell.in_block && cell.precise && cell.state.block() == BUBBLE_COLUMN {
                     columns.push((cell.pos, drag_down(cell.state)));
+                } else if cell.in_block
+                    && cell.state.block() == soulshale_data::block::ids::POWDER_SNOW
+                {
+                    snowflakes(random, cx, pos, e.velocity(), cell.pos.y);
                 }
                 true
             });
@@ -670,6 +674,17 @@ pub fn bubble_columns(
         if nothing_above {
             bubble_column_particles(random, cx, at);
         }
+    }
+}
+
+fn snowflakes(random: &mut LegacyRandom, cx: &mut MobContext, pos: Vec3, v: Vec3, y: i32) {
+    if (v.x != 0.0 || v.z != 0.0) && random.next_boolean() {
+        let vx = (random.next_float() * 2.0 - 1.0) * 0.083_333_336;
+        let vz = (random.next_float() * 2.0 - 1.0) * 0.083_333_336;
+        let pos = Vec3::new(pos.x, f64::from(y + 1), pos.z);
+        let packet = crate::level::particles::snowflake(pos, vx, vz);
+        cx.actions
+            .push(super::WorldAction::Particles(Box::new(packet)));
     }
 }
 
@@ -713,7 +728,8 @@ fn fire_effects(
     a: &mut ArrowData,
     random: &mut LegacyRandom,
     env: &mut Env<'_>,
-    (start_box, from, to): (Aabb, Vec3, Vec3),
+    cx: &mut MobContext,
+    (start_box, from, to, v): (Aabb, Vec3, Vec3, Vec3),
     veto: Option<impl Fn(&crate::survival::inside::Cell) -> bool>,
 ) {
     let facts = crate::survival::blocks::fluid_facts();
@@ -723,8 +739,19 @@ fn fire_effects(
     };
     let way = [crate::survival::inside::Movement::plain(from, to)];
     let view = level.view();
-    let inside =
-        crate::survival::blocks::inside_walk(&view, facts, (dims, false), &way, None, veto, |_| {});
+    let inside = crate::survival::blocks::inside_walk(
+        &view,
+        facts,
+        (dims, false),
+        &way,
+        None,
+        veto,
+        |cell| {
+            if cell.state.block() == soulshale_data::block::ids::POWDER_SNOW {
+                snowflakes(env.random, cx, to, v, cell.pos.y);
+            }
+        },
+    );
     if !inside.burns() && a.fire == 0 {
         return;
     }

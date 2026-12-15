@@ -317,7 +317,7 @@ fn inside_blocks_fire(
     let inside = crate::survival::blocks::inside_walk(
         world.blocks,
         world.facts,
-        (dims, false),
+        (dims, data.fall_distance > 2.5),
         &[movement],
         None,
         world.veto,
@@ -737,6 +737,18 @@ pub fn move_with_collisions(
     block: &dyn crate::mob::physics::Blocks,
     solid: &[Aabb],
 ) -> Moved {
+    move_falling(pos, half_width, height, movement, block, solid, false)
+}
+
+fn move_falling(
+    pos: Vec3,
+    half_width: f64,
+    height: f64,
+    movement: Vec3,
+    block: &dyn crate::mob::physics::Blocks,
+    solid: &[Aabb],
+    fast_fall: bool,
+) -> Moved {
     let b = Aabb::new(
         pos.x - half_width,
         pos.y,
@@ -758,7 +770,11 @@ pub fn move_with_collisions(
             false,
             colliders,
             false,
-            crate::mob::physics::SnowCollision::None,
+            if fast_fall {
+                crate::mob::physics::SnowCollision::Falling
+            } else {
+                crate::mob::physics::SnowCollision::None
+            },
             true,
             solid,
         )
@@ -962,7 +978,15 @@ fn move_item(
         data.stuck = Vec3::ZERO;
         *v = Vec3::ZERO;
     }
-    let moved = move_with_collisions(old, half, height, *delta, block, solid);
+    let moved = move_falling(
+        old,
+        half,
+        height,
+        *delta,
+        block,
+        solid,
+        data.fall_distance > 2.5,
+    );
     // `Entity.move` records its way; without one the item is walked where it is.
     data.last_movement = Some(if moved.applied {
         crate::survival::inside::Movement {
@@ -1029,7 +1053,7 @@ fn friction(
     // keeps the horizontal speed.
     if out.on_ground || friction == Some(true) {
         // `getBlockPosBelowThatAffectsMyMovement`.
-        let below = block.state(on_pos(block, out.pos, supporting, 0.500_001));
+        let below = block.state(on_pos(block, out.pos, supporting, 0.999_999));
         ground = air_drag * below.block().info().friction;
     }
     if friction == Some(false) {
@@ -1155,7 +1179,7 @@ pub fn tick(
                 block,
                 out.pos,
                 data.supporting,
-                0.500_001,
+                0.999_999,
             ));
             v = Vec3::new(v.x * factor, v.y, v.z * factor);
         }

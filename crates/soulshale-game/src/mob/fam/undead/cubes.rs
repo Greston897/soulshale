@@ -406,9 +406,7 @@ pub fn ai_step(t: &mut Tick<'_, '_>) {
             t.core_mut().set_dims(dims);
             t.core_mut().mark_data_dirty();
         }
-        return;
     }
-    touch_damage(t);
 }
 
 /// `isDealsDamage` of a living cube.
@@ -421,34 +419,22 @@ fn deals_damage(m: &MobData) -> bool {
     can_deal && m.is_alive()
 }
 
-/// `push(IronGolem)`: iron golems touching a cube that can deal damage get hurt
-/// (`dealDamage`); players in [`player_touch`].
-fn touch_damage(t: &mut Tick<'_, '_>) {
-    if !deals_damage(t.mob_ref()) {
-        return;
-    }
-    let aabb = t.aabb();
-    let mut found = std::mem::take(&mut t.cx.ids);
-    found.clear();
-    t.ents.store.for_each_in(&aabb, false, |id| found.push(id));
-    for &id in &found {
-        if id == t.id {
-            continue;
-        }
-        let Some(e) = t.ents.store.get(id) else {
-            continue;
+/// `AbstractCubeMob.push(IronGolem)` runs during the golem's push, before the cube moves.
+pub(crate) fn pushed_by_golem(t: &mut Tick<'_, '_>, cube: EntityId) {
+    if t.ents
+        .mob(cube)
+        .is_some_and(|m| matches!(m.kind, Kind::Slime | Kind::MagmaCube) && deals_damage(m))
+    {
+        let golem = t.id;
+        let mut attacker = Tick {
+            level: t.level,
+            ents: t.ents,
+            env: t.env,
+            cx: t.cx,
+            id: cube,
         };
-        // Players touch the cube in their own tick ([`player_touch`]).
-        let touches =
-            t.ents.mob(id).is_some_and(|o| o.kind == Kind::IronGolem) && e.aabb().intersects(&aabb);
-        if touches {
-            deal_damage(t, id);
-        }
-        if !t.exists() {
-            break;
-        }
+        deal_damage(&mut attacker, golem);
     }
-    t.cx.ids = found;
 }
 
 /// `dealDamage`: within melee range and in sight.

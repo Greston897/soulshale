@@ -825,6 +825,10 @@ impl ServerWorld {
         let (uuid, pos, velocity, rot) =
             (entity.uuid(), entity.pos(), entity.velocity(), entity.rot());
         let (width, height) = size(&entity.aabb());
+        let sprinting = !matches!(route, Route::Respawn { .. })
+            && entity
+                .flags()
+                .contains(soulshale_world::entity::EntityFlags::SPRINTING);
         let tags = self.level.entities.tags_of(id).to_vec();
         let persistent = self.level.entities.persistent_data(id).cloned();
         let (removed, mut data) = self.level.entities.despawn_player(id)?;
@@ -848,6 +852,7 @@ impl ServerWorld {
             velocity,
             y_rot: rot.y_rot,
             x_rot: rot.x_rot,
+            sprinting,
             width,
             height,
             route,

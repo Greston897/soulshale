@@ -189,6 +189,7 @@ fn base_tick(t: &mut Tick<'_, '_>) {
     }
     {
         let m = t.mob();
+        m.extinguish_sound_cooldown = m.extinguish_sound_cooldown.saturating_sub(1);
         m.was_in_powder_snow = m.in_powder_snow;
         m.in_powder_snow = false;
         // `Entity.baseTick`: `boardingCooldown--`.

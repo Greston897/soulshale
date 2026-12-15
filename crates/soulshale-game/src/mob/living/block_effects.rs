@@ -176,11 +176,8 @@ pub(super) fn apply_effects_from_blocks(t: &mut Tick<'_, '_>) {
     if !(m.fire_ticks > 0 && !fire_immune) && m.fire_ticks <= previous_fire {
         m.fire_ticks = 0;
     }
-    // `playEntityOnFireExtinguishedSound`: the fire went out or the freezing ended.
     if (was_on_fire && m.fire_ticks <= 0) || (was_freezing && m.ticks_frozen <= 0) {
-        let r = &mut m.random;
-        let pitch = 1.6 + (r.next_float() - r.next_float()) * 0.4;
-        kinds::play_sound(t, "minecraft:entity.generic.extinguish_fire", 0.7, pitch);
+        extinguish_sound(t);
     }
     // Cobwebs, sweet berry bushes and powder snow slow the next move (`makeStuckInBlock`);
     // `WitherBoss.makeStuckInBlock` does nothing.
@@ -195,6 +192,19 @@ pub(super) fn apply_effects_from_blocks(t: &mut Tick<'_, '_>) {
     }
     for (pos, drag_down) in bubbles.into_iter().take(bubble_count) {
         bubble_column(t, pos, drag_down);
+    }
+}
+
+fn extinguish_sound(t: &mut Tick<'_, '_>) {
+    let m = t.mob();
+    if m.extinguish_sound_cooldown != 0 {
+        return;
+    }
+    m.extinguish_sound_cooldown = 20;
+    if !m.silent {
+        let r = &mut m.random;
+        let pitch = 1.6 + (r.next_float() - r.next_float()) * 0.4;
+        kinds::play_sound(t, "minecraft:entity.generic.extinguish_fire", 0.7, pitch);
     }
 }
 

@@ -50,9 +50,16 @@ pub fn on_climbable(t: &Tick<'_, '_>) -> bool {
         Kind::Phantom | Kind::HappyGhast | Kind::Ghast => return false,
         _ => {}
     }
-    let pos = t.block_pos();
-    let state = t.level.block(pos);
-    if t.env.facts.is_climbable(state.block()) {
+    climbable_at(t.level, t.env.facts, t.block_pos())
+}
+
+pub(super) fn climbable_at(
+    level: &crate::level::Level,
+    facts: &crate::survival::blocks::BlockFacts,
+    pos: BlockPos,
+) -> bool {
+    let state = level.block(pos);
+    if facts.is_climbable(state.block()) {
         return true;
     }
     if state.block().info().kind != soulshale_data::block::BlockKind::TrapDoorBlock
@@ -60,7 +67,7 @@ pub fn on_climbable(t: &Tick<'_, '_>) -> bool {
     {
         return false;
     }
-    let below = t.level.block(BlockPos::new(pos.x, pos.y - 1, pos.z));
+    let below = level.block(BlockPos::new(pos.x, pos.y - 1, pos.z));
     below.block() == soulshale_data::block::ids::LADDER && below.get(FACING) == state.get(FACING)
 }
 

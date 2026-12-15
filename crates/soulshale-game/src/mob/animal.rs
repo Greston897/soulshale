@@ -1073,7 +1073,7 @@ pub fn age_up(m: &mut MobData, seconds: i32, forced: bool) {
     }
 }
 
-/// `playEatingSound`: sheep, pigs and frogs have one.
+/// `playEatingSound`: pigs and frogs have one.
 pub fn eating_sound(ents: &mut Entities, env: &mut Env<'_>, target: EntityId) {
     let sound = match ents.mob(target) {
         // `Frog.playEatingSound`: follows the frog, no voice pitch.
@@ -1091,7 +1091,6 @@ pub fn eating_sound(ents: &mut Entities, env: &mut Env<'_>, target: EntityId) {
             );
             return;
         }
-        Some(m) if m.kind == Kind::Sheep => "minecraft:entity.sheep.eat",
         Some(m) if m.kind == Kind::Pig => super::kinds::pig_eat_sound(env.data, m),
         _ => return,
     };

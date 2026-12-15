@@ -324,8 +324,16 @@ pub fn start_riding(
     }
     let is_player = ents.player(passenger).is_some();
     let first = is_player && ents.player_goes_first(vehicle);
+    let scale = ents
+        .player(passenger)
+        .map(|p| crate::effect::attribute_map::scale_of(&p.survival.effects.modifiers));
     if let Some(mut e) = ents.store.get_mut(passenger) {
         e.set_pose(Pose::Standing);
+        if let Some(scale) = scale
+            && e.as_ref().pose() == Pose::Standing
+        {
+            e.set_dims(crate::player::scaled_dimensions(Pose::Standing, scale));
+        }
         e.set_flags(EntityFlags::PASSENGER, true);
     }
     let ghast = ents

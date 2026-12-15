@@ -92,6 +92,7 @@ pub(crate) struct Traveller {
     velocity: Vec3,
     y_rot: f32,
     x_rot: f32,
+    sprinting: bool,
     /// Its box size when it left (`getDimensions(getPose())`).
     width: f32,
     height: f32,

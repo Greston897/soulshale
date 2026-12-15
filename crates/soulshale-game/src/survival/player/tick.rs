@@ -147,6 +147,8 @@ pub fn base_tick_after_portal(
     let mut result = TickResult::Alive;
     let id = entity.as_ref().id();
     sprint_particle(entity, player, env, spectator);
+    player.survival.extinguish_sound_cooldown =
+        player.survival.extinguish_sound_cooldown.saturating_sub(1);
     player.survival.in_powder_snow = false;
     update_fluids(entity, player, env);
     update_swimming(entity, player, env);
@@ -351,6 +353,7 @@ pub fn do_tick_ai(
     if entity.as_ref().flags().contains(EntityFlags::PASSENGER) {
         entity.set_flags(EntityFlags::ON_GROUND, false);
         player.survival.supporting = crate::mob::supporting::SupportingBlock::default();
+        reset_fall_distance(player);
     }
     if result == TickResult::Alive {
         if player.survival.simulate_movement {
@@ -358,7 +361,6 @@ pub fn do_tick_ai(
                 // `rideTick`: no motion of its own; the vehicle positions it
                 // (`positionRider`) and `LivingEntity.rideTick` resets the fall distance.
                 entity.set_velocity(Vec3::ZERO);
-                player.survival.fall_distance = 0.0;
             } else {
                 simulate_travel(entity, player, env);
             }
@@ -368,7 +370,14 @@ pub fn do_tick_ai(
             // stops the motion: the travel after it starts from none.
             let stuck = player.connection.movement.take_stuck();
             let edge_fall = super::client_travel::edge_fall(entity.as_ref().flags(), player);
-            let (step, vertical) = server_step(entity, env, solid, stuck, edge_fall);
+            let (step, vertical) = server_step(
+                entity,
+                env,
+                solid,
+                stuck,
+                edge_fall,
+                player.survival.fall_distance > 2.5,
+            );
             if stuck.is_some() {
                 entity.set_velocity(Vec3::ZERO);
             }

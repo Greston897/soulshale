@@ -245,6 +245,7 @@ fn tick_path(
                     accepted: true,
                     sprinting: false,
                     y_rot: 0.0,
+                    stuck: false,
                     collision: None,
                     known_movement: Vec3::ZERO,
                 };

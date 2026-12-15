@@ -343,6 +343,7 @@ pub struct MobData {
     pub no_action_time: i32,
     pub fall_distance: f64,
     pub fire_ticks: i32,
+    pub(crate) extinguish_sound_cooldown: u8,
     pub air: i32,
     /// `getTicksFrozen` (`DATA_TICKS_FROZEN`).
     pub ticks_frozen: i32,
@@ -529,6 +530,7 @@ impl MobData {
             no_action_time: 0,
             fall_distance: 0.0,
             fire_ticks: 0,
+            extinguish_sound_cooldown: 0,
             air: 300,
             ticks_frozen: 0,
             in_powder_snow: false,

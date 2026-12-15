@@ -808,6 +808,7 @@ impl Movement {
         // `oyDist`: the reported height change, before a stuck block slows the move.
         let reported_dy = delta.y;
         let stands_on_something = self.floating.player_below;
+        let stuck = !ctx.no_physics && self.stuck.length_sqr() > 1.0e-7;
         let delta = self.stuck_move(body, delta, ctx.no_physics);
         let (mut allowed, moved_to, hit, delta) = self.collision_allows(body, target, delta, ctx);
         if on_ground && !stands_on_something {
@@ -846,16 +847,13 @@ impl Movement {
                 sprinting: false,
                 y_rot: jump_y_rot,
                 known_movement: self.known_movement,
+                stuck,
                 collision: hit,
             });
             return;
         }
         let jump_y_rot = body.y_rot;
-        body.pos = Vec3::new(
-            clamp_horizontal(target.x),
-            target.y,
-            clamp_horizontal(target.z),
-        );
+        body.pos = target;
         snap_rotation(body, y_rot, x_rot);
         // `clientIsFloating`: its `oyDist` is the reported move, kept before the move (and
         // the stuck speed) changes it, so a falling player never floats.
@@ -888,6 +886,7 @@ impl Movement {
             accepted: true,
             sprinting: false,
             y_rot: jump_y_rot,
+            stuck,
             collision: hit,
             known_movement,
         });

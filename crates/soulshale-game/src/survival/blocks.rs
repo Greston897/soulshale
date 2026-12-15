@@ -179,6 +179,11 @@ impl BlockFacts {
         Self::has(&self.climbable, block)
     }
 
+    /// Entity.isStateClimbable for movement sounds and vibrations.
+    pub(crate) fn step_climbable(&self, block: BlockId) -> bool {
+        self.is_climbable(block) || block == soulshale_data::block::ids::POWDER_SNOW
+    }
+
     /// `#minecraft:trapdoors`.
     pub fn is_trapdoor(&self, block: BlockId) -> bool {
         Self::has(&self.trapdoor, block)

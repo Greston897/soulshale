@@ -107,9 +107,7 @@ pub fn tick_arrow(
         // `stepMoveAndHit`: the entities on the way, nearest first, are hit one after the
         // other until one stops the arrow; a piercing arrow then flies on.
         hits.sort_by(|x, y| x.1.total_cmp(&y.1));
-        if let Some(&(_, _, first, _)) = hits.first() {
-            pos = first;
-        }
+        pos = hits.first().map_or(end, |hit| hit.2);
         let mut h = ArrowHit {
             id,
             kind,
@@ -119,11 +117,16 @@ pub fn tick_arrow(
             rot: &mut rot,
             random: &mut random,
         };
+        step_effects(level, ents, env, cx, &mut h, (start_box, start));
         let (hit_any, dropped, deflected) = hit_entities(level, ents, env, cx, &mut h, &hits);
         discard |= dropped;
         // A piercing arrow that went through everything on its way: no entity it has not
         // pierced is left, so it goes on to the block or the end of its step.
         let flies_on = !hit_any || (!discard && !deflected && h.a.pierce_level > 0);
+        if flies_on && !hits.is_empty() {
+            h.pos = end;
+            step_effects(level, ents, env, cx, &mut h, (start_box, pos));
+        }
         let block_hit = block_hit.filter(|&(hit_pos, at)| {
             !flies_on
                 || super::super::missile::hit_event(
@@ -139,7 +142,7 @@ pub fn tick_arrow(
         } else if flies_on {
             h.pos = to;
         }
-        after_step(level, ents, env, cx, &mut h, (start_box, start), in_water);
+        after_step(level, env, &mut h, (start_box, start), in_water);
         pos = h.pos;
     }
     a.random_state = random.state();
@@ -235,7 +238,15 @@ fn tick_in_ground(
     if !discard {
         inside_blocks(level, cx, id, start_box, start, pos);
         let veto = crate::gameplay_actions::inside_veto_of(level, ents, id);
-        fire_effects(level, a, random, env, (start_box, start, pos), veto);
+        fire_effects(
+            level,
+            a,
+            random,
+            env,
+            cx,
+            (start_box, start, pos, *velocity),
+            veto,
+        );
     }
     discard
 }
@@ -452,25 +463,40 @@ fn arrow_hit_block(
     a.pierced_killed.clear();
 }
 
-/// The end of the step in the air: the blocks the arrow passed react, inertia and gravity,
-/// the first tick's `PROJECTILE_SHOOT` and `baseTick`.
-#[inline]
-fn after_step(
+/// Block effects see the incoming velocity, before a hit can stop or deflect the arrow.
+fn step_effects(
     level: &Level,
     ents: &Entities,
     env: &mut Env<'_>,
     cx: &mut MobContext,
     h: &mut ArrowHit<'_>,
     (start_box, start): (Aabb, Vec3),
+) {
+    inside_blocks(level, cx, h.id, start_box, start, h.pos);
+    let veto = crate::gameplay_actions::inside_veto_of(level, ents, h.id);
+    fire_effects(
+        level,
+        h.a,
+        h.random,
+        env,
+        cx,
+        (start_box, start, h.pos, *h.velocity),
+        veto,
+    );
+}
+
+/// Apply inertia and gravity, the first tick's shoot event and base tick.
+#[inline]
+fn after_step(
+    level: &Level,
+    env: &mut Env<'_>,
+    h: &mut ArrowHit<'_>,
+    (start_box, start): (Aabb, Vec3),
     in_water: bool,
 ) {
-    let (id, pos) = (h.id, h.pos);
+    let pos = h.pos;
     let a = &mut *h.a;
     let velocity = &mut *h.velocity;
-    let random = &mut *h.random;
-    inside_blocks(level, cx, id, start_box, start, pos);
-    let veto = crate::gameplay_actions::inside_veto_of(level, ents, id);
-    fire_effects(level, a, random, env, (start_box, start, pos), veto);
     if !in_water {
         // `applyInertia(0.99F)`.
         *velocity = *velocity * f64::from(0.99_f32);

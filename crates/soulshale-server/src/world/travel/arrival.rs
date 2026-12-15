@@ -236,6 +236,7 @@ impl ServerWorld {
         );
         let view = traveller.data.chunk_view;
         let Traveller {
+            sprinting,
             uuid,
             network_id,
             data,
@@ -274,6 +275,7 @@ impl ServerWorld {
         self.level.entities.set_tags(id, tags);
         self.level.entities.set_persistent_data(id, persistent);
         if let Some(mut entity) = self.level.entities.store.get_mut(id) {
+            entity.set_flags(EntityFlags::SPRINTING, sprinting);
             entity.set_velocity(body.velocity);
             entity.set_flags(EntityFlags::ON_GROUND, false);
             entity.mark_data_dirty();
@@ -692,6 +694,7 @@ impl ServerWorld {
     /// Puts a traveller back where it left, unchanged (its client never saw it go).
     pub(super) fn place_back(&mut self, traveller: Traveller) {
         let Traveller {
+            sprinting,
             uuid,
             network_id,
             data,
@@ -718,6 +721,7 @@ impl ServerWorld {
         self.level.entities.set_tags(id, tags);
         self.level.entities.set_persistent_data(id, persistent);
         if let Some(mut entity) = self.level.entities.store.get_mut(id) {
+            entity.set_flags(EntityFlags::SPRINTING, sprinting);
             entity.set_velocity(velocity);
         }
         if let Some(sent) = sent_data {

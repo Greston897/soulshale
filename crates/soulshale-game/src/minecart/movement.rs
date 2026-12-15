@@ -1014,6 +1014,7 @@ pub(super) fn apply_effects_along(c: &mut Cart<'_, '_>, movements: &[Movement]) 
     let mut columns = [None; 4];
     let mut count = 0;
     let mut water_visited = false;
+    let mut hazards = Vec::new();
     {
         let view = c.level.view();
         let facts = c.env.facts;
@@ -1026,6 +1027,14 @@ pub(super) fn apply_effects_along(c: &mut Cart<'_, '_>, movements: &[Movement]) 
         .walk(movements, |cell| {
             if cell.in_fluid && facts.is_water(cell.state.fluid_state()) {
                 water_visited = true;
+            }
+            if cell.in_fluid && facts.is_lava(cell.state.fluid_state()) {
+                hazards.push((c.env.types.lava, 4.0));
+            }
+            if cell.in_block
+                && let Some(damage) = facts.fire_damage(cell.state)
+            {
+                hazards.push((c.env.types.in_fire, damage));
             }
             let column = cell.precise && cell.state.is(block_ids::BUBBLE_COLUMN);
             if cell.in_block
@@ -1054,6 +1063,14 @@ pub(super) fn apply_effects_along(c: &mut Cart<'_, '_>, movements: &[Movement]) 
             c.cx.actions.push(WorldAction::BubbleColumnParticles(pos));
         } else {
             c.data_mut().fall_distance = 0.0;
+        }
+    }
+    // Lava and fire hurt once per visited cell, independently of AbstractMinecart.tick.
+    for (kind, amount) in hazards {
+        let source = super::DamageSource::of(kind);
+        super::hurt(c.ents, c.env, c.cx, id, source, amount);
+        if c.cx.discarded.contains(&id) {
+            return water_visited;
         }
     }
     let y = movements.iter().map(|m| m.to.y - m.from.y).sum();
