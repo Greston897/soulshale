@@ -280,6 +280,11 @@ fn lagging_tick_counts_fast_flight_in_real_time() {
                 blocks: None,
                 ..ctx(&rules, &world)
             };
+            assert_eq!(
+                movement.needs_move_effects(&walk(target(i).x), ctx, false),
+                i == 10,
+                "apply queued velocity changes at the ten-block boundary"
+            );
             movement
                 .handle_move(request, &mut body, ctx, &sink)
                 .unwrap();
