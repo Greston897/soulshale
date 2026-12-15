@@ -60,6 +60,7 @@ pub fn player_actor(
     let flags = entity.flags();
     Actor {
         entity: Some(entity.id()),
+        first_tick: survival.first_tick(),
         network_id: entity.network_id().0,
         uuid: entity.uuid(),
         pos,

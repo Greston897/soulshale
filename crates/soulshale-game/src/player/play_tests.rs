@@ -100,6 +100,7 @@ impl PacketSink for Sink {
 fn actor(data: Option<&soulshale_gamedata::GameData>, game_mode: GameMode) -> Actor {
     Actor {
         entity: None,
+        first_tick: false,
         network_id: 1,
         uuid: 1,
         pos: Vec3::new(0.5, 0.0, 0.5),
@@ -443,6 +444,18 @@ fn forged_hit_locations_are_rejected() {
     });
     assert!(level.block(above).is(blocks::STONE));
     assert_eq!(inventory.items[0].count, 1);
+}
+
+#[test]
+fn pending_teleport_keeps_block_and_stack_unchanged() {
+    let stone = ItemStack::new(soulshale_data::item::ids::STONE.0, 2);
+    let mut level = TestLevel::default();
+    let mut digging = Digging::new();
+    let inventory = with_ctx(None, &mut level, GameMode::Survival, stone, |ctx| {
+        digging.handle_use_item_on(ctx, &use_on(FLOOR, 1.0), &Sink::default(), true);
+    });
+    assert!(level.block(BlockPos::new(1, 0, 0)).is_air());
+    assert_eq!(inventory.items[0].count, 2);
 }
 
 /// Creative stacks above the item's stack size are refused (`handleSetCreativeModeSlot`).

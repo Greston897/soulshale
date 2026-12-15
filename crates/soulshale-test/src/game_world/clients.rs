@@ -462,8 +462,7 @@ impl GameWorld {
                 && player.survival.health > 0.0
             {
                 let entities = &mut self.level.entities;
-                let step = player.survival.server_step;
-                let own = aabb.offset(step.x, step.y, step.z);
+                let own = player.survival.touch_box(aabb);
                 let reach = soulshale_game::mob::player_touch_area(entities, id, own);
                 let mut near = Vec::new();
                 entities

@@ -530,6 +530,7 @@ fn place_with(
     let mut random = DecorationRandom::legacy(random);
     let placed = {
         let live = LiveWorld {
+            shared_random: true,
             mark: level.chunks.block_change_count(),
             level: &mut *level,
         };
@@ -619,6 +620,7 @@ pub fn place_feature(
     } else {
         let mark = level.chunks.block_change_count();
         let live = LiveWorld {
+            shared_random: !own,
             mark,
             level: &mut *level,
         };
@@ -684,12 +686,17 @@ impl LiveLevel for Capture<'_> {
 
 /// The level as the live world of a feature.
 struct LiveWorld<'l> {
+    shared_random: bool,
     level: &'l mut Level,
     /// Block changes of the level already mirrored.
     mark: usize,
 }
 
 impl LiveLevel for LiveWorld<'_> {
+    fn shared_random(&mut self) -> Option<&mut LegacyRandom> {
+        self.shared_random.then(|| self.level.random())
+    }
+
     fn set_block(&mut self, pos: BlockPos, state: BlockState, flags: i32) -> bool {
         self.level.set_block(pos, state, flags.cast_unsigned())
     }

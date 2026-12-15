@@ -45,6 +45,8 @@ pub use soulshale_gamedata::GameData;
 pub struct Actor {
     /// Entity id in the world (`None` in tests without a world).
     pub entity: Option<soulshale_world::entity::EntityId>,
+    /// Before the first base tick, equipment changes are silent.
+    pub first_tick: bool,
     /// Entity network id.
     pub network_id: i32,
     /// UUID.

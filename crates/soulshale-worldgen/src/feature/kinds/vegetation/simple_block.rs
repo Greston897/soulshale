@@ -45,6 +45,15 @@ impl FeatureType for SimpleBlockFeature {
         if !can_survive(ctx.level, state, origin) {
             return false;
         }
+        // The level and the feature share one random. Neighbour updates (e.g. a
+        // displaced berry bush dropping berries) draw before the next placement.
+        let swap_random = |ctx: &mut FeatureContext<'_, '_>| {
+            if let Some(level) = ctx.level.live_level().and_then(|l| l.shared_random())
+                && let Some(random) = ctx.random.legacy_mut()
+            {
+                std::mem::swap(level, random);
+            }
+        };
         let block = state.block();
         if is_double_plant(block) {
             let above = ctx.level.block(origin.offset(0, 1, 0));
@@ -53,12 +62,16 @@ impl FeatureType for SimpleBlockFeature {
             {
                 return false;
             }
+        }
+        swap_random(ctx);
+        if is_double_plant(block) {
             place_double_plant(ctx.level, state, origin, 2);
         } else if block == ids::PALE_MOSS_CARPET {
             place_mossy_carpet(ctx.level, origin, 2);
         } else {
             ctx.level.set_block(origin, state, 2);
         }
+        swap_random(ctx);
         if self.schedule_tick {
             let placed = ctx.level.block(origin).block();
             ctx.level.schedule_block_tick(origin, placed);

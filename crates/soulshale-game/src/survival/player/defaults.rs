@@ -99,6 +99,7 @@ impl Default for Survival {
             impulse_grace: 0,
             spin_attack: None,
             server_step: Vec3::ZERO,
+            touch_height: 0.0,
             at_server_step: false,
             supporting: crate::mob::supporting::SupportingBlock::default(),
             keep_inventory_override: None,

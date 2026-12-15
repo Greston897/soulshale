@@ -368,47 +368,72 @@ impl GameWorld {
             self.level.finish_explosion();
             return;
         }
-        let hurts = std::mem::take(&mut self.level.output().explosion_hurts);
-        let falling = std::mem::take(&mut self.level.output().falling_hurts);
-        self.with_env(|level, ents, env, cx| {
-            soulshale_game::block::apply_falling_hurts(level, ents, env, cx, falling);
-            for hurt in hurts {
-                hurt.aim(ents);
-                let mut source = match (hurt.source, hurt.indirect) {
-                    _ if hurt.bad_respawn_point => DamageSource::of(env.types.bad_respawn_point),
-                    // An enchantment's `explode` with a damage type: from the user or the centre.
-                    _ if hurt.damage.is_some() => {
-                        let (kind, by_user) = hurt.damage.unwrap_or((env.types.explosion, false));
-                        match hurt.source.filter(|_| by_user) {
-                            Some(user) => mob::entity_source(ents, kind, user, user),
-                            None => DamageSource::of(kind),
+        let mut hurts = std::mem::take(&mut self.level.output().explosion_hurts).into_iter();
+        let mut falling = std::mem::take(&mut self.level.output().falling_hurts);
+        loop {
+            self.with_env(|level, ents, env, cx| {
+                soulshale_game::block::apply_falling_hurts(
+                    level,
+                    ents,
+                    env,
+                    cx,
+                    std::mem::take(&mut falling),
+                );
+                for hurt in hurts.by_ref() {
+                    hurt.aim(ents);
+                    let mut source = match (hurt.source, hurt.indirect) {
+                        _ if hurt.bad_respawn_point => {
+                            DamageSource::of(env.types.bad_respawn_point)
                         }
+                        // An enchantment's `explode` with a damage type: from the user or the centre.
+                        _ if hurt.damage.is_some() => {
+                            let (kind, by_user) =
+                                hurt.damage.unwrap_or((env.types.explosion, false));
+                            match hurt.source.filter(|_| by_user) {
+                                Some(user) => mob::entity_source(ents, kind, user, user),
+                                None => DamageSource::of(kind),
+                            }
+                        }
+                        (Some(direct), Some(cause)) => {
+                            mob::entity_source(ents, env.types.player_explosion, cause, direct)
+                        }
+                        (direct, _) => {
+                            let mut source = DamageSource::of(env.types.explosion);
+                            source.direct = direct;
+                            source.position = Some(
+                                direct
+                                    .and_then(|d| ents.store.get(d))
+                                    .map_or(hurt.center, |e| e.pos()),
+                            );
+                            source
+                        }
+                    };
+                    source.position.get_or_insert(hurt.center);
+                    if ents.minecart(hurt.target).is_some() {
+                        minecart::hurt(ents, env, cx, hurt.target, source, hurt.amount);
+                        continue;
                     }
-                    (Some(direct), Some(cause)) => {
-                        mob::entity_source(ents, env.types.player_explosion, cause, direct)
+                    let first = env.out.len();
+                    mob::combat_hurt(level, ents, env, cx, hurt.target, source, hurt.amount);
+                    // Award the orbs before the next victim draws entity seeds for its drops.
+                    if env
+                        .out
+                        .get(first..)
+                        .unwrap_or_default()
+                        .iter()
+                        .any(|e| matches!(e, soulshale_game::survival::Effect::Experience { .. }))
+                    {
+                        break;
                     }
-                    (direct, _) => {
-                        let mut source = DamageSource::of(env.types.explosion);
-                        source.direct = direct;
-                        source.position = Some(
-                            direct
-                                .and_then(|d| ents.store.get(d))
-                                .map_or(hurt.center, |e| e.pos()),
-                        );
-                        source
-                    }
-                };
-                source.position.get_or_insert(hurt.center);
-                if ents.minecart(hurt.target).is_some() {
-                    minecart::hurt(ents, env, cx, hurt.target, source, hurt.amount);
-                    continue;
                 }
-                mob::combat_hurt(level, ents, env, cx, hurt.target, source, hurt.amount);
+            });
+            // What the victims dropped (`dropAllDeathLoot`: items and experience orbs) comes
+            // before the blocks' drops of `interactWithBlocks`, as the server settles it.
+            self.settle_drops();
+            if hurts.len() == 0 {
+                break;
             }
-        });
-        // What the victims dropped (`dropAllDeathLoot`: items and experience orbs) comes
-        // before the blocks' drops of `interactWithBlocks`, as the server settles it.
-        self.settle_drops();
+        }
         // `interactWithBlocks` after `hurtEntities`.
         self.level.finish_explosion();
         self.finish_removals();

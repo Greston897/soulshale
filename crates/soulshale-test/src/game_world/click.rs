@@ -154,6 +154,7 @@ impl GameWorld {
     ) -> Actor {
         Actor {
             entity: Some(id),
+            first_tick: player.survival.first_tick(),
             network_id,
             uuid,
             pos,

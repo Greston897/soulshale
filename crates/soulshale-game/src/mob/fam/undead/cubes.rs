@@ -37,6 +37,8 @@ pub use sulfur::*;
 pub struct CubeState {
     /// `ID_SIZE` (1–127).
     pub size: i32,
+    /// Slime.setSize assigns the experience reward, even for size one.
+    size_initialized: bool,
     pub was_on_ground: bool,
     /// `CubeMobMoveControl`: the wanted yaw, whether it attacks and the jump delay.
     pub move_yaw: f32,
@@ -95,6 +97,7 @@ impl Default for CubeState {
     fn default() -> Self {
         CubeState {
             size: 1,
+            size_initialized: false,
             was_on_ground: false,
             move_yaw: 0.0,
             aggressive: false,
@@ -148,7 +151,9 @@ fn is_tiny(m: &MobData) -> bool {
 /// size.
 pub fn set_size(m: &mut MobData, size: i32, update_health: bool) {
     let size = size.clamp(1, 127);
-    cs_mut(m).size = size;
+    let cube = cs_mut(m);
+    cube.size = size;
+    cube.size_initialized = true;
     let sulfur = m.kind == Kind::SulfurCube;
     m.attrs.max_health = if sulfur {
         f64::from(4 * size)
@@ -240,8 +245,8 @@ pub fn experience_reward(m: &mut MobData) -> i32 {
             1 + m.random.next_int_bounded(2)
         };
     }
-    let s = size(m);
-    super::zombies::equipment_experience(m, s)
+    let reward = cs(m).filter(|c| c.size_initialized).map_or(0, |c| c.size);
+    super::zombies::equipment_experience(m, reward)
 }
 
 /// `getDefaultDimensions`: the type's size times the cube size (babies at half).
@@ -446,7 +451,7 @@ fn deal_damage(t: &mut Tick<'_, '_>, target: EntityId) {
     if !t.aabb().inflate(reach, 0.0, reach).intersects(&o.aabb) {
         return;
     }
-    if !crate::mob::living::has_line_of_sight(t, target) {
+    if !crate::mob::living::direct_sight(t, target) {
         return;
     }
     if let Some(p) = t.ents.player(target)

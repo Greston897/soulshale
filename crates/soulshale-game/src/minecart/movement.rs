@@ -770,6 +770,14 @@ pub(super) fn move_cart(
     };
     let (pos, aabb) = (e.pos(), e.aabb());
     let no_gravity = e.flags().contains(EntityFlags::NO_GRAVITY);
+    let stuck = c.data().stuck;
+    let delta = if stuck.length_sqr() > 1.0e-7 {
+        c.data_mut().stuck = Vec3::ZERO;
+        c.set_velocity(Vec3::ZERO);
+        delta.multiply(stuck.x, stuck.y, stuck.z)
+    } else {
+        delta
+    };
     let movement = collide(c, aabb, delta);
     let movement_length = movement.length_sqr();
     let mut new_pos = pos;
@@ -1015,6 +1023,8 @@ pub(super) fn apply_effects_along(c: &mut Cart<'_, '_>, movements: &[Movement]) 
     let mut count = 0;
     let mut water_visited = false;
     let mut hazards = Vec::new();
+    let mut stuck = None;
+    let velocity = c.velocity();
     {
         let view = c.level.view();
         let facts = c.env.facts;
@@ -1036,6 +1046,20 @@ pub(super) fn apply_effects_along(c: &mut Cart<'_, '_>, movements: &[Movement]) 
             {
                 hazards.push((c.env.types.in_fire, damage));
             }
+            if cell.in_block
+                && let Some(scale) = crate::block::falling::stuck_multiplier(cell.state.block())
+            {
+                stuck = Some(scale);
+                if cell.state.is(block_ids::POWDER_SNOW) && (velocity.x != 0.0 || velocity.z != 0.0)
+                {
+                    crate::block::contact::snowflakes(
+                        c.env.random,
+                        &mut c.cx.actions,
+                        pos,
+                        cell.pos.y,
+                    );
+                }
+            }
             let column = cell.precise && cell.state.is(block_ids::BUBBLE_COLUMN);
             if cell.in_block
                 && (column || cell.state.is(block_ids::HONEY_BLOCK))
@@ -1046,6 +1070,11 @@ pub(super) fn apply_effects_along(c: &mut Cart<'_, '_>, movements: &[Movement]) 
             }
             true
         });
+    }
+    if let Some(scale) = stuck {
+        let data = c.data_mut();
+        data.stuck = scale;
+        data.fall_distance = 0.0;
     }
     for (pos, state) in columns.into_iter().flatten() {
         if state.is(block_ids::HONEY_BLOCK) {

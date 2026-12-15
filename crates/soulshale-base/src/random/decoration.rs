@@ -56,6 +56,11 @@ impl DecorationRandom {
         }
     }
 
+    /// The shared source while a live feature applies block updates.
+    pub fn legacy_mut(&mut self) -> Option<&mut LegacyRandom> {
+        self.legacy.as_mut()
+    }
+
     /// The legacy source of [`DecorationRandom::legacy`] back.
     pub fn into_legacy(self) -> Option<LegacyRandom> {
         self.legacy

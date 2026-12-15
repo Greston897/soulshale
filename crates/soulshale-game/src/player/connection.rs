@@ -1236,7 +1236,12 @@ impl Connection {
                 "minecraft:written_book" | "minecraft:lectern" => [had_book(at), had_book(placed)],
                 _ => [false; 2],
             };
-            self.play.use_item_on(play, p, self.sink.as_ref());
+            self.play.handle_use_item_on(
+                play,
+                p,
+                self.sink.as_ref(),
+                self.movement.awaiting_teleport(),
+            );
             // `LecternBlockEntity.setBook` resolves a written book for the player.
             if name == "minecraft:written_book"
                 && !before[0]

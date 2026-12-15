@@ -94,6 +94,9 @@ pub(super) fn dismount_to(
             relatives,
             sink.as_ref(),
         );
+        rot.y_rot = body.y_rot;
+        rot.x_rot = body.x_rot;
+        rot.y_head_rot = body.y_rot;
     }
     if let Some(mut e) = ents.store.get_mut(passenger) {
         e.set_pos(target);

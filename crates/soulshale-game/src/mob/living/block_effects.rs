@@ -139,7 +139,11 @@ pub(super) fn apply_effects_from_blocks(t: &mut Tick<'_, '_>) {
     // snow, once per powder snow block touched.
     if feet_in_snow {
         for y in snow_ys {
-            snowflakes(t, y);
+            let v = t.velocity();
+            if v.x != 0.0 || v.z != 0.0 {
+                let p = t.pos();
+                crate::block::contact::snowflakes(t.env.random, &mut t.cx.actions, p, y);
+            }
         }
     }
     let fire_immune = t.core().kind().info().fire_immune;
@@ -205,23 +209,6 @@ fn extinguish_sound(t: &mut Tick<'_, '_>) {
         let r = &mut m.random;
         let pitch = 1.6 + (r.next_float() - r.next_float()) * 0.4;
         kinds::play_sound(t, "minecraft:entity.generic.extinguish_fire", 0.7, pitch);
-    }
-}
-
-/// `PowderSnowBlock.entityInside`: the snowflakes of a moving entity in the powder snow block
-/// at the height `snow_y`.
-#[inline]
-fn snowflakes(t: &mut Tick<'_, '_>, snow_y: i32) {
-    let v = t.velocity();
-    if (v.x != 0.0 || v.z != 0.0) && t.env.random.next_boolean() {
-        let r = &mut *t.env.random;
-        let vx = (r.next_float() * 2.0 - 1.0) * 0.083_333_336;
-        let vz = (r.next_float() * 2.0 - 1.0) * 0.083_333_336;
-        let p = t.pos();
-        let packet =
-            crate::level::particles::snowflake(Vec3::new(p.x, f64::from(snow_y + 1), p.z), vx, vz);
-        t.cx.actions
-            .push(crate::mob::WorldAction::Particles(Box::new(packet)));
     }
 }
 

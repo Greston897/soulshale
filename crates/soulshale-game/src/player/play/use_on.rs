@@ -32,6 +32,16 @@ impl Digging {
         p: &soulshale_protocol::packets::play::serverbound::UseItemOn,
         sink: &dyn PacketSink,
     ) {
+        self.handle_use_item_on(ctx, p, sink, false);
+    }
+
+    pub(crate) fn handle_use_item_on(
+        &mut self,
+        ctx: &mut PlayContext<'_>,
+        p: &soulshale_protocol::packets::play::serverbound::UseItemOn,
+        sink: &dyn PacketSink,
+        awaiting_teleport: bool,
+    ) {
         self.ack(p.sequence.max(0));
         self.entity_item_use = false;
         self.bind_fence = None;
@@ -70,7 +80,7 @@ impl Digging {
                 spawn_protection_message(sink, pos);
             } else if !ctx.level.is_loaded(pos) {
                 // Not loaded yet: nothing happens.
-            } else if !ctx.level.within_border(pos) {
+            } else if awaiting_teleport || !ctx.level.within_border(pos) {
                 // `mayInteract` refuses: Vanilla answers with the build limit message.
                 build_limit_message(sink, true, max_y);
             } else if !ctx.interact_event(

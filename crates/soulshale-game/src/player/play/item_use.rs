@@ -1040,6 +1040,7 @@ pub(crate) fn on_equip_item(
     new: &ItemStack,
 ) {
     if ctx.actor.game_mode == soulshale_config::GameMode::Spectator
+        || ctx.actor.first_tick
         || old.same_item_same_components(new)
     {
         return;
