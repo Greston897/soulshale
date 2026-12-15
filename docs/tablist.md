@@ -6,7 +6,7 @@ list (the player list shown while the Tab key is held):
 > RAM 812 / 1536 MiB · CPU 0.4 / 1.5 cores
 
 It is a native Soulshale plugin, not part of the server: a server without it shows no footer and
-spends nothing on it. It updates the footer on a timer (every 60 seconds by default) and sends
+spends nothing on it. It updates the footer on a timer (every 10 seconds by default) and sends
 the latest numbers to every player who joins; between updates it does nothing, there is no work
 per tick.
 
@@ -45,7 +45,7 @@ first start. All of them take effect after a restart.
 
 | Key | Default | What |
 |---|---|---|
-| `interval` | `60` | Seconds between updates (5 to 3600). |
+| `interval` | `10` | Seconds between updates (5 to 3600). |
 | `ram` | `true` | Show the memory. |
 | `cpu` | `true` | Show the CPU. |
 | `mspt` | `false` | Show the average tick time. |

@@ -2,7 +2,7 @@
 # Every setting takes effect after a restart.
 
 # Seconds between updates (5 to 3600). A player who joins gets the latest numbers at once.
-interval = 60
+interval = 10
 # Memory: the server's control group (memory in use without inactive file cache, against its
 # limit), else the process's resident memory. Linux only.
 ram = true
