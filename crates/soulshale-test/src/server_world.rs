@@ -730,21 +730,29 @@ impl ServerWorld {
         name: &str,
         packet: soulshale_protocol::sets::ServerboundPlay,
     ) -> Result<(), String> {
+        use soulshale_protocol::{Inbound, Offer};
         let tx = self
             .players
             .iter()
             .find(|(n, _)| n == name)
             .map(|(_, tx)| tx)
             .ok_or("no packet queue")?;
-        if tx.try_send(soulshale_protocol::Inbound { seq: 0, packet }) {
-            self.queued = true;
-            Ok(())
-        } else {
-            Err(format!(
-                "the packet of `{name}` was dropped: more packets in one tick than the server \
-                 handles per tick"
-            ))
+        match tx.offer(Inbound { seq: 0, packet }) {
+            Offer::Queued => {}
+            Offer::Closed => return Err(format!("packet queue of `{name}` closed")),
+            Offer::Full(inbound) => {
+                // A recording can fill a whole batch in addition to the harness's automatic
+                // teleport and chunk acknowledgements. Drain in order without ticking the world.
+                self.server.handle_packets_now();
+                if !tx.try_send(inbound) {
+                    return Err(format!(
+                        "packet queue of `{name}` still unavailable after draining"
+                    ));
+                }
+            }
         }
+        self.queued = true;
+        Ok(())
     }
 
     /// Queues a packet of the scenario player `name`; the server handles it in its next tick.

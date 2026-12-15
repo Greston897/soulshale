@@ -215,7 +215,7 @@ replays() {
 
 # --- 4. Benchmark series ---------------------------------------------------------------------
 bench_series() {
-    local out id finished unbuildable age
+    local out id finished unbuildable age status="gate passed"
     out=$(probe "$bench" bench 2>&1) || { red bench unreadable "cannot read the benchmark series: $out"; return; }
     read -r id finished unbuildable <<< "$(head -n 1 <<< "$out")"
     age=$(hours_since "$finished")
@@ -223,6 +223,7 @@ bench_series() {
     [ -z "$unbuildable" ] || red bench "unbuildable:$unbuildable" "dev $unbuildable does not build on the benchmark machine"
     [ "$age" -le "$bench_age" ] || red bench stale "no finished benchmark run for ${age} h (newest $id)"
     if [ "$(wc -l <<< "$out")" -le 1 ]; then
+        status="not yet gated"
         [ "$age" -le 24 ] || red bench ungated "run $id finished ${age} h ago and was never gated (scripts/bench/publish-nightly.sh)"
     elif grep -q 'not normal' <<< "$out" && ! grep -qE '^(published|forced by hand)' <<< "$out"; then
         # One red line per gate section and kind of finding (a server that does not speak the
@@ -247,7 +248,7 @@ bench_series() {
             red bench "gate:$k" "run $id is not published, gate $k: ${gate[$k]#; }"
         done
     fi
-    [ "$before" = "$reds" ] && ok bench "run $id: gate passed, finished ${age} h ago"
+    [ "$before" = "$reds" ] && ok bench "run $id: $status, finished ${age} h ago"
 }
 
 # --- 5. Bot arena ----------------------------------------------------------------------------
