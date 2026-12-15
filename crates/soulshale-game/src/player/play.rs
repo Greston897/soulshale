@@ -533,6 +533,9 @@ pub enum Swing {
 /// `ServerPlayerGameMode`: the digging state of a player.
 #[derive(Clone, Debug, Default)]
 pub struct Digging {
+    /// The scenario harness sent a direct game mode action through the packet handler.
+    #[cfg(feature = "test-support")]
+    pub direct_block_use: bool,
     game_ticks: i32,
     is_destroying: bool,
     destroy_progress_start: i32,

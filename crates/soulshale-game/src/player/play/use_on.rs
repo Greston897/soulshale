@@ -42,6 +42,8 @@ impl Digging {
         sink: &dyn PacketSink,
         awaiting_teleport: bool,
     ) {
+        #[cfg(feature = "test-support")]
+        let awaiting_teleport = awaiting_teleport && !self.direct_block_use;
         self.ack(p.sequence.max(0));
         self.entity_item_use = false;
         self.bind_fence = None;
