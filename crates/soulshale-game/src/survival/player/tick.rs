@@ -348,6 +348,7 @@ pub fn do_tick_ai(
         crate::elytra::update_fall_flying(entity, player, env);
     }
     let before_travel = entity.as_ref().aabb();
+    player.survival.touch_height = entity.as_ref().dims().height;
     player.survival.server_step = Vec3::ZERO;
     // `Player.tick`: a passenger is never on the ground.
     if entity.as_ref().flags().contains(EntityFlags::PASSENGER) {

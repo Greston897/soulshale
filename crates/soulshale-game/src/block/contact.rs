@@ -434,3 +434,21 @@ pub fn push_up_deferred(level: &mut Level) {
         teleport_up(level, id, dy);
     }
 }
+
+/// `PowderSnowBlock.entityInside`: the snowflakes of a moving entity in the powder snow block
+/// at the height `snow_y`.
+pub(crate) fn snowflakes(
+    r: &mut soulshale_base::random::LegacyRandom,
+    actions: &mut Vec<crate::mob::WorldAction>,
+    p: Vec3,
+    snow_y: i32,
+) {
+    use soulshale_base::random::RandomSource;
+    if r.next_boolean() {
+        let vx = (r.next_float() * 2.0 - 1.0) * 0.083_333_336;
+        let vz = (r.next_float() * 2.0 - 1.0) * 0.083_333_336;
+        let packet =
+            crate::level::particles::snowflake(Vec3::new(p.x, f64::from(snow_y + 1), p.z), vx, vz);
+        actions.push(crate::mob::WorldAction::Particles(Box::new(packet)));
+    }
+}

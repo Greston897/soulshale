@@ -125,8 +125,7 @@ impl WorldPlayers {
             // `player_ai_step_end`).
             // A passenger touches the box spanning it and its vehicle, grown by (1, 0, 1); a
             // dead player touches nothing.
-            let step = player.survival.server_step;
-            let own = aabb.offset(step.x, step.y, step.z);
+            let own = player.survival.touch_box(aabb);
             let reach = soulshale_game::mob::player_touch_area(&level.entities, id, own);
             if !player.unseen() && player.survival.health > 0.0 {
                 pick_up_items(&ctx, level, player, &me, &reach, &mut lists);

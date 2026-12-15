@@ -535,6 +535,8 @@ pub struct Survival {
     /// ([`do_tick_ai`]): Vanilla pushes and touches the entities from there, then
     /// `tickPlayer` puts the player back where its client has it.
     pub server_step: Vec3,
+    /// Height at Player.aiStep, before Player.tick updates the pose.
+    touch_height: f32,
     /// The player stands where [`Self::server_step`] took it: from its travel in `aiStep` to
     /// the end of `ServerPlayer.doTick` (`tickPlayer` puts it back only then), so what happens
     /// to it meanwhile (a death and its drops) happens there.
@@ -794,6 +796,15 @@ fn int(data: &Compound, key: &str) -> Option<i32> {
 }
 
 impl Survival {
+    /// Recover the box for item and orb pickup after the pose update.
+    pub fn touch_box(&self, mut aabb: soulshale_base::Aabb) -> soulshale_base::Aabb {
+        if self.touch_height > 0.0 {
+            aabb.max_y = aabb.min_y + f64::from(self.touch_height);
+        }
+        let step = self.server_step;
+        aabb.offset(step.x, step.y, step.z)
+    }
+
     /// `isDeadOrDying`.
     pub fn is_dead_or_dying(&self) -> bool {
         self.health <= 0.0

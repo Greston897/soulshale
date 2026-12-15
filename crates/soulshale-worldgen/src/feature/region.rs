@@ -32,6 +32,11 @@ pub mod flags {
 /// A live world a feature places into (`ServerLevel` as the feature's level, e.g. a growing
 /// sapling): writes and scheduled ticks go to the world with all their side effects.
 pub trait LiveLevel {
+    /// The level random when the feature uses it too, for draws by neighbour updates.
+    fn shared_random(&mut self) -> Option<&mut soulshale_base::random::LegacyRandom> {
+        None
+    }
+
     /// `setBlock(pos, state, flags)` in the world, with neighbour and shape updates.
     fn set_block(&mut self, pos: BlockPos, state: BlockState, flags: i32) -> bool;
     /// `scheduleTick(pos, block, delay)`.

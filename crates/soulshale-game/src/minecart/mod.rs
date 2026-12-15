@@ -181,6 +181,7 @@ pub struct MinecartData {
     pub in_lava: bool,
     pub fluid_tracked: bool,
     pub fall_distance: f64,
+    stuck: Vec3,
     /// Custom name, encoded like the `custom_name` component.
     pub custom_name: Option<Box<[u8]>>,
     /// `tickCount`.
@@ -248,6 +249,7 @@ impl MinecartData {
             in_lava: false,
             fluid_tracked: false,
             fall_distance: 0.0,
+            stuck: Vec3::ZERO,
             custom_name: None,
             tick_count: 0,
             random: LegacyRandom::new(seed),

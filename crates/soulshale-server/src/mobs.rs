@@ -1106,113 +1106,130 @@ impl WorldMobs {
         let state = &global.world.level;
         let hooks = crate::plugins::hooks(global, dimension);
         let rules = state.rules().clone();
-        let hurts = std::mem::take(&mut level.output().explosion_hurts);
-        let falling = std::mem::take(&mut level.output().falling_hurts);
+        let mut hurts = std::mem::take(&mut level.output().explosion_hurts).into_iter();
+        let mut falling = std::mem::take(&mut level.output().falling_hurts);
         let no_blocks = NoBlocks;
         let raining = |_| false;
         let mut no_gateway = |_| false;
         let names = |name: &str, uuid| crate::scoreboard::display_name(&global.parts(), name, uuid);
         let teams = |holder: &str| crate::scoreboard::entity_team(&global.parts(), holder);
-        let mut random = level.lend_random();
-        let mut env = survival.env(
-            level_data.as_deref(),
-            &level.seeds,
-            &mut random,
-            state,
-            &rules,
-            &no_blocks,
-            &raining,
-            dimension,
-            &mut no_gateway,
-            &hooks,
-            &names,
-            &teams,
-        );
-        let mut ents = std::mem::take(&mut level.entities);
-        if !falling.is_empty() {
-            soulshale_game::block::apply_falling_hurts(
-                level,
-                &mut ents,
-                &mut env,
-                &mut self.cx,
-                falling,
+        loop {
+            let mut random = level.lend_random();
+            let mut env = survival.env(
+                level_data.as_deref(),
+                &level.seeds,
+                &mut random,
+                state,
+                &rules,
+                &no_blocks,
+                &raining,
+                dimension,
+                &mut no_gateway,
+                &hooks,
+                &names,
+                &teams,
             );
-        }
-        for hurt in hurts {
-            hurt.aim(&mut ents);
-            // `damageSources().explosion(source, indirect)`.
-            let mut source = match (hurt.source, hurt.indirect) {
-                // `badRespawnPointExplosion(center)`.
-                _ if hurt.bad_respawn_point => DamageSource::of(env.types.bad_respawn_point),
-                // An enchantment's `explode` with a damage type: from the user or the centre.
-                _ if hurt.damage.is_some() => {
-                    let (kind, by_user) = hurt.damage.unwrap_or((env.types.explosion, false));
-                    match hurt.source.filter(|_| by_user) {
-                        Some(user) => mob::entity_source(&ents, kind, user, user),
-                        None => DamageSource::of(kind),
+            let mut ents = std::mem::take(&mut level.entities);
+            if !falling.is_empty() {
+                soulshale_game::block::apply_falling_hurts(
+                    level,
+                    &mut ents,
+                    &mut env,
+                    &mut self.cx,
+                    std::mem::take(&mut falling),
+                );
+            }
+            for hurt in hurts.by_ref() {
+                hurt.aim(&mut ents);
+                // `damageSources().explosion(source, indirect)`.
+                let mut source = match (hurt.source, hurt.indirect) {
+                    // `badRespawnPointExplosion(center)`.
+                    _ if hurt.bad_respawn_point => DamageSource::of(env.types.bad_respawn_point),
+                    // An enchantment's `explode` with a damage type: from the user or the centre.
+                    _ if hurt.damage.is_some() => {
+                        let (kind, by_user) = hurt.damage.unwrap_or((env.types.explosion, false));
+                        match hurt.source.filter(|_| by_user) {
+                            Some(user) => mob::entity_source(&ents, kind, user, user),
+                            None => DamageSource::of(kind),
+                        }
                     }
+                    (Some(direct), Some(cause)) => {
+                        mob::entity_source(&ents, env.types.player_explosion, cause, direct)
+                    }
+                    (direct, _) => {
+                        let mut source = DamageSource::of(env.types.explosion);
+                        source.direct = direct;
+                        source.position = Some(
+                            direct
+                                .and_then(|d| ents.store.get(d))
+                                .map_or(hurt.center, |e| e.pos()),
+                        );
+                        source
+                    }
+                };
+                source.position.get_or_insert(hurt.center);
+                if ents.boat(hurt.target).is_some() || ents.minecart(hurt.target).is_some() {
+                    // `VehicleEntity.ignoreExplosion`: mob explosions without mob griefing.
+                    let mob_source = hurt.indirect.is_some_and(|c| ents.mob(c).is_some());
+                    if !mob_source || rules.bool(Rule::MOB_GRIEFING) {
+                        player::hurt_vehicle(
+                            &mut ents,
+                            &mut env,
+                            &mut self.cx,
+                            hurt.target,
+                            source,
+                            hurt.amount,
+                        );
+                    }
+                    continue;
                 }
-                (Some(direct), Some(cause)) => {
-                    mob::entity_source(&ents, env.types.player_explosion, cause, direct)
+                // `ignoreExplosion` of the block-like entities: block-attached entities and armor
+                // stands (invisible ones always).
+                let blocklike = hurt.affects_blocklike(rules.bool(Rule::MOB_GRIEFING));
+                let ignores = if ents.decor(hurt.target).is_some() {
+                    !blocklike
+                } else {
+                    ents.mob(hurt.target)
+                        .filter(|m| m.kind == soulshale_game::mob::Kind::ArmorStand)
+                        .is_some_and(|_| {
+                            !blocklike
+                                || ents.store.get(hurt.target).is_some_and(|e| {
+                                    e.flags()
+                                        .contains(soulshale_world::entity::EntityFlags::INVISIBLE)
+                                })
+                        })
+                };
+                if ignores {
+                    continue;
                 }
-                (direct, _) => {
-                    let mut source = DamageSource::of(env.types.explosion);
-                    source.direct = direct;
-                    source.position = Some(
-                        direct
-                            .and_then(|d| ents.store.get(d))
-                            .map_or(hurt.center, |e| e.pos()),
-                    );
-                    source
+                let first = env.out.len();
+                mob::combat_hurt(
+                    level,
+                    &mut ents,
+                    &mut env,
+                    &mut self.cx,
+                    hurt.target,
+                    source,
+                    hurt.amount,
+                );
+                // Award the orbs before the next victim draws entity seeds for its drops.
+                if env
+                    .out
+                    .get(first..)
+                    .unwrap_or_default()
+                    .iter()
+                    .any(|e| matches!(e, soulshale_game::survival::Effect::Experience { .. }))
+                {
+                    break;
                 }
-            };
-            source.position.get_or_insert(hurt.center);
-            if ents.boat(hurt.target).is_some() || ents.minecart(hurt.target).is_some() {
-                // `VehicleEntity.ignoreExplosion`: mob explosions without mob griefing.
-                let mob_source = hurt.indirect.is_some_and(|c| ents.mob(c).is_some());
-                if !mob_source || rules.bool(Rule::MOB_GRIEFING) {
-                    player::hurt_vehicle(
-                        &mut ents,
-                        &mut env,
-                        &mut self.cx,
-                        hurt.target,
-                        source,
-                        hurt.amount,
-                    );
-                }
-                continue;
             }
-            // `ignoreExplosion` of the block-like entities: block-attached entities and armor
-            // stands (invisible ones always).
-            let blocklike = hurt.affects_blocklike(rules.bool(Rule::MOB_GRIEFING));
-            let ignores = if ents.decor(hurt.target).is_some() {
-                !blocklike
-            } else {
-                ents.mob(hurt.target)
-                    .filter(|m| m.kind == soulshale_game::mob::Kind::ArmorStand)
-                    .is_some_and(|_| {
-                        !blocklike
-                            || ents.store.get(hurt.target).is_some_and(|e| {
-                                e.flags()
-                                    .contains(soulshale_world::entity::EntityFlags::INVISIBLE)
-                            })
-                    })
-            };
-            if ignores {
-                continue;
+            level.entities = ents;
+            level.restore_random(random);
+            if hurts.len() == 0 {
+                break;
             }
-            mob::combat_hurt(
-                level,
-                &mut ents,
-                &mut env,
-                &mut self.cx,
-                hurt.target,
-                source,
-                hurt.amount,
-            );
+            survival.settle(level, global, frame);
         }
-        level.entities = ents;
-        level.restore_random(random);
         // What the victims dropped (`dropAllDeathLoot`: items and experience orbs) comes
         // before the blocks' drops of `interactWithBlocks`.
         survival.deliver(level, global, frame);

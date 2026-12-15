@@ -894,6 +894,17 @@ pub fn is_alive(t: &Tick<'_, '_>, id: EntityId) -> bool {
     t.ents.store.get(id).is_some()
 }
 
+fn tracker_eye_y(
+    t: &Tick<'_, '_>,
+    id: EntityId,
+    e: &soulshale_world::entity::EntityRef<'_>,
+) -> f64 {
+    t.other(id).map_or_else(
+        || e.pos().y + f64::from(e.kind().info().eye_height),
+        |o| o.eye_y,
+    )
+}
+
 /// `PositionTracker.currentPosition`.
 pub fn tracker_pos(t: &Tick<'_, '_>, tr: &Tracker) -> Option<Vec3> {
     match *tr {
@@ -901,7 +912,7 @@ pub fn tracker_pos(t: &Tick<'_, '_>, tr: &Tracker) -> Option<Vec3> {
         Tracker::Entity { id, track_eye, .. } => {
             let e = t.ents.store.get(id)?;
             if track_eye {
-                let eye = t.other(id).map_or(e.pos().y, |o| o.eye_y);
+                let eye = tracker_eye_y(t, id, &e);
                 Some(Vec3::new(e.pos().x, eye, e.pos().z))
             } else {
                 Some(e.pos())
@@ -918,7 +929,7 @@ pub fn tracker_block(t: &Tick<'_, '_>, tr: &Tracker) -> Option<BlockPos> {
             let e = t.ents.store.get(id)?;
             let p = e.pos();
             let y = if target_eye {
-                t.other(id).map_or(p.y, |o| o.eye_y)
+                tracker_eye_y(t, id, &e)
             } else {
                 p.y
             };

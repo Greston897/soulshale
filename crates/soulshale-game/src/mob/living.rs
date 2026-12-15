@@ -1326,15 +1326,7 @@ pub fn has_line_of_sight(t: &mut Tick<'_, '_>, target: EntityId) -> bool {
     if t.mob_ref().unseen.contains(&target) {
         return false;
     }
-    let Some(other) = t.other(target) else {
-        return false;
-    };
-    let p = t.pos();
-    let from = Vec3::new(p.x, t.eye_y(), p.z);
-    let to = Vec3::new(other.pos.x, other.eye_y, other.pos.z);
-    let can_see = !super::fam::illager::ravager::sight_blocked(t.mob_ref())
-        && to.distance_to_sqr(from) <= 128.0 * 128.0
-        && physics::clip_as(t.level as &dyn Blocks, from, to, p.y).is_none();
+    let can_see = direct_sight(t, target);
     let m = t.mob();
     if can_see {
         m.seen.push(target);
@@ -1342,6 +1334,19 @@ pub fn has_line_of_sight(t: &mut Tick<'_, '_>, target: EntityId) -> bool {
         m.unseen.push(target);
     }
     can_see
+}
+
+/// LivingEntity.hasLineOfSight, without Sensing's per-tick cache.
+pub(crate) fn direct_sight(t: &Tick<'_, '_>, target: EntityId) -> bool {
+    let Some(other) = t.other(target) else {
+        return false;
+    };
+    let p = t.pos();
+    let from = Vec3::new(p.x, t.eye_y(), p.z);
+    let to = Vec3::new(other.pos.x, other.eye_y, other.pos.z);
+    !super::fam::illager::ravager::sight_blocked(t.mob_ref())
+        && to.distance_to_sqr(from) <= 128.0 * 128.0
+        && physics::clip_as(t.level as &dyn Blocks, from, to, p.y).is_none()
 }
 
 mod hooked;

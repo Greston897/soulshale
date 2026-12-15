@@ -341,14 +341,13 @@ pub fn can_spread_fire_around(level: &Level, pos: BlockPos) -> bool {
     let mut found = false;
     ents.store
         .players_around(Vec3::new(x, y, z), f64::from(radius), |id| {
-            found = ents
-                .player(id)
-                .is_some_and(|player| player.game_mode != GameMode::Spectator)
-                && ents.store.get(id).is_some_and(|e| {
-                    let p = e.pos();
-                    let (dx, dy, dz) = (x - p.x, y - p.y, z - p.z);
-                    (dx * dx + dy * dy + dz * dz).sqrt() < f64::from(radius)
-                });
+            found = ents.player(id).is_some_and(|player| {
+                !player.survival.removed && player.game_mode != GameMode::Spectator
+            }) && ents.store.get(id).is_some_and(|e| {
+                let p = e.pos();
+                let (dx, dy, dz) = (x - p.x, y - p.y, z - p.z);
+                (dx * dx + dy * dy + dz * dz).sqrt() < f64::from(radius)
+            });
             found
         });
     found
