@@ -275,7 +275,7 @@ impl ServerWorld {
             && self.warm_spawn.1.is_none()
             && !self.tickets_dirty
             && self.pregen.is_none()
-            && self.level.entities.is_empty()
+            && self.level.entities.store.is_empty()
             && self.level.chunks.loaded() == 0
             && self.level.chunks.is_idle()
             && self.level.chunks.has_no_tickets()
