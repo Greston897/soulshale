@@ -18,6 +18,8 @@ use crate::usage::{Sample, Source};
 
 /// Ticks per second at the normal tick rate: the timer counts ticks.
 const TICKS_PER_SECOND: u64 = 20;
+/// Seconds between updates without `interval`: short enough that the numbers follow load changes.
+const DEFAULT_INTERVAL_SECONDS: u64 = 10;
 /// Seconds from the start to the first update: the CPU needs a span to measure.
 const FIRST_UPDATE_SECONDS: u64 = 5;
 
@@ -36,10 +38,12 @@ impl Settings {
         let interval_seconds = match config.int("interval") {
             Ok(v) if (5..=3600).contains(&v) => v.unsigned_abs(),
             Ok(v) => {
-                soulshale_plugin::warn!("interval = {v} is not within 5 to 3600, using 60");
-                60
+                soulshale_plugin::warn!(
+                    "interval = {v} is not within 5 to 3600, using {DEFAULT_INTERVAL_SECONDS}"
+                );
+                DEFAULT_INTERVAL_SECONDS
             }
-            Err(_) => 60,
+            Err(_) => DEFAULT_INTERVAL_SECONDS,
         };
         let header = config.string_or("header", "");
         Settings {
