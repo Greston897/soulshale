@@ -111,6 +111,23 @@ fn mobs(kinds: &[&str], count: usize, players: usize) -> (Vec<serde_json::Value>
 }
 
 fn mob_scenes(c: &mut Bench) {
+    c.bench_function("tick/marker_selectors", |b| {
+        let commands = (0..1024)
+            .map(|i| {
+                format!(
+                    r#"summon minecraft:marker {} {Y} {} {{Tags:["plant"]}}"#,
+                    i % 32,
+                    i / 32
+                )
+            })
+            .collect::<Vec<_>>();
+        let mut world = world("markers", 32, &serde_json::json!({}), &commands);
+        b.iter(|| {
+            world
+                .command("execute at @e[tag=plant] if entity @e[tag=seed,distance=..3]")
+                .unwrap()
+        });
+    });
     ticks(c, "tick/mobs_mixed_1000", || {
         let kinds = ["zombie", "villager", "cow", "sheep", "bat", "cod"];
         let (entities, size) = mobs(&kinds, 1000, 0);
