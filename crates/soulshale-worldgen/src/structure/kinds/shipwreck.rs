@@ -279,7 +279,9 @@ impl StructurePiece for ShipwreckPiece {
                     _ => return,
                 };
                 let below = pos.relative(Direction::Down);
-                if crate::feature::region::block_entity_type(ctx.level.block(below))
+                if ctx
+                    .level
+                    .block_entity_id(below)
                     .is_some_and(|kind| RANDOMIZABLE_CONTAINERS.contains(&kind))
                 {
                     let seed = ctx.random.next_long();

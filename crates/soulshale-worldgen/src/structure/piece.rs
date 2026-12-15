@@ -17,7 +17,7 @@ use soulshale_data::block::{BlockState, flags, ids};
 use soulshale_nbt::{Compound, Tag};
 
 use crate::feature::kinds::terrain::schedule_fluid_tick;
-use crate::feature::region::{WorldGenRegion, block_entity_type};
+use crate::feature::region::WorldGenRegion;
 use crate::generator::TerrainGenerator;
 use crate::template::transform::{mirror_state, rotate_state};
 use crate::template::{BoundingBox, Mirror, Rotation};
@@ -616,7 +616,7 @@ pub trait StructurePiece: Any + Send + Sync + fmt::Debug {
         let state = with_facing(ids::DISPENSER.default_state(), facing);
         self.place_block(level, state, x, y, z, chunk_bb);
         if matches!(
-            block_entity_type(level.block(pos)),
+            level.block_entity_id(pos),
             Some("minecraft:dispenser" | "minecraft:dropper")
         ) {
             set_loot_table(level, pos, loot_table, random.next_long());
@@ -732,7 +732,7 @@ pub fn create_chest_at(
     let state = state.unwrap_or_else(|| reorient(level, pos, ids::CHEST.default_state()));
     level.set_block(pos, state, 2);
     if matches!(
-        block_entity_type(level.block(pos)),
+        level.block_entity_id(pos),
         Some("minecraft:chest" | "minecraft:trapped_chest")
     ) {
         set_loot_table(level, pos, loot_table, random.next_long());

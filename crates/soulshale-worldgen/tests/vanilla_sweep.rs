@@ -612,7 +612,7 @@ fn details_diff(
     starts_diff(&ours, expected, out);
     references_diff(&references, expected, out);
     // Block entities.
-    block_entities_diff(chunk, expected, out);
+    block_entities_diff(chunk, state, expected, out);
 }
 
 /// Our starts (as JSON) and structure references of a chunk, by structure name.
@@ -753,7 +753,12 @@ fn references_diff(
 }
 
 /// Differences in block entities (type and NBT).
-fn block_entities_diff(chunk: &slots::ProtoChunk, expected: &Value, out: &mut Vec<String>) {
+fn block_entities_diff(
+    chunk: &slots::ProtoChunk,
+    proto: Option<&ProtoChunk>,
+    expected: &Value,
+    out: &mut Vec<String>,
+) {
     let mut expected_be: HashMap<BlockPos, &Value> = expected["block_entities"]
         .as_array()
         .into_iter()
@@ -773,6 +778,28 @@ fn block_entities_diff(chunk: &slots::ProtoChunk, expected: &Value, out: &mut Ve
             }
         })
         .collect();
+    let block_type = |pos: BlockPos| {
+        let state = chunk
+            .chunk
+            .block(
+                (pos.x & 15).cast_unsigned(),
+                pos.y,
+                (pos.z & 15).cast_unsigned(),
+            )
+            .map_or(BlockState::AIR, BlockState);
+        block_entity_type(state)
+    };
+    // WorldSweep records the features stage. LevelChunk rejects incompatible entities
+    // on promotion, so compare those from the proto chunk and require them to stay out
+    // of the runtime list (a second entry at the same position fails below).
+    if let Some(proto) = proto {
+        for (&pos, tag) in proto.block_entities() {
+            let id = tag.get("id").and_then(Tag::as_str);
+            if id != Some("DUMMY") && id != block_type(pos) {
+                actual.push((pos, tag.clone()));
+            }
+        }
+    }
     actual.sort_by_key(|(p, _)| (p.y, p.z, p.x));
     for (pos, tag) in &actual {
         let at = format!("block entity at {} {} {}", pos.x, pos.y, pos.z);
@@ -784,15 +811,7 @@ fn block_entities_diff(chunk: &slots::ProtoChunk, expected: &Value, out: &mut Ve
         let mut expected_id = e[3].as_str().unwrap_or_default();
         if expected_id == "DUMMY" {
             // A placeholder: a new block entity of the block's type once the chunk is live.
-            let state = chunk
-                .chunk
-                .block(
-                    (pos.x & 15).cast_unsigned(),
-                    pos.y,
-                    (pos.z & 15).cast_unsigned(),
-                )
-                .map_or(BlockState::AIR, BlockState);
-            expected_id = block_entity_type(state).unwrap_or("DUMMY");
+            expected_id = block_type(*pos).unwrap_or("DUMMY");
         }
         if id != expected_id {
             out.push(format!("{at}: type {id}, expected {expected_id}"));

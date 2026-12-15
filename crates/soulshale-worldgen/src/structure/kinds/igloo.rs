@@ -12,7 +12,6 @@ use soulshale_data::block::{BlockState, ids};
 use soulshale_nbt::Compound;
 
 use crate::Error;
-use crate::feature::region::block_entity_type;
 use crate::structure::piece::{PieceContext, set_loot_table};
 use crate::structure::structure::on_top_of_chunk_center;
 use crate::structure::{
@@ -213,7 +212,7 @@ impl StructurePiece for IglooPiece {
                     ctx.level.set_block_and_update(pos, BlockState::AIR);
                     let below = pos.relative(Direction::Down);
                     if matches!(
-                        block_entity_type(ctx.level.block(below)),
+                        ctx.level.block_entity_id(below),
                         Some("minecraft:chest" | "minecraft:trapped_chest")
                     ) {
                         let seed = ctx.random.next_long();
