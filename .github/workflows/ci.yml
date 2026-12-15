@@ -201,7 +201,19 @@ jobs:
       - name: Tools present
         run: bash scripts/ci-tools.sh cargo-clippy
       # Clippy with the clean-code rules: no warning (#502).
-      - run: cargo xtask lints
+      - run: |
+          log=$(mktemp)
+          set +e
+          cargo xtask lints >"$log" 2>&1
+          rc=$?
+          set -e
+          cat "$log"
+          if [ "$rc" -ne 0 ]; then
+            msg=$(grep -Ev '^[[:space:]]*(Checking|Compiling|Downloading|Downloaded|Fresh|Locking|Blocking|Finished)' "$log" | tail -n 80 | python3 -c 'import sys,re; s=re.sub(r"\x1b\[[0-9;]*m","",sys.stdin.read())[-3500:]; print(s.replace("%","%25").replace("\r","%0D").replace("\n","%0A"))')
+            echo "::error::$msg"
+          fi
+          rm -f "$log"
+          exit "$rc"
 
   # The tests run in parallel jobs: the world generation goldens and the game and world crates
   # (menu fuzz and chunk level tests) in two parts each, the test harness (parity scenarios) in
