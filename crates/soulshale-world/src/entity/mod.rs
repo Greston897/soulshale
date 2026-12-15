@@ -584,8 +584,16 @@ impl EntityMut<'_> {
     pub fn set_pos(&mut self, pos: Vec3) {
         let row = self.row;
         let core = &mut self.store.core;
-        core.pos[row] = pos;
+        let prev = core.pos[row];
         let aabb = core.dims[row].bounding_box(pos);
+        if prev.x.to_bits() == pos.x.to_bits()
+            && prev.y.to_bits() == pos.y.to_bits()
+            && prev.z.to_bits() == pos.z.to_bits()
+            && core.aabb[row] == aabb
+        {
+            return;
+        }
+        core.pos[row] = pos;
         core.aabb[row] = aabb;
         let section = section_of(pos);
         let old = core.section[row];

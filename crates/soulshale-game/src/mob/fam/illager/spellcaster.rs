@@ -66,7 +66,9 @@ pub fn register_goals(m: &mut MobData) {
     if evoker {
         g.add(
             2,
-            MobGoal::Common(CommonGoal::avoid(common::any_player, 8.0, 0.6, 1.0)),
+            MobGoal::Common(
+                CommonGoal::avoid(common::any_player, 8.0, 0.6, 1.0).of_kinds(&common::PLAYERS),
+            ),
         );
         g.add(3, super::avoid_creaking(0.6, 1.0));
         g.add(4, use_spell(spell::SUMMON_VEX));

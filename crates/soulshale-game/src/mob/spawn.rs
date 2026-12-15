@@ -435,6 +435,36 @@ impl LocalCaps {
         mob_chunks: &FxHashMap<ChunkPos, [i32; 7]>,
         caps: [i32; 7],
     ) -> LocalCaps {
+        let mut local = LocalCaps {
+            counts: vec![[0; 7]; nearby.slot_count()],
+            below: [0; 7],
+            caps,
+        };
+        if mob_chunks.is_empty() || nearby.len() <= 8 {
+            for (slot, pos, home) in nearby.players() {
+                let mut total = [0; 7];
+                if !mob_chunks.is_empty() {
+                    let range = nearby.spawn_range(slot);
+                    for (&chunk, &n) in mob_chunks {
+                        if (home.x - RADIUS..=home.x + RADIUS).contains(&chunk.x)
+                            && (home.z - RADIUS..=home.z + RADIUS).contains(&chunk.z)
+                            && chunk_center_distance_sqr(chunk, pos) < range
+                        {
+                            for (t, v) in total.iter_mut().zip(n) {
+                                *t += v;
+                            }
+                        }
+                    }
+                }
+                local.counts[slot as usize] = total;
+                for c in Category::ALL {
+                    if total[c.index()] < caps[c.index()] {
+                        local.below[c.index()] += 1;
+                    }
+                }
+            }
+            return local;
+        }
         let mut rows: FxHashMap<i32, Vec<ChunkCounts>> = FxHashMap::default();
         for (&chunk, &n) in mob_chunks {
             rows.entry(chunk.z).or_default().push((chunk.x, n));
@@ -451,11 +481,6 @@ impl LocalCaps {
                 }
             }
         }
-        let mut local = LocalCaps {
-            counts: vec![[0; 7]; nearby.slot_count()],
-            below: [0; 7],
-            caps,
-        };
         for (slot, pos, home) in nearby.players() {
             let mut total = [0; 7];
             let first = rows.partition_point(|r| r.0 < home.z - RADIUS);
@@ -577,6 +602,8 @@ pub struct Spawner {
     reach_memo: reach::ReachMemo,
     /// The categories out of reach of each of `chunks` (bit [`Category::index`]).
     out_of_reach: Vec<u8>,
+    /// Reusable shuffle buffer for `natural::collect_spawning_chunks`.
+    spawning: Vec<(ChunkPos, u8)>,
 }
 
 /// `canSpawnEntitiesInChunk` (ticking and inside the world border) of the chunks around the

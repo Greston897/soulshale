@@ -50,6 +50,22 @@ pub static CATS: KindSet = KindSet::of(&[ids::CAT]);
 pub static ARMADILLOS: KindSet = KindSet::of(&[ids::ARMADILLO]);
 /// `Endermite`.
 pub static ENDERMITES: KindSet = KindSet::of(&[ids::ENDERMITE]);
+/// `Player`.
+pub static PLAYERS: KindSet = KindSet::of(&[ids::PLAYER]);
+
+/// Every `Enemy` ([`Kind::is_monster`]).
+pub fn enemies() -> &'static KindSet {
+    static SET: std::sync::OnceLock<KindSet> = std::sync::OnceLock::new();
+    SET.get_or_init(|| {
+        let mut kinds = Vec::new();
+        for &kind in Kind::ALL {
+            if kind.is_monster() {
+                kinds.push(kind.type_id());
+            }
+        }
+        KindSet::of(&kinds)
+    })
+}
 
 /// A shared goal with its state.
 #[derive(Clone, Copy, Debug)]
@@ -323,8 +339,9 @@ pub fn find_nearest(
     let at = Vec3::new(p.x, t.eye_y(), p.z);
     let mut candidates = std::mem::take(&mut t.cx.ids);
     candidates.clear();
+    let players = players_only || matches!(kinds, Some(k) if *k == PLAYERS);
     match kinds {
-        Some(kinds) if !players_only => {
+        Some(kinds) if !players => {
             t.ents
                 .store
                 .for_each_of_kinds_in(&area, kinds, |id| candidates.push(id));
@@ -332,7 +349,7 @@ pub fn find_nearest(
         _ => t
             .ents
             .store
-            .for_each_in(&area, players_only, |id| candidates.push(id)),
+            .for_each_in(&area, players, |id| candidates.push(id)),
     }
     let mut best: Option<(EntityId, f64)> = None;
     for &id in &candidates {
@@ -600,7 +617,11 @@ pub fn can_use(t: &mut Tick<'_, '_>, g: &mut CommonGoal) -> bool {
             let p = t.pos();
             let mut candidates = std::mem::take(&mut t.cx.ids);
             candidates.clear();
-            match kinds {
+            match *kinds {
+                Some(kinds) if *kinds == PLAYERS => t
+                    .ents
+                    .store
+                    .for_each_in(&area, true, |id| candidates.push(id)),
                 Some(kinds) => {
                     t.ents
                         .store

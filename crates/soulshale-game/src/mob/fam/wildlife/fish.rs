@@ -84,7 +84,10 @@ pub(crate) fn register_goals(m: &mut MobData) {
     g.add(0, MobGoal::panic(1.25));
     g.add(
         2,
-        MobGoal::Common(CommonGoal::avoid(non_spectator_player, 8.0, 1.6, 1.4)),
+        MobGoal::Common(
+            CommonGoal::avoid(non_spectator_player, 8.0, 1.6, 1.4)
+                .of_kinds(&crate::mob::common::PLAYERS),
+        ),
     );
     g.add(
         4,

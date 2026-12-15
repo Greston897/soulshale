@@ -83,21 +83,21 @@ pub fn register_goals(m: &mut MobData) {
     let monsters: TargetFilter = crate::mob::common::enemy;
     g.add(
         4,
-        fam(FamGoal::Rabbit(Goal::Avoid(CommonGoal::avoid(
-            players, 8.0, 2.2, 2.2,
-        )))),
+        fam(FamGoal::Rabbit(Goal::Avoid(
+            CommonGoal::avoid(players, 8.0, 2.2, 2.2).of_kinds(&crate::mob::common::PLAYERS),
+        ))),
     );
     g.add(
         4,
-        fam(FamGoal::Rabbit(Goal::Avoid(CommonGoal::avoid(
-            wolves, 10.0, 2.2, 2.2,
-        )))),
+        fam(FamGoal::Rabbit(Goal::Avoid(
+            CommonGoal::avoid(wolves, 10.0, 2.2, 2.2).of_kinds(&crate::mob::common::WOLVES),
+        ))),
     );
     g.add(
         4,
-        fam(FamGoal::Rabbit(Goal::Avoid(CommonGoal::avoid(
-            monsters, 4.0, 2.2, 2.2,
-        )))),
+        fam(FamGoal::Rabbit(Goal::Avoid(
+            CommonGoal::avoid(monsters, 4.0, 2.2, 2.2).of_kinds(crate::mob::common::enemies()),
+        ))),
     );
     g.add(
         5,
@@ -364,11 +364,11 @@ pub fn spawn_rules(level: &Level, pos: BlockPos, reason: SpawnReason) -> bool {
 /// `RaidGardenGoal.isValidTarget`: farmland under ripe carrots.
 fn raid_target(t: &Tick<'_, '_>, pos: BlockPos) -> bool {
     let below = t.level.block(pos);
-    if below.block().name() != "minecraft:farmland" {
+    if below.block() != soulshale_data::block::ids::FARMLAND {
         return false;
     }
     let crop = t.level.block(BlockPos::new(pos.x, pos.y + 1, pos.z));
-    crop.block().name() == "minecraft:carrots" && crop.value("age") == Some("7")
+    crop.block() == soulshale_data::block::ids::CARROTS && crop.value("age") == Some("7")
 }
 
 pub fn can_use(t: &mut Tick<'_, '_>, g: &mut Goal) -> bool {

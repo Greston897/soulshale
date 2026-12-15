@@ -107,6 +107,8 @@ pub(crate) struct WorldMobs {
     activation: soulshale_game::mob::activation::Activation,
     /// The players of the tick that activate mobs, reused.
     activation_players: Vec<(EntityId, Vec3)>,
+    /// The live players of the tick's natural spawn round, reused.
+    spawn_players: Vec<(EntityId, Vec3)>,
     /// The entities the ticking lightning bolt strikes.
     bolt_hits: Vec<EntityId>,
     /// The custom spawners of the overworld (`ServerLevel.customSpawners`).
@@ -181,6 +183,7 @@ impl WorldMobs {
             env_memo: None,
             activation: soulshale_game::mob::activation::Activation::default(),
             activation_players: Vec::new(),
+            spawn_players: Vec::new(),
             bolt_hits: Vec::new(),
             phantoms: soulshale_game::mob::fam::undead::phantom::PhantomSpawner::default(),
             patrols: soulshale_game::mob::fam::illager::patrol::PatrolSpawner::default(),
@@ -197,6 +200,13 @@ impl WorldMobs {
     /// Takes the entity times of the last profile.
     pub(crate) fn take_entity_profile(&mut self) -> Option<crate::profiler::EntityProfile> {
         self.entity_profile.take()
+    }
+
+    /// Whether no generated chunks, queued dragon events or active dragon fight need a tick.
+    pub(crate) fn is_idle(&self) -> bool {
+        self.generated.is_empty()
+            && self.cx.dragon_events.is_empty()
+            && self.fight.as_ref().is_none_or(DragonFight::is_idle)
     }
 
     /// Loads the dimension's raids from their saved data (`Raids.TYPE`).
@@ -588,7 +598,9 @@ impl WorldMobs {
             }
             self.generated = waiting;
         }
-        let mut players: Vec<(EntityId, Vec3)> = live_players(&level.entities).collect();
+        let mut players = std::mem::take(&mut self.spawn_players);
+        players.clear();
+        players.extend(live_players(&level.entities));
         // `performance.spawning.fast-player-speed`: fast players make no chunks spawn.
         self.speeds.retain_slow(&mut players);
         let input = SpawnInput {
@@ -610,6 +622,7 @@ impl WorldMobs {
             }
             None => spawn::tick(level, &table, &mut self.spawner, &input, phases),
         }
+        self.spawn_players = players;
     }
 
     /// `tickChunks` after the random ticks: the custom spawners of the overworld, only with
@@ -892,11 +905,11 @@ impl WorldMobs {
         self.ride_walk = walk;
         let mut profile = run.profile;
         self.cx.ai_throttled = false;
-        self.run_paths(level, survival, path_threads);
         if let Some(profile) = &mut profile {
             profile.finish();
         }
         self.entity_profile = profile;
+        self.run_paths(level, survival, path_threads);
         boss::wither::sweep_boss_bars(&mut self.cx, &ents, &mut survival.effects);
         entity_tick::tick_leashes(
             level, &mut ents, survival, global, dimension, &rules, &hooks,

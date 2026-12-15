@@ -96,8 +96,8 @@ enum ServerMsg {
     Stop,
     /// A task for a world owned by the server thread (sequential mode).
     WorldTask(WorldId, WorldTask),
-    /// A world thread finished its tick (parallel mode).
-    WorldTicked(WorldId, Vec<(WorldId, WorldTask)>),
+    /// A world thread finished its tick (parallel mode), with whether the world is idle.
+    WorldTicked(WorldId, Vec<(WorldId, WorldTask)>, bool),
     /// A world thread panicked.
     WorldCrashed(WorldId),
     /// A login or a finished configuration waits in the network's arrivals: decided and
@@ -108,7 +108,7 @@ enum ServerMsg {
 #[derive(Clone)]
 enum Route {
     Server,
-    World(Sender<WorldMsg>),
+    World(WorldSender),
 }
 
 /// How tasks reach each world, by world index; `None` for unloaded worlds.
@@ -958,21 +958,37 @@ impl Server {
                 }
             }
             Worlds::Parallel(threads) => {
-                for thread in threads.iter().flatten() {
-                    let _ = thread.sender.send(WorldMsg::Tick {
+                let mut allow_skip: Option<bool> = None;
+                let mut remaining = 0;
+                for thread in threads.iter_mut().flatten() {
+                    if let Some(seq) = thread.idle_at
+                        && thread.sender.activity() == seq
+                        && *allow_skip.get_or_insert_with(|| {
+                            !self.global.diagnostics.session.is_on()
+                                && self.global.plugin.plugins.is_empty()
+                        })
+                    {
+                        continue;
+                    }
+                    thread.idle_at = None;
+                    thread.pending_seq = thread.sender.send_tick(WorldMsg::Tick {
                         tick,
                         packet_time,
                         runs_normally,
                         deadline,
                     });
+                    remaining += 1;
                 }
-                let mut remaining = threads.iter().flatten().count();
+                let mut idling = Vec::new();
                 while remaining > 0 {
                     let Ok(msg) = self.receiver.recv() else {
                         break;
                     };
                     match msg {
-                        ServerMsg::WorldTicked(id, outbox) => {
+                        ServerMsg::WorldTicked(id, outbox, idle) => {
+                            if idle {
+                                idling.push(id);
+                            }
                             if let Some(slot) = outboxes.get_mut(id.index()) {
                                 *slot = outbox;
                             }
@@ -983,6 +999,17 @@ impl Server {
                             remaining -= 1;
                         }
                         other => self.global_queue.push_back(other),
+                    }
+                }
+                if !idling.is_empty()
+                    && let Worlds::Parallel(threads) = &mut self.worlds
+                {
+                    for id in idling {
+                        if let Some(Some(thread)) = threads.get_mut(id.index())
+                            && thread.pending_seq.is_multiple_of(2)
+                        {
+                            thread.idle_at = Some(thread.pending_seq);
+                        }
                     }
                 }
             }
@@ -1154,7 +1181,7 @@ impl Server {
             ServerMsg::Console(_) | ServerMsg::Global(_) => self.global_queue.push_back(msg),
             ServerMsg::WorldTask(id, task) => self.run_in_world(id, task),
             ServerMsg::WorldCrashed(id) => self.world_crashed(id),
-            ServerMsg::WorldTicked(id, _) => {
+            ServerMsg::WorldTicked(id, _, _) => {
                 log::warn!("Unexpected tick completion of world {}", id.0);
             }
             ServerMsg::Arrivals => self.accept_joins(),
@@ -1432,7 +1459,7 @@ mod world_prep;
 mod world_thread;
 pub use start_error::StartError;
 use world_prep::{NewSpawn, WorldPrep};
-use world_thread::{WorldThread, spawn_world_thread};
+use world_thread::{WorldSender, WorldThread, spawn_world_thread};
 
 #[cfg(test)]
 #[path = "server/extra_worlds_tests.rs"]

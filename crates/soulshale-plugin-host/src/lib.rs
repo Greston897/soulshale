@@ -922,6 +922,15 @@ impl PluginHost {
             .collect()
     }
 
+    /// Whether no plugins are currently loaded (native plugins).
+    pub fn is_empty(&self) -> bool {
+        self.inner
+            .plugins
+            .read()
+            .unwrap_or_else(PoisonError::into_inner)
+            .is_empty()
+    }
+
     /// Ids of the enabled plugins that keep a server awake (`performance.sleep`): all but the
     /// ones whose `plugin.toml` says `sleep-safe = true`.
     pub fn plugins_keeping_awake(&self) -> Vec<String> {

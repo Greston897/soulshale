@@ -36,6 +36,22 @@ impl Level {
         self.entities.game_time = game_time;
     }
 
+    /// Whether the level has no pending block events, entity loads, explosions, raids or dragon
+    /// events waiting for a tick.
+    pub fn is_idle(&self) -> bool {
+        self.block_events.is_empty()
+            && self.pending_entity_loads.is_empty()
+            && self.entity_loads_next_tick.is_empty()
+            && self.pushed_up_players.is_empty()
+            && self.tracking_effects.is_empty()
+            && self.pending_blast.is_none()
+            && self.custom_explosion.is_none()
+            && self.entities.raids.raids.is_empty()
+            && !self.entities.raids.dirty
+            && !self.output.try_dragon_respawn
+            && self.output.dragon_events.is_empty()
+    }
+
     /// `blockTicks.tick(...)` and `fluidTicks.tick(...)`: the scheduled ticks due now, block
     /// ticks first.
     pub fn run_scheduled_ticks(&mut self) {
@@ -139,10 +155,12 @@ impl Level {
     pub(super) fn tick_listed_chunks(&mut self, scratch: &[ChunkPos]) {
         let speed = self.settings.random_tick_speed;
         for (i, &chunk) in scratch.iter().enumerate() {
-            // The chunks ahead start loading into the cache while this one ticks.
-            for (ahead, stage) in [(4, 0), (3, 1), (2, 2)] {
-                if let Some(&next) = scratch.get(i + ahead) {
-                    self.chunks.prefetch(next, stage);
+            if speed > 0 {
+                // The chunks ahead start loading into the cache while this one ticks.
+                for (ahead, stage) in [(4, 0), (3, 1), (2, 2)] {
+                    if let Some(&next) = scratch.get(i + ahead) {
+                        self.chunks.prefetch(next, stage);
+                    }
                 }
             }
             self.tick_chunk(chunk, speed, scratch.get(i + 1).copied());
@@ -157,15 +175,20 @@ impl Level {
             self.chunks.random_ticking_chunks(out);
             return;
         }
-        let mut candidates = Vec::new();
-        self.chunks.random_ticking_candidates(&mut candidates);
-        out.extend(phases.map(&candidates, PHASE_PART, |part, out| {
-            out.extend(
+        self.chunks.random_ticking_candidates(out);
+        if out.len() <= PHASE_PART {
+            out.retain(|&c| self.chunks.is_random_ticking(c));
+            return;
+        }
+        let filtered = phases.map(out, PHASE_PART, |part, dst| {
+            dst.extend(
                 part.iter()
                     .copied()
                     .filter(|&c| self.chunks.is_random_ticking(c)),
             );
-        }));
+        });
+        out.clear();
+        out.extend(filtered);
     }
 
     /// `ServerLevel.tickChunk`: precipitation checks and `randomTickSpeed` random ticks per
@@ -183,14 +206,12 @@ impl Level {
         if speed <= 0 {
             return;
         }
-        if let Some(next) = next {
-            self.prefetch_picks(chunk, next, speed);
-        }
+        let mut upcoming = next;
         let min_section = self.min_y >> 4;
         // The section being ticked and the picks it has left. The next randomly ticking
         // section is found when the loop gets there (ticks of lower sections may change it);
         // each pick reads the section in place (`section.getBlockState`) until one ticks, and
-        // the chunk is looked up again after a tick, which may change it.
+        // the chunk is looked up again only after a tick, which may change it.
         let mut next = 0;
         let mut index = 0;
         let mut left = 0;
@@ -205,27 +226,38 @@ impl Level {
                 }
                 break;
             };
-            let sections = c.chunk.sections();
-            if left == 0 {
-                let Some(found) = c.chunk.next_randomly_ticking(next) else {
-                    break;
-                };
-                index = found;
-                next = index + 1;
-                left = speed;
+            if let Some(after) = upcoming.take()
+                && speed <= MAX_PREFETCH_SPEED
+                && let Some(there) = self.chunks.chunk(after)
+            {
+                Self::prefetch_picks(c, there, speed, *rand_value);
             }
-            let section = &sections[index];
-            let min_y = (min_section + index as i32) * 16;
-            while left > 0 {
-                left -= 1;
-                let pos = random_pos(rand_value, min_x, min_y, min_z, 15);
-                let state = BlockState(section.block(
-                    (pos.x & 15) as u32,
-                    (pos.y & 15) as u32,
-                    (pos.z & 15) as u32,
-                ));
-                if state.random_ticks() || state.fluid_state().info().random_ticks {
-                    hit = Some((pos, state));
+            let sections = c.chunk.sections();
+            loop {
+                if left == 0 {
+                    let Some(found) = c.chunk.next_randomly_ticking(next) else {
+                        return;
+                    };
+                    index = found;
+                    next = index + 1;
+                    left = speed;
+                }
+                let section = &sections[index];
+                let min_y = (min_section + index as i32) * 16;
+                while left > 0 {
+                    left -= 1;
+                    let pos = random_pos(rand_value, min_x, min_y, min_z, 15);
+                    let state = BlockState(section.block(
+                        (pos.x & 15) as u32,
+                        (pos.y & 15) as u32,
+                        (pos.z & 15) as u32,
+                    ));
+                    if state.random_ticks() || state.fluid_state().info().random_ticks {
+                        hit = Some((pos, state));
+                        break;
+                    }
+                }
+                if hit.is_some() {
                     break;
                 }
             }
@@ -235,18 +267,16 @@ impl Level {
         }
     }
 
-    /// Prefetch hint for the random ticks of `next` after `chunk`: the blocks they pick if the
-    /// randomly ticking sections of both stay as they are and `next` draws no precipitation
+    /// Prefetch hint for the random ticks of `there` after `here`: the blocks they pick if the
+    /// randomly ticking sections of both stay as they are and `there` draws no precipitation
     /// position, or one (each section's picks plus one). Only reads; a wrong guess only costs
     /// the cache lines.
-    fn prefetch_picks(&self, chunk: ChunkPos, next: ChunkPos, speed: i32) {
-        if speed > MAX_PREFETCH_SPEED {
-            return;
-        }
-        let (Some(here), Some(there)) = (self.chunks.chunk(chunk), self.chunks.chunk(next)) else {
-            return;
-        };
-        let mut value = self.rand_value;
+    fn prefetch_picks(
+        here: &soulshale_chunk::ProtoChunk,
+        there: &soulshale_chunk::ProtoChunk,
+        speed: i32,
+        mut value: i32,
+    ) {
         let mut index = 0;
         while let Some(found) = here.chunk.next_randomly_ticking(index) {
             for _ in 0..speed {

@@ -4,6 +4,8 @@
 use soulshale_platform::thread::mailbox::{self, Receiver, Sender};
 use std::panic::{self, AssertUnwindSafe};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::mpsc::SendError;
 use std::thread::JoinHandle;
 
 use super::{ServerMsg, StartError, crash, lent};
@@ -33,8 +35,48 @@ pub(super) enum WorldMsg {
     },
 }
 
+/// Sender to a world thread that records non-tick activity so the server can skip ticking an
+/// idle world without racing against incoming tasks or wakers.
+#[derive(Clone)]
+pub(super) struct WorldSender {
+    tx: Sender<WorldMsg>,
+    /// Incremented before and after every non-tick send; even when no wake is in flight.
+    activity: Arc<AtomicU64>,
+}
+
+impl WorldSender {
+    fn new(tx: Sender<WorldMsg>) -> WorldSender {
+        WorldSender {
+            tx,
+            activity: Arc::new(AtomicU64::new(0)),
+        }
+    }
+
+    pub(super) fn send(&self, msg: WorldMsg) -> Result<(), SendError<WorldMsg>> {
+        self.activity.fetch_add(1, Ordering::SeqCst);
+        let result = self.tx.send(msg);
+        self.activity.fetch_add(1, Ordering::SeqCst);
+        result
+    }
+
+    pub(super) fn send_tick(&self, msg: WorldMsg) -> u64 {
+        let seq = self.activity.load(Ordering::SeqCst);
+        let _ = self.tx.send(msg);
+        seq
+    }
+
+    pub(super) fn activity(&self) -> u64 {
+        self.activity.load(Ordering::SeqCst)
+    }
+}
+
 pub(super) struct WorldThread {
-    pub(super) sender: Sender<WorldMsg>,
+    pub(super) sender: WorldSender,
+    /// When `Some(seq)`, the world finished its last tick idle and `seq` was `sender`'s
+    /// activity counter when that tick was dispatched.
+    pub(super) idle_at: Option<u64>,
+    /// `sender`'s activity counter when the in-flight tick was dispatched.
+    pub(super) pending_seq: u64,
     /// Ends with an error when the world could not be saved after a crash.
     pub(super) handle: JoinHandle<()>,
 }
@@ -47,7 +89,8 @@ pub(super) fn spawn_world_thread(
     server: Sender<ServerMsg>,
     heartbeat: Arc<Heartbeat>,
 ) -> Result<WorldThread, StartError> {
-    let (sender, receiver) = mailbox::channel::<WorldMsg>();
+    let (raw_sender, receiver) = mailbox::channel::<WorldMsg>();
+    let sender = WorldSender::new(raw_sender);
     let wake = sender.clone();
     world.set_chunk_waker(Arc::new(move || {
         let _ = wake.send(WorldMsg::Task(Box::new(ServerWorld::pump_chunks)));
@@ -98,7 +141,12 @@ pub(super) fn spawn_world_thread(
         .scheduler()
         .spawn_thread(name, Box::new(body))
         .map_err(|e| StartError::Io(format!("cannot start a world thread: {e}")))?;
-    Ok(WorldThread { sender, handle })
+    Ok(WorldThread {
+        sender,
+        idle_at: None,
+        pending_seq: 0,
+        handle,
+    })
 }
 
 /// The loop of a world thread: ticks on command and runs the world's tasks in between. Ends
@@ -142,7 +190,7 @@ fn world_loop(
                     &mut outbox,
                 );
                 world.tick(&mut ctx);
-                let _ = server.send(ServerMsg::WorldTicked(world.id(), outbox));
+                let _ = server.send(ServerMsg::WorldTicked(world.id(), outbox, world.is_idle()));
             }
             WorldMsg::Task(task) => task(world),
             WorldMsg::Lend(reply) => {
@@ -175,7 +223,7 @@ fn crashed_loop(
         match msg {
             // The server may have sent the tick before it saw the crash: it waits for an answer.
             WorldMsg::Tick { .. } => {
-                let _ = server.send(ServerMsg::WorldTicked(world.id(), Vec::new()));
+                let _ = server.send(ServerMsg::WorldTicked(world.id(), Vec::new(), false));
             }
             // A dropped reply tells the server the world is not lent.
             WorldMsg::Task(_) | WorldMsg::Lend(_) => {}

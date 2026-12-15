@@ -245,7 +245,13 @@ pub fn register_goals(m: &mut MobData) {
     } else {
         Cond::NotTrusting
     };
-    g.add(4, guard(cond, CommonGoal::avoid(players, 16.0, 0.8, 1.33)));
+    g.add(
+        4,
+        guard(
+            cond,
+            CommonGoal::avoid(players, 16.0, 0.8, 1.33).of_kinds(&crate::mob::common::PLAYERS),
+        ),
+    );
     let tg = &mut m.targets;
     let turtles: TargetFilter = crate::mob::common::baby_turtle_on_land;
     if cat {

@@ -224,15 +224,15 @@ pub fn register_goals(m: &mut MobData) {
     let monsters: TargetFilter = crate::mob::common::enemy;
     g.add(
         6,
-        fam(FamGoal::Panda(Goal::Avoid(CommonGoal::avoid(
-            players, 8.0, 2.0, 2.0,
-        )))),
+        fam(FamGoal::Panda(Goal::Avoid(
+            CommonGoal::avoid(players, 8.0, 2.0, 2.0).of_kinds(&crate::mob::common::PLAYERS),
+        ))),
     );
     g.add(
         6,
-        fam(FamGoal::Panda(Goal::Avoid(CommonGoal::avoid(
-            monsters, 4.0, 2.0, 2.0,
-        )))),
+        fam(FamGoal::Panda(Goal::Avoid(
+            CommonGoal::avoid(monsters, 4.0, 2.0, 2.0).of_kinds(crate::mob::common::enemies()),
+        ))),
     );
     g.add(7, fam(FamGoal::Panda(Goal::Sit { cooldown: 0 })));
     g.add(8, fam(FamGoal::Panda(Goal::LieOnBack { cooldown: 0 })));

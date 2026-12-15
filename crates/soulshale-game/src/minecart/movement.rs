@@ -12,7 +12,8 @@
 use soulshale_base::math::{atan2, cos, floor, sin, wrap_degrees_f};
 use soulshale_base::{Aabb, BlockPos, Vec3};
 use soulshale_data::block::{BlockState, ids as block_ids};
-use soulshale_world::entity::{EntityFlags, EntityId, Rotation};
+use soulshale_data::entity::ids as entity_ids;
+use soulshale_world::entity::{EntityFlags, EntityId, KindSet, Rotation};
 use soulshale_worldgen::behaviour::StateExt;
 
 use super::{MinecartData, MinecartKind};
@@ -990,16 +991,21 @@ pub(super) fn apply_effects_along(c: &mut Cart<'_, '_>, movements: &[Movement]) 
     };
     let dims = e.dims();
     let (id, actions) = (c.id, &mut c.cx.actions);
-    crate::block::plate::for_each_inside(c.level, dims, movements, |pos| {
-        actions.push(WorldAction::EntityInside(pos, id));
-    });
+    // A single stationary box visits each cell once, so block and fluid/column checks share one walk.
+    let merge = matches!(movements, [m] if m.from == m.to && m.original.is_none());
+    if !merge {
+        crate::block::plate::for_each_inside(c.level, dims, movements, |pos| {
+            actions.push(WorldAction::EntityInside(pos, id));
+        });
+    }
     // `BubbleColumnBlock.entityInside` (precise cells): the drag, the particles at the top,
     // the fall distance reset inside the column.
     let mut columns = [None; 4];
     let mut count = 0;
     let mut water_visited = false;
     {
-        let view = c.level.view();
+        let level = c.level;
+        let view = level.view();
         let facts = c.env.facts;
         crate::survival::inside::Walker {
             blocks: &view,
@@ -1008,6 +1014,9 @@ pub(super) fn apply_effects_along(c: &mut Cart<'_, '_>, movements: &[Movement]) 
             fast_fall: false,
         }
         .walk(movements, |cell| {
+            if merge && cell.in_block && level.has_entity_inside(cell.state) {
+                actions.push(WorldAction::EntityInside(cell.pos, id));
+            }
             if cell.in_fluid && facts.is_water(cell.state.fluid_state()) {
                 water_visited = true;
             }
@@ -1045,6 +1054,16 @@ pub(super) fn apply_effects_along(c: &mut Cart<'_, '_>, movements: &[Movement]) 
     water_visited
 }
 
+static MINECARTS: KindSet = KindSet::of(&[
+    entity_ids::MINECART,
+    entity_ids::CHEST_MINECART,
+    entity_ids::HOPPER_MINECART,
+    entity_ids::FURNACE_MINECART,
+    entity_ids::TNT_MINECART,
+    entity_ids::COMMAND_BLOCK_MINECART,
+    entity_ids::SPAWNER_MINECART,
+]);
+
 /// `OldMinecartBehavior.pushAndPickupEntities`: a moving minecart picks up the mobs it meets;
 /// otherwise it pushes the minecarts around it.
 fn push_and_pickup_entities(c: &mut Cart<'_, '_>) {
@@ -1056,14 +1075,23 @@ fn push_and_pickup_entities(c: &mut Cart<'_, '_>) {
         .inflate(f64::from(0.2_f32), 0.0, f64::from(0.2_f32));
     let v = e.velocity();
     let id = c.id;
+    let fast_rideable = c.data().rideable() && v.x * v.x + v.z * v.z >= 0.01;
     let mut near = std::mem::take(&mut c.cx.ids);
     near.clear();
-    c.ents.store.for_each_in(&hitbox, false, |o| {
-        if o != id {
-            near.push(o);
-        }
-    });
-    if c.data().rideable() && v.x * v.x + v.z * v.z >= 0.01 {
+    if fast_rideable {
+        c.ents.store.for_each_in(&hitbox, false, |o| {
+            if o != id {
+                near.push(o);
+            }
+        });
+    } else {
+        c.ents.store.for_each_of_kinds_in(&hitbox, &MINECARTS, |o| {
+            if o != id {
+                near.push(o);
+            }
+        });
+    }
+    if fast_rideable {
         for &o in &near {
             if !pushable(&c.level.chunks, c.ents, o) {
                 continue;

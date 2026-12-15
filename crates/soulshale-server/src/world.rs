@@ -264,6 +264,41 @@ impl ServerWorld {
         (&mut self.level, &self.frame)
     }
 
+    /// Whether this non-overworld dimension is completely empty and has no pending work, so
+    /// its parallel thread can skip `WorldMsg::Tick` until a task or waker touches it.
+    pub(crate) fn is_idle(&self) -> bool {
+        self.id != WorldId(0)
+            && !self.profiling
+            && !self.survival.can_have_weather()
+            && (self.empty_ticks.is_none() || self.memory_released)
+            && !self.warm_spawn.0
+            && self.warm_spawn.1.is_none()
+            && !self.tickets_dirty
+            && self.pregen.is_none()
+            && self.level.entities.is_empty()
+            && self.level.chunks.loaded() == 0
+            && self.level.chunks.is_idle()
+            && self.level.chunks.has_no_tickets()
+            && self.level.block_entities.is_empty()
+            && self.level.forced.is_empty()
+            && self.level.border.lerp_time() == 0
+            && self.level.is_idle()
+            && self.mobs.is_idle()
+            && self.viewers.is_empty()
+            && self.moved_viewers.is_empty()
+            && self.waiting_players.is_empty()
+            && self.due_between.is_empty()
+            && self.player_tickets.is_empty()
+            && self.center_tickets.is_empty()
+            && self.spawn_waiting.is_empty()
+            && self.spawn_prepared.is_empty()
+            && self.arrivals.is_empty()
+            && self.entity_arrivals.is_empty()
+            && self.gateway_waits.is_empty()
+            && self.portal_tickets.is_empty()
+            && self.pearl_tickets.is_empty()
+    }
+
     /// Posts the game events of the players' moves (steps, swimming, landing) and those the
     /// survival logic produced.
     fn post_player_game_events(&mut self) {

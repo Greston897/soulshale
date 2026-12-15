@@ -1025,6 +1025,11 @@ impl Chunks {
             && self.visibility_changes.is_empty()
     }
 
+    /// Whether neither load nor generation tickets are currently held.
+    pub fn has_no_tickets(&self) -> bool {
+        self.tickets.is_empty() && self.generation_tickets.is_empty()
+    }
+
     /// The chunks whose ticket level asks for a full chunk that is not full yet
     /// (`ChunkLoadCounter.pendingChunks`); ticket changes count from the next [`Chunks::tick`].
     pub fn pending_full(&self) -> usize {

@@ -73,7 +73,12 @@ impl WorldMobs {
     ) {
         if !self.cx.paths.is_empty() {
             let view = level.view();
-            let (requests, lanes) = self.cx.paths.lanes(path_threads);
+            let threads = if self.cx.paths.len() >= MIN_PARALLEL_PATHS {
+                path_threads
+            } else {
+                1
+            };
+            let (requests, lanes) = self.cx.paths.lanes(threads);
             match &survival.compute {
                 Some(compute) => compute.parts(lanes, 1, |_, part| {
                     for lane in part {
@@ -86,6 +91,9 @@ impl WorldMobs {
         }
     }
 }
+
+/// Below this many queued path searches, running inline avoids waking the compute pool.
+const MIN_PARALLEL_PATHS: usize = 8;
 
 /// The leads of knots and loaded mobs, after the walk of the entity phase.
 #[inline]

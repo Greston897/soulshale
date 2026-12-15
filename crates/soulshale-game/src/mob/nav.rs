@@ -721,6 +721,11 @@ impl PathQueue {
         self.requests.is_empty()
     }
 
+    /// Number of searches waiting for the phase.
+    pub fn len(&self) -> usize {
+        self.requests.len()
+    }
+
     /// The queued searches and up to `threads` lanes to run them in.
     pub fn lanes(&mut self, threads: usize) -> (&[PathRequest], &mut [PathLane]) {
         let n = threads.clamp(1, self.requests.len().max(1));
@@ -740,12 +745,21 @@ impl PathQueue {
     pub fn deliver(&mut self) {
         let n = self.used.max(1);
         let lanes = n.min(self.lanes.len());
-        let mut results: Vec<_> = self.lanes[..lanes]
-            .iter_mut()
-            .map(|l| std::mem::take(&mut l.results).into_iter())
-            .collect();
+        let split = usize::from(n == 1 && lanes == 1);
+        let (first, rest) = self.lanes[..lanes].split_at_mut(split);
+        let mut one = first.first_mut().map(|l| l.results.drain(..));
+        let mut many: Vec<_> = if one.is_some() {
+            Vec::new()
+        } else {
+            rest.iter_mut().map(|l| l.results.drain(..)).collect()
+        };
         for (i, r) in self.requests.drain(..).enumerate() {
-            let Some((path, visited)) = results.get_mut(i % n).and_then(Iterator::next) else {
+            let next = if let Some(iter) = &mut one {
+                iter.next()
+            } else {
+                many.get_mut(i % n).and_then(Iterator::next)
+            };
+            let Some((path, visited)) = next else {
                 continue;
             };
             if let Some(reserved) = r.reserved {
