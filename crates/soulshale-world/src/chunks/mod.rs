@@ -90,12 +90,13 @@ use holders::Holders;
 pub use light_change::LightChange;
 use order::{NOT_URGENT, job_priority};
 pub use ready::ReadyChanges;
-pub use settings::{ChunkSettings, PlayerArea, SaveSettings};
+pub use settings::{ChunkSettings, PREGEN_GROUP_SIDE, PlayerArea, SaveSettings};
 use soulshale_platform::time::Duration;
 use std::fmt;
 use std::io;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
+pub use system::GroupStats;
 
 use soulshale_platform::thread::mailbox;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
@@ -152,6 +153,13 @@ pub trait Executor: Send + Sync {
     /// priority getting a core. `false` when there is none.
     fn help(&self) -> bool {
         false
+    }
+
+    /// How many jobs run at once (the workers): the chunk system bundles the generation steps
+    /// of an area into one job only while at least this many are queued or running, so no
+    /// worker waits for a bundle another one works through.
+    fn parallelism(&self) -> usize {
+        1
     }
 }
 
@@ -445,7 +453,11 @@ pub struct Chunks {
     holders: Holders,
     /// Levels of the tickets, up to [`MAX_TICKET_LEVEL`].
     levels: TicketLevels,
-    tickets: FxHashMap<TicketId, (ChunkPos, u8, TicketShape)>,
+    tickets: FxHashMap<TicketId, (ChunkPos, u8, TicketShape, tickets::Source)>,
+    /// Only the pregeneration tickets, including the steps their full chunks depend on.
+    /// This index never changes a chunk's level or keeps one loaded.
+    pregen: TicketLevels,
+    player_tickets: usize,
     /// The shape of the players' load tickets ([`ChunkSettings::player_area`] at the view
     /// distance).
     player_shape: TicketShape,
@@ -674,6 +686,8 @@ impl Chunks {
             holders: Holders::new(),
             levels: TicketLevels::with_max(MAX_TICKET_LEVEL),
             tickets: FxHashMap::default(),
+            pregen: TicketLevels::default(),
+            player_tickets: 0,
             player_shape: player_shape(&settings),
             generation: TicketLevels::default(),
             generation_tickets: FxHashMap::default(),
@@ -868,6 +882,13 @@ impl Chunks {
     /// (`/soulshale memory`).
     pub fn generator_jobs(&self) -> (usize, usize) {
         self.slots.generator.jobs_in_flight()
+    }
+
+    /// The generation steps that ran grouped so far (#1348, benchmarks).
+    pub fn group_stats(&self) -> GroupStats {
+        self.system
+            .as_ref()
+            .map_or_else(GroupStats::default, |s| s.groups.stats())
     }
 
     /// Heap bytes of the loaded chunks' block, light and heightmap data (`/soulshale

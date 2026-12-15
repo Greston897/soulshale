@@ -618,7 +618,8 @@ pub trait ChunkGenerator: Send + Sync {
     /// Runs the step to `status` for every target; all targets are at `status.parent()`, the
     /// scheduler sets their status afterwards. `neighbours` holds every chunk within the
     /// step's requirement radius at its required status, except the targets; targets are never
-    /// within each other's requirement radius.
+    /// within each other's requirement radius, unless the generator [takes
+    /// groups](Self::generates_groups).
     fn generate(
         &self,
         status: ChunkStatus,
@@ -657,6 +658,17 @@ pub trait ChunkGenerator: Send + Sync {
     /// disable mob generation; flat and debug worlds do not.
     fn spawns_original_mobs(&self) -> bool {
         true
+    }
+
+    /// Whether [`Self::generate`] takes a group of targets that lie within each other's
+    /// requirement and write radius (the chunks of one area that wait for the same step, one
+    /// job instead of one each). The targets are then generated in the given order, each one
+    /// seeing what the ones before it wrote. For a step that writes nothing outside its target
+    /// ([`ChunkStatus::write_radius`] 0), `neighbours` also holds the other targets as they were
+    /// before the step; for one that does, it holds none of them. Without it the scheduler
+    /// keeps every target's requirement radius free of other targets.
+    fn generates_groups(&self) -> bool {
+        false
     }
 
     /// Whether the steps call plugin code (a plugin's generator): the world's chunk work then

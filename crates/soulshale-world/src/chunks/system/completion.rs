@@ -41,6 +41,8 @@ pub(in crate::chunks) enum SystemDone {
         relight: Vec<(ChunkPos, Vec<BlockPos>)>,
         /// What went into the sections of finished chunks ([`finished`]).
         patches: Vec<finished::Patch>,
+        /// What the job counted against the job budget.
+        weight: usize,
     },
     /// A light step: the chunks with only the light it computed (no stored light), so light
     /// that changed while it ran does not come back.
@@ -50,8 +52,10 @@ pub(in crate::chunks) enum SystemDone {
     },
     /// A generation step that was not needed any more when it started: nothing changed.
     Skipped {
-        target: ChunkPos,
+        targets: Vec<ChunkPos>,
         written: Vec<ChunkPos>,
+        /// What the job counted against the job budget.
+        weight: usize,
     },
     /// A light update: the changed blocks per chunk, the chunks it read and the new light.
     Relit {
@@ -347,8 +351,10 @@ impl ChunkSystem {
                 written,
                 relight,
                 patches,
+                weight,
             } => {
-                self.in_flight -= 1;
+                self.in_flight -= weight;
+                self.step_jobs -= 1;
                 self.patch_finished(patches, port);
                 for mut target in targets {
                     target.status = status;
@@ -385,6 +391,7 @@ impl ChunkSystem {
                 neighbours,
             } => {
                 self.in_flight -= 1;
+                self.step_jobs -= 1;
                 for target in &mut targets {
                     let pos = target.pos;
                     self.count_unneeded(pos);
@@ -426,15 +433,24 @@ impl ChunkSystem {
                     self.dead.chunk(neighbour);
                 }
             }
-            SystemDone::Skipped { target, written } => {
-                self.in_flight -= 1;
+            SystemDone::Skipped {
+                targets,
+                written,
+                weight,
+            } => {
+                self.in_flight -= weight;
+                self.step_jobs -= 1;
                 self.waste.steps_skipped += 1;
-                for pos in std::iter::once(target).chain(written) {
+                for &pos in &targets {
                     if let Some(holder) = self.protos.get_mut(&pos) {
                         holder.busy = false;
-                        if pos == target {
-                            holder.unneeded = None;
-                        }
+                        holder.unneeded = None;
+                    }
+                    self.wake(pos, port);
+                }
+                for pos in written {
+                    if let Some(holder) = self.protos.get_mut(&pos) {
+                        holder.busy = false;
                     }
                     self.wake(pos, port);
                 }

@@ -377,13 +377,26 @@ impl VanillaChunkGenerator {
     }
 }
 
-/// The generation state of a runtime chunk.
-/// The chunks around a features area, read as they are ([`FarBlocks`]).
-struct FarNeighbours<'n, 'a>(&'n Neighbours<'a>);
+/// The chunks around a features area ([`FarBlocks`]): those the decorations of a group took
+/// so far as they are now, the others as the job got them.
+struct FarNeighbours<'n, 'a> {
+    working: &'n FxHashMap<ChunkPos, ProtoChunk>,
+    targets: &'n [slots::ProtoChunk],
+    neighbours: &'n Neighbours<'a>,
+}
 
 impl FarBlocks for FarNeighbours<'_, '_> {
     fn far_block(&self, pos: BlockPos) -> Option<BlockState> {
-        let chunk = self.0.get(ChunkPos::new(pos.x >> 4, pos.z >> 4))?;
+        let at = ChunkPos::new(pos.x >> 4, pos.z >> 4);
+        if let Some(proto) = self.working.get(&at) {
+            // Outside the build height a `ProtoChunk` answers void air.
+            return Some(if proto.is_outside(pos.y) {
+                crate::proto::void_air()
+            } else {
+                proto.block(pos.x, pos.y, pos.z)
+            });
+        }
+        let chunk = chunk_at(self.targets, self.neighbours, at)?;
         let (x, z) = ((pos.x & 15).cast_unsigned(), (pos.z & 15).cast_unsigned());
         Some(match chunk.chunk.block(x, pos.y, z) {
             Some(state) => BlockState(state),
@@ -392,6 +405,18 @@ impl FarBlocks for FarNeighbours<'_, '_> {
             None => crate::proto::void_air(),
         })
     }
+}
+
+/// The chunk at `pos` among the targets of a step and their neighbours.
+fn chunk_at<'c>(
+    targets: &'c [slots::ProtoChunk],
+    neighbours: &'c Neighbours<'_>,
+    pos: ChunkPos,
+) -> Option<&'c slots::ProtoChunk> {
+    targets
+        .iter()
+        .find(|target| target.pos == pos)
+        .or_else(|| neighbours.get(pos))
 }
 
 fn state(chunk: &slots::ProtoChunk) -> Option<&ProtoChunk> {
@@ -774,21 +799,16 @@ impl VanillaChunkGenerator {
         kept.entry(pos).or_insert(starts).clone()
     }
 
-    /// The start of `structure` in the chunk at `pos`, which is `target` or one of the
-    /// neighbours.
+    /// The start of `structure` in the chunk at `pos`, which is one of the targets or one of
+    /// the neighbours.
     fn start_at(
         &self,
-        target: &slots::ProtoChunk,
+        targets: &[slots::ProtoChunk],
         neighbours: &Neighbours<'_>,
         pos: ChunkPos,
         structure: crate::structure::StructureId,
     ) -> Option<Arc<crate::structure::StructureStart>> {
-        let chunk = if pos == target.pos {
-            target
-        } else {
-            neighbours.get(pos)?
-        };
-        self.starts_of(chunk)
+        self.starts_of(chunk_at(targets, neighbours, pos)?)
             .into_iter()
             .find(|(s, _)| *s == structure)
             .map(|(_, start)| start)
@@ -899,12 +919,7 @@ impl ChunkGenerator for VanillaChunkGenerator {
                 }
             }
             ChunkStatus::Terrain => self.terrain_step(targets, neighbours, None),
-            ChunkStatus::Features => {
-                // One target at a time: the features of a chunk write into its 3×3 area.
-                for target in targets.iter_mut() {
-                    self.decorate(target, neighbours, FeatureSteps::ALL);
-                }
-            }
+            ChunkStatus::Features => self.decorate(targets, neighbours, FeatureSteps::ALL),
             _ => {}
         }
     }
@@ -933,9 +948,11 @@ impl ChunkGenerator for VanillaChunkGenerator {
         neighbours: &mut Neighbours<'_>,
         steps: FeatureSteps,
     ) {
-        for target in targets.iter_mut() {
-            self.decorate(target, neighbours, steps);
-        }
+        self.decorate(targets, neighbours, steps);
+    }
+
+    fn generates_groups(&self) -> bool {
+        true
     }
 }
 
@@ -1012,7 +1029,7 @@ impl VanillaChunkGenerator {
             .map(|target| {
                 let chunk = self.take(target, &job);
                 let structures = ReferencedStarts::collect_with(&chunk, |pos, s| {
-                    self.start_at(target, neighbours, pos, s)
+                    self.start_at(std::slice::from_ref(target), neighbours, pos, s)
                 });
                 TerrainJob {
                     chunk,
@@ -1040,10 +1057,13 @@ impl VanillaChunkGenerator {
         }
     }
 
-    /// `applyBiomeDecoration` for `target` with its 3×3 area (only the parts of `steps`).
+    /// `applyBiomeDecoration` for every target in order, each with its 3×3 area (only the
+    /// parts of `steps`). A chunk is taken into the generator's working form once, by the first
+    /// decoration that writes into it, and put back once after the last: the targets of a group
+    /// share their areas, and a target sees what the decorations before it wrote.
     fn decorate(
         &self,
-        target: &mut slots::ProtoChunk,
+        targets: &mut [slots::ProtoChunk],
         neighbours: &mut Neighbours<'_>,
         steps: FeatureSteps,
     ) {
@@ -1052,8 +1072,47 @@ impl VanillaChunkGenerator {
             structures: steps.structures && self.structures,
             ..steps
         };
-        let center = target.pos;
         let job = self.in_flight.start();
+        let mut working: FxHashMap<ChunkPos, ProtoChunk> = FxHashMap::default();
+        for index in 0..targets.len() {
+            let into_finished =
+                self.decorate_one(index, targets, neighbours, &mut working, &job, steps);
+            // What went straight into the sections of finished chunks (ores) stays there.
+            for (pos, state) in into_finished {
+                if let Some(chunk) = neighbours.get_mut(ChunkPos::new(pos.x >> 4, pos.z >> 4)) {
+                    let (x, z) = ((pos.x & 15).cast_unsigned(), (pos.z & 15).cast_unsigned());
+                    let _ = chunk.chunk.set_block(x, pos.y, z, state.0);
+                }
+            }
+        }
+        if working.is_empty() {
+            return;
+        }
+        let mut working: Vec<(ChunkPos, ProtoChunk)> = working.into_iter().collect();
+        working.sort_unstable_by_key(|(pos, _)| *pos);
+        for (pos, proto) in working {
+            if let Some(target) = targets.iter_mut().find(|t| t.pos == pos) {
+                self.put(target, proto);
+            } else if let Some(chunk) = neighbours.get_mut(pos) {
+                self.put(chunk, proto);
+            }
+        }
+    }
+
+    /// The decoration of `targets[index]`: its area comes from `working` or is taken, and goes
+    /// back into `working` (but finished neighbours, which only read). Returns the blocks
+    /// written straight into finished chunks.
+    fn decorate_one(
+        &self,
+        index: usize,
+        targets: &mut [slots::ProtoChunk],
+        neighbours: &mut Neighbours<'_>,
+        working: &mut FxHashMap<ChunkPos, ProtoChunk>,
+        job: &Job<'_>,
+        steps: FeatureSteps,
+    ) -> Vec<(BlockPos, BlockState)> {
+        let target = &targets[index];
+        let center = target.pos;
         let positions: [ChunkPos; 9] = std::array::from_fn(|i| {
             ChunkPos::new(
                 center.x + jcast::len(i) % 3 - 1,
@@ -1065,20 +1124,16 @@ impl VanillaChunkGenerator {
             reason = "the scheduler runs the features stage only once the neighbours are there"
         )]
         let mut area: [ProtoChunk; 9] = std::array::from_fn(|i| {
-            if i == 4 {
-                // `dropNoiseBiomes`: the chunk's biomes per block are final.
-                let mut proto = self.take(target, &job);
-                proto.take_noise_biomes();
-                proto
-            } else {
-                let chunk = neighbours
-                    .get(positions[i])
+            working.remove(&positions[i]).unwrap_or_else(|| {
+                let chunk = chunk_at(targets, neighbours, positions[i])
                     .unwrap_or_else(|| panic!("features of {center:?} need {:?}", positions[i]));
-                self.take(chunk, &job)
-            }
+                self.take(chunk, job)
+            })
         });
+        // `dropNoiseBiomes`: the chunk's biomes per block are final.
+        area[4].take_noise_biomes();
         let structures = ReferencedStarts::collect_with(&area[4], |pos, s| {
-            self.start_at(target, neighbours, pos, s)
+            self.start_at(targets, neighbours, pos, s)
         });
         // Finished neighbours are read-only, as in Vanilla (`ImposterProtoChunk` of a chunk
         // stored or promoted as `full`, #774): nothing of the decoration lands in them.
@@ -1089,7 +1144,11 @@ impl VanillaChunkGenerator {
                     .is_some_and(|chunk| chunk.status == ChunkStatus::Full)
         });
         let [a0, a1, a2, a3, a4, a5, a6, a7, a8] = &mut area;
-        let far = FarNeighbours(neighbours);
+        let far = FarNeighbours {
+            working,
+            targets,
+            neighbours,
+        };
         let into_finished = self.terrain.get().generate_features_steps(
             [a0, a1, a2, a3, a4, a5, a6, a7, a8],
             &structures,
@@ -1110,20 +1169,17 @@ impl VanillaChunkGenerator {
                 .generate_border_ticks(&area_of, &mut area[4]);
         }
         for (i, proto) in area.into_iter().enumerate() {
-            if i == 4 {
-                self.put(target, proto);
-            } else if !finished[i]
-                && let Some(chunk) = neighbours.get_mut(positions[i])
-            {
+            if finished[i] {
+                continue;
+            }
+            if targets.len() > 1 {
+                working.insert(positions[i], proto);
+            } else if i == 4 {
+                self.put(&mut targets[index], proto);
+            } else if let Some(chunk) = neighbours.get_mut(positions[i]) {
                 self.put(chunk, proto);
             }
         }
-        // What went straight into the sections of finished chunks (ores) stays there.
-        for (pos, state) in into_finished {
-            if let Some(chunk) = neighbours.get_mut(ChunkPos::new(pos.x >> 4, pos.z >> 4)) {
-                let (x, z) = ((pos.x & 15).cast_unsigned(), (pos.z & 15).cast_unsigned());
-                let _ = chunk.chunk.set_block(x, pos.y, z, state.0);
-            }
-        }
+        into_finished
     }
 }

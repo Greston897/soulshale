@@ -261,7 +261,7 @@ impl Run {
                 self.job.done.fetch_add(1, Ordering::Relaxed);
                 continue;
             }
-            let ticket = world.chunks_mut().add_ticket_deferred(pos, FULL_LEVEL);
+            let ticket = world.chunks_mut().add_pregen_ticket(pos, FULL_LEVEL);
             self.admitted.push((index, pos, ticket));
         }
     }
