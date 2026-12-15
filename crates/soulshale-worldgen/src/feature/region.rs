@@ -660,6 +660,11 @@ impl<'a> WorldGenRegion<'a> {
             .mark_post_processing(pos.x, pos.y, pos.z);
     }
 
+    /// A created entity survives a write of another entity block until chunk promotion.
+    pub(crate) fn block_entity_id(&mut self, pos: BlockPos) -> Option<&str> {
+        self.block_entity_mut(pos)?.get("id")?.as_str()
+    }
+
     /// `getBlockEntity(pos)`: the block entity data, created from a placeholder on first access
     /// (`DUMMY` becomes the block's block entity type).
     pub fn block_entity_mut(&mut self, pos: BlockPos) -> Option<&mut Compound> {

@@ -95,9 +95,7 @@ fn place_suspicious_sand(level: &mut WorldGenRegion<'_>, chunk_bb: &BoundingBox,
         return;
     }
     level.set_block(pos, ids::SUSPICIOUS_SAND.default_state(), 2);
-    if crate::feature::region::block_entity_type(level.block(pos))
-        == Some("minecraft:brushable_block")
-    {
+    if level.block_entity_id(pos) == Some("minecraft:brushable_block") {
         set_loot_table(level, pos, ARCHAEOLOGY_LOOT, pos.as_long());
     }
 }

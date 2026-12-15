@@ -18,7 +18,7 @@ use crate::Error;
 use crate::blocks::BlockSet;
 use crate::carver::providers::IntProvider;
 use crate::feature::kinds::terrain::{fluid_tick_kind, fluid_water};
-use crate::feature::region::{block_entity_type, entity_tag};
+use crate::feature::region::entity_tag;
 use crate::feature::{WorldGenRegion, field, float_field};
 use crate::structure::piece::{PieceContext, set_loot_table};
 use crate::structure::structure::on_top_of_chunk_center;
@@ -487,7 +487,7 @@ impl StructurePiece for OceanRuinPiece {
                         let state = chest.with(WATERLOGGED, waterlogged).unwrap_or(chest);
                         ctx.level.set_block(pos, state, 2);
                         if matches!(
-                            block_entity_type(ctx.level.block(pos)),
+                            ctx.level.block_entity_id(pos),
                             Some("minecraft:chest" | "minecraft:trapped_chest")
                         ) {
                             let loot = if is_large {

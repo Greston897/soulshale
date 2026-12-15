@@ -12,7 +12,7 @@ use soulshale_data::block::ids;
 use crate::Error;
 use soulshale_nbt::{Compound, List, Tag};
 
-use crate::feature::region::{block_entity_type, entity_tag};
+use crate::feature::region::entity_tag;
 use crate::structure::piece::{PieceContext, data_2d, set_loot_table};
 use crate::structure::structure::lowest_y_in_5by5_box;
 use crate::structure::{
@@ -690,7 +690,9 @@ pub(crate) fn set_block_entity_loot_table(
     pos: BlockPos,
     loot: &str,
 ) {
-    if block_entity_type(ctx.level.block(pos))
+    if ctx
+        .level
+        .block_entity_id(pos)
         .is_some_and(|kind| RANDOMIZABLE_CONTAINERS.contains(&kind))
     {
         let seed = ctx.random.next_long();
