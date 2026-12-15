@@ -4,4 +4,3 @@
 # `beta`/`latest` only for the newest version). `cargo xtask egg` adds the version of the sources;
 # remove a line once that version gets no more images (its tags stay pullable).
 26.4 beta
-26.3 beta
