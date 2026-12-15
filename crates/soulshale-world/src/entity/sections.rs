@@ -706,7 +706,7 @@ mod tests {
             index.remove(*section, EntityClass::Player, *id);
         }
         assert!(index.player_regions.is_empty());
-        assert!(index.player_sections.is_empty());
+        assert_eq!(index.player_sections, Vec::<i64>::new());
         assert!(index.is_empty());
     }
 
