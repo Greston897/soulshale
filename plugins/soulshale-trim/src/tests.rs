@@ -455,6 +455,11 @@ fn settings_come_from_the_configuration() {
 
 #[test]
 fn running_jobs_hold_the_server_awake() {
+    check_sleep(jobs::Kind::Trim, false);
+    check_sleep(jobs::Kind::Undo, true);
+}
+
+fn check_sleep(kind: jobs::Kind, awake_when_paused: bool) {
     let store = Arc::new(two_regions());
     let shared = Arc::new(jobs::Shared::new(
         Arc::clone(&store) as Arc<dyn Store>,
@@ -464,7 +469,7 @@ fn running_jobs_hold_the_server_awake() {
     let job = jobs::new_job(
         &shared,
         (WORLD, "minecraft:overworld"),
-        jobs::Kind::Trim,
+        kind,
         0,
         jobs::Source::Log,
     )
@@ -473,13 +478,13 @@ fn running_jobs_hold_the_server_awake() {
     assert!(jobs::spawn(&shared, &job, move |_, _| {
         let _ = wait.recv();
     }));
-    assert_eq!(awake(), Some(true), "a running trim holds the server awake");
+    assert_eq!(awake(), Some(true), "a running job holds the server awake");
     shared.set_paused(None, true);
-    assert_eq!(awake(), Some(false), "a paused trim lets it sleep");
+    assert_eq!(awake(), Some(awake_when_paused), "paused {kind:?}");
     shared.set_paused(None, false);
     assert_eq!(awake(), Some(true));
     done.send(()).unwrap();
     jobs::stop(&shared);
     assert!(shared.list().is_empty());
-    assert_eq!(awake(), Some(false), "an ended trim lets it sleep");
+    assert_eq!(awake(), Some(false), "an ended job lets it sleep");
 }

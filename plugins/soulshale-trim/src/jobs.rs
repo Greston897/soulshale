@@ -137,13 +137,13 @@ impl Shared {
         changed
     }
 
-    /// Holds the empty server awake while a job runs that is not paused: a sleep would stop
-    /// it until the next player joins. A paused trim sleeps; it stays paused after the wake.
+    /// Only a paused trim can sleep. Its pause is saved in run.json and restored on wake.
+    /// A paused undo has no saved job and would lose its place and its resume button.
     fn update_awake(&self) {
         let jobs = lock(&self.jobs);
         let running = jobs
             .iter()
-            .any(|j| !j.control.paused.load(Ordering::Relaxed));
+            .any(|j| j.kind != Kind::Trim || !j.control.paused.load(Ordering::Relaxed));
         // Under the lock: the last of two threads that change the jobs decides.
         self.store.keep_awake(running);
     }
