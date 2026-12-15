@@ -64,6 +64,7 @@ pub struct ArrowData {
     /// `wasTouchingWater`: the water contact `baseTick` found at the end of the last flying
     /// tick (`isInWater`).
     pub touching_water: bool,
+    pub fluid_tracked: bool,
     /// The item it is picked up as (`pickupItemStack`): an arrow, a tipped arrow with its
     /// `potion_contents`, or a spectral arrow.
     pub item: crate::item::ItemStack,
@@ -114,6 +115,7 @@ impl ArrowData {
             knockback: 0.0,
             fire: 0,
             touching_water: false,
+            fluid_tracked: false,
             item,
             in_ground_time: 0,
             spectral_duration: 200,
@@ -587,6 +589,28 @@ pub fn inside_blocks(
     });
 }
 
+/// `Entity.baseTick` updates fluid contact and applies currents after flight.
+pub(super) fn flight_fluids(
+    level: &Level,
+    aabb: Aabb,
+    pos: Vec3,
+    velocity: &mut Vec3,
+    was_tracked: bool,
+    pushed: bool,
+) -> (bool, bool) {
+    let (contact, currents) =
+        super::living::fluid_currents(level, crate::survival::blocks::fluid_facts(), aabb, pos);
+    if pushed {
+        *velocity = currents.apply(
+            *velocity,
+            (contact.in_water(), contact.in_lava()),
+            was_tracked,
+            crate::experience_orb::lava_current_scale(level),
+        );
+    }
+    (contact.in_water(), contact.tracked())
+}
+
 /// How a projectile takes a bubble column's drag.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BubbleDrag {
@@ -616,7 +640,25 @@ pub fn bubble_columns(
         return;
     };
     let (pos, dims, aabb) = (e.pos(), e.dims(), e.aabb());
-    let mut columns: Vec<(BlockPos, bool)> = Vec::new();
+    let mut v = e.velocity();
+    let bubble =
+        |at: BlockPos, down: bool, v: &mut Vec3, random: &mut LegacyRandom, cx: &mut MobContext| {
+            let above = level.block(BlockPos::new(at.x, at.y + 1, at.z));
+            let nothing_above =
+                above.collision_shape().is_empty() && above.fluid_state().is_empty();
+            v.y = match (drag, nothing_above, down) {
+                (BubbleDrag::Projectile, _, true) => v.y - 0.03,
+                (BubbleDrag::Projectile, true, false) => v.y + 0.1,
+                (BubbleDrag::Projectile, false, false) => v.y + 0.06,
+                (BubbleDrag::Entity, true, true) => (v.y - 0.03).max(-0.9),
+                (BubbleDrag::Entity, true, false) => (v.y + 0.1).min(1.8),
+                (BubbleDrag::Entity, false, true) => (v.y - 0.03).max(-0.3),
+                (BubbleDrag::Entity, false, false) => (v.y + 0.06).min(0.7),
+            };
+            if nothing_above {
+                bubble_column_particles(random, cx, at);
+            }
+        };
     let drag_down = |state: BlockState| state.get(DRAG) == Some(true);
     match from {
         Some(from) => {
@@ -630,11 +672,15 @@ pub fn bubble_columns(
             };
             walker.walk(&way, |cell| {
                 if cell.in_block && cell.precise && cell.state.block() == BUBBLE_COLUMN {
-                    columns.push((cell.pos, drag_down(cell.state)));
+                    bubble(cell.pos, drag_down(cell.state), &mut v, random, cx);
+                } else if cell.in_block
+                    && cell.state.block() == soulshale_data::block::ids::HONEY_BLOCK
+                {
+                    crate::block::contact::honey_slide(cell.pos, pos, false, dims.width, &mut v);
                 } else if cell.in_block
                     && cell.state.block() == soulshale_data::block::ids::POWDER_SNOW
                 {
-                    snowflakes(random, cx, pos, e.velocity(), cell.pos.y);
+                    snowflakes(random, cx, pos, v, cell.pos.y);
                 }
                 true
             });
@@ -647,33 +693,17 @@ pub fn bubble_columns(
                         let at = BlockPos::new(x, y, z);
                         let state = level.block(at);
                         if state.block() == BUBBLE_COLUMN {
-                            columns.push((at, drag_down(state)));
+                            bubble(at, drag_down(state), &mut v, random, cx);
                         }
                     }
                 }
             }
         }
     }
-    for (at, down) in columns {
-        let above = level.block(BlockPos::new(at.x, at.y + 1, at.z));
-        let nothing_above = above.collision_shape().is_empty() && above.fluid_state().is_empty();
-        let Some(mut e) = ents.store.get_mut(id) else {
-            return;
-        };
-        let v = e.as_ref().velocity();
-        let y = match (drag, nothing_above, down) {
-            (BubbleDrag::Projectile, _, true) => v.y - 0.03,
-            (BubbleDrag::Projectile, true, false) => v.y + 0.1,
-            (BubbleDrag::Projectile, false, false) => v.y + 0.06,
-            (BubbleDrag::Entity, true, true) => (v.y - 0.03).max(-0.9),
-            (BubbleDrag::Entity, true, false) => (v.y + 0.1).min(1.8),
-            (BubbleDrag::Entity, false, true) => (v.y - 0.03).max(-0.3),
-            (BubbleDrag::Entity, false, false) => (v.y + 0.06).min(0.7),
-        };
-        e.set_velocity(Vec3::new(v.x, y, v.z));
-        if nothing_above {
-            bubble_column_particles(random, cx, at);
-        }
+    if v != e.velocity()
+        && let Some(mut entity) = ents.store.get_mut(id)
+    {
+        entity.set_velocity(v);
     }
 }
 

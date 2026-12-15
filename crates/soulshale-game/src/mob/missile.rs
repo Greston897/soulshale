@@ -184,6 +184,9 @@ pub struct MissileData {
     pub left_owner: bool,
     /// Ticks lived (`tickCount` / `life`).
     pub life: i32,
+    /// Fluid contact after the last throwable move. A fresh throw starts in air.
+    pub touching_water: bool,
+    pub fluid_tracked: bool,
     /// The item it shows or carries (snowball, potion, trident, fireball item).
     pub item: ItemStack,
     /// `AbstractHurtingProjectile.accelerationPower`.
@@ -233,6 +236,8 @@ impl MissileData {
             owner_uuid: None,
             left_owner: false,
             life: 0,
+            touching_water: false,
+            fluid_tracked: false,
             has_been_shot: false,
             item: ItemStack::default(),
             acceleration: 0.1,

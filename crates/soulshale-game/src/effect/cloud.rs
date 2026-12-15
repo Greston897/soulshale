@@ -571,7 +571,7 @@ pub fn spawn_cloud(
     pos: Vec3,
     data: CloudData,
 ) -> EntityId {
-    let uuid = crate::experience_orb::with_entity_random(seeds, crate::seeds::random_uuid);
+    let uuid = crate::seeds::new_entity_uuid(seeds);
     let mut data = data;
     data.owner_uuid = data.owner.and_then(|o| ents.store.get(o)).map(|e| e.uuid());
     let radius = data.radius;

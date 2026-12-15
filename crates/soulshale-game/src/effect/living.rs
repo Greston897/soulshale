@@ -62,9 +62,8 @@ pub struct PlayerHost<'a, 'b, 'c> {
     /// pvp rule of player-caused damage; empty where effects hurt without a causing entity
     /// (ticking effects).
     pub players: &'a [(EntityId, u128)],
-    /// The names of the entities that may cause the damage, resolved before the host took the
-    /// player out of the entities (death messages).
-    pub names: &'a [(EntityId, AttackerName)],
+    /// Names and positions for death messages and knockback, resolved before borrowing the player.
+    pub names: &'a [(EntityId, AttackerName, Vec3)],
 }
 
 impl std::fmt::Debug for PlayerHost<'_, '_, '_> {
@@ -124,6 +123,12 @@ impl EffectHost for PlayerHost<'_, '_, '_> {
     }
     fn hurt(&mut self, kind: HurtKind, amount: f32) -> bool {
         let mut source = source_of(self.env, kind);
+        // Clouds and splash potions push away from the direct entity's position.
+        source.position = self
+            .names
+            .iter()
+            .find(|(id, _, _)| Some(*id) == source.direct)
+            .map(|(_, _, pos)| *pos);
         // `resolvePlayerResponsibleForDamage`: a causing player.
         source.responsible_player = source
             .cause
@@ -148,7 +153,7 @@ impl EffectHost for PlayerHost<'_, '_, '_> {
         let own = self.entity.as_ref().id();
         let name = |id: Option<EntityId>| {
             let id = id?;
-            if let Some((_, n)) = self.names.iter().find(|(i, _)| *i == id) {
+            if let Some((_, n, _)) = self.names.iter().find(|(i, _, _)| *i == id) {
                 return Some(n.clone());
             }
             (id == own).then(|| AttackerName {
@@ -1146,12 +1151,13 @@ pub fn with_host_from<R>(
     let (mut names, mut players) = (Vec::new(), Vec::new());
     if let HurtKind::IndirectMagic { direct, owner } = source {
         for id in [direct, owner].into_iter().flatten() {
+            let Some(e) = ents.store.get(id) else {
+                continue;
+            };
             if let Some(n) = crate::mob::combat::attacker_name(ents, env, id) {
-                names.push((id, n));
+                names.push((id, n, e.pos()));
             }
-            if ents.player(id).is_some()
-                && let Some(e) = ents.store.get(id)
-            {
+            if ents.player(id).is_some() {
                 players.push((id, e.uuid()));
             }
         }
