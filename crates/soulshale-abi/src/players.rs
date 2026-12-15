@@ -578,7 +578,7 @@ interface! {
         fn resend_inventory(ctx: Ctx, player: Uuid) [write(player)];
         /// Since 1.17. Requests a dead player's respawn through the normal client request path.
         fn request_respawn(ctx: Ctx, player: Uuid) [write(player)];
-        /// Since 1.17. Entity the player spectates, NOT_FOUND for the player's own view.
+        /// Since 1.17. Entity the player spectates, `NOT_FOUND` for the player's own view.
         fn spectator_target(ctx: Ctx, player: Uuid) -> Uuid [read(player)];
     }
 }

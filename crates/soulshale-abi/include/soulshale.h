@@ -805,7 +805,7 @@ typedef SoulStatus (*SoulGeneratorStepsFn)(void *instance, SoulGenStepMask *out)
 typedef SoulStatus (*SoulGeneratorStepFn)(void *instance, uint32_t step, SoulItems_GenChunk chunks);
 
 /**
- * Since 1.3. Replaces the POPULATE call to run_step. Each synchronous sink write
+ * Since 1.3. Replaces the POPULATE call to `run_step`. Each synchronous sink write
  * on the calling thread adds one entity as UTF-8 SNBT with id and absolute Pos
  * inside a supplied area. The sink is valid only during the call.
  */
@@ -9936,7 +9936,7 @@ struct SoulGeneratorSpec {
      */
     SoulGeneratorBiomesFn biomes;
     /**
-     * Since 1.3. Optional population with entities. Older records use run_step.
+     * Since 1.3. Optional population with entities. Older records use `run_step`.
      */
     SoulGeneratorPopulateFn populate;
 };
@@ -11672,7 +11672,7 @@ struct SoulPlayers {
      */
     SoulStatus (*request_respawn)(SoulContext *ctx, SoulUuid player);
     /**
-     * Since 1.17. Entity the player spectates, NOT_FOUND for the player's own view.
+     * Since 1.17. Entity the player spectates, `NOT_FOUND` for the player's own view.
      */
     SoulStatus (*spectator_target)(SoulContext *ctx, SoulUuid player, SoulUuid *out);
 };

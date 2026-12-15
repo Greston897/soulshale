@@ -25,7 +25,7 @@ decl! {
             step: u32,
             chunks: Items<GenChunk>,
         ) -> Status;
-        /// Since 1.3. Replaces the POPULATE call to run_step. Each synchronous sink write
+        /// Since 1.3. Replaces the POPULATE call to `run_step`. Each synchronous sink write
         /// on the calling thread adds one entity as UTF-8 SNBT with id and absolute Pos
         /// inside a supplied area. The sink is valid only during the call.
         pub type GeneratorPopulateFn = unsafe extern "C" fn(
@@ -224,7 +224,7 @@ decl! {
             /// null: those ask the built-in biome source. Records that end before this field
             /// have none.
             pub biomes: Option<GeneratorBiomesFn>,
-            /// Since 1.3. Optional population with entities. Older records use run_step.
+            /// Since 1.3. Optional population with entities. Older records use `run_step`.
             pub populate: Option<GeneratorPopulateFn>,
         }
         /// A chunk populator: runs on generated chunks after a stage of the built-in
