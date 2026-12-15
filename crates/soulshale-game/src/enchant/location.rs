@@ -411,6 +411,7 @@ fn player_apply_mob_effect(
         env: l.env,
         players: &[],
         names: &[],
+        direct_pos: None,
     };
     crate::effect::consume::add_effect(entity_kind, instance, &mut host);
 }

@@ -330,6 +330,7 @@ fn wither_rose(entity: &mut EntityMut<'_>, player: &mut PlayerData, env: &mut En
         env,
         players: &[],
         names: &[],
+        direct_pos: None,
     };
     if crate::effect::EffectHost::wants_effect_changes(&host) {
         crate::effect::EffectHost::effects(&mut host)

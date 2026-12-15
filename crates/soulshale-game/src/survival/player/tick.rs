@@ -550,6 +550,7 @@ pub fn do_tick_end(
                 env,
                 players: &[],
                 names: &[],
+                direct_pos: None,
             };
             if crate::effect::EffectHost::wants_effect_changes(&host) {
                 crate::effect::EffectHost::effects(&mut host)

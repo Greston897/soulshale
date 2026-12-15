@@ -38,3 +38,64 @@ fn infested_silverfish_play_their_hurt_sound() {
     assert!(spawned >= 1);
     assert_eq!(spawned, sounds);
 }
+
+/// Indirect magic damage (splash potions, area effect clouds) pushes a hurt player away from
+/// the direct entity's position, matching `MobHost` and `DamageSource.getSourcePosition`
+/// (#1168).
+#[test]
+fn indirect_magic_knockback_uses_direct_entity_position() {
+    use std::sync::OnceLock;
+
+    use soulshale_config::GameMode;
+
+    use crate::mob::fam::SpawnReason;
+    use crate::mob::{Kind, MobData};
+    use crate::survival::damage::{DamageType, DamageTypes};
+    use crate::survival::damage::{DeathMessageType, Effects, Scaling, tag};
+
+    static TYPES: OnceLock<DamageTypes> = OnceLock::new();
+    let types = TYPES.get_or_init(|| {
+        let entry = |id: &str, tags: u64| DamageType {
+            id: id.to_owned(),
+            msg_id: id.to_owned(),
+            scaling: Scaling::Never,
+            exhaustion: 0.1,
+            effects: Effects::Hurt,
+            death_message_type: DeathMessageType::Default,
+            tags,
+        };
+        DamageTypes::new(vec![
+            entry("minecraft:generic", tag::BYPASSES_ARMOR),
+            entry("minecraft:magic", tag::BYPASSES_ARMOR),
+            entry("minecraft:indirect_magic", tag::BYPASSES_ARMOR),
+        ])
+    });
+
+    let mut level = crate::level::tests::flat_level();
+    let at = Vec3::new(0.5, -60.0, 0.5);
+    let player = crate::block::spawner_tests::add_player(&mut level, at, GameMode::Survival);
+    if let Some(p) = level.entities.player_mut(player) {
+        p.connection.movement.mark_client_loaded();
+    }
+    let direct = crate::mob::spawn::add_mob(
+        &mut level,
+        MobData::new(Kind::Zombie, 1),
+        Vec3::new(0.5, -60.0, 2.5),
+        0.0,
+        SpawnReason::Natural,
+    );
+    let source = HurtKind::IndirectMagic {
+        direct: Some(direct),
+        owner: None,
+    };
+    let ran = crate::level::mob_env::with_mob_env(&mut level, |level, ents, env, cx| {
+        env.types = types;
+        with_host_from(level, ents, env, cx, player, source, |host| {
+            assert!(host.hurt(source, 4.0));
+        })
+    });
+    assert_eq!(ran, Some(()));
+    let velocity = level.entities.store.get(player).unwrap().velocity();
+    assert!(velocity.x.abs() < 1.0e-12, "unexpected x: {velocity:?}");
+    assert!(velocity.z < -0.1, "expected -z knockback: {velocity:?}");
+}

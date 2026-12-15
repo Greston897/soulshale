@@ -706,6 +706,7 @@ fn with_host(
             env,
             players: &[],
             names: &[],
+            direct_pos: None,
         };
         f(&mut host);
     });
