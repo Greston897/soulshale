@@ -1,0 +1,297 @@
+name: Release (Linux x86_64)
+
+# Builds and publishes the Linux x86_64 release (soulshale, soulshale-x86-64-v3, soulshale-gnu,
+# the .tar.xz archive, the linux-x86_64 launcher jar, and the first-party .soul plugins) as the
+# GitHub "latest" release for tags matching `latest` or `linux-x86_64-*`. A manual run is a dry
+# run that uploads the packaged files as workflow artifacts without publishing.
+on:
+  push:
+    tags: ["latest", "linux-x86_64-*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-linux-x86_64-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+  CARGO_NET_RETRY: "10"
+  RUSTUP_MAX_RETRIES: "10"
+
+jobs:
+  meta:
+    name: Version
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      mc: ${{ steps.meta.outputs.mc }}
+      name: ${{ steps.meta.outputs.name }}
+      tag: ${{ steps.meta.outputs.release_tag }}
+      publish: ${{ github.event_name == 'push' && github.ref_type == 'tag' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - id: meta
+        env:
+          REF_NAME: ${{ github.ref_name }}
+          REF_TYPE: ${{ github.ref_type }}
+        run: |
+          scripts/release/meta.sh | tee -a "$GITHUB_OUTPUT"
+          if [[ "$REF_TYPE" == tag ]]; then
+            echo "release_tag=$REF_NAME" >> "$GITHUB_OUTPUT"
+          else
+            echo "release_tag=dry-run" >> "$GITHUB_OUTPUT"
+          fi
+
+  vanilla-data:
+    name: Vanilla data
+    needs: meta
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: rustup toolchain install --profile minimal
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/soulshale/vanilla-data
+          key: vanilla-data-v2-${{ hashFiles('data/**/version.toml', 'tools/extractor/src/**/*.java', '!tools/extractor/src/**/golden/**', 'crates/soulshale-datagen/src/cache.rs', 'crates/soulshale-datagen/src/vanilla.rs', 'crates/soulshale-datagen/src/normalize.rs', 'crates/soulshale-datagen/src/keep.rs') }}
+          restore-keys: vanilla-data-v2-
+      - uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
+        with:
+          version: v0.19.0
+      - name: Compile through sccache
+        run: |
+          echo SCCACHE_GHA_ENABLED=true >> "$GITHUB_ENV"
+          echo RUSTC_WRAPPER=sccache >> "$GITHUB_ENV"
+      - name: Extract
+        env:
+          CARGO_PROFILE_DEV_DEBUG: "0"
+          CARGO_PROFILE_TEST_DEBUG: "0"
+        run: cargo xtask vanilla export "$RUNNER_TEMP/vanilla-data"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: vanilla-data
+          path: ${{ runner.temp }}/vanilla-data
+          if-no-files-found: error
+          retention-days: 1
+
+  build:
+    name: Build linux-x86_64 ${{ matrix.file }}
+    needs: [meta, vanilla-data]
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { file: soulshale, target: x86_64-unknown-linux-musl, smoke: true }
+          - { file: soulshale-x86-64-v3, target: x86_64-unknown-linux-musl, rustflags: -C target-cpu=x86-64-v3 }
+          - { file: soulshale-gnu, target: x86_64-unknown-linux-gnu, glibc: ".2.28", features: release-allocator, smoke: true, plugins: true }
+    defaults:
+      run:
+        shell: bash
+    env:
+      CFLAGS_x86_64_unknown_linux_musl: -mevex512
+      CFLAGS_x86_64_unknown_linux_gnu: -mevex512
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - env:
+          TARGET: ${{ matrix.target }}
+        run: rustup toolchain install --profile minimal && rustup target add "$TARGET"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: vanilla-data
+          path: ${{ runner.temp }}/vanilla-data
+      - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
+        with:
+          version: 0.14.1
+      - uses: taiki-e/install-action@9f78f439ff4ba5688fff80825994fe9316579347 # v2.90.17
+        with:
+          tool: cargo-zigbuild
+      - uses: taiki-e/install-action@9f78f439ff4ba5688fff80825994fe9316579347 # v2.90.17
+        with:
+          tool: cargo-about
+      - name: Third-party licences
+        run: |
+          file="$PWD/target/THIRD-PARTY-LICENSES"
+          python3 scripts/release/third-party-licenses.py --crate soulshale \
+              --target x86_64-unknown-linux-musl --target x86_64-unknown-linux-gnu \
+              --output "$file"
+          echo "SOULSHALE_THIRD_PARTY_LICENSES=$file" >> "$GITHUB_ENV"
+      - name: Build
+        env:
+          SOULSHALE_DATA_DIR: ${{ runner.temp }}/vanilla-data
+          EXTRA_RUSTFLAGS: ${{ matrix.rustflags }}
+          TARGET: ${{ matrix.target }}
+          GLIBC: ${{ matrix.glibc }}
+          FEATURES: ${{ matrix.features }}
+          OUT_FILE: ${{ matrix.file }}
+        run: |
+          features=()
+          [[ -n "$FEATURES" ]] && features=(--features "$FEATURES")
+          [[ -n "$EXTRA_RUSTFLAGS" ]] && export RUSTFLAGS="$EXTRA_RUSTFLAGS"
+          cargo zigbuild --release --locked -p soulshale ${features[@]+"${features[@]}"} \
+              --target "${TARGET}${GLIBC}"
+          mkdir -p bin
+          cp "target/${TARGET}/release/soulshale" "bin/${OUT_FILE}"
+          cp "$SOULSHALE_THIRD_PARTY_LICENSES" bin/THIRD-PARTY-LICENSES
+      - name: Smoke test
+        if: matrix.smoke
+        env:
+          OUT_FILE: ${{ matrix.file }}
+        run: |
+          "bin/${OUT_FILE}" --version
+          "bin/${OUT_FILE}" --license > "$RUNNER_TEMP/license.txt"
+          grep -q 'Apache License' "$RUNNER_TEMP/license.txt"
+          "bin/${OUT_FILE}" license --third-party > "$RUNNER_TEMP/embedded.txt"
+          cmp "$RUNNER_TEMP/embedded.txt" bin/THIRD-PARTY-LICENSES
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: bin-linux-x86_64-${{ matrix.file }}
+          path: bin/*
+          if-no-files-found: error
+          retention-days: 1
+      - name: First-party plugins
+        if: matrix.plugins
+        env:
+          TARGET: ${{ matrix.target }}
+          GLIBC: ${{ matrix.glibc }}
+        run: |
+          for name in trim voice tablist distant; do
+            cargo zigbuild --release --locked -p "soulshale-${name}" \
+                --target "${TARGET}${GLIBC}"
+            mkdir -p "plugins-out/${name}/native/${TARGET}"
+            cp "target/${TARGET}/release/libsoulshale_${name}.so" \
+                "plugins-out/${name}/native/${TARGET}/"
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: matrix.plugins
+        with:
+          name: plugins-linux-x86_64
+          path: plugins-out/
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    name: ${{ needs.meta.outputs.publish == 'true' && 'Package and publish (Linux x86_64)' || 'Package (dry run)' }}
+    needs: [meta, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: rustup toolchain install --profile minimal
+      - uses: taiki-e/install-action@9f78f439ff4ba5688fff80825994fe9316579347 # v2.90.17
+        with:
+          tool: cargo-about
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: bin-linux-x86_64-*
+          path: bin
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: plugins-linux-x86_64
+          path: plugins-out
+      - name: Package server binaries
+        run: |
+          main="bin/bin-linux-x86_64-soulshale"
+          extra=()
+          for dir in bin/bin-linux-x86_64-*; do
+            cmp "$main/THIRD-PARTY-LICENSES" "$dir/THIRD-PARTY-LICENSES"
+            file="${dir#bin/bin-linux-x86_64-}"
+            [[ "$file" != soulshale ]] && extra+=("$dir/$file")
+          done
+          SOULSHALE_THIRD_PARTY_LICENSES="$main/THIRD-PARTY-LICENSES" \
+              scripts/release/package.sh "$main/soulshale" linux x86_64 dist \
+              ${extra[@]+"${extra[@]}"}
+      - name: Package first-party plugins (Linux x86_64)
+        env:
+          NAME: ${{ needs.meta.outputs.name }}
+        run: |
+          for name in trim voice tablist distant; do
+            out="plugins-out/${name}"
+            ls "$out/native/x86_64-unknown-linux-gnu/"* > /dev/null
+            cp "plugins/soulshale-${name}/plugin.toml" LICENSE NOTICE "$out/"
+            scripts/release/third-party-licenses.py --crate "soulshale-${name}" \
+                --target x86_64-unknown-linux-gnu --output "$out/THIRD-PARTY-LICENSES"
+            (cd "$out" && zip -X -r -9 "../../dist/${NAME}-${name}.soul" .)
+          done
+      - name: Build Linux x86_64 server jar
+        run: JAVA_HOME="$JAVA_HOME_21_X64" scripts/release/server-jar.sh --platform linux-x86_64 dist
+      - name: Checksums and notes
+        env:
+          VERSION: ${{ needs.meta.outputs.version }}
+          MC: ${{ needs.meta.outputs.mc }}
+          NAME: ${{ needs.meta.outputs.name }}
+          TAG: ${{ needs.meta.outputs.tag }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          (cd dist && sha256sum soulshale-* > SHA256SUMS && cat SHA256SUMS)
+          {
+            echo "**Soulshale ${VERSION} for Minecraft Java Edition ${MC} — Linux x86_64 build** (commit \`${SHA}\`)."
+            echo
+            echo "- Archive (recommended — includes \`soulshale\`, \`soulshale-x86-64-v3\`, and \`soulshale-gnu\` for plugins): \`${NAME}-linux-x86_64.tar.xz\`"
+            echo "- Bare static binary: \`${NAME}-linux-x86_64\`"
+            echo "- Bare glibc binary (for plugins, place next to \`soulshale\` as \`soulshale-gnu\`): \`${NAME}-linux-x86_64-gnu\`"
+            echo "- Launcher jar (\`java -jar ${NAME}-linux-x86_64.jar nogui\`): \`${NAME}-linux-x86_64.jar\`"
+            echo "- Official plugins (Linux x86_64): \`${NAME}-trim.soul\`, \`${NAME}-voice.soul\`, \`${NAME}-tablist.soul\`, \`${NAME}-distant.soul\`"
+            echo "- Checksums: \`SHA256SUMS\` (verify with \`sha256sum -c SHA256SUMS\`; Sigstore bundle: \`SHA256SUMS.sigstore.json\`)"
+            echo
+            echo "Licence: [LICENSE](https://github.com/${REPO}/blob/${TAG}/LICENSE), [NOTICE](https://github.com/${REPO}/blob/${TAG}/NOTICE)."
+            changes="$(awk -v v="## ${VERSION}" '$0 == v { on = 1; next } on && /^## / { exit } on' CHANGELOG.md)"
+            if [[ -n "${changes//[[:space:]]/}" ]]; then
+              echo
+              echo "## Base version changes (${VERSION})"
+              echo "$changes"
+            fi
+          } > notes.md
+          ls -lh dist
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        if: needs.meta.outputs.publish == 'true'
+        with:
+          subject-path: |
+            dist/soulshale-*
+            dist/SHA256SUMS
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        if: needs.meta.outputs.publish == 'true'
+      - name: Sign SHA256SUMS
+        if: needs.meta.outputs.publish == 'true'
+        run: |
+          for wait in 15 45 120 0; do
+            cosign sign-blob --yes --bundle dist/SHA256SUMS.sigstore.json dist/SHA256SUMS && exit 0
+            [[ "$wait" == 0 ]] || { echo "trying again in ${wait} s"; sleep "$wait"; }
+          done
+          exit 1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: needs.meta.outputs.publish != 'true'
+        with:
+          name: soulshale-linux-x86_64
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 7
+      - name: Create the GitHub release
+        if: needs.meta.outputs.publish == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.meta.outputs.tag }}
+          VERSION: ${{ needs.meta.outputs.version }}
+          MC: ${{ needs.meta.outputs.mc }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release delete "$TAG" --yes
+          fi
+          for wait in 20 60 180 0; do
+            gh release create "$TAG" dist/* --latest --verify-tag \
+                --title "Soulshale ${VERSION} for Minecraft ${MC} (Linux x86_64)" \
+                --notes-file notes.md --generate-notes && exit 0
+            [[ "$wait" == 0 ]] || { echo "trying again in ${wait} s"; sleep "$wait"; }
+          done
+          exit 1
