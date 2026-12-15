@@ -660,9 +660,6 @@ pub fn scenario_from(
         "actions": actions,
         "bedrock_players": bedrock,
     });
-    if start.checkpoint_entities {
-        scenario["world"]["entities"] = json!(true);
-    }
     on_server(&mut scenario, &settings, packs_copied.then_some(&level));
     across_dimensions(&mut scenario, start, &main.0, views)?;
     Ok(scenario)
@@ -676,6 +673,9 @@ fn across_dimensions(
     main: &str,
     views: Vec<Value>,
 ) -> Result<(), String> {
+    if start.checkpoint_entities {
+        scenario["world"]["entities"] = json!(true);
+    }
     let dimensions = start.dimensions();
     if main == OVERWORLD && views.is_empty() && dimensions.is_empty() {
         return Ok(());
