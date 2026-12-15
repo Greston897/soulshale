@@ -14,7 +14,6 @@
   "docker_images": {
     "Latest Minecraft": "thoenehannes/soulshale:latest",
     "Minecraft 26.4 - Beta": "thoenehannes/soulshale:mc26.4-beta",
-    "Minecraft 26.3 - Beta": "thoenehannes/soulshale:mc26.3-beta",
     "Latest Minecraft - Beta": "thoenehannes/soulshale:beta"
   },
   "file_denylist": [],
