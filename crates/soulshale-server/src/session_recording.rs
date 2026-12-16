@@ -46,7 +46,7 @@
 //!     kept; `edition` is `bedrock` for a player of the Bedrock frontend or with a Floodgate
 //!     UUID; `op`: an operator, exempt from spawn protection; `dimension`: where it joined);
 //!   - `{"tick":4,"dimension":"minecraft:the_nether","player":"p0","cause":"portal",
-//!     "pos":[x,y,z],"rot":[yaw,pitch]}`: the player was placed in another dimension, where
+//!     "pos":[x,y,z],"rot":[yaw,pitch]}`: the player changed dimension or respawned
 //!     (`cause`: `portal`, also riding through one, `respawn`, `ender_pearl` or `teleport`). It
 //!     follows from the recorded packets and commands; a replay checks the region there;
 //!   - `{"tick":3,"player":"p0","packet":"use_item_on","data":"<hex body>"}`, with
@@ -75,7 +75,7 @@
 //!     A replay compares nothing from such an entry to the next checkpoint and counts those
 //!     ticks as not comparable;
 //! - `checkpoints/<tick>/` (`debug.session-checkpoint-minutes`): every few minutes, and as soon
-//!   as possible after an `untracked` entry (at most one per [`RESUME_GAP`] ticks), the
+//!   as possible after a respawn or an `untracked` entry (at most one per [`RESUME_GAP`] ticks), the
 //!   state before that tick's packets, from which the replay starts a segment of its own:
 //!   `world/` and `dimensions/<namespace>/<path>/` (`region/`, `entities/`, `poi/` in Anvil)
 //!   with the full chunks within the view distance of the recorded players in that dimension,
