@@ -36,6 +36,23 @@ pub struct PluginParts {
     pub plugin_chunk_work: std::sync::atomic::AtomicBool,
 }
 
+impl PluginParts {
+    /// Initializes plugin state before the world factory supplies its configured features.
+    pub fn new(
+        plugins: soulshale_plugin_host::PluginHost,
+        packet_tap: Arc<soulshale_protocol::tap::PacketTap>,
+    ) -> Self {
+        Self {
+            trees: std::sync::OnceLock::new(),
+            plugins,
+            packet_tap,
+            item_stacks: Arc::default(),
+            client_views: crate::client_views::ClientViews::default(),
+            plugin_chunk_work: std::sync::atomic::AtomicBool::new(false),
+        }
+    }
+}
+
 /// Work for a world's owner, with the world's ports.
 pub type PluginTask = Box<dyn FnOnce(&mut dyn PluginPorts) + Send + 'static>;
 

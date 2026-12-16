@@ -580,11 +580,9 @@ impl Recipes {
         runtime::add_extra(&mut parsed, extra);
         // `Identifier.compareTo`: path first, then namespace.
         parsed.sort_by(|(a, _), (b, _)| {
-            let split = |s: &str| {
-                let (ns, path) = soulshale_data::registry::split_identifier(s);
-                (path.to_owned(), ns.to_owned())
-            };
-            split(a).cmp(&split(b))
+            let (ns_a, path_a) = soulshale_data::registry::split_identifier(a);
+            let (ns_b, path_b) = soulshale_data::registry::split_identifier(b);
+            (path_a, ns_a).cmp(&(path_b, ns_b))
         });
         let mut recipes = Recipes {
             broken,
