@@ -61,6 +61,7 @@ impl WorldPrep {
                 yaw,
                 pitch: 0.0,
             };
+            world.level_mut().own_spawn = Some(soulshale_server_state::level::spawn_place(&spawn));
             if let Some(defaults) = &new.paper_defaults {
                 crate::worlds::write_level_overrides(&new.folder, defaults, &spawn)
                     .map_err(|e| StartError::io(&new.folder, &e))?;

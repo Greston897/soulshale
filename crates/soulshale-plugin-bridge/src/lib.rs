@@ -20,6 +20,7 @@ use soulshale_game::level::Level;
 use soulshale_plugin_host::{InteractTarget, Location, NewText, PluginHost, Settings, Text};
 use soulshale_protocol::text::Component;
 
+use soulshale_server_state::level::SpawnReader;
 use soulshale_server_state::parts::WorldState;
 use soulshale_server_state::player_list::Uuid;
 use soulshale_server_state::{WorldId, access, dimensions, player_list};
@@ -544,6 +545,7 @@ pub struct LevelView<'a> {
     level_mut: Option<&'a mut Level>,
     /// What plugins may change through `level_mut`.
     writes: LentWrites,
+    spawn: Option<&'a SpawnReader>,
     /// The server's weather, when the hook site has it.
     weather: Option<&'a std::sync::Mutex<soulshale_game::survival::WeatherData>>,
 }
@@ -563,6 +565,7 @@ impl<'a> LevelView<'a> {
             packet_frame: None,
             level_mut: None,
             writes: LentWrites::World,
+            spawn: None,
             weather: None,
         }
     }
@@ -734,41 +737,16 @@ pub struct Hooks<'a> {
     pub generation: u32,
     /// The item stacks plugins hold.
     pub stacks: &'a Stacks,
+    spawn: &'a SpawnReader,
     /// The server's weather.
     pub weather: &'a std::sync::Mutex<soulshale_game::survival::WeatherData>,
 }
 
 impl<'a> Hooks<'a> {
-    /// The hooks of a world by its id.
-    pub fn of_world(plugin: &'a PluginParts, state: &'a WorldState, world: WorldId) -> Self {
-        Hooks {
-            packet_frame: None,
-            host: &plugin.plugins,
-            world: u32::from(world.0),
-            generation: state.dimensions.generation(world).unwrap_or(0),
-            stacks: &plugin.item_stacks,
-            weather: state.level.weather_cell(),
-        }
-    }
-
-    /// The hooks of the world with this dimension key.
-    pub fn of(plugin: &'a PluginParts, state: &'a WorldState, dimension: &str) -> Self {
-        let world = state.dimensions.world(dimension);
-        Hooks {
-            packet_frame: None,
-            host: &plugin.plugins,
-            world: world.map_or(0, |w| u32::from(w.0)),
-            generation: world
-                .and_then(|w| state.dimensions.generation(w))
-                .unwrap_or(0),
-            stacks: &plugin.item_stacks,
-            weather: state.level.weather_cell(),
-        }
-    }
-
     /// A read-only view of this world for its plugin events.
     pub fn view<'v>(&'v self, world: HookWorld<'v>) -> LevelView<'v> {
         let mut view = LevelView::new(world, self.world, self.generation, self.stacks);
+        view.spawn = Some(self.spawn);
         view.weather = Some(self.weather);
         view
     }
@@ -828,6 +806,7 @@ pub struct WorldHooks {
     world: u32,
     generation: u32,
     stacks: Arc<Stacks>,
+    spawn: SpawnReader,
     weather: Arc<std::sync::Mutex<soulshale_game::survival::WeatherData>>,
 }
 
@@ -839,6 +818,7 @@ impl WorldHooks {
             world: u32::from(world.0),
             generation: state.dimensions.generation(world).unwrap_or(0),
             stacks: Arc::clone(&plugin.item_stacks),
+            spawn: state.level.spawn_reader().clone(),
             weather: Arc::clone(state.level.weather_cell()),
         }
     }
@@ -850,6 +830,7 @@ impl WorldHooks {
             world: self.world,
             generation: self.generation,
             stacks: &self.stacks,
+            spawn: &self.spawn,
             weather: &self.weather,
         }
     }

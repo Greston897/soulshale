@@ -698,6 +698,58 @@ fn new_worlds_prepare_off_the_server_thread() {
 }
 
 #[test]
+fn event_views_read_the_current_spawn_of_each_world() {
+    use crate::plugins::{PluginWorld, hooks_of_world};
+    use soulshale_game::hooks::LentLevel;
+    use soulshale_plugin_host::api::{Owned, WorldsWrite};
+
+    let (dir, mut server) = start(
+        "event-spawn",
+        "[extra-worlds.arena]\ngenerator = \"void\"\n",
+    );
+    let Worlds::Sequential(worlds) = &mut server.worlds else {
+        unreachable!("sequential test server")
+    };
+    let changes = [
+        (1, [-20.25, 89.5, 20.25], 45.0, -30.0),
+        (3, [20.25, 93.5, -12.75], 30.0, 15.0),
+        (0, [-4.25, 78.25, 9.25], -90.0, 20.0),
+    ];
+    for (index, [x, y, z], yaw, pitch) in changes {
+        let w = worlds[index].as_mut().unwrap();
+        let hooks = hooks_of_world(&server.global, w.id());
+        let mut plugin = PluginWorld(w, &*server.frame);
+        let world = plugin.handle();
+        let to = Location {
+            world,
+            pos: Vec3 { x, y, z },
+            yaw,
+            pitch,
+        };
+        WorldsWrite::set_spawn(&mut plugin, world, &to).unwrap();
+        let mut lent = LentLevel::of(w.level_mut());
+        let at = WorldsRead::spawn(&hooks.lent_view(&mut lent), world).unwrap();
+        assert_eq!([at.pos.x, at.pos.y, at.pos.z], [x, y, z].map(f64::floor));
+        assert_eq!((at.yaw, at.pitch), (yaw, pitch));
+    }
+    server.step_once();
+    let Worlds::Sequential(worlds) = &server.worlds else {
+        unreachable!("sequential test server")
+    };
+    for (index, pos, yaw, pitch) in changes {
+        let w = worlds[index].as_ref().unwrap();
+        let hooks = hooks_of_world(&server.global, w.id());
+        let view = hooks.view(soulshale_game::hooks::HookWorld::of(w.level()));
+        let at = WorldsRead::spawn(&view, view.handle()).unwrap();
+        assert_eq!(at.world.index, u32::from(w.id().0));
+        assert_eq!([at.pos.x, at.pos.y, at.pos.z], pos.map(f64::floor));
+        assert_eq!((at.yaw, at.pitch), (yaw, pitch));
+    }
+    server.shutdown();
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn global_callbacks_use_every_world_and_open_worlds_at_once() {
     use soulshale_plugin_host::GlobalWorlds;
     for (name, toml) in [

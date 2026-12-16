@@ -427,7 +427,12 @@ impl ServerGlobal for Services {
         let shared = std::sync::Arc::clone(&global);
         // The respawn data moves to the world's own spawn (`setRespawnData` with its position).
         self.live()?.run_in_world(id, move |w| {
-            let spawn = super::block_spawn::spawn_of(w, &*shared);
+            let Some(spawn) = super::block_spawn::spawn(
+                w.level(),
+                Some(shared.parts().world.level.spawn_reader()),
+            ) else {
+                return;
+            };
             let [x, y, z] = spawn.pos;
             #[allow(
                 clippy::cast_possible_truncation,

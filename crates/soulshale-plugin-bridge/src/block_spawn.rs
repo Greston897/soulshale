@@ -11,9 +11,10 @@ use super::ReadWorld;
 use soulshale_abi::status;
 use soulshale_base::{BlockPos, Vec3};
 use soulshale_config::ExtraData;
+use soulshale_game::hooks::Place;
 use soulshale_nbt::{Compound, Tag};
-use soulshale_plugin_host::Location;
 use soulshale_server_state::WorldId;
+use soulshale_server_state::level::{SpawnReader, spawn_place};
 use soulshale_storage::level_dat::Spawn;
 use soulshale_storage::saved_data::SavedDataStore;
 
@@ -117,33 +118,12 @@ pub fn init_own_spawn(
     spawn
 }
 
-/// The world's spawn block (Bukkit's `getSpawnLocation`): an extra world's own, the own spawn
-/// a plugin set for the Nether or End, else the server's.
-pub fn spawn(w: &PluginWorld<'_>) -> Location {
-    spawn_of(&*w.0, w.1)
-}
-
-/// [`spawn`] of a world on its own thread.
-pub fn spawn_of(world_ref: &dyn crate::PluginPorts, global: &dyn crate::PluginFrame) -> Location {
-    let w = (world_ref, global);
-    let world = u32::from(w.0.id().0);
-    if let Some(own) = w.0.own_spawn()
-        && w.1.parts().world.dimensions.folder(w.0.id()).is_none()
-    {
-        return Location {
-            world,
-            pos: own.pos.map(f64::from),
-            yaw: own.yaw,
-            pitch: own.pitch,
-        };
-    }
-    let (pos, yaw) = w.0.spawn();
-    Location {
-        world,
-        pos: [pos.x.floor(), pos.y.floor(), pos.z.floor()],
-        yaw,
-        pitch: 0.0,
-    }
+/// The world's spawn block, falling back to the current server spawn only for worlds using it.
+pub(super) fn spawn(
+    level: &soulshale_game::level::Level,
+    server: Option<&SpawnReader>,
+) -> Option<Place> {
+    level.own_spawn.or_else(|| server?.read())
 }
 
 /// Sets the world's spawn: an extra world's own; the Nether's or End's own, kept in its
@@ -155,44 +135,31 @@ pub fn set_spawn(w: &mut PluginWorld<'_>, pos: [f64; 3], yaw: f32, pitch: f32) {
         pos[1].floor() as i32,
         pos[2].floor() as i32,
     );
-    if w.1.parts().world.dimensions.folder(id).is_some() {
-        w.0.set_spawn(
-            Vec3::new(
-                f64::from(block.x) + 0.5,
-                f64::from(block.y),
-                f64::from(block.z) + 0.5,
-            ),
-            yaw,
-        );
-        return;
-    }
-    let dimension =
-        w.1.parts()
-            .world
-            .dimensions
-            .name_or_overworld(id)
-            .to_owned();
-    if id != WorldId(0) {
-        let spawn = Spawn {
+    let dimensions = &w.1.parts().world.dimensions;
+    let dimension = dimensions.name_or_overworld(id);
+    if id == WorldId(0) {
+        soulshale_command_exec::world_cmd::set_respawn(
+            &w.1.parts(),
+            w.0.frame(),
             dimension,
+            block,
+            yaw,
+            pitch,
+        );
+    } else {
+        let spawn = Spawn {
+            dimension: dimension.to_owned(),
             pos: [block.x, block.y, block.z],
             yaw,
             pitch,
         };
-        store_own_spawn(w.0.saved_data(), w.1.parts().world.extra_data, &spawn);
-        w.0.set_own_spawn(spawn);
-        return;
+        w.0.level_mut().own_spawn = Some(spawn_place(&spawn));
+        if dimensions.folder(id).is_none() {
+            store_own_spawn(w.0.saved_data(), w.1.parts().world.extra_data, &spawn);
+            return;
+        }
     }
-    soulshale_command_exec::world_cmd::set_respawn(
-        &w.1.parts(),
-        w.0.frame(),
-        &dimension,
-        block,
-        yaw,
-        pitch,
-    );
-    // The calling world sees its new spawn at once (the others with their next tick), as
-    // Paper's `getSpawnLocation` right after `setSpawnLocation`.
+    // Update player placement here too, before the next tick.
     w.0.set_spawn(
         Vec3::new(
             f64::from(block.x) + 0.5,
