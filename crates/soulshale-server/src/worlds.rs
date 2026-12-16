@@ -765,6 +765,72 @@ pub(crate) fn level_overrides_defaults(
         .with("difficulty_settings", difficulty)
 }
 
+/// The last spawn handed to the writer, starting with the one loaded or created on open.
+pub(crate) struct ExtraSpawn {
+    pub(crate) folder: WorldFolder,
+    pub(crate) submitted: soulshale_game::hooks::Place,
+}
+
+impl ExtraSpawn {
+    pub(crate) fn save(
+        &mut self,
+        at: soulshale_game::hooks::Place,
+        dimension: &str,
+        data: &SavedDataStore,
+        level: &crate::level::LevelState,
+    ) {
+        let spawn = soulshale_storage::level_dat::Spawn {
+            dimension: dimension.to_owned(),
+            pos: at.pos.map(soulshale_base::math::floor),
+            yaw: at.yaw,
+            pitch: at.pitch,
+        };
+        let folder = self.folder.path.clone();
+        let defaults = self.folder.direct.then(|| level_overrides_defaults(level));
+        // Both files belong to this world's save barrier. A failed write keeps it loaded.
+        data.writes.submit(
+            level.writer(),
+            format!("world spawn {}", folder.display()),
+            move || {
+                use soulshale_storage::files;
+                let path = folder.join("level.dat");
+                let mut root = files::read_gzip_nbt_or_old(&path)?
+                    .ok_or_else(|| std::io::Error::other("missing level.dat for extra world"))?;
+                let Some(soulshale_nbt::Tag::Compound(data)) = root.get_mut("Data") else {
+                    return Err(std::io::Error::other("missing Data in level.dat"));
+                };
+                merge_spawn(data, &spawn, true)?;
+                if let Some(defaults) = &defaults {
+                    write_level_overrides(&folder, defaults, &spawn)?;
+                }
+                files::write_gzip_nbt(&path, &root, true)
+            },
+        );
+        self.submitted = at;
+    }
+}
+
+fn merge_spawn(
+    data: &mut soulshale_nbt::Compound,
+    spawn: &soulshale_storage::level_dat::Spawn,
+    dimension: bool,
+) -> std::io::Result<()> {
+    use soulshale_nbt::{Compound, Tag};
+    let mut tag = match data.remove("spawn") {
+        Some(Tag::Compound(tag)) => tag,
+        None => Compound::new(),
+        _ => return Err(std::io::Error::other("invalid spawn compound")),
+    };
+    if dimension {
+        tag.insert("dimension", spawn.dimension.as_str());
+    }
+    tag.insert("pos", spawn.pos.to_vec());
+    tag.insert("yaw", soulshale_base::math::wrap_degrees_f(spawn.yaw));
+    tag.insert("pitch", spawn.pitch.clamp(-90.0, 90.0));
+    data.insert("spawn", tag);
+    Ok(())
+}
+
 /// Writes the spawn of a world in a dimension folder into Paper's `level_overrides.dat`,
 /// keeping the file's other entries and adding the ones Paper requires from `defaults`.
 pub(crate) fn write_level_overrides(
@@ -772,22 +838,23 @@ pub(crate) fn write_level_overrides(
     defaults: &soulshale_nbt::Compound,
     spawn: &soulshale_storage::level_dat::Spawn,
 ) -> std::io::Result<()> {
-    let mut data = soulshale_storage::read_saved_data(folder, LEVEL_OVERRIDES)?.unwrap_or_default();
+    use soulshale_storage::files;
+    let path = soulshale_storage::saved_data_path(folder, LEVEL_OVERRIDES);
+    let Some(mut root) = files::read_gzip_nbt(&path)? else {
+        let mut data = defaults.clone();
+        merge_spawn(&mut data, spawn, false)?;
+        return soulshale_storage::write_saved_data(folder, LEVEL_OVERRIDES, data);
+    };
+    let Some(soulshale_nbt::Tag::Compound(data)) = root.get_mut("data") else {
+        return Err(std::io::Error::other("missing data in level overrides"));
+    };
     for (key, value) in defaults.iter() {
         if data.get(key).is_none() {
             data.insert(key, value.clone());
         }
     }
-    // Paper's codec takes a yaw of -180 to 180 and a pitch of -90 to 90 only.
-    let yaw = (spawn.yaw + 180.0).rem_euclid(360.0) - 180.0;
-    data.insert(
-        "spawn",
-        soulshale_nbt::Compound::new()
-            .with("pos", spawn.pos.to_vec())
-            .with("yaw", yaw)
-            .with("pitch", spawn.pitch.clamp(-90.0, 90.0)),
-    );
-    soulshale_storage::write_saved_data(folder, LEVEL_OVERRIDES, data)
+    merge_spawn(data, spawn, false)?;
+    files::write_gzip_nbt(&path, &root, false)
 }
 
 /// Region files upgraded at the same time by the upgrade of old worlds: the cores the server

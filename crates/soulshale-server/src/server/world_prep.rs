@@ -1,7 +1,5 @@
 //! What a new extra world does before it ticks: its spawn, then the chunks of its saved tickets.
 
-use std::path::PathBuf;
-
 use super::{ServerWorld, StartError, prepare_levels};
 
 /// What a built extra world still does before it ticks: a new world searches its spawn
@@ -9,6 +7,7 @@ use super::{ServerWorld, StartError, prepare_levels};
 /// `level_overrides.dat` in a dimension folder), then the chunks of the
 /// saved tickets load (`prepareLevels`).
 pub(super) struct WorldPrep {
+    pub(super) folder: crate::worlds::WorldFolder,
     pub(super) spawn: Option<NewSpawn>,
 }
 
@@ -22,7 +21,6 @@ pub(super) struct NewSpawn {
     pub(super) key: String,
     /// Its `level.dat`, written with the spawn into `folder`.
     pub(super) level_data: soulshale_storage::level_dat::LevelData,
-    pub(super) folder: PathBuf,
     /// The spawn its creator gave (position, yaw): taken instead of the search, which
     /// generates chunks (Bukkit's `getFixedSpawnLocation`, #700).
     pub(super) fixed: Option<([f64; 3], f32)>,
@@ -63,15 +61,21 @@ impl WorldPrep {
             };
             world.level_mut().own_spawn = Some(soulshale_server_state::level::spawn_place(&spawn));
             if let Some(defaults) = &new.paper_defaults {
-                crate::worlds::write_level_overrides(&new.folder, defaults, &spawn)
-                    .map_err(|e| StartError::io(&new.folder, &e))?;
+                crate::worlds::write_level_overrides(&self.folder.path, defaults, &spawn)
+                    .map_err(|e| StartError::io(&self.folder.path, &e))?;
             }
             data.spawn = Some(spawn);
             data.initialized = true;
             data.add_brand("soulshale", true);
-            data.write(&new.folder)
-                .map_err(|e| StartError::io(&new.folder, &e))?;
+            data.write(&self.folder.path)
+                .map_err(|e| StartError::io(&self.folder.path, &e))?;
         }
+        world.extra_spawn = world.level().own_spawn.map(|submitted| {
+            Box::new(crate::worlds::ExtraSpawn {
+                folder: self.folder,
+                submitted,
+            })
+        });
         prepare_levels(std::slice::from_mut(world));
         Ok(())
     }

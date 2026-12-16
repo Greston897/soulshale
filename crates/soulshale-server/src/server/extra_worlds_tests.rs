@@ -465,6 +465,38 @@ fn imported_save_keeps_its_nested_dimension_across_restart() {
     let _ = fs::remove_dir_all(&dir);
 }
 
+fn check_extra_spawn(server: &mut Server, id: WorldId, x: i32, set: bool) {
+    use crate::plugins::PluginWorld;
+    use soulshale_plugin_host::api::{Owned, WorldsWrite};
+
+    let Worlds::Sequential(worlds) = &mut server.worlds else {
+        unreachable!("sequential test server")
+    };
+    let w = worlds[id.index()].as_mut().unwrap();
+    let mut plugin = PluginWorld(w, &*server.frame);
+    let world = plugin.handle();
+    let x = f64::from(x);
+    if set {
+        let to = Location {
+            world,
+            pos: Vec3 {
+                x: x + 0.25,
+                y: 89.5,
+                z: -19.75,
+            },
+            yaw: 47.5,
+            pitch: -18.0,
+        };
+        WorldsWrite::set_spawn(&mut plugin, world, &to).unwrap();
+    }
+    let at = WorldsRead::spawn(&plugin, world).unwrap();
+    assert_eq!(at.world.index, world.index);
+    assert_eq!([at.pos.x, at.pos.y, at.pos.z], [x, 89.0, -20.0]);
+    assert_eq!((at.yaw, at.pitch), (47.5, -18.0));
+    let (pos, yaw) = w.players.level.spawn;
+    assert_eq!((pos.x, pos.y, pos.z, yaw), (x + 0.5, 89.0, -19.5, 47.5));
+}
+
 /// A new world goes into the default world's dimension folder of its key also when that folder
 /// exists already, empty (Multiverse-Core 5 checks that folder and refused a world kept in
 /// `<name>/` beside it); it loads there after a restart. A world in its own folder from before
@@ -507,15 +539,49 @@ fn new_worlds_are_dimension_folders_and_old_ones_stay() {
         ("Old", "Old/dimensions/minecraft/old")
     );
     assert!(!dir.join("world/dimensions/minecraft/old").exists());
+    let mut overrides = soulshale_storage::read_saved_data(&hub_dir, "paper:level_overrides")
+        .unwrap()
+        .unwrap();
+    overrides.insert("custom:kept", 42);
+    soulshale_storage::write_saved_data(&hub_dir, "paper:level_overrides", overrides).unwrap();
+    check_extra_spawn(&mut server, hub, 20, true);
+    server.unload_world(hub, true).unwrap();
+    let saved = soulshale_storage::level_dat::LevelData::read(&hub_dir)
+        .unwrap()
+        .unwrap()
+        .spawn
+        .unwrap();
+    assert_eq!(saved.pos, [20, 89, -20]);
+    let overrides = soulshale_storage::read_saved_data(&hub_dir, "paper:level_overrides")
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        overrides.get("custom:kept"),
+        Some(&soulshale_nbt::Tag::Int(42))
+    );
+    let paper = soulshale_storage::level_dat::LevelData::from_nbt(overrides)
+        .spawn
+        .unwrap();
+    assert_eq!(
+        (paper.pos, paper.yaw, paper.pitch),
+        (saved.pos, 47.5, -18.0)
+    );
+    let reopened = open(&services, "Hub", world_create_flag::EXISTING).unwrap();
+    assert_eq!(reopened.index, u32::from(hub.0));
+    server.step_until_loaded(hub);
+    check_extra_spawn(&mut server, hub, 20, false);
+    check_extra_spawn(&mut server, hub, 37, true);
+    check_extra_spawn(&mut server, old, -42, true);
     server.shutdown();
 
     // After a restart both load where they are.
     let mut server = start_in(&dir, "");
     let services = server.services();
-    for (name, seed) in [("Hub", 7), ("Old", 5)] {
+    for (name, seed, x) in [("Hub", 7, 37), ("Old", 5, -42)] {
         let id = open(&services, name, world_create_flag::EXISTING).unwrap();
         let id = WorldId(u16::try_from(id.index).unwrap());
         server.step_until_loaded(id);
+        check_extra_spawn(&mut server, id, x, false);
         assert_eq!(
             server.global.world.dimensions.seed(id),
             Some(seed),
