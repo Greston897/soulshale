@@ -25,9 +25,7 @@ use soulshale_game::mob::activation::{ActivationSettings, Dynamic, WakeUp};
 use soulshale_game::mob::boss;
 use soulshale_game::mob::boss::dragon::{self, fight::DragonFight};
 use soulshale_game::mob::spawn::{self, SpawnInput, SpawnLimits, SpawnTable, Spawner};
-use soulshale_game::mob::{
-    Environment, MobContext, MobSettings, WorldAction, animal, combat, tame,
-};
+use soulshale_game::mob::{MobContext, MobSettings, WorldAction, animal, combat, tame};
 use soulshale_game::player::{EntityAction, VehicleInput};
 use soulshale_game::player::{item_use, using};
 use soulshale_game::riding::{self, Walk};
