@@ -483,6 +483,18 @@ impl PluginHost {
         args: &[Arg],
         remaining: &str,
     ) -> Vec<String> {
+        self.suggest_with_rotation(provider, sender, args, remaining, None)
+    }
+
+    /// Like [`Self::suggest`], with yaw and pitch from the same source as the sender.
+    pub fn suggest_with_rotation(
+        &self,
+        provider: &str,
+        sender: &Sender,
+        args: &[Arg],
+        remaining: &str,
+        rotation: Option<(f32, f32)>,
+    ) -> Vec<String> {
         let Some((tree_index, number)) = provider
             .strip_prefix(SUGGEST_PREFIX)
             .and_then(|rest| rest.split_once(':'))
@@ -510,12 +522,16 @@ impl PluginHost {
         if let Some(suggest) = callbacks.suggest {
             let (raw_args, _entities) = encode_args(args);
             let raw_sender = encode_sender(&self.inner, sender);
+            let (yaw, pitch) = rotation.unwrap_or_default();
             let request = cmd::SuggestRequest {
                 size: soulshale_abi::size_of::<cmd::SuggestRequest>(),
                 provider: number,
                 sender: &raw const raw_sender,
                 remaining: abi::Str::new(remaining),
                 args: abi::Items::new(&raw_args),
+                has_rotation: u32::from(rotation.is_some()),
+                yaw,
+                pitch,
             };
             let sink = abi::ListSink::<abi::Str> {
                 size: soulshale_abi::size_of::<abi::ListSink<abi::Str>>(),

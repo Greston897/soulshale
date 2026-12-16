@@ -244,11 +244,12 @@ impl CommandFrame for Frame {
             let input = builder.input().to_owned();
             let args = soulshale_command_exec::dispatch::plugin_args(None, source, args, &input)
                 .unwrap_or_default();
-            let list = self.global.plugin.plugins.suggest(
+            let list = self.global.plugin.plugins.suggest_with_rotation(
                 provider,
                 &source.plugin_sender(),
                 &args,
                 builder.remaining(),
+                Some(source.rot),
             );
             builder.suggest_matching(list.iter().map(String::as_str));
             return true;
