@@ -101,6 +101,8 @@ pub struct MobData {
     pub persistent: bool,
     pub no_ai: bool,
     pub silent: bool,
+    /// Plugin visibility survives the next sync of the mob's effects.
+    pub persistent_invisible: bool,
     /// The location based enchantment effects (`activeLocationDependentEnchantments`), once
     /// its equipment had any.
     pub location: Option<Box<crate::state::enchant::location::LocationState>>,

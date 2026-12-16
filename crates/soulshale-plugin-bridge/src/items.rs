@@ -38,6 +38,7 @@ pub struct Stacks {
     pub containers: super::inventories::Containers,
     /// The structure templates plugins hold (`structures.load`, `capture`, `find`).
     pub templates: super::structures::Templates,
+    pub(super) drafts: super::prepared::Drafts,
 }
 
 #[derive(Debug, Default)]
@@ -59,6 +60,7 @@ impl Default for Stacks {
             next_shard: AtomicUsize::new(0),
             containers: super::inventories::Containers::default(),
             templates: super::structures::Templates::default(),
+            drafts: super::prepared::Drafts::default(),
         }
     }
 }

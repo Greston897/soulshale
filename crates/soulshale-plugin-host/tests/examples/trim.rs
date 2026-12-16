@@ -287,6 +287,7 @@ impl api::RecipesGlobal for TrimServer {}
 impl api::SchedulerGlobal for TrimServer {}
 impl api::ScoreboardGlobal for TrimServer {}
 impl api::ServerGlobal for TrimServer {}
+impl api::EntitiesGlobal for TrimServer {}
 impl api::StructuresGlobal for TrimServer {}
 
 impl ServerHost for TrimServer {

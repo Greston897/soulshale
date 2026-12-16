@@ -27,6 +27,7 @@ impl ServerHost for Services {
             crate::client_views::plugin_disabled(&*global, plugin);
             super::permission_grants::plugin_disabled(&*global, plugin);
             super::structures::plugin_disabled(self, plugin);
+            self.stacks.drafts.plugin_disabled(plugin);
             if global
                 .parts()
                 .systems

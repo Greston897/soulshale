@@ -61,7 +61,7 @@ pub use chunks::{ChunksGlobal, ChunksRead, ChunksWrite};
 pub use client::ClientGlobal;
 pub use commands::{CommandsGlobal, CommandsWrite};
 pub use data::DataGlobal;
-pub use entities::{EntitiesRead, EntitiesWrite};
+pub use entities::{EntitiesGlobal, EntitiesRead, EntitiesWrite};
 pub use hosting::HostingGlobal;
 pub use inventories::{InventoriesGlobal, InventoriesRead, InventoriesWrite};
 pub use items::ItemsGlobal;
@@ -267,7 +267,7 @@ macro_rules! super_traits {
 super_traits! {
     /// The `[global]` functions of every interface, answered by the server from any thread.
     Server: Send, Sync, AdvancementsGlobal, BedrockGlobal, BlocksGlobal, BossBarsGlobal,
-        ChunksGlobal, ClientGlobal, CommandsGlobal, DataGlobal, HostingGlobal, InventoriesGlobal, ItemsGlobal, MenuStorageGlobal,
+        ChunksGlobal, ClientGlobal, CommandsGlobal, DataGlobal, EntitiesGlobal, HostingGlobal, InventoriesGlobal, ItemsGlobal, MenuStorageGlobal,
         MapsGlobal, NetworkGlobal, PlayersGlobal, RecipesGlobal, SchedulerGlobal, ScoreboardGlobal,
         ServerGlobal, StructuresGlobal, TrimGlobal, WorldsGlobal, WorldHandles
 }

@@ -1,4 +1,4 @@
-abi 1.19
+abi 1.20
 const prop::HEALTH: u32 = 1
 const prop::MAX_HEALTH: u32 = 2
 const prop::ABSORPTION: u32 = 3
@@ -359,7 +359,7 @@ struct ActionSpec size=64 align=8
   target: Uuid @16
   pos: BlockPos @32
   data: Str @48
-struct Entities size=328 align=8
+struct Entities size=408 align=8
   location(ctx:Ctx,entity:Uuid)->Location [read(entity)] @8
   kind(ctx:Ctx,entity:Uuid)->Key [read(entity)] @16
   teleport(ctx:Ctx,entity:Uuid,to:In<Location>) [write(entity)] @24
@@ -400,3 +400,13 @@ struct Entities size=328 align=8
   nbt_bytes(ctx:Ctx,entity:Uuid)->Bytes [read(entity)] @304
   merge_nbt_bytes(ctx:Ctx,entity:Uuid,nbt:Bytes) [write(entity)] @312
   drop_slot(ctx:Ctx,player:Uuid,slot:u32,expected:ItemStack,count:u32,spec:In<SpawnSpec>)->Uuid [write(player)] @320
+  prepare_mob(ctx:Ctx,world:WorldHandle,kind:Key,pos:Vec3)->u64 [write(world)] @328
+  spawn_prepared(ctx:Ctx,world:WorldHandle,draft:u64,spec:In<SpawnSpec>)->Uuid [write(world)] @336
+  discard_prepared(plugin:PluginId,draft:u64) [global] @344
+  prepared_property(plugin:PluginId,draft:u64,prop:u32)->f64 [global] @352
+  set_prepared_property(plugin:PluginId,draft:u64,prop:u32,value:f64) [global] @360
+  prepared_attribute(plugin:PluginId,draft:u64,attribute:Key)->AttributeValue [global] @368
+  set_prepared_base(plugin:PluginId,draft:u64,attribute:Key,base:f64) [global] @376
+  prepared_slot(plugin:PluginId,draft:u64,slot:u32)->ItemStack [global] @384
+  set_prepared_slot(plugin:PluginId,draft:u64,slot:u32,stack:ItemStack) [global] @392
+  prepared_data(plugin:PluginId,draft:u64)->Str [global] @400

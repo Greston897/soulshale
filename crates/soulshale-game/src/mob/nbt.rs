@@ -165,6 +165,9 @@ pub fn save_mob(
         }
         out.insert("DeathTime", m.death_time as i16);
     }
+    if m.persistent_invisible {
+        out.insert("Bukkit.invisible", true);
+    }
     if m.silent {
         out.insert("Silent", true);
     }
@@ -460,6 +463,7 @@ fn read_mob(m: &mut MobData, tag: &Compound) {
         || kind == Kind::ElderGuardian && tag.get("PersistenceRequired").is_none();
     m.no_ai = tag.get_bool_or("NoAI", false);
     m.silent = tag.get_bool_or("Silent", false);
+    m.persistent_invisible = tag.get_bool_or("Bukkit.invisible", false);
     m.custom_name = tag.get("CustomName").and_then(tag_component);
     super::fam::reload_brain(m, tag);
     super::equipment::load(m, tag);

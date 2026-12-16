@@ -666,6 +666,15 @@ impl EntitiesWrite for PluginWorld<'_> {
             .map_err(err)
     }
 
+    fn prepare_mob(&mut self, world: WorldHandle, kind: Key, pos: Vec3) -> Result<u64> {
+        super::prepared::prepare(self, world, keys::require(kind)?, vec3(pos))
+    }
+
+    fn spawn_prepared(&mut self, world: WorldHandle, draft: u64, spec: &SpawnSpec) -> Result<Uuid> {
+        let (kind, pos, nbt) = spawn_data(spec)?;
+        super::prepared::spawn(self, world, draft, kind, pos, nbt)
+    }
+
     fn drop_slot(
         &mut self,
         player: Uuid,
