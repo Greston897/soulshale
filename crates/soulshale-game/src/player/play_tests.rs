@@ -169,9 +169,7 @@ fn with_hooks(
     let mut swings = Vec::new();
     let mut ctx = PlayContext {
         hooks,
-        xp: None,
-        random: None,
-        food: None,
+        survival: None,
         recipe_book: None,
         level,
         inventory: &mut inventory,
@@ -182,8 +180,7 @@ fn with_hooks(
         swings: &mut swings,
         stats: None,
         advancements: None,
-        cooldowns: None,
-        attributes: None,
+        connection: None,
     };
     f(&mut ctx);
     inventory

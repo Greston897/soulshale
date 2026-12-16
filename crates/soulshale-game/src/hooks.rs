@@ -24,17 +24,21 @@ use crate::state::Entities;
 use crate::state::Level;
 
 pub use crate::state::hooks::{
-    BlockPlaced, GameHooks, HookWorld, InteractBlock, LentAttributes, LentLevel, LentMenu,
-    LentPlay, LentStats, LentWrites, PluginGoal,
+    BlockPlaced, GameHooks, HookWorld, InteractBlock, LentAttributes, LentConnection, LentLevel,
+    LentMenu, LentPlay, LentStats, LentWrites, PluginGoal,
 };
 
-impl<'a> LentAttributes<'a> {
-    pub(crate) fn with_stats(
-        mut self,
-        stats: Option<&'a std::cell::RefCell<&mut crate::stats::StatsCounter>>,
-    ) -> Self {
-        self.stats = stats.map(|s| s as &dyn LentStats);
-        self
+impl LentConnection {
+    /// Current values for a synchronous play callback.
+    pub fn new(connection: &crate::player::Connection, flying: bool) -> Self {
+        Self {
+            input: connection.vehicle.input,
+            flying,
+            teleport: connection.movement.pending_teleport().map(|(id, _)| id),
+            loaded: connection.movement.has_client_loaded(),
+            view_distance: connection.paper.view_distance,
+            simulation_distance: connection.paper.simulation_distance,
+        }
     }
 }
 

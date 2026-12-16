@@ -842,7 +842,7 @@ fn tick_play(
     let Ticking {
         id,
         aabb,
-        uuid,
+        uuid: _,
         actor,
     } = *me;
     let sink = &player.connection.sink;
@@ -861,9 +861,11 @@ fn tick_play(
     let mut play = PlayContext {
         level: &mut level,
         inventory: &mut player.inventory,
-        xp: Some(&mut player.survival.xp),
-        random: Some(&mut player.survival.random),
-        food: Some(&mut player.survival.food),
+        connection: Some(soulshale_game::hooks::LentConnection::new(
+            &player.connection,
+            player.survival.flying,
+        )),
+        survival: Some(&mut player.survival),
         recipe_book: Some(&mut player.recipe_book),
         actor,
         data: &ctx.global.world.game(),
@@ -873,15 +875,6 @@ fn tick_play(
         hooks: &hooks,
         stats: Some(std::cell::RefCell::new(&mut player.stats)),
         advancements: Some(&mut player.advancements),
-        cooldowns: Some(&mut player.survival.cooldowns),
-        attributes: Some(soulshale_game::hooks::LentAttributes {
-            stats: None,
-            uuid,
-            own: &player.survival.effects.modifiers,
-            equipment: &player.survival.equipment_modifiers,
-            input: player.connection.vehicle.input,
-            fall_distance: player.survival.fall_distance,
-        }),
     };
     if let Some(pos) = target {
         return play.destroy_block(pos, None);

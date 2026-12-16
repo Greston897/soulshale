@@ -18,7 +18,7 @@ pub(super) fn apply_player_effects(ctx: &mut PlayContext<'_>, hand: Hand) {
         }
         match effect {
             PlayerEffect::Eat(nutrition, saturation) => {
-                let old = ctx.food.as_deref().map_or(0, |f| f.food_level);
+                let old = ctx.survival.as_deref().map_or(0, |s| s.food.food_level);
                 // Bukkit's `FoodLevelChangeEvent` (cake): cancelled, nothing is eaten.
                 let Some(level) = crate::hook_events::food_level(
                     ctx.hooks,
@@ -29,8 +29,8 @@ pub(super) fn apply_player_effects(ctx: &mut PlayContext<'_>, hand: Hand) {
                 ) else {
                     continue;
                 };
-                if let Some(food) = ctx.food.as_deref_mut() {
-                    food.eat(&crate::survival::food::FoodProperties {
+                if let Some(s) = ctx.survival.as_deref_mut() {
+                    s.food.eat(&crate::survival::food::FoodProperties {
                         nutrition: level.saturating_sub(old),
                         saturation,
                         can_always_eat: false,

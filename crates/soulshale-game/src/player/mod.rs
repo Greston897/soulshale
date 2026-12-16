@@ -16,7 +16,6 @@ pub(crate) mod chat;
 pub(crate) mod chorus;
 pub(crate) mod chunks;
 pub(crate) mod connection;
-pub(crate) use crate::cooldowns;
 pub(crate) mod data_sync;
 pub(crate) use crate::edge;
 pub(crate) mod encode;

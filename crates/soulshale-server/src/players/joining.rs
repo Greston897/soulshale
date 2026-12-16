@@ -665,31 +665,6 @@ impl WorldPlayers {
                 .advancements
                 .check_inventory(&player.inventory, Some((&hooks, player_uuid)));
         }
-        let mut play = PlayContext {
-            level: &mut level,
-            inventory: &mut player.inventory,
-            xp: Some(&mut player.survival.xp),
-            random: Some(&mut player.survival.random),
-            food: Some(&mut player.survival.food),
-            recipe_book: Some(&mut player.recipe_book),
-            actor,
-            data: &global.world.game(),
-            spawn_protected: &protected,
-            drops: &mut drops,
-            swings: &mut hands,
-            hooks: &hooks,
-            stats: Some(std::cell::RefCell::new(&mut player.stats)),
-            advancements: Some(&mut player.advancements),
-            cooldowns: Some(&mut player.survival.cooldowns),
-            attributes: Some(soulshale_game::hooks::LentAttributes {
-                stats: None,
-                uuid: player_uuid,
-                own: &player.survival.effects.modifiers,
-                equipment: &player.survival.equipment_modifiers,
-                input: player.connection.vehicle.input,
-                fall_distance: player.survival.fall_distance,
-            }),
-        };
         let ctx = MoveContext {
             no_wrong_move_check: matches!(
                 player.game_mode,
@@ -706,6 +681,24 @@ impl WorldPlayers {
                 .rules
                 .too_fast_exempts(&player.profile.name, player_uuid),
             ..t.ctx
+        };
+        let mut play = PlayContext {
+            level: &mut level,
+            inventory: &mut player.inventory,
+            survival: Some(&mut player.survival),
+            recipe_book: Some(&mut player.recipe_book),
+            actor,
+            data: &global.world.game(),
+            spawn_protected: &protected,
+            drops: &mut drops,
+            swings: &mut hands,
+            hooks: &hooks,
+            stats: Some(std::cell::RefCell::new(&mut player.stats)),
+            advancements: Some(&mut player.advancements),
+            connection: Some(soulshale_game::hooks::LentConnection::new(
+                &player.connection,
+                state.flying,
+            )),
         };
         let handled = if t.resume {
             player

@@ -193,9 +193,9 @@ impl Digging {
         }
         // `useItemOn`: an item on cooldown is not used on the block.
         if ctx
-            .cooldowns
+            .survival
             .as_deref()
-            .is_some_and(|c| c.is_on_cooldown(&stack))
+            .is_some_and(|s| s.cooldowns.is_on_cooldown(&stack))
         {
             return false;
         }
@@ -424,10 +424,7 @@ impl Digging {
                 infinite: ctx.actor.creative(),
                 // `canEat(false)`: creative players are invulnerable.
                 can_eat: ctx.actor.creative()
-                    || ctx
-                        .food
-                        .as_deref()
-                        .is_some_and(crate::survival::food::FoodData::needs_food),
+                    || ctx.survival.as_deref().is_some_and(|s| s.food.needs_food()),
                 game_master: ctx.actor.creative() && ctx.actor.permission_level >= 2,
                 main_hand: hand == Hand::MainHand,
                 off_hand_item: ctx.inventory.offhand.item,
@@ -727,10 +724,7 @@ impl Digging {
                     ctx.actor.game_mode,
                     GameMode::Creative | GameMode::Spectator
                 )
-                || ctx
-                    .food
-                    .as_deref()
-                    .is_some_and(crate::survival::food::FoodData::needs_food)
+                || ctx.survival.as_deref().is_some_and(|s| s.food.needs_food())
         });
         if !can {
             return;

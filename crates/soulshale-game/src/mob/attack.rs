@@ -225,16 +225,26 @@ pub fn player_data_attribute(
     min: f64,
     max: f64,
 ) -> f64 {
+    survival_attribute(&p.survival, name, base, min, max)
+}
+
+fn survival_attribute(
+    s: &crate::survival::Survival,
+    name: &str,
+    base: f64,
+    min: f64,
+    max: f64,
+) -> f64 {
     let Some(attribute) = item::attribute_id(name)
         .and_then(|id| u8::try_from(id).ok())
         .map(crate::effect::attribute::Attribute)
     else {
         return base.clamp(min, max);
     };
-    let own = &p.survival.effects.modifiers;
+    let own = &s.effects.modifiers;
     // A base value set by a command or plugin.
     let base = own.base(attribute).unwrap_or(base);
-    own.value_with(&p.survival.equipment_modifiers, attribute, base)
+    own.value_with(&s.equipment_modifiers, attribute, base)
         .clamp(min, max)
 }
 
@@ -250,8 +260,14 @@ pub fn attack_strength_scale(ents: &Entities, player: EntityId, a: f32) -> f32 {
     let Some(p) = ents.player(player) else {
         return 1.0;
     };
-    let ticker = p.survival.attack_ticker as f32;
-    ((ticker + a) / attack_strength_delay(ents, player)).clamp(0.0, 1.0)
+    survival_attack_strength(&p.survival, a)
+}
+
+/// Attack strength while a player is handling its own packets outside the entity store.
+pub fn survival_attack_strength(s: &crate::survival::Survival, a: f32) -> f32 {
+    let speed = survival_attribute(s, "minecraft:attack_speed", 4.0, 0.0, 1024.0);
+    let delay = (1.0 / speed * 20.0) as f32;
+    ((s.attack_ticker as f32 + a) / delay).clamp(0.0, 1.0)
 }
 
 /// Plays a player sound at the player's position, heard by everyone

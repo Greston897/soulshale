@@ -252,6 +252,9 @@ pub(super) fn entity_nbt(w: &(impl ReadWorld + PersistentData), entity: u128) ->
     let mut nbt =
         soulshale_command_exec::entity_nbt(crate::game_data_of(w).as_deref(), entities, id)
             .ok_or(status::NOT_FOUND)?;
+    if let Some(lent) = w.lent_attributes(entity) {
+        lent.survival.save(&mut nbt);
+    }
     plugin_data(w, entity, &mut nbt)?;
     if let Some(global) = w.global() {
         soulshale_command_exec::command_state::WaypointIcon::save_into(

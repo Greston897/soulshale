@@ -856,8 +856,27 @@ impl EntitiesWrite for PluginWorld<'_> {
     }
 }
 
-/// Only the persistent data lent for this entity's event is writable.
 impl EntitiesWrite for LevelView<'_> {
+    fn set(&mut self, entity: Uuid, p: u32, value: &Value) -> Result<()> {
+        let uuid = entity.to_u128();
+        let play = self
+            .play
+            .as_deref_mut()
+            .filter(|play| play.world().player.is_some_and(|(id, _)| id == uuid))
+            .ok_or_else(|| err(soulshale_abi::status::WRONG_OWNER))?;
+        let survival = play
+            .survival_mut()
+            .ok_or_else(|| err(soulshale_abi::status::WRONG_OWNER))?;
+        if player_props::set_survival(survival, p, number(value)?).map_err(err)?
+            && let Some(level) = play.level_mut()
+            && let Some(id) = level.entities.player_by_uuid(uuid)
+            && let Some(mut entity) = level.entities.store.get_mut(id)
+        {
+            entity.mark_data_dirty();
+        }
+        Ok(())
+    }
+
     fn set_data(&mut self, entity: Uuid, k: &str, value: &DataValue) -> Result<()> {
         set_data(self, entity, k, value)
     }

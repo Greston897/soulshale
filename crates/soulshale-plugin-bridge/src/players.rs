@@ -682,8 +682,7 @@ impl PlayersGlobal for Services {
     }
 }
 
-/// `state`: the entity's part always, the player data's part (`DETAILED`) when the player's
-/// data is in the world (not while its packets are handled).
+/// Movement state from the store or the acting player's synchronous callback.
 pub(super) fn state(w: &impl ReadWorld, player: AbiUuid) -> Result<PlayerState> {
     let entities = w.entities()?;
     let id = entities
@@ -730,28 +729,30 @@ pub(super) fn state(w: &impl ReadWorld, player: AbiUuid) -> Result<PlayerState> 
         input: 0,
         teleport_id: -1,
     };
-    if let Some(p) = entities.player(id) {
-        let movement = &p.connection.movement;
-        state.flags |= player_flag::DETAILED;
-        if p.survival.flying {
-            state.flags |= player_flag::FLYING;
-        }
-        if let Some((teleport, _)) = movement.pending_teleport() {
-            state.flags |= player_flag::AWAITING_TELEPORT;
-            state.teleport_id = teleport;
-        }
-        if movement.has_client_loaded() {
-            state.flags |= player_flag::CLIENT_LOADED;
-        }
-        state.fall_distance = p.survival.fall_distance;
-        state.attack_strength = soulshale_game::mob::attack_strength_scale(entities, id, 0.5);
-        state.input = input_bits(p.connection.vehicle.input);
+    let (survival, connection) = if let Some(p) = entities.player(id) {
+        (
+            &p.survival,
+            soulshale_game::hooks::LentConnection::new(&p.connection, p.survival.flying),
+        )
     } else if let Some(lent) = w.lent_attributes(player.to_u128()) {
-        // The acting player, its data out of the level while its packets are handled: its
-        // keys come with the hook (anti-cheats read them in its move events).
-        state.input = input_bits(lent.input);
-        state.fall_distance = lent.fall_distance;
+        (lent.survival, lent.connection)
+    } else {
+        return Ok(state);
+    };
+    state.flags |= player_flag::DETAILED;
+    if connection.flying {
+        state.flags |= player_flag::FLYING;
     }
+    if let Some(teleport) = connection.teleport {
+        state.flags |= player_flag::AWAITING_TELEPORT;
+        state.teleport_id = teleport;
+    }
+    if connection.loaded {
+        state.flags |= player_flag::CLIENT_LOADED;
+    }
+    state.fall_distance = survival.fall_distance;
+    state.attack_strength = soulshale_game::mob::survival_attack_strength(survival, 0.5);
+    state.input = input_bits(connection.input);
     Ok(state)
 }
 

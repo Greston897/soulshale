@@ -196,12 +196,8 @@ pub struct PlayContext<'a> {
     pub level: &'a mut dyn PlayLevel,
     /// The player's inventory.
     pub inventory: &'a mut PlayerInventory,
-    /// The player's experience (`None` in tests).
-    pub xp: Option<&'a mut crate::state::survival::player::Experience>,
-    /// The player's own random (`Entity.random`; `None` in tests: the level random).
-    pub random: Option<&'a mut soulshale_base::random::LegacyRandom>,
-    /// The player's food (`None` in tests).
-    pub food: Option<&'a mut crate::survival::food::FoodData>,
+    /// The player's survival data, also lent to synchronous event handlers.
+    pub survival: Option<&'a mut crate::survival::Survival>,
     /// The player's recipe book (`None` in tests).
     pub recipe_book: Option<&'a mut crate::recipe::book::PlayerRecipeBook>,
     /// The player.
@@ -220,10 +216,8 @@ pub struct PlayContext<'a> {
     pub stats: Option<std::cell::RefCell<&'a mut crate::stats::StatsCounter>>,
     /// The player's advancements (`None` in tests).
     pub advancements: Option<&'a mut crate::advancements::PlayerAdvancements>,
-    /// The player's item cooldowns (`None` in tests).
-    pub cooldowns: Option<&'a mut crate::player::cooldowns::ItemCooldowns>,
-    /// The player's attribute modifiers, for plugins (`None` in tests).
-    pub attributes: Option<crate::hooks::LentAttributes<'a>>,
+    /// The connection fields available to plugins during this action.
+    pub connection: Option<crate::hooks::LentConnection>,
 }
 
 impl PlayContext<'_> {
@@ -233,7 +227,33 @@ impl PlayContext<'_> {
         self.level
             .hook_world()
             .with_player(self.actor.uuid, self.inventory)
-            .with_attributes(self.attributes.map(|a| a.with_stats(self.stats.as_ref())))
+            .with_attributes(self.survival.as_deref().zip(self.connection).map(
+                |(survival, connection)| {
+                    crate::hooks::LentAttributes {
+                        uuid: self.actor.uuid,
+                        own: &survival.effects.modifiers,
+                        equipment: &survival.equipment_modifiers,
+                        survival,
+                        game_mode: self.actor.game_mode,
+                        selected: self.inventory.selected,
+                        connection,
+                        stats: self
+                            .stats
+                            .as_ref()
+                            .map(|s| s as &dyn crate::hooks::LentStats),
+                    }
+                },
+            ))
+    }
+
+    pub(super) fn event_play(&mut self, event: &mut crate::hooks::Event) {
+        self.hooks.event_play(
+            &mut breaking::PlayLoan {
+                ctx: self,
+                active: Vec::new(),
+            },
+            event,
+        );
     }
 
     /// `PLAYER_INTERACT` of this player's action with the item in `hand`: `false` when a
@@ -300,7 +320,7 @@ impl PlayContext<'_> {
     /// `causeFoodExhaustion` with Bukkit's reason (`exhaustion_reason`): `EntityExhaustionEvent`
     /// fires at once, as Paper fires it.
     pub fn exhaust(&mut self, reason: u32, amount: f32) {
-        if self.actor.creative() || self.food.is_none() {
+        if self.actor.creative() || self.survival.is_none() {
             return;
         }
         let amount = crate::gameplay_events::exhaustion(
@@ -310,8 +330,8 @@ impl PlayContext<'_> {
             reason,
             amount,
         );
-        if let (Some(amount), Some(food)) = (amount, self.food.as_deref_mut()) {
-            food.add_exhaustion(amount);
+        if let (Some(amount), Some(s)) = (amount, self.survival.as_deref_mut()) {
+            s.food.add_exhaustion(amount);
         }
     }
 
@@ -401,9 +421,9 @@ fn was_block_placement_attempt(ctx: &PlayContext<'_>, stack: &ItemStack) -> bool
     .contains(&id);
     (id.block().is_some() || bucket)
         && !ctx
-            .cooldowns
+            .survival
             .as_deref()
-            .is_some_and(|c| c.is_on_cooldown(stack))
+            .is_some_and(|s| s.cooldowns.is_on_cooldown(stack))
 }
 
 /// `ServerPlayer.sendBuildLimitMessage`.
@@ -644,8 +664,8 @@ fn after_item_use(
             });
         }
     }
-    if let Some(c) = ctx.cooldowns.as_deref_mut() {
-        c.apply_use_cooldown(before, sink);
+    if let Some(s) = ctx.survival.as_deref_mut() {
+        s.cooldowns.apply_use_cooldown(before, sink);
     }
 }
 

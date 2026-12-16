@@ -379,6 +379,19 @@ impl crate::hooks::LentPlay for PlayLoan<'_, '_> {
         self.ctx.inventory
     }
 
+    fn level_and_inventory(
+        &mut self,
+    ) -> Option<(
+        &mut crate::level::Level,
+        &mut crate::inventory::PlayerInventory,
+    )> {
+        Some((self.ctx.level.level_mut()?, self.ctx.inventory))
+    }
+
+    fn survival_mut(&mut self) -> Option<&mut crate::survival::Survival> {
+        self.ctx.survival.as_deref_mut()
+    }
+
     fn break_block(&mut self, pos: BlockPos) -> bool {
         self.destroy_block(pos, None)
     }

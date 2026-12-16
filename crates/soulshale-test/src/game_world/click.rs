@@ -76,9 +76,7 @@ impl GameWorld {
             let mut ctx = PlayContext {
                 level: &mut world,
                 inventory: &mut player.inventory,
-                xp: Some(&mut player.survival.xp),
-                random: Some(&mut player.survival.random),
-                food: Some(&mut player.survival.food),
+                survival: Some(&mut player.survival),
                 recipe_book: Some(&mut player.recipe_book),
                 actor,
                 data: &data,
@@ -88,8 +86,7 @@ impl GameWorld {
                 hooks: &hooks,
                 stats: Some(std::cell::RefCell::new(&mut player.stats)),
                 advancements: Some(&mut player.advancements),
-                cooldowns: Some(&mut player.survival.cooldowns),
-                attributes: None,
+                connection: None,
             };
             let at = click.pos;
             if click.air {
