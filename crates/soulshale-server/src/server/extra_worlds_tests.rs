@@ -342,6 +342,68 @@ fn extra_worlds_load_move_players_and_unload() {
 }
 
 #[test]
+fn invalid_density_rejects_world_before_saving_generator() {
+    use crate::world_setup::{BuiltInGenerators, WorldGen};
+    use soulshale_storage::level_dat::{LevelData, Spawn};
+    use soulshale_worldgen::template::StructureTemplateManager;
+
+    let (dir, mut server) = start("invalid-density", "");
+    let folder = dir.join("Broken");
+    let key = "minecraft:broken";
+    let generator = serde_json::json!({
+        "type": "minecraft:noise",
+        "biome_source": {},
+        "settings": {
+            "noise": {},
+            "noise_router": {"temperature": {"type": "minecraft:interpolated"}}
+        }
+    });
+    WorldGen::create_single(
+        &folder,
+        (key, "minecraft:overworld"),
+        Some(&generator),
+        37,
+        true,
+    )
+    .unwrap();
+    let mut level = LevelData::new("Broken");
+    level.spawn = Some(Spawn {
+        dimension: key.to_owned(),
+        pos: [0, 64, 0],
+        yaw: 0.0,
+        pitch: 0.0,
+    });
+    level.write(&folder).unwrap();
+    let file = folder.join("level.dat");
+    let before = fs::read(&file).unwrap();
+
+    let packs = soulshale_datapack::load(&[]).unwrap();
+    server.factory.generator = Box::new(BuiltInGenerators {
+        templates: Arc::new(StructureTemplateManager::new(&packs)),
+        packs: Some(Arc::new(packs)),
+        world_gen: WorldGen::empty(),
+        created: Arc::clone(&server.factory.terrains),
+        extra: Arc::clone(&server.factory.extra_gens),
+        config: Arc::new(server.config.clone()),
+        dense_chunks: 0,
+        worldgen_cache_shift: 0,
+        java_math: None,
+    });
+    let spec = crate::worlds::WorldSpec::from_config(&soulshale_config::ExtraWorld::new("Broken"))
+        .unwrap();
+    let error = server.open_world(&spec, false).unwrap_err().to_string();
+    assert!(error.contains(key), "{error}");
+    assert!(
+        error.contains("density function: unknown type interpolated"),
+        "{error}"
+    );
+    assert_eq!(fs::read(file).unwrap(), before);
+    assert!(!server.factory.terrains.lock().unwrap().contains_key(key));
+    server.shutdown();
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn imported_save_keeps_its_nested_dimension_across_restart() {
     use soulshale_storage::level_dat::{LevelData, Spawn};
 

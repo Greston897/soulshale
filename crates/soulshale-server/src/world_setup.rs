@@ -518,8 +518,8 @@ impl ChunkGeneratorProvider for BuiltInGenerators {
         };
         let (min_y, has_sky_light) = (world.min_y, world.has_sky_light);
         let height = i32::try_from(world.height).map_err(|e| e.to_string())?;
-        // Built by the first use (the world's `prepare` job on a worker while the server starts,
-        // #325) and again after an empty server released it (`performance.memory`).
+        // Validate the packs while opening the world can still fail. After a memory release
+        // the generator rebuilds from the same registries.
         let terrain = {
             let (packs, biome_source) = (Arc::clone(packs), biome_source.clone());
             let (seed, dimension) = (world_gen.seed_of(&world.dimension), world.dimension.clone());
@@ -528,7 +528,7 @@ impl ChunkGeneratorProvider for BuiltInGenerators {
             let dense_chunks = self.dense_chunks;
             let cache_shift = self.worldgen_cache_shift;
             let java_math = self.java_math.clone();
-            soulshale_worldgen::SharedTerrain::deferred(move || {
+            soulshale_worldgen::SharedTerrain::rebuildable(move || {
                 let started = soulshale_platform::time::now();
                 let spec = DimensionSpec {
                     noise_settings: noise_settings.as_str().unwrap_or_default(),
@@ -574,6 +574,7 @@ impl ChunkGeneratorProvider for BuiltInGenerators {
                 }
                 terrain
             })
+            .map_err(|e| format!("cannot load world generation data: {e}"))?
         };
         let key = soulshale_worldgen::memo_key(
             packs,
