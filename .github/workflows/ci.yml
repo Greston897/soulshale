@@ -441,7 +441,9 @@ jobs:
               fail = tc.find("failure")
               if fail is not None:
                   msg = (fail.get("message") or "") + "\n" + (fail.text or "")
-                  out.append(f"FAIL {tc.get("classname")}::{tc.get("name")}\n{msg[:800]}")
+                  blocks = [b.strip() for b in msg.split("\n\n") if b.strip()]
+                  short = "\n---\n".join("\n".join(b.splitlines()[:4]) for b in blocks[:25])
+                  out.append("FAIL " + (tc.get("name") or "") + f" ({len(blocks)})\n" + short)
           s = "\n===\n".join(out) if out else "no failures found in junit"
           s = s.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
           for i in range(0, min(len(s), 30000), 3500):

@@ -308,14 +308,22 @@ fn move_along_track(c: &mut Cart<'_, '_>, pos: BlockPos, state: BlockState) {
             ((start.x - x0) * xd + (start.z - z0) * zd) * 2.0
         };
         let resting = Vec3::new(x0 + xd * progress, y + 0.0625, z0 + zd * progress);
-        if start == resting && floor(resting.x) == pos.x && floor(resting.z) == pos.z {
+        let same_pos = start.x.to_bits() == resting.x.to_bits()
+            && start.y.to_bits() == resting.y.to_bits()
+            && start.z.to_bits() == resting.z.to_bits();
+        if same_pos && floor(resting.x) == pos.x && floor(resting.z) == pos.z {
             if let Some(mut e) = c.ents.store.get_mut(c.id) {
                 e.set_flags(EntityFlags::ON_GROUND, false);
             }
             let m = c.data_mut();
             m.horizontal_collision = false;
             m.vertical_collision = false;
-            c.set_velocity(Vec3::ZERO);
+            let vel = if halt_track {
+                Vec3::ZERO
+            } else {
+                Vec3::new(0.0 * xd, movement.y * 0.0, 0.0 * zd)
+            };
+            c.set_velocity(vel);
             return;
         }
     }
@@ -565,7 +573,7 @@ pub(super) fn natural_slowdown(c: &mut Cart<'_, '_>, movement: Vec3) -> Vec3 {
     match m.kind {
         MinecartKind::Chest | MinecartKind::Hopper => {
             if movement.x == 0.0 && movement.z == 0.0 {
-                return Vec3::ZERO;
+                return movement.multiply(1.0, 0.0, 1.0);
             }
             let mut keep = 0.98_f32;
             if m.loot_table.is_none() {

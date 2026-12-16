@@ -120,7 +120,7 @@ pub static FOX_LAND_PREY: KindSet = KindSet::of(&[ids::CHICKEN, ids::RABBIT]);
 /// Whether `kinds` is [`PLAYERS`] (fast pointer check before comparing the full bitset).
 #[inline]
 fn is_players(kinds: &KindSet) -> bool {
-    std::ptr::eq(kinds, &PLAYERS) || *kinds == PLAYERS
+    std::ptr::eq(kinds, &raw const PLAYERS) || *kinds == PLAYERS
 }
 
 /// Every `Enemy` ([`Kind::is_monster`]).

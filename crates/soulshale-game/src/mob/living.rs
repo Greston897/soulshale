@@ -538,7 +538,10 @@ fn ai_step(t: &mut Tick<'_, '_>) {
     if v.y.abs() < 0.003 {
         v.y = 0.0;
     }
-    if v != orig {
+    if v.x.to_bits() != orig.x.to_bits()
+        || v.y.to_bits() != orig.y.to_bits()
+        || v.z.to_bits() != orig.z.to_bits()
+    {
         t.set_velocity(v);
     }
     {

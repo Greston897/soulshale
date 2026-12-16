@@ -3,7 +3,7 @@
 use super::super::physics::Blocks;
 use super::super::{Tick, kinds};
 use super::{move_relative, move_self, post_game_event};
-use crate::survival::blocks::fluid_contact_in;
+use crate::survival::blocks::{FluidContact, fluid_contact_in};
 use soulshale_base::math::floor;
 use soulshale_base::random::RandomSource;
 use soulshale_base::{Aabb, BlockPos, Vec3};
@@ -34,7 +34,7 @@ pub(super) fn update_fluids(t: &mut Tick<'_, '_>) {
             );
             let contact = if box_is_dry(t.level, min, max) {
                 t.level.chunks.note_box_reads(min, max, false);
-                Default::default()
+                FluidContact::default()
             } else {
                 fluid_contact_in(t.env.blocks, t.env.facts, aabb.min_y, b, eye)
             };
