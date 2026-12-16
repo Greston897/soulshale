@@ -465,6 +465,7 @@ pub fn enchant_prepare(
 /// set, `None` when cancelled (the client is corrected).
 pub fn creative_slot(
     hooks: &dyn GameHooks,
+    world: HookWorld<'_>,
     player: u128,
     slot: i32,
     stack: ItemStack,
@@ -478,7 +479,7 @@ pub fn creative_slot(
         item: item_snbt(&stack),
         ..Event::new(EventKind::InventoryCreative)
     };
-    hooks.event(HookWorld::NONE, &mut ev);
+    hooks.event(world, &mut ev);
     if ev.cancelled {
         return None;
     }

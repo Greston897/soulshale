@@ -521,6 +521,48 @@ fn pending_teleport_keeps_block_and_stack_unchanged() {
     assert_eq!(inventory.items[0].count, 2);
 }
 
+#[test]
+fn creative_slot_reads_live_inventory_before_cancellation() {
+    use crate::hooks::{Event, EventKind, GameHooks, HookWorld, item_snbt};
+    use soulshale_data::item::ids::{DIAMOND, STONE};
+
+    struct Listener;
+    impl GameHooks for Listener {
+        fn wants(&self, kind: EventKind) -> bool {
+            kind == EventKind::InventoryCreative
+        }
+
+        fn event(&self, world: HookWorld<'_>, event: &mut Event) {
+            let (player, inventory) = world.player.expect("acting player's inventory");
+            assert_eq!(player, event.entity);
+            if event.item == item_snbt(&ItemStack::new(DIAMOND.0, 3)) {
+                assert_eq!(event.value, 36);
+                assert!(inventory.items[0].is_empty());
+                return;
+            }
+            assert_eq!(event.item, item_snbt(&ItemStack::new(STONE.0, 7)));
+            assert_eq!(inventory.items[0], ItemStack::new(DIAMOND.0, 3));
+            event.cancelled = true;
+        }
+    }
+
+    let mut digging = Digging::new();
+    let inventory = with_hooks(
+        None,
+        &mut TestLevel::default(),
+        GameMode::Creative,
+        ItemStack::EMPTY,
+        &Listener,
+        |ctx| {
+            assert!(digging.set_creative_slot(ctx, 36, ItemStack::new(DIAMOND.0, 3)));
+            assert!(!digging.set_creative_slot(ctx, 36, ItemStack::new(STONE.0, 7)));
+            assert!(!digging.set_creative_slot(ctx, -1, ItemStack::new(STONE.0, 7)));
+            assert!(ctx.drops.is_empty());
+        },
+    );
+    assert_eq!(inventory.items[0], ItemStack::new(DIAMOND.0, 3));
+}
+
 /// Creative stacks above the item's stack size are refused (`handleSetCreativeModeSlot`).
 #[test]
 fn oversized_creative_stacks_are_refused() {
