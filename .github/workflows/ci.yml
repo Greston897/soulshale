@@ -216,23 +216,24 @@ jobs:
         run: |
           pack=$(find target/vanilla-cache/vanilla -name .complete -type f -print -quit 2>/dev/null || true)
           test -n "$pack" || { echo "::error::Vanilla pack cache is missing; refusing an uncached download"; exit 1; }
-      - name: Add the village scenario to the pre-optimization baseline
+      - name: Add the current village scenario to the release baseline
         run: |
-          baseline=703a2ab8315bc55191e7bb24674abf831ccfeb6a
+          baseline=eb3ef2acf1a29f705d64972afa3828dce9efc741
           worktree="$RUNNER_TEMP/poi-bench-base"
           git worktree add --quiet --detach "$worktree" "$baseline"
           cp crates/soulshale-test/benches/tick.rs "$worktree/crates/soulshale-test/benches/tick.rs"
           git -C "$worktree" add crates/soulshale-test/benches/tick.rs
           git -C "$worktree" -c user.name='GitHub Actions' -c user.email=actions@github.com commit --quiet -m 'bench: add village AI scenario to baseline'
           echo "POI_BASE_BENCH=$(git -C "$worktree" rev-parse HEAD)" >> "$GITHUB_ENV"
-      - name: Compare pre-optimization and current POI performance
+      - name: Compare release baseline and current tick performance
         run: |
-          cargo xtask microbench ab "$POI_BASE_BENCH" . village_ai_poi -p soulshale-test --rounds 12 --measure-ms 1000
+          cargo xtask microbench ab "$POI_BASE_BENCH" . tick/ -p soulshale-test --rounds 12 --measure-ms 1000
           summary=$(find target/microbench/runs -mindepth 2 -maxdepth 2 -name summary.md -type f | sort | tail -n 1)
           test -n "$summary"
           cat "$summary" >> "$GITHUB_STEP_SUMMARY"
-          row=$(grep '^| tick/village_ai_poi |' "$summary")
-          printf '::notice title=POI A/B benchmark::%s\n' "$row"
+          grep '^| tick/' "$summary" | while IFS= read -r row; do
+            printf '::notice title=Tick A/B benchmark::%s\n' "$row"
+          done
 
   clippy:
     name: Clippy
