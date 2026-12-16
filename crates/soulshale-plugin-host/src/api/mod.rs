@@ -36,6 +36,7 @@ pub mod keys;
 pub mod lifecycle;
 pub mod loot;
 pub mod maps;
+pub mod menu_storage;
 pub mod menu_targets;
 pub mod network;
 pub mod persistent;
@@ -66,6 +67,7 @@ pub use inventories::{InventoriesGlobal, InventoriesRead, InventoriesWrite};
 pub use items::ItemsGlobal;
 pub use loot::LootRead;
 pub use maps::MapsGlobal;
+pub use menu_storage::{MenuStorageGlobal, MenuStorageWrite};
 pub use menu_targets::{MenuTargetsRead, MenuTargetsWrite};
 pub use network::NetworkGlobal;
 pub use players::{PlayersGlobal, PlayersRead, PlayersWrite};
@@ -265,7 +267,7 @@ macro_rules! super_traits {
 super_traits! {
     /// The `[global]` functions of every interface, answered by the server from any thread.
     Server: Send, Sync, AdvancementsGlobal, BedrockGlobal, BlocksGlobal, BossBarsGlobal,
-        ChunksGlobal, ClientGlobal, CommandsGlobal, DataGlobal, HostingGlobal, InventoriesGlobal, ItemsGlobal,
+        ChunksGlobal, ClientGlobal, CommandsGlobal, DataGlobal, HostingGlobal, InventoriesGlobal, ItemsGlobal, MenuStorageGlobal,
         MapsGlobal, NetworkGlobal, PlayersGlobal, RecipesGlobal, SchedulerGlobal, ScoreboardGlobal,
         ServerGlobal, StructuresGlobal, TrimGlobal, WorldsGlobal, WorldHandles
 }
@@ -279,7 +281,7 @@ super_traits! {
 
 super_traits! {
     /// Every owner-bound function, answered by a world its owner lends for a callback.
-    World: WorldRead, AiWrite, BlocksWrite, BossBarsWrite, ChunksWrite, EntitiesWrite, InventoriesWrite, MenuTargetsWrite,
+    World: WorldRead, AiWrite, BlocksWrite, BossBarsWrite, ChunksWrite, EntitiesWrite, InventoriesWrite, MenuStorageWrite, MenuTargetsWrite,
         CommandsWrite, PlayersWrite, RaidsWrite, RecipesWrite, StructuresWrite, WorldsWrite
 }
 

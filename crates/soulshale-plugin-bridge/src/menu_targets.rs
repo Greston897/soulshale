@@ -134,3 +134,73 @@ impl MenuTargetsWrite for PluginWorld<'_> {
             && menu::close_for(level, id))
     }
 }
+
+impl soulshale_plugin_host::api::MenuStorageWrite for LevelView<'_> {}
+
+impl soulshale_plugin_host::api::MenuStorageWrite for PluginWorld<'_> {
+    fn restore(&mut self, player: Uuid, handle: soulshale_abi::ItemStack) -> Result<bool> {
+        let stack = self.1.plugin().item_stacks.get(handle)?;
+        let level = self.0.level_mut();
+        let id = level
+            .entities
+            .player_by_uuid(player.to_u128())
+            .ok_or_else(|| Error::not_found("missing viewer"))?;
+        let p = level
+            .entities
+            .player_mut(id)
+            .ok_or_else(|| Error::not_found("missing inventory"))?;
+        if !p.inventory.restore_deposit(stack) {
+            return Ok(false);
+        }
+        soulshale_game::player::send_inventory(&mut level.entities, id);
+        Ok(true)
+    }
+
+    fn attach(&mut self, player: Uuid, session: u64, first: u64, second: u64) -> Result<()> {
+        let stores = &self.1.plugin().item_stacks.containers;
+        let first = stores.get(first)?;
+        let second = (second != 0).then(|| stores.get(second)).transpose()?;
+        let level = self.0.level_mut();
+        let viewer = level
+            .entities
+            .player_by_uuid(player.to_u128())
+            .ok_or_else(|| Error::not_found("missing viewer"))?;
+        let menu = level
+            .entities
+            .player_mut(viewer)
+            .and_then(|p| p.inventory.container.as_mut())
+            .ok_or_else(|| Error::not_found("missing session"))?;
+        if !menu.attach_storage(session, first, second) {
+            return Err(Error::invalid("invalid fallback storage"));
+        }
+        Ok(())
+    }
+}
+
+impl soulshale_plugin_host::api::MenuStorageGlobal for super::Services {
+    fn track(
+        &self,
+        _caller: &soulshale_plugin_host::api::Caller<'_>,
+        container: u64,
+    ) -> Result<()> {
+        self.stacks.containers.get(container)?.track();
+        Ok(())
+    }
+
+    fn deposits(
+        &self,
+        _caller: &soulshale_plugin_host::api::Caller<'_>,
+        container: u64,
+    ) -> Result<String> {
+        use std::fmt::Write;
+        let shared = self.stacks.containers.get(container)?;
+        if std::sync::Arc::strong_count(&shared) != 2 {
+            return Err(Error::code(status::WRONG_PHASE));
+        }
+        let mut lines = String::new();
+        for (slot, owner, count) in shared.deposits() {
+            let _ = writeln!(lines, "{slot} {count} {owner:032x}");
+        }
+        Ok(lines)
+    }
+}

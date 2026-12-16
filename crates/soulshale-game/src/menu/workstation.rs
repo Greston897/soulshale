@@ -613,7 +613,8 @@ impl ContainerView<'_> {
         // The anvil wears (12 %, the player's own random) unless the player is in creative.
         let pos = self.menu.pos;
         let state = self.level.block(pos);
-        let is_anvil = is_anvil_block(game_data, state);
+        let is_anvil =
+            self.menu.block != soulshale_data::block::ids::AIR && is_anvil_block(game_data, state);
         if !self.menu.state.creative && is_anvil && self.player_random_float() < 0.12 {
             use soulshale_data::block::ids;
             // The damage state it gets: 1 chipped, 2 damaged, 3 broken.

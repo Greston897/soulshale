@@ -24,7 +24,7 @@ fn block_entity<'a>(menu: &ContainerMenu, level: &'a Level) -> Option<&'a BlockE
 /// `ContainerData.get` of a menu: block-backed menus read their block entity, the others their
 /// own data slots.
 pub(super) fn data(menu: &ContainerMenu, level: &Level, index: usize) -> i32 {
-    if menu.plugin && menu.storage == Storage::Local {
+    if super::detached::changed(menu, level) || menu.plugin && menu.storage == Storage::Local {
         return menu.data.get(index).copied().unwrap_or_default();
     }
     let be = || block_entity(menu, level);
@@ -160,6 +160,9 @@ pub fn set_open_menu_data(
 ) -> Option<bool> {
     with_player(level, player, |inv, level, _, _, _, _| {
         let mut menu = inv.container.take()?;
+        if menu.remote.is_none() {
+            super::detached::refresh(&mut menu, level);
+        }
         let set = set_data(&mut menu, level, index, value);
         inv.container = Some(menu);
         Some(set)

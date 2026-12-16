@@ -1,0 +1,21 @@
+//! Optional storage lifetimes for plugin menus.
+use super::prelude::*;
+
+interface! {
+    /// Tracks player contributions to virtual inventories, independent of their viewers.
+    pub interface MenuStorage = "soulshale.menu_storage" (1, 0), export soulshale_menu_storage {
+        /// Start tracking player deposits. Existing stacks belong to the plugin.
+        fn track(plugin: PluginId, container: u64) [global];
+        /// Outstanding deposits when no menu holds the container. One line per contribution,
+        /// with zero-based slot, decimal count and the owner's 32 hexadecimal UUID digits.
+        /// The caller must retain exclusive ownership until it releases the container.
+        fn deposits(plugin: PluginId, container: u64) -> Str [global];
+        /// Attach empty fallback storage to an unrestricted block session. A double
+        /// chest uses one handle per half. Zero denotes an absent second half.
+        fn attach(ctx: Ctx, player: Uuid, session: u64, first: u64, second: u64) [write(player)];
+        /// Return the entire stack only if it fits. False leaves the inventory unchanged.
+        fn restore(ctx: Ctx, player: Uuid, stack: ItemStack) -> Bool [write(player)];
+    }
+}
+decl! { types {} consts {} structs {} }
+unit!(MenuStorage);

@@ -333,6 +333,7 @@ fn shared_take(
     use soulshale_protocol::text::Component;
     let copy = super::SharedContainer::new(27);
     copy.set(0, stack("diamond", 3));
+    copy.track();
     let kind = MenuKind::Generic { rows: 3 };
     for id in [viewer, owner] {
         assert!(super::open_shared(level, id, kind, Component::text("copy"), &copy).is_some());
@@ -355,6 +356,17 @@ fn shared_take(
                     drops,
                 );
             };
+            view.inv.items[0] = stack("diamond", 3);
+            super::container::click(
+                None,
+                view,
+                0,
+                0,
+                ContainerInput::Swap,
+                ClickContext { infinite: false },
+                drops,
+            );
+            assert_eq!(copy.deposits(), [(0, 123, 3)]);
             copy.set(0, stack("gold_ingot", 2));
             click(view, drops);
             assert!(view.menu.state.carried.is_empty());
@@ -368,4 +380,141 @@ fn shared_take(
         assert!(super::close_for(level, id));
     }
     assert!(copy.get(0).is_some_and(|s| s.is_empty()));
+}
+
+#[test]
+fn detached_storage_follows_its_players_and_never_the_replacement() {
+    use soulshale_protocol::sets::ServerboundPlay;
+    use soulshale_protocol::text::Component;
+    let (mut home, _) = open_chest(&[]);
+    let viewer = crate::block::spawner_tests::add_player(
+        &mut home,
+        Vec3::default(),
+        soulshale_config::GameMode::Survival,
+    );
+    let (mut target, _) = open_chest(&[("emerald", 7)]);
+    let id = target.block_entity_identity(CHEST);
+    let (window, binding) = super::remote::open(
+        &mut home,
+        &mut target,
+        0xABCD,
+        super::remote::Owner::Block(CHEST, None, [id, None]),
+        3,
+        "minecraft:generic_9x3",
+        Component::text("view"),
+    )
+    .expect("binding");
+    let store = super::SharedContainer::new(27);
+    store.track();
+    let inv = &mut home.entities.player_mut(viewer).expect("viewer").inventory;
+    let menu = inv.container.as_mut().expect("menu");
+    assert!(!menu.attach_storage(2, store.clone(), None));
+    assert!(menu.attach_storage(3, store.clone(), None));
+    menu.state.carried = stack("stone", 5);
+    target.set_block(CHEST, blocks::AIR.default_state(), update::ALL);
+    target.set_block(CHEST, blocks::CHEST.default_state(), update::ALL);
+    items_mut(&mut target, CHEST).expect("new")[0] = stack("diamond", 2);
+    assert!(binding.tick(&mut home, &mut target));
+    assert_eq!(dropped(&target, "emerald"), 7);
+    assert!(store.get(0).expect("empty").is_empty());
+    for (button, count) in [(0, 5), (1, 2)] {
+        let menu = home
+            .entities
+            .player_mut(viewer)
+            .expect("viewer")
+            .inventory
+            .container
+            .as_mut()
+            .expect("menu");
+        menu.remote
+            .as_mut()
+            .expect("queue")
+            .push(ServerboundPlay::ContainerClick(
+                soulshale_protocol::packets::play::serverbound::ContainerClick {
+                    container_id: window,
+                    state_id: 0,
+                    slot: 0,
+                    button,
+                    input: ContainerInput::Pickup,
+                    changed: Vec::new(),
+                    carried: soulshale_protocol::packets::play::serverbound::HashedStack {
+                        item: None,
+                    },
+                },
+            ));
+        assert!(binding.tick(&mut home, &mut target));
+        assert_eq!(store.deposits(), [(0, 0xABCD, count)]);
+    }
+    binding.end(&mut home);
+    binding.release(&mut target);
+    assert_eq!(store.get(0), Some(stack("stone", 2)));
+    assert_eq!(
+        items_mut(&mut target, CHEST).expect("new")[0],
+        stack("diamond", 2)
+    );
+    store.set(0, stack("gold_ingot", 1));
+    assert_eq!(store.deposits(), []);
+    let mut slots = store.lock();
+    slots.deposit(0, stack("gold_ingot", 4), Some(17));
+    slots.deposit(0, stack("gold_ingot", 8), Some(29));
+    drop(slots);
+    store.set(0, stack("gold_ingot", 5));
+    assert_eq!(store.deposits(), [(0, 17, 3), (0, 29, 1)]);
+    let mut full = PlayerInventory::default();
+    full.items.fill(stack("stone", 64));
+    full.items[1] = stack("emerald", 63);
+    assert!(!full.restore_deposit(stack("emerald", 2)));
+    assert_eq!(full.items[1].count, 63);
+    assert!(full.restore_deposit(stack("emerald", 1)));
+    assert_eq!(full.items[1].count, 64);
+    detached_half();
+}
+
+fn detached_half() {
+    let (mut level, mut inv) = open_chest(&[("emerald", 7)]);
+    let other = BlockPos::new(1, 0, 0);
+    level.set_block(other, blocks::CHEST.default_state(), update::ALL);
+    items_mut(&mut level, other).expect("other")[0] = stack("gold_ingot", 4);
+    open(
+        &mut inv,
+        &mut level,
+        request(
+            MenuKind::Generic { rows: 6 },
+            Storage::Double(CHEST, other),
+            CHEST,
+            blocks::CHEST,
+        ),
+    );
+    let menu = inv.container.as_mut().expect("chest");
+    menu.session = 5;
+    menu.player = 7;
+    menu.reachable = false;
+    let first = super::SharedContainer::new(27);
+    let second = super::SharedContainer::new(27);
+    first.track();
+    assert!(menu.attach_storage(5, first.clone(), Some(second.clone())));
+    level.set_block(CHEST, blocks::AIR.default_state(), update::ALL);
+    level.set_block(CHEST, blocks::CHEST.default_state(), update::ALL);
+    items_mut(&mut level, CHEST).expect("new")[0] = stack("stone", 1);
+    super::container::with_view(&mut inv, &mut level, Vec3::default(), None, None, |view| {
+        for slot in [27, 0] {
+            super::container::click(
+                None,
+                view,
+                slot,
+                0,
+                ContainerInput::Pickup,
+                ClickContext { infinite: false },
+                &mut Vec::new(),
+            );
+        }
+    });
+    assert_eq!(first.deposits(), [(0, 7, 4)]);
+    assert_eq!(first.get(0), Some(stack("gold_ingot", 4)));
+    assert!(second.get(0).expect("empty").is_empty());
+    assert_eq!(
+        items_mut(&mut level, CHEST).expect("new")[0],
+        stack("stone", 1)
+    );
+    assert!(items_mut(&mut level, other).expect("other")[0].is_empty());
 }

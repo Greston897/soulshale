@@ -278,6 +278,7 @@ impl api::CommandsGlobal for TrimServer {}
 impl api::DataGlobal for TrimServer {}
 impl api::HostingGlobal for TrimServer {}
 impl api::InventoriesGlobal for TrimServer {}
+impl api::MenuStorageGlobal for TrimServer {}
 impl api::ItemsGlobal for TrimServer {}
 impl api::MapsGlobal for TrimServer {}
 impl api::NetworkGlobal for TrimServer {}

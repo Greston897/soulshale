@@ -111,6 +111,7 @@ pub mod items;
 pub mod lifecycle;
 pub mod loot;
 pub mod maps;
+pub mod menu_storage;
 pub mod menu_targets;
 pub mod meta;
 pub mod network;
@@ -866,6 +867,7 @@ pub const UNITS: &[(&str, &crate::layout::Abi)] = &[
     ("items", &items::LAYOUT),
     ("inventories", &inventories::LAYOUT),
     ("menu_targets", &menu_targets::LAYOUT),
+    ("menu_storage", &menu_storage::LAYOUT),
     ("recipes", &recipes::LAYOUT),
     ("advancements", &advancements::LAYOUT),
     ("scheduler", &scheduler::LAYOUT),

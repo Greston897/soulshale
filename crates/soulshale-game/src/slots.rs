@@ -141,7 +141,7 @@ impl MenuState {
     }
 
     /// `resetQuickCraft`.
-    fn reset_quickcraft(&mut self) {
+    pub(crate) fn reset_quickcraft(&mut self) {
         self.quickcraft_status = 0;
         self.quickcraft_slots.clear();
     }
