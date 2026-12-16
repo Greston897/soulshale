@@ -25,8 +25,21 @@ pub enum EquipmentSlot {
 }
 
 impl EquipmentSlot {
+    /// `EquipmentSlot.VALUES` in packet order, independent of the component stream IDs.
+    pub const ALL: [Self; 8] = {
+        let mut slots = [Self::MainHand; 8];
+        let mut ordinal = 0;
+        while let Some(slot) = Self::from_ordinal(ordinal) {
+            assert!(slot as u8 == ordinal);
+            slots[ordinal as usize] = slot;
+            ordinal += 1;
+        }
+        assert!(ordinal as usize == slots.len());
+        slots
+    };
+
     /// The slot of an ordinal.
-    pub fn from_ordinal(v: u8) -> Option<EquipmentSlot> {
+    pub const fn from_ordinal(v: u8) -> Option<EquipmentSlot> {
         Some(match v {
             0 => EquipmentSlot::MainHand,
             1 => EquipmentSlot::OffHand,
