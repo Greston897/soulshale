@@ -330,5 +330,11 @@ fn block_scenes(c: &mut Bench) {
     });
 }
 
-bench_group!(benches, mob_scenes, village_scenes, hopper_scenes, block_scenes);
+bench_group!(
+    benches,
+    mob_scenes,
+    village_scenes,
+    hopper_scenes,
+    block_scenes
+);
 bench_main!(benches);

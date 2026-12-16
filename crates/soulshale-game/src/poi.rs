@@ -394,15 +394,14 @@ impl PoiSection {
             }
             let mask = set.capacity.saturating_sub(1) as u32;
             order.clear();
-            order.extend(
-                set.entries
-                    .iter()
-                    .filter_map(|&(k, seq)| {
-                        let r = self.records.get(&k)?;
-                        (r.matches(occupancy) && within(r.pos))
-                            .then_some((java_hash(r.pos) & mask, seq, r.pos))
-                    }),
-            );
+            order.extend(set.entries.iter().filter_map(|&(k, seq)| {
+                let r = self.records.get(&k)?;
+                (r.matches(occupancy) && within(r.pos)).then_some((
+                    java_hash(r.pos) & mask,
+                    seq,
+                    r.pos,
+                ))
+            }));
             order.sort_unstable_by_key(|&(h, seq, _)| (h, seq));
             out.extend(order.iter().map(|&(_, _, pos)| pos));
         }
@@ -1233,11 +1232,7 @@ mod tests {
             for x in -2..=2 {
                 m.load_chunk(ChunkPos::new(x, z), None, &mut std::iter::empty());
                 for i in 0..6 {
-                    let pos = BlockPos::new(
-                        x * 16 + i * 2 + 1,
-                        -60,
-                        z * 16 + (i * 5 + 2) % 16,
-                    );
+                    let pos = BlockPos::new(x * 16 + i * 2 + 1, -60, z * 16 + (i * 5 + 2) % 16);
                     let ty = types[((x + z + i).unsigned_abs() % 4) as usize];
                     assert!(m.add(pos, ty));
                     if i % 2 == 0 {
@@ -1249,24 +1244,17 @@ mod tests {
 
         let center = BlockPos::new(7, -60, -5);
         let radius = 44;
-        for occupancy in [
-            Occupancy::Any,
-            Occupancy::HasSpace,
-            Occupancy::IsOccupied,
-        ] {
+        for occupancy in [Occupancy::Any, Occupancy::HasSpace, Occupancy::IsOccupied] {
             let positions: Vec<BlockPos> = m
                 .in_range(PoiType::is_village, center, radius, occupancy)
                 .into_iter()
                 .map(|r| r.pos)
                 .collect();
             let mut expected_seen = Vec::new();
-            let expected = positions
-                .iter()
-                .copied()
-                .find(|p| {
-                    expected_seen.push(*p);
-                    p.x.rem_euclid(5) == 0
-                });
+            let expected = positions.iter().copied().find(|p| {
+                expected_seen.push(*p);
+                p.x.rem_euclid(5) == 0
+            });
             let mut actual_seen = Vec::new();
             let actual = m.find(
                 PoiType::is_village,

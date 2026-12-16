@@ -162,18 +162,6 @@ jobs:
       # silently skip components and keys Cargo ignores in a Cargo.toml; about 1 s.
       - run: python3 scripts/ci-lint.py
       - run: cargo fmt --all --check
-      - name: Temporary rustfmt diagnostics
-        if: failure()
-        run: |
-          python3 - <<'PY'
-          import subprocess
-          result = subprocess.run(
-              ["cargo", "fmt", "--all", "--check"], capture_output=True, text=True
-          )
-          output = (result.stdout + result.stderr).replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
-          if output:
-              print(f"::error title=rustfmt diff::{output}")
-          PY
       - run: cargo fmt --check --manifest-path fuzz/Cargo.toml
       # No foreign licence headers, decompiler artefacts or Minecraft assets (#534); about 1 s.
       - run: python3 scripts/provenance.py headers
