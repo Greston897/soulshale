@@ -27,6 +27,7 @@ impl Digging {
             let event_slot = if drop { -1 } else { i32::from(slot) };
             match crate::inventory_events::creative_slot(
                 ctx.hooks,
+                ctx.hook_world(),
                 ctx.actor.uuid,
                 event_slot,
                 stack,
