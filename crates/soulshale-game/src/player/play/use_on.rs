@@ -32,7 +32,7 @@ impl Digging {
         p: &soulshale_protocol::packets::play::serverbound::UseItemOn,
         sink: &dyn PacketSink,
     ) {
-        self.handle_use_item_on(ctx, p, sink, false);
+        self.handle_use_item_on(ctx, p, sink, false, None);
     }
 
     pub(crate) fn handle_use_item_on(
@@ -41,6 +41,7 @@ impl Digging {
         p: &soulshale_protocol::packets::play::serverbound::UseItemOn,
         sink: &dyn PacketSink,
         awaiting_teleport: bool,
+        motion: Option<super::PacketMotion<'_>>,
     ) {
         #[cfg(feature = "test-support")]
         let awaiting_teleport = awaiting_teleport && !self.direct_block_use;
@@ -85,7 +86,7 @@ impl Digging {
             } else if awaiting_teleport || !ctx.level.within_border(pos) {
                 // `mayInteract` refuses: Vanilla answers with the build limit message.
                 build_limit_message(sink, true, max_y);
-            } else if !ctx.interact_event(
+            } else if !ctx.interact_in_packet(
                 crate::hooks::codes::interact::USE_ON_BLOCK,
                 p.hand,
                 Some((
@@ -102,6 +103,7 @@ impl Digging {
                         f64::from(p.cursor_z),
                     )),
                 )),
+                motion,
             ) {
                 // A plugin cancelled the use: the block updates below correct the client.
                 self.plugin_denied = true;

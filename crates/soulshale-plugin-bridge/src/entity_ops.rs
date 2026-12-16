@@ -397,18 +397,13 @@ fn mob_effect(name: &str) -> Result<MobEffect> {
         .ok_or(status::INVALID_ARGUMENT)
 }
 
-/// `/effect give`: `INVALID_ARGUMENT` for an entity that cannot have the effect. A weaker
-/// effect than the one it has changes nothing, as in Vanilla.
-pub(super) fn add_effect(
-    w: &mut PluginWorld<'_>,
-    entity: u128,
+pub(super) fn effect_instance(
     effect: &str,
     duration: i32,
     amplifier: i32,
     flags: u32,
-) -> Result<()> {
+) -> Result<EffectInstance> {
     use soulshale_game::effect::instance::INFINITE;
-    let w_data = crate::game_data_of(&*w);
     let known = effect_flag::AMBIENT | effect_flag::HIDE_PARTICLES | effect_flag::HIDE_ICON;
     if (duration <= 0 && duration != INFINITE)
         || !(0..=255).contains(&amplifier)
@@ -417,23 +412,33 @@ pub(super) fn add_effect(
         return Err(status::INVALID_ARGUMENT);
     }
     let effect = mob_effect(effect)?;
-    let entities = w.0.entities_mut();
-    let id = any_entity(entities, entity)?;
-    let kind = entities.store.get(id).ok_or(status::NOT_FOUND)?.kind();
-    if entities.effects(id).is_none()
-        || !soulshale_game::effect::can_be_affected(w_data.as_deref(), kind, effect)
-        || soulshale_game::effect::refuses_all_effects(kind)
-    {
-        return Err(status::INVALID_ARGUMENT);
-    }
-    let instance = EffectInstance::with_flags(
+    Ok(EffectInstance::with_flags(
         effect,
         duration,
         amplifier,
         flags & effect_flag::AMBIENT != 0,
         flags & effect_flag::HIDE_PARTICLES == 0,
         flags & effect_flag::HIDE_ICON == 0,
-    );
+    ))
+}
+
+/// `/effect give`: `INVALID_ARGUMENT` for an entity that cannot have the effect. A weaker
+/// effect than the one it has changes nothing, as in Vanilla.
+pub(super) fn add_effect(
+    w: &mut PluginWorld<'_>,
+    entity: u128,
+    instance: EffectInstance,
+) -> Result<()> {
+    let w_data = crate::game_data_of(&*w);
+    let entities = w.0.entities_mut();
+    let id = any_entity(entities, entity)?;
+    let kind = entities.store.get(id).ok_or(status::NOT_FOUND)?.kind();
+    if entities.effects(id).is_none()
+        || !soulshale_game::effect::can_be_affected(w_data.as_deref(), kind, instance.effect)
+        || soulshale_game::effect::refuses_all_effects(kind)
+    {
+        return Err(status::INVALID_ARGUMENT);
+    }
     soulshale_game::effect::add_queued_by_plugin(w_data.as_deref(), entities, id, instance);
     Ok(())
 }

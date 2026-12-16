@@ -220,6 +220,12 @@ pub struct PlayContext<'a> {
     pub connection: Option<crate::hooks::LentConnection>,
 }
 
+pub(crate) struct PacketMotion<'a> {
+    pub movement: &'a mut super::Movement,
+    pub body: &'a mut super::Body,
+    pub sink: &'a dyn PacketSink,
+}
+
 impl PlayContext<'_> {
     /// What plugins may read during the hooks of this player's action: the level and the
     /// player's own inventory (out of the level while its packets are handled).
@@ -246,11 +252,12 @@ impl PlayContext<'_> {
             ))
     }
 
-    pub(super) fn event_play(&mut self, event: &mut crate::hooks::Event) {
+    pub(super) fn event_play(&mut self, event: &mut crate::hooks::Event, motion: PacketMotion<'_>) {
         self.hooks.event_play(
             &mut breaking::PlayLoan {
                 ctx: self,
                 active: Vec::new(),
+                motion: Some(motion),
             },
             event,
         );
@@ -266,6 +273,16 @@ impl PlayContext<'_> {
         hand: Hand,
         block: Option<crate::hooks::InteractBlock>,
     ) -> bool {
+        self.interact_in_packet(action, hand, block, None)
+    }
+
+    fn interact_in_packet(
+        &mut self,
+        action: u32,
+        hand: Hand,
+        block: Option<crate::hooks::InteractBlock>,
+        motion: Option<PacketMotion<'_>>,
+    ) -> bool {
         if !self.hooks.wants(crate::hooks::EventKind::PlayerInteract) {
             return true;
         }
@@ -280,6 +297,7 @@ impl PlayContext<'_> {
             &mut breaking::PlayLoan {
                 ctx: self,
                 active: Vec::new(),
+                motion,
             },
             player,
             action,

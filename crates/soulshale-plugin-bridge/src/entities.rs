@@ -634,6 +634,19 @@ fn drop_data(spec: &SpawnSpec) -> Result<([f64; 3], Compound)> {
     Ok((pos, nbt))
 }
 
+fn effect_instance(effect: &EffectSpec) -> Result<soulshale_game::effect::EffectInstance> {
+    if (effect.size as usize) < size_of::<EffectSpec>()
+        || effect.duration_ticks < -1
+        || !(0..=255).contains(&effect.amplifier)
+        || effect.flags > 7
+    {
+        return Err(Error::invalid("the effect spec is out of range"));
+    }
+    let name = keys::require(effect.effect)?;
+    entity_ops::effect_instance(name, effect.duration_ticks, effect.amplifier, effect.flags)
+        .map_err(err)
+}
+
 impl EntitiesWrite for PluginWorld<'_> {
     fn teleport(&mut self, entity: Uuid, to: &Location) -> Result<()> {
         let pos = vec3(to.pos);
@@ -828,23 +841,8 @@ impl EntitiesWrite for PluginWorld<'_> {
     }
 
     fn add_effect(&mut self, entity: Uuid, effect: &EffectSpec) -> Result<()> {
-        if (effect.size as usize) < size_of::<EffectSpec>()
-            || effect.duration_ticks < -1
-            || !(0..=255).contains(&effect.amplifier)
-            || effect.flags > 7
-        {
-            return Err(Error::invalid("the effect spec is out of range"));
-        }
-        let name = keys::require(effect.effect)?;
-        entity_ops::add_effect(
-            self,
-            entity.to_u128(),
-            name,
-            effect.duration_ticks,
-            effect.amplifier,
-            effect.flags,
-        )
-        .map_err(err)
+        let instance = effect_instance(effect)?;
+        entity_ops::add_effect(self, entity.to_u128(), instance).map_err(err)
     }
 
     fn remove_effect(&mut self, entity: Uuid, effect: Key) -> Result<()> {
@@ -938,6 +936,14 @@ impl EntitiesWrite for LevelView<'_> {
 
     fn set(&mut self, entity: Uuid, p: u32, value: &Value) -> Result<()> {
         let uuid = entity.to_u128();
+        if let Some(entities) = self.damage_entities.as_deref_mut() {
+            let id = player_props::any_entity(entities, uuid).map_err(err)?;
+            if p != prop::GLOWING || entities.decor(id).is_none() {
+                return Err(Error::wrong_owner());
+            }
+            let on = player_props::whole(number(value)?, 0..=1).map_err(err)? == 1;
+            return entity_props::set_glowing(entities, id, on).map_err(err);
+        }
         let play = self
             .play
             .as_deref_mut()
@@ -962,6 +968,54 @@ impl EntitiesWrite for LevelView<'_> {
 
     fn remove_data(&mut self, entity: Uuid, k: &str) -> Result<()> {
         remove_data(self, entity, k)
+    }
+
+    fn teleport(&mut self, entity: Uuid, to: &Location) -> Result<()> {
+        let pos = vec3(to.pos);
+        if !valid_pos(pos)
+            || !to.yaw.is_finite()
+            || !to.pitch.is_finite()
+            || !soulshale_command_exec::exec::in_spawnable_bounds(soulshale_base::Vec3::new(
+                pos[0], pos[1], pos[2],
+            ))
+        {
+            return Err(Error::invalid("the location is out of range"));
+        }
+        if to.world.index != self.id || to.world.generation != self.generation {
+            return Err(Error::wrong_owner());
+        }
+        self.acting_player(entity.to_u128())?
+            .teleport(soulshale_game::hooks::Place {
+                world: None,
+                pos,
+                yaw: to.yaw,
+                pitch: to.pitch,
+            })
+            .then_some(())
+            .ok_or_else(|| err(soulshale_abi::status::ERROR))
+    }
+
+    fn add_effect(&mut self, entity: Uuid, effect: &EffectSpec) -> Result<()> {
+        let instance = effect_instance(effect)?;
+        let data = crate::game_data_of(self);
+        let uuid = entity.to_u128();
+        let (entities, survival) = self
+            .acting_player(uuid)?
+            .entities_and_survival()
+            .ok_or_else(Error::wrong_owner)?;
+        let id = entities
+            .player_by_uuid(uuid)
+            .ok_or_else(Error::wrong_owner)?;
+        if !soulshale_game::effect::can_be_affected(
+            data.as_deref(),
+            soulshale_data::entity::ids::PLAYER,
+            instance.effect,
+        ) {
+            return Err(Error::invalid("the player cannot receive this effect"));
+        }
+        soulshale_game::effect::add_lent(entities, id, survival, instance)
+            .then_some(())
+            .ok_or_else(|| err(soulshale_abi::status::ERROR))
     }
 }
 

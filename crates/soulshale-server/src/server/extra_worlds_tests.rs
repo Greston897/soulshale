@@ -954,6 +954,7 @@ fn damage_and_death_read_live_player_distances() {
             _: f32,
             _: Option<u128>,
             _: Option<u128>,
+            _: Option<&mut soulshale_game::entities::Entities>,
         ) -> Option<f32> {
             self.read(world, entity, EventKind::EntityDamage);
             Some(amount)

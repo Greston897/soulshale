@@ -432,6 +432,7 @@ impl WorldPlayers {
             .map(|(id, _)| id)
             .collect();
         let mut tick = PacketTick {
+            frame,
             rules,
             global,
             world,
@@ -655,7 +656,8 @@ impl WorldPlayers {
             actor: Some((id, aabb)),
             dimension: t.dimension_name,
         };
-        let hooks = crate::plugins::hooks(global, self.level.dimension.as_str());
+        let hooks =
+            crate::plugins::hooks(global, self.level.dimension.as_str()).with_frame(t.frame);
         // `ServerPlayer.tick` before the player's packets and `doTick`: the inventory
         // listener notices what a plugin changed since the last tick (Paper's
         // `PlayerInventorySlotChangeEvent`) before `detectEquipmentUpdates`.
@@ -989,6 +991,7 @@ fn send_swings(
 
 /// What [`WorldPlayers::handle_packets`] has for all players of one tick.
 struct PacketTick<'a> {
+    frame: &'a crate::frame::Frame,
     rules: &'a WorldRules,
     global: &'a Global,
     world: crate::world::WorldId,

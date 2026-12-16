@@ -275,6 +275,7 @@ impl PlayerHurt {
                         protection,
                         attacker,
                         direct,
+                        None,
                     );
                 }
             }

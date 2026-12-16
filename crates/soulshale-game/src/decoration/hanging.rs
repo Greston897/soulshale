@@ -750,8 +750,11 @@ pub fn hurt_frame(
         if crate::mob::combat::plugin_damage(Some(level), ents, env, id, source, amount).is_none() {
             return false;
         }
+        let Some(item) = held_item(ents, id) else {
+            return false;
+        };
         let remove = crate::hooks::codes::item_frame_action::REMOVE;
-        let Some(dropped) = frame_change_event(ents, env, source.cause, id, remove, &f.item) else {
+        let Some(dropped) = frame_change_event(ents, env, source.cause, id, remove, item) else {
             return false;
         };
         if let Some(DecorData::Frame(f)) = ents.decor(id).map(|d| &d.data)
