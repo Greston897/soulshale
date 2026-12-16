@@ -90,6 +90,7 @@ pub fn plugin_game_mode(mode: soulshale_config::GameMode) -> u32 {
 /// Asks the plugins whether a player's game mode may change; `true` when nobody objects.
 pub fn game_mode_change(
     global: &dyn PluginFrame,
+    world: Option<&mut dyn soulshale_plugin_host::api::World>,
     player: u128,
     from: soulshale_config::GameMode,
     to: soulshale_config::GameMode,
@@ -99,6 +100,7 @@ pub fn game_mode_change(
         .plugins
         .wants(soulshale_abi::events::event::PLAYER_GAME_MODE_CHANGE)
         || global.plugin().plugins.game_mode_change(
+            world,
             player,
             plugin_game_mode(from),
             plugin_game_mode(to),

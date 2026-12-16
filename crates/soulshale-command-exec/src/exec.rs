@@ -130,6 +130,17 @@ pub fn enforce_game_mode(
     if target.game_mode == mode || !frame.game_mode_change(target.uuid, target.game_mode, mode) {
         return false;
     }
+    apply_approved_game_mode(level, global, frame, target, mode)
+}
+
+/// Applies a change after the caller fired the cancellable event with its world access.
+pub fn apply_approved_game_mode(
+    level: &mut Level,
+    global: &Parts<'_>,
+    frame: &dyn crate::CommandFrame,
+    target: &Target,
+    mode: GameMode,
+) -> bool {
     if target.entity.is_some() {
         return apply_game_mode(
             level,
@@ -158,28 +169,8 @@ pub fn game_mode(
 ) -> i32 {
     let mut count = 0;
     for target in targets {
-        if target.game_mode == mode || !frame.game_mode_change(target.uuid, target.game_mode, mode)
-        {
+        if !enforce_game_mode(level, global, frame, &target, mode) {
             continue;
-        }
-        if target.entity.is_some() {
-            let changed = apply_game_mode(
-                level,
-                (global, target.world),
-                frame,
-                target.uuid,
-                mode,
-                || {
-                    broadcast_game_mode(global, target.uuid, mode);
-                },
-            );
-            if !changed {
-                continue;
-            }
-        } else {
-            // On another world: the tab list changes now, the player on its world.
-            broadcast_game_mode(global, target.uuid, mode);
-            apply_in_world(frame, &target, mode);
         }
         count += 1;
         if source.uuid() == Some(target.uuid) {

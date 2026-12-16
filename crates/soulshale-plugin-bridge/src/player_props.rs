@@ -327,10 +327,14 @@ fn set_game_mode(w: &mut PluginWorld<'_>, id: EntityId, value: f64) -> Result<()
     };
     let target = soulshale_command_exec::local_target(w.0.entities(), w.0.id(), id)
         .ok_or(status::NOT_FOUND)?;
+    if target.game_mode == mode {
+        return Ok(());
+    }
+    if !super::game_mode_change(w.1, Some(w), target.uuid, target.game_mode, mode) {
+        return Err(status::ERROR);
+    }
     let (w_level, w_frame) = w.0.level_and_frame();
-    if target.game_mode == mode
-        || exec::enforce_game_mode(w_level, &w.1.parts(), w_frame, &target, mode)
-    {
+    if exec::apply_approved_game_mode(w_level, &w.1.parts(), w_frame, &target, mode) {
         Ok(())
     } else {
         Err(status::ERROR)

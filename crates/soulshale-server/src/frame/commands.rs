@@ -106,7 +106,7 @@ impl CommandFrame for Frame {
         from: soulshale_config::GameMode,
         to: soulshale_config::GameMode,
     ) -> bool {
-        crate::plugins::game_mode_change(self, player, from, to)
+        crate::plugins::game_mode_change(self, None, player, from, to)
     }
 
     fn player_kick(&self, world: WorldId, player: u128, reason: Component) -> Option<Component> {
