@@ -74,26 +74,24 @@ pub(crate) fn provider_answer_exact(
     let s = plugin.call_query("permission check", || {
         let uuid = abi::Uuid::from_u128(player);
         let node = abi::Str::new(node);
-        match check {
-            PermissionCheck::Plain(f) => {
-                // SAFETY: the function and user data live as long as the provider.
-                unsafe { f(user.0, uuid, node, &raw mut answer) }
-            }
-            PermissionCheck::Located(f) => {
-                let location = at.and_then(|at| {
-                    let [x, y, z] = at.pos;
-                    Some(abi::Location {
-                        world: inner.server()?.api().current_handle(at.world)?,
-                        pos: abi::Vec3 { x, y, z },
-                        yaw: at.yaw,
-                        pitch: at.pitch,
-                    })
-                });
-                let ptr = location
-                    .as_ref()
-                    .map_or(std::ptr::null(), std::ptr::from_ref);
-                // SAFETY: as above, and the optional location lives through this check.
-                unsafe { f(user.0, uuid, node, ptr, &raw mut answer) }
+        let location = at.and_then(|at| {
+            let [x, y, z] = at.pos;
+            Some(abi::Location {
+                world: inner.server()?.api().current_handle(at.world)?,
+                pos: abi::Vec3 { x, y, z },
+                yaw: at.yaw,
+                pitch: at.pitch,
+            })
+        });
+        let ptr = location
+            .as_ref()
+            .map_or(std::ptr::null(), std::ptr::from_ref);
+        // SAFETY: the provider owns both functions' user data. The optional location,
+        // node and output stay valid until the selected function returns.
+        unsafe {
+            match check {
+                PermissionCheck::Plain(f) => f(user.0, uuid, node, &raw mut answer),
+                PermissionCheck::Located(f) => f(user.0, uuid, node, ptr, &raw mut answer),
             }
         }
     });

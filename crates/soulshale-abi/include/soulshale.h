@@ -11837,7 +11837,7 @@ struct SoulPlayers {
      */
     SoulStatus (*move_now)(SoulContext *ctx, SoulUuid player, const SoulLocation *to);
     /**
-     * Since 1.19. Online players whose VISIBLE_BY_DEFAULT is off, before any
+     * Since 1.19. Online players whose `VISIBLE_BY_DEFAULT` is off, before any
      * viewer-specific overrides. Collected in one call without world access.
      */
     SoulStatus (*hidden_by_default)(SoulPluginId plugin, const SoulListSink_Uuid *out);
