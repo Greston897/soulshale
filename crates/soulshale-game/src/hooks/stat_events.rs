@@ -12,19 +12,23 @@ pub trait StatEventsExt {
 
 impl StatEventsExt for StatEvents {
     fn fire(&mut self, hooks: &dyn GameHooks, world: HookWorld<'_>, player: u128) {
-        self.fire_with(|stat, value, extra| {
-            let mut ev = Event {
-                entity: player,
-                entity_type: "minecraft:player".to_owned(),
-                key: stat.name(),
-                value,
-                extra,
-                ..Event::new(EventKind::PlayerStatistic)
-            };
-            hooks.event(world, &mut ev);
-            ev.cancelled
-        });
+        fire_events(self, player, |ev| hooks.event(world, ev));
     }
+}
+
+pub(crate) fn fire_events(events: &mut StatEvents, player: u128, mut fire: impl FnMut(&mut Event)) {
+    events.fire_with(|stat, value, extra| {
+        let mut ev = Event {
+            entity: player,
+            entity_type: "minecraft:player".to_owned(),
+            key: stat.name(),
+            value,
+            extra,
+            ..Event::new(EventKind::PlayerStatistic)
+        };
+        fire(&mut ev);
+        ev.cancelled
+    });
 }
 
 /// Whether a plugin listens to the statistic events (the `listened` of

@@ -914,10 +914,7 @@ impl Digging {
                 hand: hand_index(hand),
                 item: &item,
             };
-            if !ctx
-                .hooks
-                .block_place(ctx.hook_world(), ctx.actor.uuid, target, fire, &placed)
-            {
+            if !ctx.allow_place(hand, target, fire, &placed) {
                 self.plugin_denied = true;
                 return false;
             }

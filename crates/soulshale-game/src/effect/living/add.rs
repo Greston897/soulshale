@@ -85,6 +85,44 @@ pub fn add_queued_by_plugin(
     add_bare(data, ents, id, new, None, active::effect_cause::PLUGIN)
 }
 
+/// A plugin adding an effect outside a tick can lend the entire level to the event.
+pub fn add_in_level(
+    data: Option<&soulshale_gamedata::GameData>,
+    level: &mut Level,
+    id: EntityId,
+    new: EffectInstance,
+) -> bool {
+    let Some(gate) = bare::Gate::of(&level.entities, id, None) else {
+        return add_queued_by_plugin(data, &mut level.entities, id, new);
+    };
+    let Some(e) = level.entities.store.get(id) else {
+        return false;
+    };
+    let kind = e.kind();
+    let at = (e.network_id().0, e.pos());
+    if !super::super::can_be_affected(data, kind, new.effect)
+        || super::super::refuses_all_effects(kind)
+    {
+        return false;
+    }
+    let Some(fx) = level.entities.effects_mut(id) else {
+        return false;
+    };
+    fx.set_cause(active::effect_cause::PLUGIN);
+    let gate = Some(gate);
+    let gone = ActiveEffects::default();
+    if level.entities.mob(id).is_some() {
+        let m = bare::Holder::Level { level, id, gone };
+        return active::add_from(&mut BareMobHost { m, kind, gate }, new, None);
+    }
+    let player = bare::Holder::Level { level, id, gone };
+    let changed = active::add_from(&mut BareHost { player, gate }, new, None);
+    if let Some(player) = level.entities.player_mut(id) {
+        send_now(player, at);
+    }
+    changed
+}
+
 /// Apply an effect to the live survival state while the player handles a packet.
 /// The regular effect sync sends the update with the player's tick.
 pub fn add_lent(

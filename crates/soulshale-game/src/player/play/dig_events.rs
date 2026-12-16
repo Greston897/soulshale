@@ -28,7 +28,10 @@ fn dig_event(
         ..crate::hooks::Event::new(kind)
     };
     fill(&mut ev);
-    if matches!(kind, EventKind::BlockDamage | EventKind::BlockDamageAbort) {
+    if matches!(
+        kind,
+        EventKind::BlockDamage | EventKind::BlockDamageAbort | EventKind::BlockCanBuild
+    ) {
         ctx.lend_event(&mut ev);
     } else {
         ctx.hooks.event(ctx.hook_world(), &mut ev);
@@ -86,13 +89,13 @@ pub(super) fn can_build(
     state: BlockState,
     hand: u32,
     buildable: bool,
-) -> bool {
+) -> Option<bool> {
     dig_event(ctx, EventKind::BlockCanBuild, target, |ev| {
         ev.state = Some(state);
         ev.cause = hand;
         ev.flags = u32::from(buildable);
     })
-    .map_or(buildable, |ev| ev.flags & 1 != 0)
+    .map(|ev| ev.flags & 1 != 0)
 }
 
 /// The `build.spawn_protection` message of a denied place or break at `pos`.

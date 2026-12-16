@@ -36,7 +36,7 @@ mod placing;
 mod use_on;
 pub use drops::*;
 
-use crate::hooks::stat_events::StatEventsExt as _;
+use crate::hooks::stat_events;
 pub use soulshale_gamedata::GameData;
 
 /// The acting player.
@@ -226,7 +226,7 @@ pub(crate) struct PacketMotion<'a> {
     pub sink: &'a dyn PacketSink,
 }
 
-impl PlayContext<'_> {
+impl<'a> PlayContext<'a> {
     /// What plugins may read during the hooks of this player's action: the level and the
     /// player's own inventory (out of the level while its packets are handled).
     pub fn hook_world(&self) -> crate::hooks::HookWorld<'_> {
@@ -270,15 +270,48 @@ impl PlayContext<'_> {
         Some(event)
     }
 
+    fn loan(&mut self) -> breaking::PlayLoan<'_, 'a> {
+        breaking::PlayLoan {
+            ctx: self,
+            active: Vec::new(),
+            motion: None,
+        }
+    }
+
     fn lend_event(&mut self, event: &mut crate::hooks::Event) {
-        self.hooks.event_play(
-            &mut breaking::PlayLoan {
-                ctx: self,
-                active: Vec::new(),
-                motion: None,
-            },
-            event,
-        );
+        let hooks = self.hooks;
+        hooks.event_play(&mut self.loan(), event);
+    }
+
+    fn allow_place(
+        &mut self,
+        hand: Hand,
+        target: BlockPos,
+        state: BlockState,
+        placed: &crate::hooks::BlockPlaced<'_>,
+    ) -> bool {
+        if !self.hooks.wants(crate::hooks::EventKind::BlockPlace) {
+            return true;
+        }
+        let before = self.level.block(target);
+        let player = self.actor.uuid;
+        let hooks = self.hooks;
+        hooks.block_place(&mut self.loan(), player, target, state, placed)
+            && self.placement_unchanged(hand, target, before, placed.item)
+    }
+
+    fn placement_unchanged(
+        &self,
+        hand: Hand,
+        target: BlockPos,
+        before: BlockState,
+        item: &ItemStack,
+    ) -> bool {
+        let current = match hand {
+            Hand::MainHand => self.inventory.selected_item(),
+            Hand::OffHand => &self.inventory.offhand,
+        };
+        current == item && self.level.block(target) == before
     }
 
     pub(super) fn event_play(&mut self, event: &mut crate::hooks::Event, motion: PacketMotion<'_>) {
@@ -343,11 +376,10 @@ impl PlayContext<'_> {
             return;
         };
         stats.award(stat, count);
-        let Some(mut events) = stats.prepare_new(crate::hooks::stat_events::listened(self.hooks))
-        else {
+        let Some(mut events) = stats.prepare_new(stat_events::listened(self.hooks)) else {
             return;
         };
-        events.fire(self.hooks, self.hook_world(), self.actor.uuid);
+        stat_events::fire_events(&mut events, self.actor.uuid, |ev| self.lend_event(ev));
         if let Some(stats) = self.stats.as_mut().map(std::cell::RefCell::get_mut) {
             stats.apply_new(events);
         }

@@ -796,8 +796,12 @@ impl<'a> Hooks<'a> {
             attributes: lent.attributes,
         };
         let mut view = self.view(world);
-        view.level_mut = Some(&mut *lent.level);
-        view.writes = lent.writes;
+        if lent.writes == LentWrites::WorldAndEntities {
+            view.damage = Some(soulshale_game::hooks::DamageWorld::Level(lent.level));
+        } else {
+            view.level_mut = Some(&mut *lent.level);
+            view.writes = lent.writes;
+        }
         view
     }
 }
@@ -933,13 +937,13 @@ impl GameHooks for WorldHooks {
 
     fn block_place(
         &self,
-        world: HookWorld<'_>,
+        play: &mut dyn LentPlay,
         player: u128,
         pos: BlockPos,
         state: BlockState,
         placed: &soulshale_game::hooks::BlockPlaced<'_>,
     ) -> bool {
-        self.hooks().block_place(world, player, pos, state, placed)
+        self.hooks().block_place(play, player, pos, state, placed)
     }
 
     fn bed_enter(&self, player: u128, pos: BlockPos, state: BlockState) -> bool {
@@ -1237,7 +1241,7 @@ impl GameHooks for Hooks<'_> {
 
     fn block_place(
         &self,
-        world: HookWorld<'_>,
+        play: &mut dyn LentPlay,
         player: u128,
         pos: BlockPos,
         state: BlockState,
@@ -1252,7 +1256,7 @@ impl GameHooks for Hooks<'_> {
         };
         !self.host.wants(event::BLOCK_PLACE)
             || self.host.block_change(
-                Some(&mut self.view(world)),
+                Some(&mut self.play_view(play)),
                 Some(&facts),
                 self.world,
                 player,

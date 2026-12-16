@@ -473,12 +473,21 @@ pub fn effect_change(
     kind: &str,
     change: EffectChange<'_>,
 ) -> EffectVerdict {
-    let Some(effect) = change.effect() else {
-        return EffectVerdict::Go { replace: true };
-    };
     if !hooks.wants(EventKind::EntityPotionEffect) {
         return EffectVerdict::Go { replace: true };
     }
+    effect_change_in(entity, kind, change, |event| hooks.event(world, event))
+}
+
+pub(crate) fn effect_change_in(
+    entity: u128,
+    kind: &str,
+    change: EffectChange<'_>,
+    fire: impl FnOnce(&mut Event),
+) -> EffectVerdict {
+    let Some(effect) = change.effect() else {
+        return EffectVerdict::Go { replace: true };
+    };
     let (old_pos, old_flags) = match change.old {
         Some(o) => (
             BlockPos::new(o.amplifier(), o.duration, 0),
@@ -506,7 +515,7 @@ pub fn effect_change(
         flags: new_flags | (change.action << 12) | (u32::from(initial_override(&change)) << 16),
         ..Event::new(EventKind::EntityPotionEffect)
     };
-    hooks.event(world, &mut ev);
+    fire(&mut ev);
     if ev.cancelled {
         EffectVerdict::Cancelled
     } else {

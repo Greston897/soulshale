@@ -101,7 +101,10 @@ impl Digging {
             }
         }
         buildable = buildable && ctx.level.is_unobstructed(state, target);
-        if !dig_events::can_build(ctx, target, state, hand_index(hand), buildable) {
+        let allowed = dig_events::can_build(ctx, target, state, hand_index(hand), buildable);
+        if !allowed.unwrap_or(buildable)
+            || (allowed.is_some() && !ctx.placement_unchanged(hand, target, existing, stack))
+        {
             // Bukkit's `BlockCanBuildEvent` turned a placement the client predicted down.
             self.plugin_denied |= buildable;
             return false;
@@ -111,10 +114,7 @@ impl Digging {
             hand: hand_index(hand),
             item: stack,
         };
-        if !ctx
-            .hooks
-            .block_place(ctx.hook_world(), ctx.actor.uuid, target, state, &placed)
-        {
+        if !ctx.allow_place(hand, target, state, &placed) {
             self.plugin_denied = true;
             return false;
         }

@@ -136,6 +136,14 @@ impl<'a> LentLevel<'a> {
         }
     }
 
+    /// An action that can resume by looking up its entity again after the callback.
+    pub fn with_entities(level: &'a mut Level) -> Self {
+        LentLevel {
+            writes: LentWrites::WorldAndEntities,
+            ..Self::of(level)
+        }
+    }
+
     /// A level whose chunk plugin data alone the handlers change ([`LentWrites::PluginData`]),
     /// no acting player.
     pub fn plugin_data(level: &'a mut Level) -> Self {
