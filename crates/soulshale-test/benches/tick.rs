@@ -16,7 +16,10 @@
 //!   (block updates and power propagation).
 //! - `tick/repeaters_toggle`: 32 lines of 15 repeaters fed a pulse every other tick (scheduled
 //!   ticks).
-//! - `tick/random_ticks_farm`: 96 × 96 wheat on farmland at the default random tick speed.
+//! - `tick/random_ticks_farm` and `tick/random_ticks_farm_wide`: 96 × 96 and 256 × 256 wheat
+//!   on farmland at the default random tick speed.
+//! - `tick/special_block_entities_idle`: idle mob spawners, trial spawners and bells, without
+//!   nearby players.
 //!
 //! Needs the Vanilla data pack (`$SOULSHALE_CACHE`, default `<workspace>/target/vanilla-cache`).
 //! Under `cargo xtask callgrind -p soulshale-test --bench tick -- <filter>` the cost per tick
@@ -327,6 +330,41 @@ fn block_scenes(c: &mut Bench) {
             "the farm is planted"
         );
         world
+    });
+    ticks(c, "tick/random_ticks_farm_wide", || {
+        let size = 256;
+        let edge = size - 1;
+        let commands = vec![
+            format!(
+                "fill 0 {} 0 {edge} {} {edge} minecraft:farmland[moisture=7]",
+                Y - 1,
+                Y - 1
+            ),
+            format!("fill 0 {Y} 0 {edge} {Y} {edge} minecraft:wheat"),
+        ];
+        let extra = serde_json::json!({"time": 6000, "rules": {"random_tick_speed": "3"}});
+        world("farm_wide", size, &extra, &commands)
+    });
+    ticks(c, "tick/special_block_entities_idle", || {
+        let mut commands = Vec::new();
+        for i in 0..128 {
+            let (x, z) = (1 + (i % 16) * 4, 1 + (i / 16) * 4);
+            commands.push(format!("setblock {x} {Y} {z} minecraft:spawner"));
+            commands.push(format!(
+                "setblock {} {Y} {z} minecraft:trial_spawner",
+                x + 1
+            ));
+            commands.push(format!(
+                "setblock {} {Y} {z} minecraft:bell[attachment=floor,facing=north]",
+                x + 2
+            ));
+        }
+        world(
+            "special_block_entities_idle",
+            64,
+            &serde_json::json!({}),
+            &commands,
+        )
     });
 }
 
