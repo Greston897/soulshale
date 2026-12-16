@@ -1062,6 +1062,39 @@ fn median(mut v: Vec<f64>) -> Option<f64> {
     v.get(v.len() / 2).copied()
 }
 
+/// A storm measures the time to finish both waves. A timeout followed by a full hold
+/// window, or a saturated generator during either wave, cannot give that time.
+fn storm_invalid(r: &Value, cpus: Option<f64>) -> Option<String> {
+    let Some(cpus) = r["bot_cpus"].as_f64().or(cpus).filter(|n| *n > 0.0) else {
+        return Some("unknown load bot CPU count".into());
+    };
+    let steps = r["steps"].as_array().map_or(&[][..], Vec::as_slice);
+    for target in [1000, 2000] {
+        let Some(step) = steps.iter().find(|s| s["target"] == target) else {
+            return Some(format!("missing wave at {target} players"));
+        };
+        if step["ramp_complete"] == false {
+            return Some(format!("ramp stopped before {target} bots joined"));
+        }
+        if step["players"] != target {
+            return Some(format!(
+                "wave incomplete ({} of {target} online)",
+                step["players"]
+            ));
+        }
+        if let Some(why) = loadtest::step_invalid(step, Some(cpus)) {
+            return Some(why);
+        }
+        let Some(used) = step["ramp_bots_cpu_percent"].as_f64() else {
+            return Some("no load bot CPU measurement during the ramp".into());
+        };
+        if used >= loadtest::BOTS_SATURATED_PERCENT * cpus {
+            return Some(format!("the ramp used {used:.0} % of {cpus} bot CPUs"));
+        }
+    }
+    None
+}
+
 /// The summary number of a scenario result.
 fn headline(scenario: &Scenario, r: &Value) -> Value {
     if r["status"] == "unsupported" || r["status"] == "error" {
@@ -1092,6 +1125,7 @@ fn headline(scenario: &Scenario, r: &Value) -> Value {
             })
             .map_or(Value::Null, |v| json!(v)),
         "spread" => step(500).map_or(Value::Null, |s| s["mspt"]["p95"].clone()),
+        "join-storm" if storm_invalid(r, None).is_some() => Value::Null,
         "join-storm" => step(2000).map_or(Value::Null, |s| s["ramp_s"].clone()),
         "dense" => {
             let has_mspt = r["steps"]
