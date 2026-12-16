@@ -196,19 +196,9 @@ impl GlobalWorlds for LentWorlds<'_> {
         let Ok(index) = usize::try_from(world) else {
             return status::NOT_FOUND;
         };
-        let world = match &mut self.server.worlds {
-            Worlds::Sequential(worlds) => worlds.get_mut(index).and_then(Option::as_mut),
-            Worlds::Parallel(_) => self
-                .lent
-                .get_mut(index)
-                .and_then(Option::as_mut)
-                .and_then(LentWorld::world),
-        };
-        match world {
-            Some(world) => {
-                let frame = Arc::clone(&self.server.frame);
-                f(&mut PluginWorld(world, &*frame))
-            }
+        let frame = Arc::clone(&self.server.frame);
+        match self.world(index) {
+            Some(world) => f(&mut PluginWorld(world, &*frame)),
             None => status::NOT_FOUND,
         }
     }
@@ -332,6 +322,55 @@ pub(super) struct RemoteMenu {
 }
 
 impl LentWorlds<'_> {
+    fn world(&mut self, index: usize) -> Option<&mut ServerWorld> {
+        match &mut self.server.worlds {
+            Worlds::Sequential(worlds) => worlds.get_mut(index).and_then(Option::as_mut),
+            Worlds::Parallel(_) => self
+                .lent
+                .get_mut(index)
+                .and_then(Option::as_mut)
+                .and_then(LentWorld::world),
+        }
+    }
+
+    pub(super) fn menu_clicks(&mut self) {
+        use soulshale_abi::events::event;
+        use soulshale_game::menu::shared_click;
+        while let Ok((index, player)) = self.server.menu_clicks.try_recv() {
+            self.lend();
+            let Some(world) = self.world(index as usize) else {
+                continue;
+            };
+            let action = shared_click::take(world.level_mut(), player);
+            let allowed = action.is_some_and(|action| {
+                let mut e = soulshale_plugin_host::GameEvent {
+                    kind: match action.kind {
+                        soulshale_game::hooks::EventKind::InventoryDrag => event::INVENTORY_DRAG,
+                        soulshale_game::hooks::EventKind::InventoryClose => event::INVENTORY_CLOSE,
+                        _ => event::INVENTORY_CLICK,
+                    },
+                    pos: [action.pos.x, action.pos.y, action.pos.z],
+                    world: index,
+                    entity: player,
+                    key: &action.key,
+                    item: &action.item,
+                    other_item: &action.other_item,
+                    text: &action.text,
+                    value: action.value,
+                    extra: action.extra,
+                    flags: action.flags,
+                    cause: action.cause,
+                    ..Default::default()
+                };
+                let host = self.global.plugin.plugins.clone();
+                host.menu_event(self, &mut e) && !e.cancelled
+            });
+            if let Some(world) = self.world(index as usize) {
+                shared_click::finish(world.level_mut(), player, allowed);
+            }
+        }
+    }
+
     fn handle(&mut self, index: u32) -> Option<soulshale_abi::WorldHandle> {
         let mut handle = None;
         self.with_world(index, &mut |w| {

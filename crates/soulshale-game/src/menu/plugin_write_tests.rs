@@ -518,3 +518,72 @@ fn detached_half() {
     );
     assert!(items_mut(&mut level, other).expect("other")[0].is_empty());
 }
+
+#[test]
+fn shared_click_requires_the_same_untouched_menu_and_runs_once() {
+    use super::shared_click::{finish, park, take};
+    use soulshale_protocol::text::Component;
+    struct Global;
+    impl GameHooks for Global {
+        fn wants(&self, kind: EventKind) -> bool {
+            kind == EventKind::InventoryClick
+        }
+        fn queue_menu_click(&self, _: u128) -> bool {
+            true
+        }
+    }
+    let (mut level, _) = open_chest(&[]);
+    let viewer = crate::block::spawner_tests::add_player(
+        &mut level,
+        Vec3::default(),
+        soulshale_config::GameMode::Survival,
+    );
+    let store = super::SharedContainer::new(9);
+    store.set(0, stack("diamond", 1));
+    let open = |level: &mut Level| {
+        super::open_shared(
+            level,
+            viewer,
+            MenuKind::Generic { rows: 1 },
+            Component::text("trade"),
+            &store,
+        )
+        .expect("open");
+    };
+    let queue = |level: &mut Level| {
+        let mut players = level.entities.lend_players();
+        let p = players
+            .get_mut(level.entities.player_row(viewer).expect("row"))
+            .expect("viewer");
+        super::with_view(
+            &mut p.inventory,
+            level,
+            Vec3::default(),
+            None,
+            None,
+            |view| {
+                assert!(park(view, &Global, 0xABCD, 0, 0, ContainerInput::Pickup));
+            },
+        );
+        level.entities.restore_players(players);
+        assert!(take(level, 0xABCD).is_some());
+        assert!(take(level, 0xABCD).is_none());
+    };
+    open(&mut level);
+    queue(&mut level);
+    finish(&mut level, 0xABCD, false);
+    assert_eq!(store.get(0), Some(stack("diamond", 1)));
+    queue(&mut level);
+    store.set(0, stack("gold_ingot", 5));
+    finish(&mut level, 0xABCD, true);
+    assert_eq!(store.get(0), Some(stack("gold_ingot", 5)));
+    queue(&mut level);
+    open(&mut level);
+    finish(&mut level, 0xABCD, true);
+    assert_eq!(store.get(0), Some(stack("gold_ingot", 5)));
+    queue(&mut level);
+    finish(&mut level, 0xABCD, true);
+    finish(&mut level, 0xABCD, true);
+    assert!(store.get(0).is_some_and(|s| s.is_empty()));
+    assert_eq!(super::cursor(&level, viewer), Some(stack("gold_ingot", 5)));
+}

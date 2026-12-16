@@ -198,6 +198,13 @@ impl Connection {
                     log::debug!("A player clicked invalid slot index {}", p.slot);
                     return;
                 }
+                if view.menu.shared.is_some()
+                    && crate::menu::shared_click::park(
+                        view, hooks, actor.uuid, p.slot, p.button, p.input,
+                    )
+                {
+                    return;
+                }
                 // Plugins may cancel the click: nothing changes, the client is corrected.
                 let writes = view.level.plugin_writes();
                 if !view.click_events(

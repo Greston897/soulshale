@@ -39,6 +39,8 @@ const MAX_CONTAINER_SLOTS: u32 = 54;
 /// The containers of plugin menus (`inventories.create_container`) by handle.
 #[derive(Debug, Default)]
 pub struct Containers {
+    /// The server drains these viewer notifications with its global tasks.
+    pub clicks: std::sync::OnceLock<soulshale_platform::thread::mailbox::Sender<(u32, u128)>>,
     by_handle: CheckedMutex<HashMap<u64, Arc<SharedContainer>>>,
     last: AtomicU64,
 }

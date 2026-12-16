@@ -37,7 +37,6 @@ pub use container::data::{menu_recipe, merchant_menu};
 pub use container::plugin::{
     open_bound, open_merchant, open_player_storage, own_offers, set_own_offers, with_menu_owner,
 };
-pub use container::remote;
 pub use container::{
     AnvilFields, ContainerView, MenuKind, Opener, SharedContainer, SharedItems, Storage,
     anvil_fields, anvil_text, broadcast_container_slots, broadcast_rest, close, close_any_for,
@@ -46,5 +45,6 @@ pub use container::{
     set_anvil_fields, set_cursor, set_open_menu_data, set_title, still_valid, with_open_menu,
     with_view,
 };
+pub use container::{remote, shared_click};
 pub use merchant::open_offers;
 pub use mount::request as mount_request;

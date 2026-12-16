@@ -75,21 +75,38 @@ impl PluginHost {
         world: Option<&mut dyn crate::api::World>,
         event: &mut GameEvent<'_>,
     ) -> bool {
+        self.dispatch_game(bus::Scope::Local(world), event)
+    }
+
+    /// Dispatch a shared menu action while the global owner holds the worlds.
+    pub fn menu_event(
+        &self,
+        worlds: &mut dyn crate::GlobalWorlds,
+        event: &mut GameEvent<'_>,
+    ) -> bool {
+        self.dispatch_game(bus::Scope::Global(worlds), event)
+    }
+
+    fn dispatch_game(&self, scope: bus::Scope<'_>, event: &mut GameEvent<'_>) -> bool {
         let kind = event.kind;
         if !self.inner.events.wants(kind) {
             return false;
         }
+        let Some(list) = bus::Slot::of(kind).and_then(|slot| self.inner.events.list(slot)) else {
+            return false;
+        };
         let cancelled = event.cancelled;
         let mut text = TextSlot::new();
-        let cancelled =
-            self.inner.fire_kind(
-                kind,
-                world,
-                cancelled,
-                &mut |c: &mut bool, conv: &mut Conv, h: bus::Handlers<'_>| {
-                    crate::api::events::game::fire(event, &mut text, c, conv, h);
-                },
-            );
+        let cancelled = self.inner.fire_list(
+            &list,
+            kind,
+            scope,
+            None,
+            cancelled,
+            &mut |c: &mut bool, conv: &mut Conv, h: bus::Handlers<'_>| {
+                crate::api::events::game::fire(event, &mut text, c, conv, h);
+            },
+        );
         event.cancelled = cancelled;
         event.text_out = text.take();
         true

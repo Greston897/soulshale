@@ -792,6 +792,14 @@ impl GameHooks for WorldHooks {
         GameHooks::event_level(&self.hooks(), lent, event);
     }
 
+    fn queue_menu_click(&self, player: u128) -> bool {
+        self.stacks
+            .containers
+            .clicks
+            .get()
+            .is_some_and(|tx| tx.send((self.world, player)).is_ok())
+    }
+
     fn deferred_writes(&self) -> u64 {
         self.host.same_tick_world_tasks()
     }
@@ -1076,6 +1084,14 @@ impl GameHooks for Hooks<'_> {
         }
         let mut view = self.lent_view(lent);
         self.event_in(Some(&mut view), event);
+    }
+
+    fn queue_menu_click(&self, player: u128) -> bool {
+        self.stacks
+            .containers
+            .clicks
+            .get()
+            .is_some_and(|tx| tx.send((self.world, player)).is_ok())
     }
 
     fn deferred_writes(&self) -> u64 {
