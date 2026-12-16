@@ -16,11 +16,11 @@ use soulshale_protocol::packets::play::clientbound::SoundSource;
 use soulshale_world::entity::EntityId;
 
 use super::{DecorData, float, int};
-use crate::entities::Entities;
 use crate::item::ItemStack;
 use crate::mob::animal::Interaction as Result;
 use crate::player::encode::{DataWriter, serializer};
-use crate::survival::player::Env;
+use crate::state::Entities;
+use crate::state::survival::player::Env;
 
 /// Whether `kind` is a display entity.
 #[inline]
@@ -28,22 +28,9 @@ pub fn is_display_kind(kind: EntityTypeId) -> bool {
     kind == ids::BLOCK_DISPLAY || kind == ids::ITEM_DISPLAY || kind == ids::TEXT_DISPLAY
 }
 
-/// A player action on an interaction (`Interaction.PlayerAction`).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct PlayerAction {
-    pub player: u128,
-    pub timestamp: i64,
-}
-
-/// An interaction entity.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Interaction {
-    pub width: f32,
-    pub height: f32,
-    pub response: bool,
-    pub attack: Option<PlayerAction>,
-    pub interaction: Option<PlayerAction>,
-}
+pub use crate::state::decoration::display::{
+    Display, Interaction, PlayerAction, Shown, Transformation,
+};
 
 impl Default for Interaction {
     fn default() -> Interaction {
@@ -57,15 +44,6 @@ impl Default for Interaction {
     }
 }
 
-/// `Transformation`: translation, left rotation, scale, right rotation.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Transformation {
-    pub translation: [f32; 3],
-    pub left_rotation: [f32; 4],
-    pub scale: [f32; 3],
-    pub right_rotation: [f32; 4],
-}
-
 impl Transformation {
     /// `Transformation.IDENTITY`.
     pub const IDENTITY: Transformation = Transformation {
@@ -74,49 +52,6 @@ impl Transformation {
         scale: [1.0; 3],
         right_rotation: [0.0, 0.0, 0.0, 1.0],
     };
-}
-
-/// What a display shows.
-#[derive(Clone, Debug, PartialEq)]
-pub enum Shown {
-    Block(BlockState),
-    Item {
-        item: ItemStack,
-        /// `ItemDisplayContext` id.
-        context: u8,
-    },
-    Text {
-        /// The text component as NBT.
-        text: Tag,
-        line_width: i32,
-        background: i32,
-        opacity: i8,
-        /// `FLAG_SHADOW`, `FLAG_SEE_THROUGH`, `FLAG_USE_DEFAULT_BACKGROUND`, alignment.
-        flags: u8,
-    },
-}
-
-/// A display entity.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Display {
-    pub transformation: Transformation,
-    /// `interpolation_duration`.
-    pub interpolation_duration: i32,
-    /// `start_interpolation`.
-    pub start_interpolation: i32,
-    /// `teleport_duration` (0–59).
-    pub teleport_duration: i32,
-    /// `BillboardConstraints` id.
-    pub billboard: u8,
-    /// Packed `Brightness`, `-1` for none.
-    pub brightness: i32,
-    pub view_range: f32,
-    pub shadow_radius: f32,
-    pub shadow_strength: f32,
-    pub width: f32,
-    pub height: f32,
-    pub glow_color: i32,
-    pub shown: Shown,
 }
 
 const BILLBOARDS: [&str; 4] = ["fixed", "vertical", "horizontal", "center"];
@@ -517,25 +452,24 @@ pub fn attack_interaction(
     });
     let response = i.response;
     // `PLAYER_HURT_ENTITY` with generic damage of 1.
-    let kind = crate::advancements::trigger::TriggerKind::PLAYER_HURT_ENTITY;
+    let kind = crate::state::advancements::trigger::TriggerKind::PLAYER_HURT_ENTITY;
     if crate::advancements::view::listens(ents, player, kind)
         && let Some(target) = crate::advancements::view::snapshot(env.data, ents, id)
     {
-        let source = crate::survival::damage::DamageSource::of(env.types.generic);
+        let source = crate::state::damage::DamageSource::of(env.types.generic);
         let damage = crate::advancements::view::damage_event(
             env.data, ents, env.types, &source, 1.0, 1.0, false,
         );
         if let Some(p) = ents.player_mut(player) {
-            p.advancements
-                .trigger(crate::advancements::trigger::Event::PlayerHurtEntity(
-                    target, damage,
-                ));
+            p.advancements.trigger(
+                crate::state::advancements::trigger::Event::PlayerHurtEntity(target, damage),
+            );
         }
     }
     if response {
         // The attack goes on and deals no damage (`ATTACK_NODAMAGE`).
         if let Some(p) = ents.store.get(player).map(|e| e.pos()) {
-            crate::survival::play_sound(
+            crate::output::play_sound(
                 env.out,
                 None,
                 p,
@@ -543,7 +477,7 @@ pub fn attack_interaction(
                 SoundSource::Players,
                 1.0,
                 1.0,
-                crate::survival::sound_seed(env.seeds),
+                crate::output::sound_seed(env.seeds),
             );
         }
         if let Some(p) = ents.player_mut(player) {

@@ -16,7 +16,6 @@ use soulshale_world::entity::{Dimensions, EntityFlags, EntityId};
 use super::{Goal, HurtBy, Melee, State, goal, sound, state, state_mut};
 use crate::effect as effects;
 use crate::item::{EquipmentSlot, ItemStack};
-use crate::level::Level;
 use crate::mob::animal::Interaction;
 use crate::mob::common::{self, CommonGoal, MoveToBlock};
 use crate::mob::equipment::{self, PickupRules};
@@ -24,7 +23,8 @@ use crate::mob::fam::{Hurt, Interact, SpawnContext, SpawnReason};
 use crate::mob::goals::{self, MeleeKind};
 use crate::mob::nav::{self, MoveKind, NavKind};
 use crate::mob::{Environment, Kind, MobData, Tick, kinds, randompos};
-use crate::survival::rules::{Difficulty, Rule};
+use crate::rules::{Difficulty, Rule};
+use crate::state::Level;
 
 mod conversion;
 mod finalize;
@@ -37,56 +37,7 @@ pub use frostbite::frostbite_throw;
 pub use persist::*;
 pub use spear::*;
 
-/// The state of a zombie (any `Zombie` subclass, the classic one included).
-#[derive(Clone, Debug, Default)]
-pub struct ZombieState {
-    /// `SPAWN_REINFORCEMENTS_CHANCE` with its modifiers.
-    pub reinforcement: f64,
-    /// Its base and its permanent modifiers: the leader bonus (0 = none) and the
-    /// `reinforcement_caller_charge` / `reinforcement_callee_charge` of reinforcements.
-    pub reinforcement_base: f64,
-    pub leader_reinforcement: f64,
-    pub caller_charge: bool,
-    pub callee_charge: bool,
-    /// The `handleAttributes` bonuses folded into `attrs` (0 = none), for the saved
-    /// `attributes`: knockback resistance `random_spawn_bonus`, follow range
-    /// `zombie_random_spawn_bonus` and max health `leader_zombie_bonus`.
-    pub knockback_bonus: f64,
-    pub follow_bonus: f64,
-    pub leader_health: f64,
-    /// The drowning conversion (`ConversionTracker`, `DATA_DROWNED_CONVERSION_ID`).
-    pub drowning: Conversion,
-    /// The freezing conversion (`DATA_FROSTBITE_CONVERSION_ID`).
-    pub freezing: Conversion,
-    /// `ZombieVillager`: the villager data (type and profession registry ids, level),
-    /// whether it is final, the curing countdown, who started it and the villager's xp.
-    pub villager_type: u16,
-    pub profession: u16,
-    pub villager_level: i32,
-    pub data_finalized: bool,
-    pub curing: bool,
-    pub cure_time: i32,
-    pub cure_starter: Option<u128>,
-    pub villager_xp: i32,
-    /// `ZombieVillager.gossips` and `tradeOffers` of the villager it was.
-    pub gossips: Option<crate::mob::fam::village::gossip::Gossips>,
-    pub offers: Option<soulshale_gamedata::trading::MerchantOffers>,
-    /// `ZombifiedPiglin`: the first anger sound, the alert interval and whether the
-    /// attacking speed bonus is on.
-    pub first_anger_sound_in: i32,
-    pub next_alert: i32,
-    pub speed_bonus: bool,
-    /// `RangedZombie.isRanged`: its ranged attack goal runs.
-    pub ranged: bool,
-    /// `Drowned.searchingForLand`.
-    pub searching_for_land: bool,
-    /// `setBaby` (also on load and for an unchanged age) looked up the movement speed
-    /// instance: it is saved from then on.
-    pub speed_instance: bool,
-    /// `MoveThroughVillageGoal`: the village points of interest it reached (`visited`) and
-    /// the path `canUse` made for `start` (boxed: only zombies near villages have it).
-    pub village: Option<Box<VillageWalk>>,
-}
+pub use crate::state::mob::fam::undead::zombies::{VillageWalk, ZombieState};
 
 impl ZombieState {
     /// `SPAWN_REINFORCEMENTS_CHANCE`'s value from its base and modifiers (`-0.05F` per charge).
@@ -101,13 +52,6 @@ impl ZombieState {
         }
         self.reinforcement = v.clamp(0.0, 1.0);
     }
-}
-
-/// The state of `MoveThroughVillageGoal`.
-#[derive(Clone, Debug, Default)]
-pub struct VillageWalk {
-    pub visited: Vec<BlockPos>,
-    pub path: Option<crate::mob::path::Path>,
 }
 
 fn village_mut(m: &mut MobData) -> &mut VillageWalk {

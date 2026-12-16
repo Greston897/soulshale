@@ -6,8 +6,8 @@ use soulshale_block::{PosExt, StateExt};
 use soulshale_data::block::property::{FACING, LIT};
 use soulshale_data::block::{BlockId, BlockState, ids};
 
-use crate::level::Level;
 use crate::level::signal::DIRECTIONS;
+use crate::state::Level;
 
 /// `RECENT_TOGGLE_TIMER`.
 const RECENT_TOGGLE_TIMER: i64 = 60;

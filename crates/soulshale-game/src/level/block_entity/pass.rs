@@ -9,7 +9,7 @@
 
 use soulshale_base::ChunkPos;
 
-use crate::level::Level;
+use crate::state::Level;
 
 /// The chunk of a ticker, for the pass.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]

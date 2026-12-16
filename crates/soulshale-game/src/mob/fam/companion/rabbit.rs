@@ -12,32 +12,19 @@ use soulshale_data::block::property::AGE;
 use soulshale_world::entity::EntityId;
 
 use super::{G, Goal as FamGoal, MeleeKind, SpawnContext, TemptItems, common, fam, st, st_mut};
-use crate::level::Level;
 use crate::mob::common::{CommonGoal, MoveToBlock, TargetFilter};
 use crate::mob::fam::{GroupData, SpawnReason};
 use crate::mob::goals::flag;
 use crate::mob::kinds::Kind;
 use crate::mob::nav::MoveKind;
 use crate::mob::{MobData, Tick};
-use crate::survival::rules::Rule;
+use crate::rules::Rule;
+use crate::state::Level;
 
 /// `Rabbit.Variant.EVIL`, the killer bunny.
 pub const EVIL: i32 = 99;
 
-/// The rabbit goals.
-#[derive(Clone, Copy, Debug)]
-pub enum Goal {
-    /// `RabbitPanicGoal`.
-    Panic { pos: Vec3 },
-    /// `RabbitAvoidEntityGoal` (not for killer bunnies).
-    Avoid(CommonGoal),
-    /// `RaidGardenGoal`.
-    RaidGarden {
-        base: MoveToBlock,
-        wants_to_raid: bool,
-        can_raid: bool,
-    },
-}
+pub use crate::state::mob::fam::companion::rabbit::Goal;
 
 pub fn flags(g: &Goal) -> u8 {
     match g {
@@ -182,10 +169,7 @@ pub fn breed_offspring(
     child: &mut MobData,
     r: &mut LegacyRandom,
 ) {
-    let ctx = SpawnContext::simple(
-        crate::survival::rules::Difficulty::Normal,
-        SpawnReason::Breeding,
-    );
+    let ctx = SpawnContext::simple(crate::rules::Difficulty::Normal, SpawnReason::Breeding);
     let mut v = random_variant(&ctx, r);
     if r.next_int_bounded(20) != 0 {
         v = if r.next_boolean() {
@@ -384,11 +368,7 @@ pub fn can_use(t: &mut Tick<'_, '_>, g: &mut Goal) -> bool {
             let panics = t
                 .mob_ref()
                 .last_damage_source(t.game_time())
-                .is_some_and(|k| {
-                    t.env
-                        .types
-                        .is(k, crate::survival::damage::tag::PANIC_CAUSES)
-                });
+                .is_some_and(|k| t.env.types.is(k, crate::state::damage::tag::PANIC_CAUSES));
             if !panics {
                 return false;
             }
@@ -492,7 +472,7 @@ pub fn tick(t: &mut Tick<'_, '_>, g: &mut Goal) {
                     } else if let Some(s) = crop.with(AGE, age - 1) {
                         t.cx.actions
                             .push(crate::mob::WorldAction::SetBlock(target, s, 2));
-                        let block_change = crate::level::game_event::events().block_change;
+                        let block_change = crate::game_events::events().block_change;
                         crate::mob::living::post_game_event(
                             t,
                             block_change,

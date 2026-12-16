@@ -19,11 +19,11 @@ use soulshale_world::entity::{EntityFlags, EntityId, NetworkIds, NewEntity};
 use super::animal::Interaction;
 use super::kinds::Kind;
 use super::{MobData, Tick, nav};
-use crate::entities::Entities;
 use crate::item::ItemStack;
-use crate::level::Level;
-use crate::survival::player::Env;
-use crate::survival::rules::Rule;
+use crate::rules::Rule;
+use crate::state::Entities;
+use crate::state::Level;
+use crate::state::survival::player::Env;
 use crate::survival::{Effect, play_sound};
 mod bind_leads;
 mod shear_leads;
@@ -135,7 +135,7 @@ fn unable_to_move_to_owner(t: &Tick<'_, '_>, owner: EntityId) -> bool {
         || t.ents.is_leashed(t.id)
         || t.ents
             .player(owner)
-            .is_some_and(crate::player::PlayerData::unseen)
+            .is_some_and(crate::state::PlayerData::unseen)
 }
 
 /// `FollowOwnerGoal.canUse`.
@@ -323,7 +323,7 @@ pub fn owner_hurt_by_can_use(
     // pvp rule).
     if t.ents.player(target).is_some()
         && owner.is_some_and(|o| t.ents.player(o).is_some())
-        && !t.env.rules.bool(crate::survival::rules::Rule::PVP)
+        && !t.env.rules.bool(crate::rules::Rule::PVP)
     {
         return false;
     }
@@ -491,7 +491,7 @@ fn entity_sound(ents: &Entities, env: &mut Env<'_>, id: EntityId, sound: &str) {
     let Some(pos) = ents.store.get(id).map(|e| e.pos()) else {
         return;
     };
-    let seed = crate::survival::sound_seed(env.seeds);
+    let seed = crate::output::sound_seed(env.seeds);
     play_sound(
         env.out,
         None,
@@ -542,14 +542,14 @@ fn shear_equipment(
     let Some((slot, stack, sound)) = found else {
         return false;
     };
-    let sheared = crate::advancements::trigger::TriggerKind::PLAYER_SHEARED_EQUIPMENT;
+    let sheared = crate::state::advancements::trigger::TriggerKind::PLAYER_SHEARED_EQUIPMENT;
     let award = crate::advancements::view::listens(ents, player, sheared).then(|| stack.clone());
     super::animal::hurt_held(ents, env, player, hand, 1);
     let height = ents.store.get(target).map_or(0.0, |e| e.dims().height);
     if let Some(m) = ents.mob_mut(target) {
         m.equipment.set(slot, ItemStack::default());
     }
-    let event = crate::level::game_event::events().shear;
+    let event = crate::game_events::events().shear;
     super::animal::entity_game_event(ents, env, target, event, Some(player));
     if let Some(pos) = ents.store.get(target).map(|e| e.pos()) {
         // `getAttachments().getAverage(PASSENGER)`: the points of the dimensions, unrotated.
@@ -572,7 +572,7 @@ fn shear_equipment(
             sum * inv
         });
         let (uuid, y_rot, velocity, item_random) = crate::seeds::new_item_entity(env.seeds);
-        env.out.push(crate::survival::Effect::DropItem {
+        env.out.push(crate::output::Effect::DropItem {
             dropper: None,
             random: item_random,
             uuid,
@@ -585,7 +585,7 @@ fn shear_equipment(
     }
     if let Some(stack) = award {
         crate::advancements::view::fire(ents, player, sheared, |ents| {
-            crate::advancements::trigger::Event::EntityItem(
+            crate::state::advancements::trigger::Event::EntityItem(
                 sheared,
                 crate::advancements::view::snapshot(env.data, ents, target),
                 stack,
@@ -604,7 +604,7 @@ fn shear_equipment(
         && let Some(sound) = sound
         && let Some(pos) = ents.store.get(target).map(|e| e.pos())
     {
-        let seed = crate::survival::sound_seed(env.seeds);
+        let seed = crate::output::sound_seed(env.seeds);
         play_sound(env.out, None, pos, &sound, m.sound_source(), 1.0, 1.0, seed);
     }
     true
@@ -641,9 +641,9 @@ pub fn leash_interact(
             // `gameEvent(ENTITY_ACTION, blockPosition(), Context.of(player))`.
             if let Some(p) = ents.store.get(target).map(|e| e.pos()) {
                 let b = BlockPos::containing(p.x, p.y, p.z);
-                crate::survival::game_event(
+                crate::output::game_event(
                     env.out,
-                    crate::level::game_event::events().entity_action,
+                    crate::game_events::events().entity_action,
                     Vec3::new(
                         f64::from(b.x) + 0.5,
                         f64::from(b.y) + 0.5,
@@ -693,7 +693,7 @@ pub fn leash_interact(
             return Interaction::Pass;
         };
         drop_leash(ents, env, target, drops);
-        let event = crate::level::game_event::events().entity_interact;
+        let event = crate::game_events::events().entity_interact;
         super::animal::entity_game_event(ents, env, target, event, Some(player));
         entity_sound(ents, env, target, "minecraft:item.lead.untied");
         return Interaction::Success;
@@ -788,7 +788,9 @@ pub fn new_knot(
     );
     let network_id = new.network_id.0;
     let id = ents.spawn_with(new, |kinds, id| {
-        kinds.knots.push(id, crate::entities::KnotData::new(pos))
+        kinds
+            .knots
+            .push(id, crate::state::entities::KnotData::new(pos))
     });
     ents.by_network_id.insert(network_id, id);
     id
@@ -894,8 +896,8 @@ pub fn knot_interact(
         return Interaction::Pass;
     }
     if let Some(pos) = ents.store.get(knot).map(|e| e.pos()) {
-        let event = crate::level::game_event::events().block_attach;
-        crate::survival::game_event(env.out, event, pos, Some(player));
+        let event = crate::game_events::events().block_attach;
+        crate::output::game_event(env.out, event, pos, Some(player));
     }
     entity_sound(ents, env, knot, "minecraft:item.lead.tied");
     discard_if_empty(ents, knot, discarded);
@@ -1224,7 +1226,7 @@ fn leash_step(
         super::fam::mount::ghast::notify_leash_holder(h);
     }
     let step = if distance > snap {
-        let seed = crate::survival::sound_seed(env.seeds);
+        let seed = crate::output::sound_seed(env.seeds);
         play_sound(
             env.out,
             None,

@@ -1,7 +1,7 @@
 //! The spectator camera (`ServerPlayer.camera`, `setCamera` and its part of
 //! `ServerPlayer.tick`) and the spectator packets (`spectator_action`, `teleport_to_entity`).
 
-use crate::entities::Entities;
+use crate::state::Entities;
 use soulshale_base::Vec3;
 use soulshale_protocol::packets::play::clientbound::SetCamera;
 use soulshale_world::entity::{EntityFlags, EntityId};
@@ -139,7 +139,7 @@ pub fn tick(entities: &mut Entities, player: EntityId) {
 /// inside the world border, within interaction range and pickable.
 pub fn spectate(
     entities: &mut Entities,
-    border: &crate::level::border::WorldBorder,
+    border: &crate::state::level::border::WorldBorder,
     hooks: &dyn crate::hooks::GameHooks,
     player: EntityId,
     target: EntityId,

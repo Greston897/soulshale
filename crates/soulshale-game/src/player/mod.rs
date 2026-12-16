@@ -11,12 +11,12 @@
 )]
 
 pub(crate) mod actor;
-mod admin;
+use crate::state::player::admin;
 pub(crate) mod chat;
 pub(crate) mod chorus;
 pub(crate) mod chunks;
 pub(crate) mod connection;
-pub(crate) mod cooldowns;
+pub(crate) use crate::cooldowns;
 pub(crate) mod data_sync;
 pub(crate) mod edge;
 pub(crate) mod encode;
@@ -28,7 +28,7 @@ pub(crate) mod language;
 pub(crate) mod mining;
 pub(crate) mod movement;
 pub(crate) mod play;
-pub(crate) mod sink;
+pub(crate) use crate::sink;
 pub(crate) mod spectator;
 pub mod using;
 pub(crate) mod world;
@@ -74,58 +74,8 @@ use soulshale_config::GameMode;
 pub use soulshale_protocol::packets::common::ChatVisibility;
 use soulshale_world::entity::{Dimensions, Pose};
 
-/// One property of a game profile (`textures` carries the skin).
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct ProfileProperty {
-    /// Name, e.g. `textures`.
-    pub name: String,
-    /// Base64 value.
-    pub value: String,
-    /// Mojang's signature, if any.
-    pub signature: Option<String>,
-}
-
-/// A player's game profile. The UUID lives in the core columns.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct GameProfile {
-    /// Player name.
-    pub name: String,
-    /// Properties (skin and cape).
-    pub properties: Vec<ProfileProperty>,
-}
-
-/// Which hand is the main hand.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum MainHand {
-    /// Left.
-    Left,
-    /// Right.
-    #[default]
-    Right,
-}
-
-/// What the client reported in `client_information`.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct ClientInformation {
-    /// Language, e.g. `en_us`.
-    pub language: String,
-    /// Requested view distance in chunks.
-    pub view_distance: u8,
-    /// Displayed skin parts (`DATA_PLAYER_MODE_CUSTOMISATION`).
-    pub model_customisation: u8,
-    /// Main hand (`DATA_PLAYER_MAIN_HAND`).
-    pub main_hand: MainHand,
-    /// Whether the player may be listed in the server list sample.
-    pub allows_listing: bool,
-    /// Which chat the player wants to see.
-    pub chat_visibility: ChatVisibility,
-    /// Whether chat colors are shown.
-    pub chat_colors: bool,
-    /// Whether text filtering is on.
-    pub text_filtering: bool,
-    /// Which particles the client shows.
-    pub particle_status: soulshale_protocol::packets::common::ParticleStatus,
-}
+pub use crate::state::player::{ChunkView, ClientInformation, MainHand, PlayerData};
+pub use crate::state::profile::{GameProfile, ProfileProperty};
 
 impl Default for ClientInformation {
     /// Vanilla's `ClientInformation.createDefault()`.
@@ -142,47 +92,6 @@ impl Default for ClientInformation {
             particle_status: soulshale_protocol::packets::common::ParticleStatus::All,
         }
     }
-}
-
-/// The chunks a player has loaded on its client (`ChunkTrackingView`).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct ChunkView {
-    /// Centre chunk.
-    pub center: ChunkPos,
-    /// Effective view distance in chunks (client's request clamped to the server's).
-    pub view_distance: i32,
-}
-
-/// The kind data of a player entity (`Dense<PlayerData>`).
-#[derive(Debug)]
-pub struct PlayerData {
-    /// Profile with name and skin.
-    pub profile: GameProfile,
-    /// Game mode.
-    pub game_mode: GameMode,
-    /// `previousPlayerGameType`: the game mode before the last change.
-    pub previous_game_mode: Option<GameMode>,
-    /// Client settings.
-    pub client: ClientInformation,
-    /// Loaded chunks on the client.
-    pub chunk_view: ChunkView,
-    /// The connection to the client.
-    pub connection: Connection,
-    /// Inventory and inventory menu.
-    pub inventory: crate::inventory::PlayerInventory,
-    /// The equipment other players last saw (`detectEquipmentUpdates`), in
-    /// [`encode::EQUIPMENT_SLOTS`] order.
-    pub last_equipment: [crate::item::ItemStack; 6],
-    /// Health, food, air, fire, experience and the combat tracker.
-    pub survival: crate::survival::player::Survival,
-    /// `ServerPlayer.postEffects` (`/posteffect`), saved as `post_effects`.
-    pub post_effects: Vec<String>,
-    /// Statistics (`ServerStatsCounter`).
-    pub stats: crate::stats::StatsCounter,
-    /// Advancement progress (`PlayerAdvancements`).
-    pub advancements: crate::advancements::PlayerAdvancements,
-    /// The recipes the player knows (`ServerRecipeBook`).
-    pub recipe_book: crate::recipe::book::PlayerRecipeBook,
 }
 
 /// A sink that drops everything ([`PlayerData::placeholder`]).
@@ -305,10 +214,9 @@ impl PlayerData {
         // `CriteriaTriggers.RECIPE_UNLOCKED` of every newly known recipe.
         for (id, known) in ids.iter().zip(before) {
             if !known && self.recipe_book.contains(id) {
-                self.advancements
-                    .trigger(crate::advancements::trigger::Event::RecipeUnlocked(
-                        (*id).to_owned(),
-                    ));
+                self.advancements.trigger(
+                    crate::state::advancements::trigger::Event::RecipeUnlocked((*id).to_owned()),
+                );
             }
         }
         n
@@ -392,7 +300,7 @@ impl PlayerData {
 /// Runs `f` on player `id` of `entities`, with the hooks and its UUID when a plugin listens to
 /// one of `kinds`; `None` without such a player.
 pub fn with_player_hooks<R>(
-    entities: &mut crate::entities::Entities,
+    entities: &mut crate::state::Entities,
     id: soulshale_world::entity::EntityId,
     kinds: &[crate::hooks::EventKind],
     f: impl FnOnce(&mut PlayerData, Option<crate::inventory_events::PlayerHooks<'_>>) -> R,
@@ -408,7 +316,7 @@ pub fn with_player_hooks<R>(
 /// `INVENTORY_SLOT_CHANGE`. With a container open, the inventory menu is not the
 /// `containerMenu`: the open menu's broadcast in the player's tick sends the change.
 pub fn sync_inventory(
-    entities: &mut crate::entities::Entities,
+    entities: &mut crate::state::Entities,
     id: soulshale_world::entity::EntityId,
 ) {
     if entities
@@ -427,7 +335,7 @@ pub fn sync_inventory(
 /// `CraftInventoryPlayer.setItem` sends them: the inventory's container listener
 /// (`INVENTORY_SLOT_CHANGE`) notices the change in the player's next tick.
 pub fn send_inventory(
-    entities: &mut crate::entities::Entities,
+    entities: &mut crate::state::Entities,
     id: soulshale_world::entity::EntityId,
 ) {
     if let Some(p) = entities.player_mut(id) {
@@ -492,7 +400,7 @@ pub fn eye_height(pose: Pose, scale: f64) -> f64 {
 
 /// [`eye_height`] of the player `id` in its current pose and scale (0 without the entity).
 pub fn player_eye_height(
-    ents: &crate::entities::Entities,
+    ents: &crate::state::Entities,
     id: soulshale_world::entity::EntityId,
 ) -> f64 {
     let Some(e) = ents.store.get(id) else {
@@ -504,30 +412,7 @@ pub fn player_eye_height(
     eye_height(e.pose(), scale)
 }
 
-/// Fires a player event of `kind` ([`crate::hooks::EventKind`]; `entity` the player) when a plugin
-/// listens: `fill` sets the kind's other fields; handlers may read `world` (the player's).
-/// Returns the event with the handlers' changes, `None` when nobody listens (nothing is built
-/// then).
-pub fn player_event(
-    hooks: &dyn crate::hooks::GameHooks,
-    world: crate::hooks::HookWorld<'_>,
-    kind: crate::hooks::EventKind,
-    player: u128,
-    fill: impl FnOnce(&mut crate::hooks::Event),
-) -> Option<crate::hooks::Event> {
-    if !hooks.wants(kind) {
-        return None;
-    }
-    let mut event = crate::hooks::Event {
-        entity: player,
-        entity_type: "minecraft:player".to_owned(),
-        ..crate::hooks::Event::new(kind)
-    };
-    fill(&mut event);
-    hooks.event(world, &mut event);
-    Some(event)
-}
-
+pub use crate::gameplay_events::player_event;
 /// What a player picks with a middle click: a block or an entity.
 #[derive(Debug, Clone, Copy)]
 pub enum Picked {
@@ -583,7 +468,7 @@ pub fn pick_event(
 /// Paper's `PlayerLocaleChangeEvent` (`ServerPlayer.updateOptions`): the client reported
 /// another language than before (`PLAYER_LOCALE_CHANGE`).
 pub fn locale_change(
-    level: &crate::level::Level,
+    level: &crate::state::Level,
     player: u128,
     before: &ClientInformation,
     state: &PlayerState,

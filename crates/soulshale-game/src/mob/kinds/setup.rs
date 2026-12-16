@@ -5,7 +5,7 @@ use super::super::fam::classic;
 use super::super::goals::{Goal, MeleeKind};
 use super::super::{equipment, fam};
 use super::{FarmClimate, Kind, farm_variants, sound_variant_names};
-use crate::survival::rules::Difficulty;
+use crate::rules::Difficulty;
 use soulshale_base::Vec3;
 use soulshale_base::random::{LegacyRandom, RandomSource};
 

@@ -2,61 +2,7 @@
 
 use crate::recipe::CookingKind;
 
-/// The menu types this server opens (`MenuType`).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum MenuKind {
-    /// `generic_9xN`: chests, barrels, ender chests.
-    Generic {
-        /// Rows of nine slots (3 or 6).
-        rows: u8,
-    },
-    /// `jukebox`: a single chest above a jukebox (`JukeboxMenu`, three rows); its data slot
-    /// is the jukebox's playlist position.
-    Jukebox,
-    /// `generic_3x3`: dispensers and droppers.
-    Dispenser,
-    /// `hopper`.
-    Hopper,
-    /// `shulker_box`.
-    ShulkerBox,
-    /// `crafting`: the crafting table.
-    Crafting,
-    /// `furnace`, `blast_furnace`, `smoker`.
-    Furnace(CookingKind),
-    /// `stonecutter`.
-    Stonecutter,
-    /// `anvil`.
-    Anvil,
-    /// `grindstone`.
-    Grindstone,
-    /// `smithing`.
-    Smithing,
-    /// `brewing_stand`.
-    BrewingStand,
-    /// `enchantment`: the enchanting table.
-    Enchantment,
-    /// `loom`.
-    Loom,
-    /// `cartography_table`.
-    CartographyTable,
-    /// `crafter_3x3`: the grid of a crafter block entity and a result display slot after the
-    /// player's inventory.
-    Crafter,
-    /// `lectern`: the book of a lectern, without the player's inventory.
-    Lectern,
-    /// `beacon`: the payment slot (the menu's own) and the beacon's levels and powers.
-    Beacon,
-    /// `merchant`: two payment slots and the result of a villager's or wandering trader's
-    /// offer (the menu's own slots).
-    Merchant,
-    /// The inventory of a horse, llama, camel or nautilus (`HorseInventoryMenu`,
-    /// `NautilusInventoryMenu`): saddle, body armour, then the chest columns (three rows each).
-    /// It has no `minecraft:menu` type: `mount_screen_open` opens it.
-    Mount {
-        /// `inventoryColumns`.
-        columns: u8,
-    },
-}
+pub use crate::state::menu::container::kind::MenuKind;
 
 impl MenuKind {
     /// The `minecraft:menu` registry id.

@@ -1,8 +1,8 @@
 //! Sulfur cube priming and explosion, sounds, knockback and contact damage.
 
 use super::{cs, cs_mut, has_body_item};
-use crate::level::Level;
 use crate::mob::{Kind, MobData, Tick};
+use crate::state::Level;
 use soulshale_base::random::RandomSource;
 use soulshale_base::{BlockPos, Vec3};
 use soulshale_gamedata::archetypes::SoundSettings;
@@ -30,7 +30,7 @@ pub(super) fn sulfur_tick(t: &mut Tick<'_, '_>) {
         let m = t.mob();
         m.dead = true;
         if t.level.settings.tnt_explodes {
-            let griefing = t.env.rules.bool(crate::survival::rules::Rule::MOB_GRIEFING);
+            let griefing = t.env.rules.bool(crate::rules::Rule::MOB_GRIEFING);
             let p = t.pos();
             let y = p.y + f64::from(t.core().dims().height) * 0.0625;
             let id = t.id;
@@ -74,8 +74,8 @@ pub(super) fn sulfur_tick(t: &mut Tick<'_, '_>) {
 /// `primeTime(imminent)`: lights the fuse (a short random one for explosions).
 pub fn prime(
     level: &Level,
-    ents: &mut crate::entities::Entities,
-    env: &mut crate::survival::player::Env<'_>,
+    ents: &mut crate::state::Entities,
+    env: &mut crate::state::survival::player::Env<'_>,
     id: EntityId,
     imminent: bool,
 ) -> bool {
@@ -105,7 +105,7 @@ pub fn prime(
         ents,
         env,
         id,
-        crate::level::game_event::events().prime_fuse,
+        crate::game_events::events().prime_fuse,
         None,
     );
     true
@@ -113,8 +113,8 @@ pub fn prime(
 
 /// Plays a sound of the cube at full volume and pitch (`playSound(sound)`).
 fn cube_sound(
-    ents: &crate::entities::Entities,
-    env: &mut crate::survival::player::Env<'_>,
+    ents: &crate::state::Entities,
+    env: &mut crate::state::survival::player::Env<'_>,
     id: EntityId,
     name: &str,
 ) {
@@ -124,7 +124,7 @@ fn cube_sound(
     if m.silent {
         return;
     }
-    crate::survival::play_sound(
+    crate::output::play_sound(
         env.out,
         None,
         e.pos(),
@@ -132,7 +132,7 @@ fn cube_sound(
         soulshale_protocol::packets::play::clientbound::SoundSource::Neutral,
         1.0,
         1.0,
-        crate::survival::sound_seed(env.seeds),
+        crate::output::sound_seed(env.seeds),
     );
 }
 
@@ -161,13 +161,13 @@ fn archetype_sound(
 /// cube is invulnerable (`permanentlyInvulnerable`). `None` goes on with the normal damage.
 pub fn sulfur_hurt(
     level: &Level,
-    ents: &mut crate::entities::Entities,
-    env: &mut crate::survival::player::Env<'_>,
+    ents: &mut crate::state::Entities,
+    env: &mut crate::state::survival::player::Env<'_>,
     target: EntityId,
-    source: &crate::survival::damage::DamageSource,
+    source: &crate::state::damage::DamageSource,
     amount: f32,
 ) -> Option<bool> {
-    use crate::survival::damage::tag;
+    use crate::state::damage::tag;
     let m = ents.mob(target)?;
     if m.kind != Kind::SulfurCube {
         return None;
@@ -222,7 +222,7 @@ pub fn sulfur_hurt(
 }
 
 /// The eye position and the look direction of an entity.
-fn eye_and_look(ents: &crate::entities::Entities, id: EntityId) -> Option<(Vec3, Vec3, Vec3)> {
+fn eye_and_look(ents: &crate::state::Entities, id: EntityId) -> Option<(Vec3, Vec3, Vec3)> {
     let e = ents.store.get(id)?;
     let eye = if let Some(m) = ents.mob(id) {
         crate::mob::eye_height(m)
@@ -250,8 +250,8 @@ fn rotate((x, y): (f32, f32), angle: f64) -> (f32, f32) {
 /// turned by where the hit lands. `false` when the default knockback applies.
 #[allow(clippy::too_many_arguments, reason = "split borrows of world state")]
 pub fn knockback(
-    ents: &mut crate::entities::Entities,
-    env: &mut crate::survival::player::Env<'_>,
+    ents: &mut crate::state::Entities,
+    env: &mut crate::state::survival::player::Env<'_>,
     target: EntityId,
     power: f64,
     xd: f64,
@@ -348,8 +348,8 @@ pub fn knockback(
 /// attacker of its own push).
 pub fn contact_damage(
     level: &Level,
-    ents: &mut crate::entities::Entities,
-    env: &mut crate::survival::player::Env<'_>,
+    ents: &mut crate::state::Entities,
+    env: &mut crate::state::survival::player::Env<'_>,
     cx: &mut crate::mob::MobContext,
     cube: EntityId,
     other: EntityId,
@@ -376,7 +376,7 @@ pub fn contact_damage(
         let source = if damage.attribute_to_source || ents.player(other).is_some() {
             crate::mob::combat::entity_source(ents, kind, cube, cube)
         } else {
-            crate::survival::damage::DamageSource::of(kind)
+            crate::state::damage::DamageSource::of(kind)
         };
         let Some(m) = ents.mob_mut(cube) else {
             return;
@@ -389,8 +389,8 @@ pub fn contact_damage(
 /// `SulfurCube.playerPush`: a player walking into a cube holding a block pushes it.
 pub(super) fn player_push(
     level: &Level,
-    ents: &mut crate::entities::Entities,
-    env: &mut crate::survival::player::Env<'_>,
+    ents: &mut crate::state::Entities,
+    env: &mut crate::state::survival::player::Env<'_>,
     cx: &mut crate::mob::MobContext,
     cube: EntityId,
     player: EntityId,

@@ -9,16 +9,7 @@ use soulshale_protocol::text::Component;
 
 use crate::level::block_entity::{encode_name, load_component, save_component};
 
-/// The data of a `SkullBlockEntity`.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct Skull {
-    /// `profile` (a `minecraft:profile` value).
-    pub profile: Option<Box<[u8]>>,
-    /// `note_block_sound`.
-    pub note_block_sound: Option<String>,
-    /// `custom_name`.
-    pub custom_name: Option<Component>,
-}
+pub use crate::state::block::decor::{Banner, Skull};
 
 impl Skull {
     /// `loadAdditional`.
@@ -69,15 +60,6 @@ impl Skull {
         });
         self.custom_name = crate::level::block_entity::decode_name(stack);
     }
-}
-
-/// The data of a `BannerBlockEntity` (the base colour is the block's).
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct Banner {
-    /// `patterns` (a `minecraft:banner_patterns` value; `None` for no layers).
-    pub patterns: Option<Box<[u8]>>,
-    /// `CustomName`.
-    pub custom_name: Option<Component>,
 }
 
 impl Banner {
@@ -144,7 +126,7 @@ pub fn is_skull(block: BlockId) -> bool {
 /// `AbstractSkullBlock.neighborChanged`: `powered` follows the redstone signal (dragon and
 /// piglin heads move while powered).
 pub(super) fn skull_neighbor_changed(
-    level: &mut crate::level::Level,
+    level: &mut crate::state::Level,
     state: soulshale_data::block::BlockState,
     pos: soulshale_base::BlockPos,
     _source: BlockId,
@@ -160,18 +142,4 @@ pub(super) fn skull_neighbor_changed(
     }
 }
 
-/// Whether a block has a `BannerBlockEntity`.
-pub fn is_banner(block: BlockId) -> bool {
-    block_entity_type(block) == "minecraft:banner"
-}
-
-/// The `minecraft:block_entity_type` name of a block (empty without one).
-pub fn block_entity_type(block: BlockId) -> &'static str {
-    let id = block.info().block_entity;
-    if id == u16::MAX {
-        return "";
-    }
-    soulshale_data::registry::BLOCK_ENTITY_TYPE
-        .name(id)
-        .unwrap_or_default()
-}
+pub use crate::block_types::{block_entity_type, is_banner};

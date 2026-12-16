@@ -66,15 +66,30 @@ flowchart TB
 
 The network edge sits above the simulation so that the game can never reach a connection.
 
-Inside `soulshale-game` the same check keeps two kinds of top-level modules apart. The base
-modules (`item`, `tags`, `recipe`, `stats`, `scoreboard`, `seeds`, `poi`, `blocking`,
-`random_sequences`, `item_obfuscation`) use only each other. The simulation modules (`level`,
-`entities`, `block`, `mob`, `player`, `survival`, `menu`, `hooks` and the rest) form one module
-cycle, as Vanilla's own domain does: a block spawns a mob, a mob changes blocks, a player uses
-both. Splitting them into crates would need dynamic calls in the tick or generics that compile
-everything in the top crate. Any other module cycle fails the check. A module that joins the
-cycle, or leaves it, is moved between the two lists in the check by hand, so the cycle can only
-grow by a visible decision.
+Inside `soulshale-game`, `GAME_LAYERS` checks the following order from the bottom up.
+A module can use its own layer and the layers below it.
+
+| Layer | Responsibility |
+| --- | --- |
+| Foundation | Item and block facts, rules, seeds, packet sinks, event payloads and queued output |
+| World state | `state` owns the definitions of `Level`, `Entities`, kind stores, player and mob data, and the callback signatures stored with them |
+| Hooks | World views and plugin hook access |
+| Events | Building and firing gameplay, inventory and entity events |
+| Mechanics | Shared operations such as slot transfers, inventory, status effects, equipment and maps |
+| Simulation | Live block, mob, player, level and other interacting behaviours |
+| Integration | Entity dispatch and lifecycle, plugin state access and cross-world presence |
+
+Use `crate::state::{Level, Entities, MobData, PlayerData}` for shared types. The state modules
+are grouped by domain. They keep mutually recursive types together (for example a level owns
+hooks that take a view of that level). The simulation implements the operations on those types.
+Ownership, tick order and the static calls between behaviours stay with the same world thread.
+
+The module check follows explicit paths in production code. At the top level, only live
+simulation modules may form a cycle. For example, blocks can spawn mobs and mobs can change blocks. `CYCLIC_EDGES`
+lists the direct edges still in cycles. Even a new edge between two members of an existing
+cycle fails the check. Removing a dependency also requires deleting its allowance once it
+stops participating in a cycle. The same check applies separately inside `state` with
+`STATE_CYCLIC_EDGES` for the store and callback types.
 
 The other crates use `soulshale-game` through its facade: the top-level modules. A top-level
 module keeps its child modules `pub(crate)` and re-exports by name what the other crates use, so

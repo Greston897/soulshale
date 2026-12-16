@@ -18,15 +18,7 @@ use soulshale_world::entity::Dimensions;
 
 use super::blocks::{BlockAccess, BlockFacts, fluid_height};
 
-/// `Entity.Movement`: one move of an entity within a tick.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Movement {
-    pub from: Vec3,
-    pub to: Vec3,
-    /// `axisDependentOriginalMovement`: the movement `Entity.move` was asked for; such a
-    /// movement is walked axis by axis.
-    pub original: Option<Vec3>,
-}
+pub use crate::state::motion::{Cell, Movement, WalkAhead};
 
 impl Movement {
     /// A movement that is walked straight.
@@ -67,18 +59,6 @@ pub fn finish(movements: &mut Vec<Movement>, old_pos: Vec3, pos: Vec3) {
             }
         }
     }
-}
-
-/// What a walk ([`Walker::walk`]) gave, worked out ahead on any thread (`value`): it stands
-/// for the walk of exactly the same way, size and fall while the blocks keep the same
-/// [`BlockAccess::stamp`], so the walk can be left out then ([`WalkAhead::get`]).
-#[derive(Clone, Debug, Default)]
-pub struct WalkAhead<T> {
-    stamp: Option<u64>,
-    dims: [u32; 2],
-    fast_fall: bool,
-    path: Vec<Movement>,
-    value: T,
 }
 
 impl<T> WalkAhead<T> {
@@ -131,21 +111,6 @@ impl<T> WalkAhead<T> {
             && self.stamp == blocks.stamp())
         .then_some(&self.value)
     }
-}
-
-/// A block the entity is inside on its way.
-#[derive(Clone, Copy, Debug)]
-pub struct Cell {
-    pub pos: BlockPos,
-    pub state: BlockState,
-    /// Inside the block (`getEntityInsideCollisionShape`): `entityInside` of the block runs.
-    pub in_block: bool,
-    /// Inside the fluid of the block: `entityInside` of the fluid runs.
-    pub in_fluid: bool,
-    /// The step of the walk (`advanceStep`): effects collected in a step apply together.
-    pub step: i32,
-    /// `isPrecise`: the box at the end of the walk touches the block, or the walk was long.
-    pub precise: bool,
 }
 
 /// The entity whose way is walked.

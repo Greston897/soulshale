@@ -1,7 +1,7 @@
 //! The attributes the items of changed equipment slots touch.
 
 use super::Attribute;
-use crate::player::PlayerData;
+use crate::state::PlayerData;
 
 /// Adds to `changed` every attribute a modifier of the item in one of `slots` (ordinals)
 /// names: `handleEquipmentChanges` removes and adds those modifiers again.

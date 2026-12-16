@@ -22,30 +22,15 @@ use soulshale_protocol::packets::play::clientbound::SoundSource;
 use soulshale_world::entity::{EntityFlags, EntityId, NetworkIds, NewEntity};
 
 use super::potion::PotionContents;
-use crate::entities::Entities;
 use crate::item::ItemStack;
 use crate::mob::WorldAction;
 use crate::mob::boss::special::{SpecialData, SpecialTick};
 use crate::mob::physics::{self, Blocks};
-use crate::survival::play_sound;
-use crate::survival::player::Env;
+use crate::output::play_sound;
+use crate::state::Entities;
+use crate::state::survival::player::Env;
 
-/// The kind data of a thrown potion.
-#[derive(Clone, Debug, PartialEq)]
-pub struct ThrownPotion {
-    /// The thrower (`Projectile.owner`).
-    pub owner: Option<EntityId>,
-    /// The thrower's UUID as stored (`Owner`), until it is found.
-    pub owner_uuid: Option<u128>,
-    /// The potion item (`DATA_ITEM_STACK`, count 1).
-    pub stack: ItemStack,
-    /// `leftOwner`.
-    pub left_owner: bool,
-    /// `tickCount`.
-    pub tick_count: i32,
-    /// `hasBeenShot`: the `PROJECTILE_SHOOT` game event was posted.
-    pub has_been_shot: bool,
-}
+pub use crate::state::effect::thrown::ThrownPotion;
 
 /// Whether `kind` is a thrown potion.
 pub fn is_thrown_potion(kind: EntityTypeId) -> bool {
@@ -68,7 +53,7 @@ pub fn kind_of(stack: &ItemStack) -> Option<EntityTypeId> {
 pub fn spawn_shot(
     seeds: &crate::seeds::Seeds,
     ents: &mut Entities,
-    level: Option<&crate::level::Level>,
+    level: Option<&crate::state::Level>,
     network_ids: &NetworkIds,
     at: Vec3,
     stack: &ItemStack,
@@ -106,7 +91,7 @@ pub fn spawn_shot(
 /// stack unless the thrower has infinite materials. Returns the potion entity.
 pub fn throw(
     ents: &mut Entities,
-    level: Option<&crate::level::Level>,
+    level: Option<&crate::state::Level>,
     env: &mut Env<'_>,
     network_ids: &NetworkIds,
     thrower: EntityId,
@@ -128,7 +113,7 @@ pub fn throw(
     };
     let pitch = 0.4 / (env.random.next_float() * 0.4 + 0.8);
     // `Level.playSound` seeds from `threadSafeRandom`, not the level random.
-    let seed = crate::survival::sound_seed(env.seeds);
+    let seed = crate::output::sound_seed(env.seeds);
     play_sound(env.out, None, pos, sound, source, 0.5, pitch, seed);
     // `shootFromRotation(source, xRot, yRot, -20, 0.5, 1)`.
     let rad = std::f32::consts::PI / 180.0;
@@ -435,7 +420,7 @@ fn douse_fire(t: &mut SpecialTick<'_, '_>, pos: BlockPos, owner: Option<EntityId
                 .push(WorldAction::SetBlock(pos, off, crate::level::update::ALL));
         }
         // `Level.playSound` seeds from `threadSafeRandom`, not the level random.
-        let seed = crate::survival::sound_seed(&t.level.seeds);
+        let seed = crate::output::sound_seed(&t.level.seeds);
         play_sound(
             t.env.out,
             None,
@@ -456,7 +441,7 @@ fn douse_fire(t: &mut SpecialTick<'_, '_>, pos: BlockPos, owner: Option<EntityId
         t.cx.actions.push(WorldAction::LevelEvent(1009, pos, 0));
         t.cx.actions.push(WorldAction::Level(
             crate::mob::boss::warden::LevelAction::GameEvent {
-                event: crate::level::game_event::events().block_change,
+                event: crate::game_events::events().block_change,
                 pos: Vec3::new(
                     f64::from(pos.x) + 0.5,
                     f64::from(pos.y) + 0.5,
@@ -539,7 +524,7 @@ pub fn load(kind: EntityTypeId, tag: &Compound) -> ThrownPotion {
 /// any other damage.
 pub(crate) fn enderman_potion_hurts(
     data: Option<&soulshale_gamedata::GameData>,
-    ents: &crate::entities::Entities,
+    ents: &crate::state::Entities,
     direct: Option<EntityId>,
 ) -> Option<bool> {
     let id = direct?;

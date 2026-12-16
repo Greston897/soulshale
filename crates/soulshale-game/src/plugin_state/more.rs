@@ -12,7 +12,7 @@
 use soulshale_nbt::{Compound, List, Tag};
 use soulshale_world::entity::EntityId;
 
-use crate::entities::Entities;
+use crate::state::Entities;
 
 /// Paper's saved key of [`PaperMore::trader_milk`].
 pub const DRINK_MILK_KEY: &str = "Paper.CanDrinkMilk";
@@ -27,28 +27,7 @@ pub const BARTER_KEY: &str = "Bukkit.BarterList";
 /// Bukkit's saved key of a piglin's interest items (item keys).
 pub const INTEREST_KEY: &str = "Bukkit.InterestList";
 
-/// More Paper state of one entity; the default is Vanilla's behaviour.
-#[derive(Clone, Debug, PartialEq)]
-#[allow(
-    clippy::struct_excessive_bools,
-    reason = "independent flags of Paper's API, each with its own setter"
-)]
-pub struct PaperMore {
-    /// A wandering trader's `canDrinkMilk`.
-    pub trader_milk: bool,
-    /// A wandering trader's `canDrinkPotion`.
-    pub trader_potion: bool,
-    /// A wither's `canPortal` (Vanilla's withers stay).
-    pub wither_portals: bool,
-    /// A bee's `rollingOverride`, `None`: Vanilla's rolling.
-    pub bee_rolling: Option<bool>,
-    /// A slime's, magma cube's or sulfur cube's `canWander`.
-    pub cube_wander: bool,
-    /// A falling block's `autoExpire`.
-    pub falling_expire: bool,
-    /// A phantom's `spawningEntity`.
-    pub phantom_spawner: Option<u128>,
-}
+pub use crate::state::plugin_state::more::PaperMore;
 
 impl Default for PaperMore {
     fn default() -> Self {
@@ -77,16 +56,7 @@ impl PaperMore {
     }
 }
 
-/// Why an experience orb was added (`crate::hooks::codes::xp_orb_reason`) and the
-/// UUIDs of the entities it comes from (`source`) and that made it drop (`trigger`), 0 for
-/// none.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct OrbCause {
-    pub reason: u32,
-    pub source: u128,
-    pub trigger: u128,
-}
-
+pub use crate::output::OrbCause;
 /// Which of a piglin's item lists.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PiglinItems {
@@ -269,7 +239,7 @@ impl Entities {
     }
 }
 
-impl crate::level::Level {
+impl crate::state::Level {
     /// `ExperienceOrb.award` with the cause of the orbs (Paper's spawn reason, source and
     /// trigger).
     pub fn award_experience_by(&mut self, pos: soulshale_base::Vec3, amount: i32, cause: OrbCause) {
@@ -284,40 +254,5 @@ impl crate::level::Level {
         let r = f(self);
         self.entities.orb_cause = before;
         r
-    }
-}
-
-/// The UUID of `id` in the hook world (its entities or its level's), 0 when unknown.
-pub fn uuid_in(world: &crate::hooks::HookWorld<'_>, id: Option<EntityId>) -> u128 {
-    let Some(id) = id else {
-        return 0;
-    };
-    world
-        .entities
-        .or(world.level.map(|l| &l.entities))
-        .and_then(|e| e.store.get(id))
-        .map_or(0, |e| e.uuid())
-}
-
-/// The experience a dead player (`dead`) drops at `pos`, with the killer's UUID as the trigger.
-pub fn player_death_orbs(
-    env: &mut crate::survival::player::Env<'_>,
-    pos: soulshale_base::Vec3,
-    amount: i32,
-    dead: u128,
-    killer: Option<EntityId>,
-) {
-    let reason = crate::hooks::codes::xp_orb_reason::PLAYER_DEATH;
-    let cause = orb_cause(reason, dead, uuid_in(&env.hook_world, killer));
-    env.out
-        .push(crate::survival::Effect::Experience { pos, amount, cause });
-}
-
-/// The cause of orbs the player `trigger` gets for `reason`, from `source` (0: none).
-pub fn orb_cause(reason: u32, source: u128, trigger: u128) -> OrbCause {
-    OrbCause {
-        reason,
-        source,
-        trigger,
     }
 }

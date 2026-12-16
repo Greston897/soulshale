@@ -19,12 +19,12 @@ use soulshale_world::entity::{EntityId, Rotation};
 
 use super::fam::classic;
 use super::{Kind, MobContext, MobData, combat};
-use crate::entities::Entities;
 use crate::inventory::OFFHAND;
 use crate::item::{self, ItemStack};
-use crate::level::Level;
-use crate::survival::player::Env;
-use crate::survival::rules::Rule;
+use crate::rules::Rule;
+use crate::state::Entities;
+use crate::state::Level;
+use crate::state::survival::player::Env;
 use crate::survival::{Effect, play_sound};
 mod held_wear;
 pub use held_wear::hurt_held;
@@ -34,15 +34,7 @@ use dye::dye_sheep;
 mod spawn_egg;
 pub use spawn_egg::*;
 
-/// `InteractionResult`, as far as the server acts on it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Interaction {
-    Pass,
-    /// Handled; the player swings its arm.
-    Success,
-    /// Handled without a swing.
-    Consume,
-}
+pub use crate::state::mob::animal::Interaction;
 
 impl Interaction {
     /// `consumesAction`.
@@ -178,7 +170,7 @@ pub fn sound_at(
     let Some(pos) = ents.store.get(id).map(|e| e.pos()) else {
         return;
     };
-    let seed = crate::survival::sound_seed(env.seeds);
+    let seed = crate::output::sound_seed(env.seeds);
     play_sound(env.out, None, pos, sound, source, 1.0, pitch, seed);
 }
 
@@ -301,7 +293,7 @@ pub fn breed(
         None => 0,
     };
     if xp > 0 {
-        let cause = crate::plugin_state::more::orb_cause(
+        let cause = crate::output::orb_cause(
             crate::hooks::codes::xp_orb_reason::BREED,
             child_uuid,
             breeder,
@@ -393,7 +385,7 @@ pub fn award_breeding(
 pub fn filled_bucket(ents: &mut Entities, player: EntityId, bucket: &ItemStack) {
     if let Some(p) = ents.player_mut(player) {
         p.advancements.trigger_item(
-            crate::advancements::trigger::TriggerKind::FILLED_BUCKET,
+            crate::state::advancements::trigger::TriggerKind::FILLED_BUCKET,
             bucket,
         );
     }
@@ -693,7 +685,7 @@ pub fn entity_game_event(
     source: Option<EntityId>,
 ) {
     if let Some(pos) = ents.store.get(entity).map(|e| e.pos()) {
-        crate::survival::game_event(env.out, event, pos, source);
+        crate::output::game_event(env.out, event, pos, source);
     }
 }
 
@@ -723,7 +715,7 @@ fn mob_interact(
     }
     // `checkAndHandleImportantInteractions`.
     let interacted = |ents: &Entities, env: &mut Env<'_>| {
-        let event = crate::level::game_event::events().entity_interact;
+        let event = crate::game_events::events().entity_interact;
         entity_game_event(ents, env, target, event, Some(player));
     };
     if name == "minecraft:name_tag" {
@@ -804,7 +796,7 @@ fn own_interact(
             let pitch = ents
                 .mob_mut(target)
                 .map_or(1.0, |m| m.random.next_float() * 0.4 + 0.8);
-            let seed = crate::survival::sound_seed(env.seeds);
+            let seed = crate::output::sound_seed(env.seeds);
             play_sound(
                 env.out,
                 Some(player),
@@ -844,7 +836,7 @@ fn own_interact(
             // `AbstractCow.mobInteract`: the milk sound is the player's own (`player.playSound`:
             // its client plays it, the others hear it).
             if let Some(pos) = ents.store.get(player).map(|e| e.pos()) {
-                let seed = crate::survival::sound_seed(env.seeds);
+                let seed = crate::output::sound_seed(env.seeds);
                 play_sound(
                     env.out,
                     Some(player),
@@ -876,7 +868,7 @@ fn own_interact(
                 )
             {
                 shear_sheep(level, ents, env, target, SoundSource::Players, stack);
-                let event = crate::level::game_event::events().shear;
+                let event = crate::game_events::events().shear;
                 entity_game_event(ents, env, target, event, Some(player));
                 hurt_held(ents, env, player, hand, 1);
                 return Interaction::Success;
@@ -1245,7 +1237,7 @@ fn item_interact(
         r = dye_sheep(ents, env, player, target, hand, stack);
     }
     if r.consumes() {
-        let event = crate::level::game_event::events().entity_interact;
+        let event = crate::game_events::events().entity_interact;
         entity_game_event(ents, env, target, event, Some(player));
     }
     r

@@ -8,10 +8,10 @@ use soulshale_world::entity::{EntityFlags, EntityId, Pose};
 
 use super::predicate::{DamageEvent, DamageView, EffectView, EntityView, PlayerFacts};
 use super::trigger::{Event, Snapshot, TriggerKind};
-use crate::entities::Entities;
 use crate::item::{EquipmentSlot, ItemStack};
 use crate::mob::Kind;
-use crate::survival::damage::{DamageSource, DamageTypes};
+use crate::state::Entities;
+use crate::state::damage::{DamageSource, DamageTypes};
 
 /// Whether `player` has an unfinished criterion of `kind`.
 pub fn listens(ents: &Entities, player: EntityId, kind: TriggerKind) -> bool {
@@ -296,26 +296,7 @@ pub fn damage_event(
     })
 }
 
-/// Damage or the death of a player or an effect applied by another entity, kept until the
-/// world's entities are at hand (`LivingEntity.hurtServer`'s triggers, `awardKillScore`,
-/// `EFFECTS_CHANGED`).
-#[derive(Clone, Copy, Debug)]
-pub enum PendingCombat {
-    /// `ENTITY_HURT_PLAYER` and the causing player's `PLAYER_HURT_ENTITY`.
-    Hurt {
-        source: DamageSource,
-        damage: f32,
-        blocked: bool,
-    },
-    /// `ENTITY_KILLED_PLAYER` and the killing player's `PLAYER_KILLED_ENTITY`.
-    Died {
-        source: DamageSource,
-        killer: EntityId,
-    },
-    /// `EFFECTS_CHANGED` of an effect another entity applied (`onEffectAdded`,
-    /// `onEffectUpdated` with a source).
-    EffectsChanged { source: EntityId },
-}
+pub use crate::state::advancements::view::PendingCombat;
 
 /// Fires the triggers of a player's [`PendingCombat`] with the entities as they are now.
 pub fn resolve_combat(
@@ -428,7 +409,7 @@ pub fn apply_damage(
 
 /// The height of an entity's eyes above its feet (`getEyeHeight`) in its current pose.
 fn eye_height(
-    ents: &crate::entities::Entities,
+    ents: &crate::state::Entities,
     id: EntityId,
     e: &soulshale_world::entity::EntityRef<'_>,
 ) -> f64 {
@@ -445,7 +426,7 @@ fn eye_height(
 /// margin, spectators left out), if the player has a line of sight to it
 /// (`LivingEntity.hasLineOfSight`: no block collision between the eyes within 128 blocks).
 pub fn looked_at(
-    level: &crate::level::Level,
+    level: &crate::state::Level,
     player: EntityId,
     spectator: &dyn Fn(EntityId) -> bool,
 ) -> Option<EntityId> {

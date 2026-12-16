@@ -14,18 +14,18 @@ use soulshale_config::GameMode;
 use soulshale_protocol::packets::play::clientbound::SoundSource;
 use soulshale_world::entity::{EntityFlags, EntityId, NetworkIds, Rotation};
 
-use crate::entities::Entities;
 use crate::item::ItemStack;
 use crate::mob::WorldAction;
 use crate::mob::missile::MissileData;
-use crate::survival::play_sound;
-use crate::survival::player::Env;
+use crate::output::play_sound;
+use crate::state::Entities;
+use crate::state::survival::player::Env;
 
 use crate::mob::kinds::Kind;
 use crate::mob::missile::{MissileKind, MissileTick};
 use crate::mob::physics::{self, Blocks};
 use crate::mob::projectile::{BubbleDrag, bubble_columns, lerp_rotation, segment_box};
-use crate::survival::damage::DamageSource;
+use crate::state::damage::DamageSource;
 
 /// `Projectile.shoot(x, y, z, power, uncertainty)`.
 pub(crate) fn shoot(
@@ -343,7 +343,7 @@ fn ball_hit(
             SoundSource::Neutral,
             0.5,
             pitch,
-            crate::survival::sound_seed(&t.level.seeds),
+            crate::output::sound_seed(&t.level.seeds),
         );
     }
     if let Some(d) = t.data() {
@@ -397,7 +397,7 @@ fn break_event(t: &mut MissileTick<'_, '_>) {
         let network_id = e.network_id().0;
         let id = t.id;
         // The projectile is discarded right after: the packet goes where it was.
-        t.env.out.push(crate::survival::Effect::TrackingAt {
+        t.env.out.push(crate::output::Effect::TrackingAt {
             entity: id,
             pos: e.pos(),
             packet: soulshale_protocol::SharedPacket::of(
@@ -469,7 +469,7 @@ pub fn player_throw(
         source,
         0.5,
         pitch,
-        crate::survival::sound_seed(env.seeds),
+        crate::output::sound_seed(env.seeds),
     );
     // `ThrowableItemProjectile(type, owner, level, stack)`: at the eyes, 0.1 lower.
     let eye = crate::mob::missile::eye_height(ents, player);
@@ -630,7 +630,7 @@ fn egg_or_bottle_hit(
         let uuid =
             |id: Option<EntityId>| id.and_then(|i| t.ents.store.get(i)).map_or(0, |e| e.uuid());
         let owner = t.ents.missile(t.id).and_then(|d| d.owner);
-        let cause = crate::plugin_state::more::orb_cause(
+        let cause = crate::output::orb_cause(
             crate::hooks::codes::xp_orb_reason::EXP_BOTTLE,
             uuid(Some(t.id)),
             uuid(owner),
@@ -695,7 +695,7 @@ fn egg_variant(item: Option<&ItemStack>) -> i32 {
 /// variant, `fudgePositionAfterSizeChange(ZERO)`): `false` when it finds no room.
 fn spawn_chick(t: &mut MissileTick<'_, '_>, at: Vec3, y_rot: f32, variant: i32) -> bool {
     let seed = crate::seeds::new_entity_seed(&t.level.seeds);
-    let mut chick = crate::mob::MobData::new(Kind::Chicken, seed);
+    let mut chick = crate::state::MobData::new(Kind::Chicken, seed);
     chick.age = crate::mob::age_lock::baby_start_age(chick.kind);
     chick.baby = true;
     chick.variant = variant;
@@ -782,7 +782,7 @@ fn egg_throw_event(
 /// A mob of another type than a chick hatched from an egg (a handler of `PLAYER_EGG_THROW`
 /// chose it): spawned as an adult where the egg broke.
 fn spawn_hatched(t: &mut MissileTick<'_, '_>, kind: Kind, at: Vec3, y_rot: f32) {
-    let mob = crate::mob::MobData::new(kind, crate::seeds::new_entity_seed(&t.level.seeds));
+    let mob = crate::state::MobData::new(kind, crate::seeds::new_entity_seed(&t.level.seeds));
     let network_ids = std::sync::Arc::clone(t.level.network_ids_arc());
     crate::mob::spawn(
         t.ents,

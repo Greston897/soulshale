@@ -8,8 +8,8 @@ use super::*;
 /// ([`crate::mob::living::player_touch_area`]) that deal damage hurt it.
 pub fn player_touch(
     level: &Level,
-    ents: &mut crate::entities::Entities,
-    env: &mut crate::survival::player::Env<'_>,
+    ents: &mut crate::state::Entities,
+    env: &mut crate::state::survival::player::Env<'_>,
     cx: &mut crate::mob::MobContext,
     player: EntityId,
     area: &soulshale_base::Aabb,

@@ -14,7 +14,6 @@ use soulshale_nbt::Compound;
 
 use super::{Goal, block_tags, st, st_mut};
 use crate::block::beehive::{self, Beehive};
-use crate::effect::MobEffect;
 use crate::mob::animal::{Interaction, animal_interact, use_item};
 use crate::mob::common::{self, CommonGoal};
 use crate::mob::fam::{FamGoal, Interact};
@@ -22,8 +21,9 @@ use crate::mob::goals::{Goal as MobGoal, MeleeKind, TemptItems, reduced};
 use crate::mob::kinds::{self, Kind};
 use crate::mob::{MobData, Tick, WorldAction, combat, living, nav, randompos};
 use crate::poi::{Occupancy, PoiType};
-use crate::survival::damage::DamageSource;
-use crate::survival::rules::Difficulty;
+use crate::rules::Difficulty;
+use crate::state::damage::DamageSource;
+use soulshale_item::effect::MobEffect;
 use soulshale_world::entity::EntityId;
 
 const FLAG_ROLL: u8 = 2;

@@ -41,16 +41,7 @@ pub const SEARCHING: u8 = 4;
 pub const DIGGING: u8 = 5;
 pub const RISING: u8 = 6;
 
-/// The sniffer behaviours.
-#[derive(Clone, Copy, Debug)]
-pub enum Behavior {
-    Digging,
-    FeelingHappy,
-    FinishedDigging,
-    Scenting,
-    Searching,
-    Sniffing,
-}
+pub use crate::state::mob::fam::brainy::sniffer::Behavior;
 
 fn sn(b: Behavior, min: i32, max: i32) -> Spec {
     let mut s = spec(super::Behavior::Sniffer(b));
@@ -353,8 +344,8 @@ pub fn before_tick(t: &mut Tick<'_, '_>) {
             f64::from(head.z) + 0.5,
         );
         let id = t.id;
-        let event = crate::level::game_event::events().entity_action;
-        crate::survival::game_event(t.env.out, event, centre, Some(id));
+        let event = crate::game_events::events().entity_action;
+        crate::output::game_event(t.env.out, event, centre, Some(id));
     }
     if sniffer_state(t.mob_ref()) == DIGGING
         && state(t.mob_ref()).drop_seed_at_tick == t.mob_ref().tick_count
@@ -365,7 +356,7 @@ pub fn before_tick(t: &mut Tick<'_, '_>) {
         for stack in items {
             let (uuid, y_rot, velocity, item_random) =
                 crate::seeds::new_item_entity(&t.level.seeds);
-            t.env.out.push(crate::survival::Effect::DropItem {
+            t.env.out.push(crate::output::Effect::DropItem {
                 dropper,
                 random: item_random,
                 uuid,
@@ -401,7 +392,7 @@ pub fn spawn_child_from_breeding(t: &mut Tick<'_, '_>, partner: EntityId) {
     crate::mob::kinds::play_sound(t, "minecraft:entity.sniffer.egg_plop", 1.0, pitch);
     let (uuid, y_rot, velocity, item_random) = crate::seeds::new_item_entity(&t.level.seeds);
     let pos = t.pos();
-    t.env.out.push(crate::survival::Effect::DropItem {
+    t.env.out.push(crate::output::Effect::DropItem {
         dropper: None,
         random: item_random,
         uuid,

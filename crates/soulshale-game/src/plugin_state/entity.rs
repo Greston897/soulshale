@@ -20,82 +20,18 @@ use soulshale_data::entity::{EntityTypeId, ids};
 use soulshale_nbt::Tag;
 use soulshale_world::entity::EntityId;
 
-use crate::entities::Entities;
-use crate::mob::{Kind, Tick};
+use crate::mob::Kind;
+use crate::state::Entities;
 
 /// Paper's saved key of [`PaperState::aware`].
 pub const AWARE_KEY: &str = "Bukkit.Aware";
-/// Paper's saved key of [`PaperState::max_air`].
-pub const MAX_AIR_KEY: &str = "Bukkit.MaxAirSupply";
+use crate::state::plugin_state::MAX_AIR_KEY;
 /// Paper's saved key of [`PaperState::max_domestication`].
 pub const MAX_DOMESTICATION_KEY: &str = "Bukkit.MaxDomestication";
 /// Paper's saved key of [`PaperState::ticks`] (only once a plugin set it).
 pub const CAN_TICK_KEY: &str = "Paper.CanTickOverride";
 
-/// The Paper state of one entity; [`PaperState::default`] is Vanilla's behaviour.
-#[derive(Clone, Debug, PartialEq)]
-#[allow(
-    clippy::struct_excessive_bools,
-    reason = "independent flags of Paper's API, each with its own setter"
-)]
-pub struct PaperState {
-    /// `LivingEntity.collides`: false, it neither pushes nor is pushed.
-    pub collidable: bool,
-    /// The UUIDs of the entities it collides with against [`PaperState::collidable`]
-    /// (`collidableExemptions`; only matters while collidable).
-    pub exemptions: Vec<u128>,
-    /// `Mob.aware`: false, the mob runs no AI (goals, brain, navigation, controls), only
-    /// physics.
-    pub aware: bool,
-    /// `isIncendiary` of a fireball or primed TNT, `None`: Vanilla's choice.
-    pub incendiary: Option<bool>,
-    /// `maxAirTicks`, `None`: the type's maximum air.
-    pub max_air: Option<i32>,
-    /// A horse's `maxDomestication`, `None`: the type's (`getMaxTemper`).
-    pub max_domestication: Option<i32>,
-    /// An item's `canMobPickup`: false, no mob picks it up.
-    pub mob_pickup: bool,
-    /// An armor stand's `canTick`: false, its tick only lets it die.
-    pub ticks: bool,
-    /// An armor stand's `canMove`: false, no move of any kind changes its position.
-    pub moves: bool,
-    /// A minecart's speed and motion factors.
-    pub cart: CartMods,
-    /// `Entity.noPhysics` a plugin set: a mob moves through blocks without collisions.
-    pub no_physics: bool,
-    /// Paper's `setRiptiding`: the riptide spin flag (living flag 4) without a spin.
-    pub riptide: bool,
-    /// A fishing hook's wait times and lure angles.
-    pub hook: crate::plugin_state::extra::HookMods,
-    /// `Entity.persist`: false, it is not saved with its chunk.
-    pub saved: bool,
-    /// `Mob.despawnInPeacefulOverride`, `None`: the type's (`shouldDespawnInPeaceful`).
-    pub peaceful_despawn: Option<bool>,
-    /// `shouldBurnInDay` of a mob: false, it does not burn in the sun.
-    pub burns_in_day: bool,
-    /// A player's `affectsSpawning`: false, it neither makes mobs spawn nor keeps them from
-    /// despawning, and activates no spawner.
-    pub affects_spawning: bool,
-    /// Paper's `frictionState`: `None` Vanilla's friction, `Some(false)` none, `Some(true)`
-    /// the ground friction also in the air.
-    pub friction: Option<bool>,
-    /// More of Paper's state (entities 1.13): wandering traders, withers, bees, cubes,
-    /// falling blocks, phantoms and piglins.
-    pub more: crate::plugin_state::more::PaperMore,
-}
-
-/// The speed and motion factors Bukkit adds to a minecart; the default is Vanilla's.
-#[derive(Clone, Debug, PartialEq)]
-pub struct CartMods {
-    /// `maxSpeed` on dry land (halved in water), `None`: the behaviour's.
-    pub max_speed: Option<f64>,
-    /// `slowWhenEmpty`: false, an empty minecart slows down like a ridden one.
-    pub slow_when_empty: bool,
-    /// The factors of the motion off rails on the ground (`derailedX/Y/Z`).
-    pub derailed: Vec3,
-    /// The factors of the motion off rails in the air (`flyingX/Y/Z`, the air drag).
-    pub flying: Vec3,
-}
+pub use crate::state::plugin_state::entity::{CartMods, PaperState};
 
 /// `AbstractMinecart.getAirDrag`.
 pub const CART_AIR_DRAG: f64 = 0.95_f32 as f64;
@@ -348,19 +284,6 @@ impl Entities {
             p.more = more;
         });
     }
-}
-
-/// The tick of an armor stand a plugin stopped (`canTick` false): it only counts and dies.
-/// False for any other entity, whose tick then runs.
-pub(crate) fn frozen_stand(t: &mut Tick<'_, '_>) -> bool {
-    if t.ents.paper(t.id).is_none_or(|p| p.ticks) {
-        return false;
-    }
-    t.mob().tick_count += 1;
-    if t.mob_ref().is_dead_or_dying() {
-        crate::mob::living::tick_death(t);
-    }
-    true
 }
 
 #[cfg(test)]

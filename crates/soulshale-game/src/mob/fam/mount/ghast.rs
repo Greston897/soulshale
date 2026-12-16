@@ -17,42 +17,18 @@ use soulshale_world::entity::EntityId;
 
 use super::{Goal, State, encode_ageable, load_ageable, save_ageable};
 use crate::item::EquipmentSlot;
-use crate::level::Level;
 use crate::mob::animal::{self, Interaction};
 use crate::mob::fam::{FamGoal, Interact};
 use crate::mob::goals;
 use crate::mob::nav::{LookKind, MoveKind, NavKind, NavVariant, Operation};
 use crate::mob::{MobData, Tick};
 use crate::player::encode::DataWriter;
+use crate::state::Level;
 
 /// `BABY_SCALE`.
 pub const BABY_SCALE: f32 = 0.2375;
 
-/// The happy ghast part of a mob.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct HappyGhast {
-    pub leash_holder_time: i32,
-    /// `serverStillTimeout`.
-    pub still_timeout: i32,
-    /// `IS_LEASH_HOLDER`.
-    pub leash_holder: bool,
-    /// `GhastMoveControl.floatDuration`.
-    pub float_duration: i32,
-}
-
-/// A goal of the adult.
-#[derive(Clone, Copy, Debug)]
-pub enum GhastGoal {
-    /// `HappyGhastFloatGoal`.
-    Float,
-    /// `TemptGoal.ForNonPathfinders(this, 1.0, ..., false, 7.0)`.
-    Tempt {
-        player: Option<EntityId>,
-        calm_down: i32,
-    },
-    /// `Ghast.RandomFloatAroundGoal(this, 16)`.
-    RandomFloat,
-}
+pub use crate::state::mob::fam::mount::ghast::{GhastGoal, HappyGhast};
 
 fn ghast(m: &MobData) -> HappyGhast {
     match super::state(m) {
@@ -252,7 +228,7 @@ fn player_above(t: &Tick<'_, '_>) -> bool {
 }
 
 /// [`player_above`] of the happy ghast `id`.
-fn player_above_of(ents: &crate::entities::Entities, id: EntityId) -> bool {
+fn player_above_of(ents: &crate::state::Entities, id: EntityId) -> bool {
     let (Some(m), Some(e)) = (ents.mob(id), ents.store.get(id)) else {
         return false;
     };
@@ -302,8 +278,8 @@ fn player_above_of(ents: &crate::entities::Entities, id: EntityId) -> bool {
 /// `HappyGhast.addPassenger`, before the passenger is added (`first`: it had none): the
 /// goggles come down and the still timeout ends (or is capped at 10 with a player on top).
 pub fn add_passenger(
-    ents: &mut crate::entities::Entities,
-    env: &mut crate::survival::player::Env<'_>,
+    ents: &mut crate::state::Entities,
+    env: &mut crate::state::survival::player::Env<'_>,
     id: EntityId,
     first: bool,
 ) {
@@ -320,7 +296,7 @@ pub fn add_passenger(
 }
 
 /// `HappyGhast.addPassenger` after `super.addPassenger`: the still timeout.
-pub fn passenger_added(ents: &mut crate::entities::Entities, id: EntityId) {
+pub fn passenger_added(ents: &mut crate::state::Entities, id: EntityId) {
     let above = player_above_of(ents, id);
     set_still_timeout(ents, id, |s| if above { s.min(10) } else { 0 });
 }
@@ -328,8 +304,8 @@ pub fn passenger_added(ents: &mut crate::entities::Entities, id: EntityId) {
 /// `HappyGhast.removePassenger`: a still timeout of 10; once empty the home is cleared and
 /// the goggles go up.
 pub fn passenger_removed(
-    ents: &mut crate::entities::Entities,
-    env: &mut crate::survival::player::Env<'_>,
+    ents: &mut crate::state::Entities,
+    env: &mut crate::state::survival::player::Env<'_>,
     id: EntityId,
 ) {
     set_still_timeout(ents, id, |_| 10);
@@ -350,11 +326,7 @@ pub fn passenger_removed(
     }
 }
 
-fn set_still_timeout(
-    ents: &mut crate::entities::Entities,
-    id: EntityId,
-    f: impl FnOnce(i32) -> i32,
-) {
+fn set_still_timeout(ents: &mut crate::state::Entities, id: EntityId, f: impl FnOnce(i32) -> i32) {
     let Some(m) = ents.mob_mut(id) else {
         return;
     };

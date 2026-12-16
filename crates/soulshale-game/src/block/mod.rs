@@ -125,12 +125,12 @@ pub use tree::{TreeFeatures, place_feature};
 pub use trial_spawner::{TrialConfig, TrialConfigs, tick_item_spawner};
 pub use weather::Climate;
 
-use soulshale_base::{BlockPos, Direction, Vec3};
+use soulshale_base::BlockPos;
 use soulshale_block::{self as shared, Class, class_of_block, tags};
-use soulshale_data::block::{BLOCK_COUNT, BlockId, BlockState, flags, ids};
+use soulshale_data::block::{BLOCK_COUNT, BlockId, BlockState, ids};
 use soulshale_world::entity::EntityId;
 
-use crate::level::Level;
+use crate::state::Level;
 
 /// `Blocks.VOID_AIR`: what the level reads below and above the build height.
 pub const VOID_AIR: BlockState = BlockState(ids_void_air());
@@ -140,79 +140,11 @@ const fn ids_void_air() -> u16 {
     soulshale_data::block::BLOCKS[ids::VOID_AIR.0 as usize].first_state
 }
 
-/// `onPlace(state, level, pos, oldState, movedByPiston)`.
-pub type PlaceFn = fn(&mut Level, BlockState, BlockPos, BlockState, bool);
-/// `affectNeighborsAfterRemoval(state, level, pos, movedByPiston)`.
-pub type RemovalFn = fn(&mut Level, BlockState, BlockPos, bool);
-/// `neighborChanged(state, level, pos, sourceBlock, orientation, movedByPiston)`.
-pub type NeighborFn = fn(&mut Level, BlockState, BlockPos, BlockId, bool);
-/// `tick` and `randomTick(state, level, pos, random)`; the random is the level's.
-pub type TickFn = fn(&mut Level, BlockState, BlockPos);
-/// `triggerEvent(state, level, pos, b0, b1)`: whether the event goes to clients.
-pub type EventFn = fn(&mut Level, BlockState, BlockPos, i32, i32) -> bool;
-/// `getSignal` and `getDirectSignal(state, level, pos, direction)`: the signal `state` at `pos`
-/// emits towards the neighbour at `pos - direction`.
-pub type SignalFn = fn(&Level, BlockState, BlockPos, Direction) -> i32;
-/// `getAnalogOutputSignal(state, level, pos, direction)`: what a comparator facing away in
-/// `direction` reads.
-pub type AnalogFn = fn(&Level, BlockState, BlockPos, Direction) -> i32;
-/// `useWithoutItem(state, level, pos, player, hitResult)`.
-pub type UseFn = fn(&mut Level, BlockState, BlockPos, &UseContext) -> Interaction;
-/// `useItemOn(stack, state, level, pos, player, hand, hitResult)`: the stack is the one in
-/// the hand; a handler that uses items shrinks it (creative players keep theirs).
-pub type UseItemFn = fn(
-    &mut Level,
-    BlockState,
-    BlockPos,
-    &UseContext,
-    &mut crate::item::ItemStack,
-) -> ItemInteraction;
-/// `entityInside(state, level, pos, entity, effectApplier, isPrecise)`.
-pub type EntityInsideFn = fn(&mut Level, BlockState, BlockPos, EntityId);
-/// `attack(state, level, pos, player)`: a player starts to break the block.
-pub type AttackFn = fn(&mut Level, BlockState, BlockPos, EntityId);
-
-/// What a block does to the player that used it; the player handlers apply it after the use
-/// (the player's data is not part of the level).
-#[derive(Clone, Debug, PartialEq)]
-pub enum PlayerEffect {
-    /// `player.getFoodData().eat(nutrition, saturation)`.
-    Eat(i32, f32),
-    /// `ItemUtils.createFilledResult` for a creative player: the stack goes into the inventory
-    /// unless it already holds the same item and components.
-    GiveIfMissing(crate::item::ItemStack),
-    /// `player.setItemInHand(hand, stack)` of the used hand, also for creative players (whose
-    /// held stack does not change otherwise).
-    SetHand(crate::item::ItemStack),
-}
-
-/// What a block learns about a player that uses it with an empty hand (or an item without a
-/// use of its own): `useWithoutItem`'s player and hit result.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct UseContext {
-    /// The player.
-    pub player: EntityId,
-    /// `player.getAbilities().mayBuild`.
-    pub may_build: bool,
-    /// The player's yaw, for `player.getDirection()`.
-    pub yaw: f32,
-    /// The clicked face.
-    pub face: Direction,
-    /// The exact hit location.
-    pub hit: Vec3,
-    /// `player.hasInfiniteMaterials()` (creative).
-    pub infinite: bool,
-    /// `player.canEat(false)`: invulnerable or hungry.
-    pub can_eat: bool,
-    /// `player.canUseGameMasterBlocks()`: creative with operator permission level 2.
-    pub game_master: bool,
-    /// The click is with the main hand.
-    pub main_hand: bool,
-    /// The item id in the player's off hand.
-    pub off_hand_item: u16,
-    /// The player's respawn position if it is in this world (`getRespawnConfig`).
-    pub respawn_here: Option<BlockPos>,
-}
+pub use crate::state::block::{
+    AnalogFn, AttackFn, Behaviours, BlockBehaviour, EntityInsideFn, EventFn, Interaction,
+    ItemInteraction, NeighborFn, PlaceFn, PlayerEffect, RemovalFn, SignalFn, TickFn, UseContext,
+    UseFn, UseItemFn,
+};
 
 impl UseContext {
     /// The equipment slot of the clicking hand.
@@ -223,79 +155,6 @@ impl UseContext {
             crate::item::EquipmentSlot::OffHand
         }
     }
-}
-
-/// `InteractionResult` as far as block use goes.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Interaction {
-    /// `PASS`: the block does nothing; the item's own use runs.
-    Pass,
-    /// `SUCCESS`: the block reacted; the player swings their arm.
-    Success,
-    /// `SUCCESS_SERVER`: like `Success`, but the client does not predict the swing, so the
-    /// player sees its own swing too (`SwingSource.SERVER_ONLY`).
-    SuccessServer,
-    /// `CONSUME`: the block reacted without an arm swing.
-    Consume,
-    /// `FAIL`.
-    Fail,
-}
-
-/// What `useItemOn` did.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ItemInteraction {
-    /// A result of its own (consumes the click unless it is `Pass` or `Fail`).
-    Done(Interaction),
-    /// [`Self::Done`] of a block that changes the real held stack, also for a player with
-    /// infinite materials (creative): it goes back into the hand.
-    DoneWithStack(Interaction),
-    /// `TRY_WITH_EMPTY_HAND`: `useWithoutItem` runs for the main hand.
-    TryWithEmptyHand,
-    /// `PASS`: the item's own use runs.
-    Pass,
-}
-
-/// The behaviour of one block.
-#[derive(Clone, Copy, Debug, Default)]
-pub struct BlockBehaviour {
-    /// `onPlace`.
-    pub on_place: Option<PlaceFn>,
-    /// `affectNeighborsAfterRemoval`.
-    pub affect_neighbors_after_removal: Option<RemovalFn>,
-    /// `neighborChanged`.
-    pub neighbor_changed: Option<NeighborFn>,
-    /// Scheduled `tick`.
-    pub tick: Option<TickFn>,
-    /// `randomTick`; only called for states that tick randomly.
-    pub random_tick: Option<TickFn>,
-    /// `triggerEvent`.
-    pub trigger_event: Option<EventFn>,
-    /// `getSignal`. Signals may read block states and block entities only: wire cascades
-    /// keep what they read of blocks without a block entity while no block changes
-    /// (the level's redstone memo).
-    pub signal: Option<SignalFn>,
-    /// `getDirectSignal`, read under the same rule as [`Self::signal`].
-    pub direct_signal: Option<SignalFn>,
-    /// `getAnalogOutputSignal`.
-    pub analog_output: Option<AnalogFn>,
-    /// `useWithoutItem`.
-    pub use_without_item: Option<UseFn>,
-    /// `useItemOn` (`TRY_WITH_EMPTY_HAND` without an entry).
-    pub use_item_on: Option<UseItemFn>,
-    /// `entityInside`.
-    pub entity_inside: Option<EntityInsideFn>,
-    /// `attack`.
-    pub attack: Option<AttackFn>,
-    /// `onProjectileHit`.
-    pub projectile_hit: Option<projectile_hit::ProjectileHitFn>,
-}
-
-/// The behaviour table of all blocks.
-#[derive(Debug)]
-pub struct Behaviours {
-    blocks: Box<[BlockBehaviour]>,
-    /// Redstone wire has Vanilla's behaviour (no plugin or rule replaced it).
-    vanilla_wire: bool,
 }
 
 impl Behaviours {
@@ -535,44 +394,13 @@ pub fn is_liquid(state: BlockState) -> bool {
     class_of_block(state.block()) == Class::Liquid
 }
 
-/// `state.canBeReplaced()`.
-pub fn can_be_replaced(state: BlockState) -> bool {
-    state.has(flags::REPLACEABLE)
-}
-
-/// `state.isSolid()`.
-pub fn is_solid(state: BlockState) -> bool {
-    state.has(flags::SOLID)
-}
-
-/// `state.isFaceSturdy(level, pos, direction)` (full support).
-pub fn is_face_sturdy(state: BlockState, direction: Direction) -> bool {
-    shared::is_face_sturdy(state, direction, shared::SupportType::Full)
-}
-
+pub use crate::block_types::{can_be_replaced, is_face_sturdy, is_solid};
 /// The tags block behaviour resolved from the data packs.
 pub fn block_tags() -> &'static shared::BlockTags {
     &tags().blocks
 }
 
-/// The `minecraft:sound_event` id of `name` (without namespace, e.g. `block.lever.click`, or
-/// with `minecraft:`); 0 for unknown names.
-pub fn sound_id(name: &str) -> u16 {
-    if name.starts_with("minecraft:") {
-        return soulshale_data::registry::SOUND_EVENT.id(name).unwrap_or(0);
-    }
-    let mut full = [0u8; 96];
-    let prefix = b"minecraft:";
-    let len = prefix.len() + name.len();
-    if len > full.len() {
-        return 0;
-    }
-    full[..prefix.len()].copy_from_slice(prefix);
-    full[prefix.len()..len].copy_from_slice(name.as_bytes());
-    let full = std::str::from_utf8(&full[..len]).unwrap_or_default();
-    soulshale_data::registry::SOUND_EVENT.id(full).unwrap_or(0)
-}
-
+pub use crate::output::sound_id;
 /// `ItemStack.hurtAndBreak(amount, player, slot)` of a held tool: the `item_damage` effects
 /// (Unbreaking) from the level random, `ITEM_DURABILITY_CHANGED`, and when it breaks
 /// `ITEM_BROKEN` and the break event (`onEquippedItemBroken`).
@@ -632,7 +460,7 @@ pub fn hurt_used_item(
     // `applyDamage`: `ITEM_DURABILITY_CHANGED`, and `ITEM_BROKEN` when it breaks.
     level.trigger(
         player,
-        crate::advancements::trigger::Event::ItemDurabilityChanged(stack.clone(), damage),
+        crate::state::advancements::trigger::Event::ItemDurabilityChanged(stack.clone(), damage),
     );
     let item = stack.item;
     let before = item_hooks.is_some().then(|| stack.clone());

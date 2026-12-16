@@ -10,13 +10,13 @@ use soulshale_world::entity::EntityId;
 
 use crate::effect::active::{EffectChange, EffectVerdict};
 use crate::effect::{ActiveEffects, EffectHost, HurtKind};
-use crate::entities::Entities;
+use crate::state::Entities;
 
 /// A player as the target of effects added outside its tick and without the world's
 /// environment (beacons, conduits, bosses): only effects that need no damage or food; the
 /// sound is queued for the player's next sync.
 pub(super) struct BareHost<'a> {
-    pub(super) player: Holder<'a, crate::player::PlayerData>,
+    pub(super) player: Holder<'a, crate::state::PlayerData>,
     pub(super) gate: Option<Gate>,
 }
 
@@ -40,7 +40,7 @@ pub(super) trait Lookup: Sized {
     fn effects(&mut self) -> &mut ActiveEffects;
 }
 
-impl Lookup for crate::player::PlayerData {
+impl Lookup for crate::state::PlayerData {
     fn get(ents: &Entities, id: EntityId) -> Option<&Self> {
         ents.player(id)
     }
@@ -52,7 +52,7 @@ impl Lookup for crate::player::PlayerData {
     }
 }
 
-impl Lookup for crate::mob::MobData {
+impl Lookup for crate::state::MobData {
     fn get(ents: &Entities, id: EntityId) -> Option<&Self> {
         ents.mob(id)
     }
@@ -129,7 +129,7 @@ impl Gate {
     /// The gate of the entity `id` of `ents` with the `source` that applies the effect;
     /// `None` while no plugin listens.
     pub(super) fn of(
-        ents: &crate::entities::Entities,
+        ents: &crate::state::Entities,
         id: soulshale_world::entity::EntityId,
         source: Option<soulshale_world::entity::EntityId>,
     ) -> Option<Gate> {
@@ -156,7 +156,7 @@ impl Gate {
 }
 
 impl BareHost<'_> {
-    fn player(&self) -> Option<&crate::player::PlayerData> {
+    fn player(&self) -> Option<&crate::state::PlayerData> {
         self.player.get()
     }
 }
@@ -208,13 +208,13 @@ impl EffectHost for BareHost<'_> {
 /// A mob as the target of effects added outside its tick (see [`BareHost`]); the sync follows
 /// with the mob's next tick.
 pub(super) struct BareMobHost<'a> {
-    pub(super) m: Holder<'a, crate::mob::MobData>,
+    pub(super) m: Holder<'a, crate::state::MobData>,
     pub(super) kind: EntityTypeId,
     pub(super) gate: Option<Gate>,
 }
 
 impl BareMobHost<'_> {
-    fn mob(&self) -> Option<&crate::mob::MobData> {
+    fn mob(&self) -> Option<&crate::state::MobData> {
         self.m.get()
     }
 }

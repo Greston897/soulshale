@@ -5,9 +5,9 @@
 use soulshale_nbt::Tag;
 use soulshale_world::entity::EntityId;
 
-use crate::entities::Entities;
 use crate::item::ItemStack;
 use crate::mob::{Kind, MobData};
+use crate::state::Entities;
 
 /// `appendDefaultStackConfig` after the mob was created and `finalizeSpawn` ran: its
 /// components, then the `entity_data` of the item.

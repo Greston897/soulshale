@@ -16,15 +16,13 @@ use soulshale_world::entity::EntityId;
 
 use super::Sound;
 use super::particles::LevelParticles;
-use crate::entities::Entities;
-use crate::player::PacketSink;
+use crate::sink::PacketSink;
+use crate::state::Entities;
 
 /// Range of level events and block events in blocks (`PlayerList.broadcast(..., 64.0, ...)`).
 pub const EVENT_RANGE: f64 = 64.0;
 
-/// The players of the world that get events at once, with their sinks.
-#[derive(Default)]
-pub struct LiveReceivers(Vec<(EntityId, Arc<dyn PacketSink>)>);
+pub use crate::state::level::live::LiveReceivers;
 
 impl std::fmt::Debug for LiveReceivers {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {

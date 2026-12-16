@@ -5,11 +5,11 @@ use soulshale_protocol::packets::play::clientbound::MoveVehicleBack;
 use soulshale_world::entity::{EntityFlags, EntityId};
 
 use super::controls;
-use crate::entities::Entities;
-use crate::level::Level;
 use crate::mob::{MobContext, physics};
 use crate::player::floating;
-use crate::survival::player::Env;
+use crate::state::Entities;
+use crate::state::Level;
+use crate::state::survival::player::Env;
 
 /// `ClientboundMoveVehiclePacket.fromEntity` of a refused move: the vehicle's old position with
 /// the rotation it has now.

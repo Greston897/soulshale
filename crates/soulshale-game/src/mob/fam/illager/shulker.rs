@@ -18,9 +18,9 @@ use super::super::super::{MobData, Tick, WorldAction, physics};
 use super::super::Hurt;
 use super::raider::{self, Ignore};
 use super::{Gate, Goal, dirty, fam, look_at_player, st, st_mut};
-use crate::entities::Entities;
-use crate::level::Level;
-use crate::survival::rules::Difficulty;
+use crate::rules::Difficulty;
+use crate::state::Entities;
+use crate::state::Level;
 
 /// The unit step of a `Direction` 3D id (down, up, north, south, west, east).
 pub fn step(face: u8) -> (i32, i32, i32) {
@@ -263,7 +263,7 @@ fn on_peek_change(t: &mut Tick<'_, '_>) {
             || t.ents.item(id).is_some_and(|d| d.no_physics)
             || t.ents
                 .player(id)
-                .is_some_and(crate::player::PlayerData::unseen)
+                .is_some_and(crate::state::PlayerData::unseen)
             || crate::mob::root_vehicle(t.ents, id) == root
         {
             continue;
@@ -302,7 +302,7 @@ pub const COVERED_ARMOR: &str = "minecraft:covered";
 pub fn set_raw_peek(t: &mut Tick<'_, '_>, amount: u8) {
     use crate::effect::Operation;
     use crate::effect::attribute::Attribute;
-    let events = crate::level::game_event::events();
+    let events = crate::game_events::events();
     let at = t.pos();
     let mut changed = t
         .mob()
@@ -462,7 +462,7 @@ fn rotate_towards(from: f32, to: f32, max: f32) -> f32 {
 pub fn teleport_somewhere(
     level: &Level,
     ents: &mut Entities,
-    env: &mut crate::survival::player::Env<'_>,
+    env: &mut crate::state::survival::player::Env<'_>,
     cx: &mut super::super::super::MobContext,
     id: EntityId,
 ) -> bool {
@@ -540,7 +540,7 @@ pub fn teleport_somewhere(
         if let Some(source) = ents
             .mob(id)
             .filter(|m| !m.silent)
-            .map(crate::mob::MobData::sound_source)
+            .map(crate::state::MobData::sound_source)
         {
             crate::mob::animal::sound_at(
                 ents,
@@ -559,9 +559,9 @@ pub fn teleport_somewhere(
             ));
             e.mark_data_dirty();
         }
-        crate::survival::game_event(
+        crate::output::game_event(
             env.out,
-            crate::level::game_event::events().teleport,
+            crate::game_events::events().teleport,
             Vec3::new(
                 f64::from(old.x) + 0.5,
                 f64::from(old.y) + 0.5,
@@ -609,7 +609,7 @@ pub fn after_hurt(h: &mut Hurt<'_, '_>, _amount: f32) {
     let by_bullet = h
         .env
         .types
-        .is(h.source.kind, crate::survival::damage::tag::IS_PROJECTILE)
+        .is(h.source.kind, crate::state::damage::tag::IS_PROJECTILE)
         && h.source.direct.is_some_and(|d| {
             h.ents
                 .missile(d)

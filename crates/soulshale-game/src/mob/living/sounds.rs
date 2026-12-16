@@ -82,7 +82,7 @@ pub(super) fn movement_emission(
         if only_effect {
             post_game_event(
                 t,
-                crate::level::game_event::events().step,
+                crate::game_events::events().step,
                 pos,
                 Some(effect_state),
             );
@@ -90,12 +90,7 @@ pub(super) fn movement_emission(
     }
     if !only_effect && steps(t, supporting) {
         produced = true;
-        post_game_event(
-            t,
-            crate::level::game_event::events().step,
-            pos,
-            Some(supporting),
-        );
+        post_game_event(t, crate::game_events::events().step, pos, Some(supporting));
     }
     let in_water = t.mob_ref().fluids.in_water();
     let m = t.mob();
@@ -113,7 +108,7 @@ pub(super) fn movement_emission(
         if emits_sounds(t.mob_ref().kind) {
             water_swim_sound(t);
         }
-        post_game_event(t, crate::level::game_event::events().swim, pos, None);
+        post_game_event(t, crate::game_events::events().swim, pos, None);
     }
 }
 
@@ -269,7 +264,7 @@ fn horse_step_sound(t: &mut Tick<'_, '_>, pos: BlockPos, state: BlockState) {
     } else {
         state.block().sound()
     };
-    let sound_id = |name: &str| crate::survival::sound_event(name);
+    let sound_id = |name: &str| crate::output::sound_event(name);
     let kind = t.mob_ref().kind;
     let gallops = matches!(kind, Kind::Horse | Kind::SkeletonHorse | Kind::ZombieHorse);
     let wood = [
@@ -280,7 +275,7 @@ fn horse_step_sound(t: &mut Tick<'_, '_>, pos: BlockPos, state: BlockState) {
         "minecraft:block.bamboo_wood.step",
     ]
     .iter()
-    .any(|n| crate::survival::sound_event(n).0 == i32::from(st.step_sound));
+    .any(|n| crate::output::sound_event(n).0 == i32::from(st.step_sound));
     if gallops && !t.ents.passengers_of(t.id).is_empty() {
         let h = crate::mob::fam::companion::st_mut(t.mob());
         h.gallop_counter += 1;
@@ -337,8 +332,8 @@ pub(super) fn play_sound_event(
     }
     let pos = t.pos();
     let source = t.mob_ref().sound_source();
-    let seed = crate::survival::sound_seed(&t.level.seeds);
-    crate::survival::play_sound_event(t.env.out, None, pos, sound, source, volume, pitch, seed);
+    let seed = crate::output::sound_seed(&t.level.seeds);
+    crate::output::play_sound_event(t.env.out, None, pos, sound, source, volume, pitch, seed);
 }
 
 /// `Entity.processFlappingMovement`: bees flap every other tick in the air, chickens and
@@ -380,7 +375,7 @@ fn process_flapping(t: &mut Tick<'_, '_>) {
         _ => {}
     }
     let pos = t.pos();
-    post_game_event(t, crate::level::game_event::events().flap, pos, None);
+    post_game_event(t, crate::game_events::events().flap, pos, None);
 }
 
 /// `getMovementEmission().emitsSounds()`: kinds whose moves make no sound.

@@ -23,7 +23,7 @@ impl Connection {
     pub(super) fn technical(
         &self,
         play: &mut PlayContext<'_>,
-        f: impl FnOnce(&mut crate::level::Level, &technical::Editor<'_>),
+        f: impl FnOnce(&mut crate::state::Level, &technical::Editor<'_>),
     ) {
         let actor = &play.actor;
         let editor = technical::Editor {

@@ -12,7 +12,6 @@ use super::{
     Cond, G, Goal as FamGoal, Interact, SpawnContext, TemptItems, common, consume, dirty, event,
     fam, guard, in_tag, owned_by, st, st_mut,
 };
-use crate::level::Level;
 use crate::mob::animal::Interaction;
 use crate::mob::common::{CommonGoal, MoveToBlock, TargetFilter};
 use crate::mob::fam::{Hurt, SpawnReason};
@@ -21,6 +20,7 @@ use crate::mob::kinds::Kind;
 use crate::mob::variants;
 use crate::mob::{MobData, Tick, nav};
 use crate::player::encode::{DataWriter, serializer};
+use crate::state::Level;
 
 /// `cat_variant` ids (alphabetical): `all_black`, black, `british_shorthair`, calico, jellie,
 /// persian, ragdoll, red, siamese, tabby, white.
@@ -41,42 +41,7 @@ pub(crate) const CAT_VARIANTS: [&str; 11] = [
 pub const CAT_DEFAULT: i32 = 1;
 pub(crate) const CAT_SOUNDS: [&str; 2] = ["classic", "royal"];
 
-/// The feline goals.
-#[derive(Clone, Copy, Debug)]
-pub enum Goal {
-    /// `CatRelaxOnOwnerGoal`.
-    RelaxOnOwner {
-        owner: Option<EntityId>,
-        goal_pos: Option<BlockPos>,
-        on_bed_ticks: i32,
-    },
-    /// `CatLieOnBlockGoal`.
-    LieOnBlock(MoveToBlock),
-    /// `CatSitOnBlockGoal`.
-    SitOnBlock(MoveToBlock),
-    /// `OcelotAttackGoal`.
-    Attack {
-        target: Option<EntityId>,
-        attack_time: i32,
-    },
-    /// `Cat.CatTemptGoal` (scares, only untamed cats, a selected player is not scary).
-    CatTempt(Tempt),
-    /// `Ocelot.OcelotTemptGoal` (scares while not trusting).
-    OcelotTempt(Tempt),
-}
-
-/// The state of a feline `TemptGoal(canScare = true)`.
-#[derive(Clone, Copy, Debug, Default)]
-pub struct Tempt {
-    player: Option<EntityId>,
-    calm_down: i32,
-    /// `px`, `py`, `pz`: the player's position while it is farther than 6 blocks.
-    at: Vec3,
-    /// `pRotX`, `pRotY`.
-    rot: (f32, f32),
-    /// `CatTemptGoal.selectedPlayer`.
-    selected: Option<EntityId>,
-}
+pub use crate::state::mob::fam::companion::feline::{Goal, Tempt};
 
 /// Whether the feline's tempt goal runs.
 pub fn is_tempted(m: &MobData) -> bool {
@@ -839,7 +804,7 @@ fn give_morning_gift(t: &mut Tick<'_, '_>) {
     let dropper = Some((t.core().uuid(), t.core().kind()));
     for stack in crate::mob::fam::brainy::gift_loot(t, "minecraft:gameplay/cat_morning_gift") {
         let (uuid, y_rot, velocity, random) = crate::seeds::new_item_entity(&t.level.seeds);
-        t.env.out.push(crate::survival::Effect::DropItem {
+        t.env.out.push(crate::output::Effect::DropItem {
             dropper,
             random,
             uuid,

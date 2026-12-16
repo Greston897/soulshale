@@ -6,23 +6,9 @@ use soulshale_base::Vec3;
 use soulshale_data::block::BlockState;
 
 use crate::item::ItemStack;
-use crate::level::Level;
+use crate::state::Level;
 
-/// The level's access to the server's [`LootWorld`] (installed by the server on each level,
-/// like the command runner): game loot (block and mob drops, fishing, containers) reaches the
-/// full predicates of data pack conditions through it.
-pub trait LootAccess: Send + Sync {
-    /// Runs `f` with the level as data pack conditions read it; `entities` are the level's
-    /// (they may be taken out of it meanwhile), `this` the entity the predicates are tested
-    /// for.
-    fn with_world(
-        &self,
-        level: &crate::level::Level,
-        entities: &crate::entities::Entities,
-        this: Option<soulshale_world::entity::EntityId>,
-        f: &mut dyn FnMut(&dyn LootWorld),
-    );
-}
+pub use crate::state::loot::LootAccess;
 
 /// A [`LootWorld`] of a level that builds the server's world only when a condition asks it
 /// (Vanilla's own tables never do, so their rolls cost nothing extra).
@@ -32,8 +18,8 @@ pub trait LootAccess: Send + Sync {
 )]
 pub struct LevelLootWorld<'a> {
     access: &'a dyn LootAccess,
-    level: &'a crate::level::Level,
-    entities: &'a crate::entities::Entities,
+    level: &'a crate::state::Level,
+    entities: &'a crate::state::Entities,
     this: Option<soulshale_world::entity::EntityId>,
 }
 
@@ -45,8 +31,8 @@ impl<'a> LevelLootWorld<'a> {
 
     /// The level's loot world, if the server installed its access.
     pub fn of(
-        level: &'a crate::level::Level,
-        entities: &'a crate::entities::Entities,
+        level: &'a crate::state::Level,
+        entities: &'a crate::state::Entities,
         this: Option<soulshale_world::entity::EntityId>,
     ) -> Option<LevelLootWorld<'a>> {
         Some(LevelLootWorld {
@@ -74,7 +60,7 @@ impl LootWorld for LevelLootWorld<'_> {
     fn entity_matches(
         &self,
         entity: soulshale_world::entity::EntityId,
-        predicate: &crate::advancements::predicate::EntityPredicate,
+        predicate: &soulshale_gamedata::advancements::predicate::EntityPredicate,
         origin: Option<Vec3>,
     ) -> bool {
         self.with(|w| w.entity_matches(entity, predicate, origin))
@@ -82,7 +68,7 @@ impl LootWorld for LevelLootWorld<'_> {
 
     fn location_matches(
         &self,
-        predicate: &crate::advancements::predicate::LocationPredicate,
+        predicate: &soulshale_gamedata::advancements::predicate::LocationPredicate,
         at: Vec3,
     ) -> bool {
         self.with(|w| w.location_matches(predicate, at))
@@ -90,7 +76,7 @@ impl LootWorld for LevelLootWorld<'_> {
 
     fn item_matches(
         &self,
-        predicate: &crate::advancements::predicate::ItemPredicate,
+        predicate: &soulshale_gamedata::advancements::predicate::ItemPredicate,
         stack: &ItemStack,
     ) -> bool {
         self.with(|w| w.item_matches(predicate, stack))
@@ -143,7 +129,7 @@ impl LootWorld for LevelLootWorld<'_> {
 
     fn block_matches(
         &self,
-        predicate: &crate::advancements::predicate::BlockPredicate,
+        predicate: &soulshale_gamedata::advancements::predicate::BlockPredicate,
         state: BlockState,
         nbt: Option<&soulshale_nbt::Compound>,
         components: Option<&ComponentList>,

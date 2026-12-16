@@ -12,7 +12,6 @@ use soulshale_base::BlockPos;
 use soulshale_data::block::BlockState;
 use soulshale_data::block::property::{HAS_BOTTLE_0, HAS_BOTTLE_1, HAS_BOTTLE_2};
 use soulshale_nbt::{Compound, Tag};
-use soulshale_protocol::text::Component;
 
 use crate::hooks::HookWorld;
 use crate::inventory_events;
@@ -24,33 +23,7 @@ const BREW_FINISHED: i32 = 1035;
 /// Uses of one blaze powder without data packs (`brewing/uses_default`).
 const FUEL_USES: i32 = 20;
 
-/// The data of a brewing stand block entity.
-#[derive(Clone, Debug, PartialEq)]
-pub struct BrewingStand {
-    /// Bottles, reagent, fuel.
-    pub items: [ItemStack; 5],
-    /// `brewTime`: ticks left of the running brew.
-    pub brew_time: i32,
-    /// `totalBrewTime`.
-    pub total_brew_time: i32,
-    /// `fuel`: uses left.
-    pub fuel: i32,
-    /// `totalFuel`.
-    pub total_fuel: i32,
-    /// `speedMultiplier` of the fuel.
-    pub speed: f32,
-    /// The reagent item the running brew started with.
-    pub ingredient: u16,
-    /// `lastPotionCount`: which bottle slots were filled.
-    pub last_bottles: [bool; 3],
-    /// `CustomName`.
-    pub custom_name: Option<Component>,
-    /// `lock` (`LockCode`).
-    pub lock: Option<soulshale_nbt::Tag>,
-    /// Paper's `recipeBrewTime`: the ticks a brew takes before the fuel's speed (a plugin's,
-    /// saved as [`RECIPE_TIME_KEY`]), 400 by default.
-    pub recipe_time: i32,
-}
+pub use crate::state::block::brewing::BrewingStand;
 
 /// Paper's saved key of [`BrewingStand::recipe_time`].
 pub const RECIPE_TIME_KEY: &str = "Paper.RecipeBrewTime";

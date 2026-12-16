@@ -26,7 +26,7 @@ use crate::mob::brain::{
     brain_ref, sensing,
 };
 use crate::mob::{Kind, MobData, Tick};
-use crate::survival::damage::tag;
+use crate::state::damage::tag;
 
 mod behaviors;
 pub use behaviors::*;
@@ -752,7 +752,7 @@ pub fn sensor_tick(t: &mut Tick<'_, '_>, s: Sensor) {
         let creative = t
             .ents
             .player(id)
-            .is_some_and(crate::player::PlayerData::unseen_or_creative);
+            .is_some_and(crate::state::PlayerData::unseen_or_creative);
         if creative || !super::breeze::can_attack_kind(t, id) {
             continue;
         }
@@ -829,20 +829,20 @@ mod tests {
         );
     }
 
-    struct LevelBlocks<'a>(&'a crate::level::Level);
+    struct LevelBlocks<'a>(&'a crate::state::Level);
 
-    impl crate::survival::blocks::BlockAccess for LevelBlocks<'_> {
+    impl crate::state::survival::blocks::BlockAccess for LevelBlocks<'_> {
         fn block_state(&self, pos: BlockPos) -> Option<soulshale_data::block::BlockState> {
             Some(self.0.block(pos))
         }
     }
 
     /// Runs one mob tick of `id` on `level` at `game_time` (like the brain tests' harness).
-    fn tick_mob(level: &mut crate::level::Level, id: EntityId, game_time: i64) {
+    fn tick_mob(level: &mut crate::state::Level, id: EntityId, game_time: i64) {
         let mut ents = std::mem::take(&mut level.entities);
-        let types = crate::survival::damage::DamageTypes::built_in();
+        let types = crate::state::damage::DamageTypes::built_in();
         let facts = crate::survival::blocks::BlockFacts::default();
-        let rules = crate::survival::rules::GameRules::default();
+        let rules = crate::rules::GameRules::default();
         let mut random = soulshale_base::random::LegacyRandom::new(7);
         let mut out = Vec::new();
         let raining = |_| false;
@@ -850,14 +850,14 @@ mod tests {
         let names = |name: &str, _| soulshale_protocol::text::Component::text(name);
         {
             let blocks = LevelBlocks(level);
-            let mut env = crate::survival::player::Env {
+            let mut env = crate::state::survival::player::Env {
                 types: &types,
                 data: level.game_data(),
                 seeds: &level.seeds,
                 facts: &facts,
                 blocks: &blocks,
                 rules: &rules,
-                difficulty: crate::survival::rules::Difficulty::Normal,
+                difficulty: crate::rules::Difficulty::Normal,
                 game_time,
                 min_y: level.min_y(),
                 logical_height: 384,

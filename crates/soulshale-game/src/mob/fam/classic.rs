@@ -3,27 +3,11 @@
 //! lives in the mob's [`Ext`](super::Ext) like a family's state, so it does not grow the
 //! record every mob carries.
 
-use soulshale_data::block::BlockState;
-
 use super::Ext;
-use crate::mob::MobData;
 use crate::mob::kinds::Kind;
+use crate::state::MobData;
 
-/// `Creeper`: the fuse and the charge.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Creeper {
-    pub swell: i32,
-    pub old_swell: i32,
-    /// `DATA_SWELL_DIR`: `-1` idle, `1` swelling.
-    pub swell_dir: i32,
-    /// `maxSwell` (`Fuse`).
-    pub max_swell: i32,
-    pub explosion_radius: i32,
-    pub powered: bool,
-    pub ignited: bool,
-    /// `droppedSkulls`: a charged creeper's kill dropped its head.
-    pub dropped_skulls: bool,
-}
+pub use crate::state::mob::fam::classic::{Chicken, Creeper, Enderman, Sheep, State};
 
 impl Creeper {
     const NEW: Creeper = Creeper {
@@ -38,31 +22,11 @@ impl Creeper {
     };
 }
 
-/// `Sheep`: the wool colour and the eat animation.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Sheep {
-    /// `DyeColor` id.
-    pub color: u8,
-    /// `eatAnimationTick`.
-    pub eat_animation: i32,
-}
-
 impl Sheep {
     const NEW: Sheep = Sheep {
         color: 0,
         eat_animation: 0,
     };
-}
-
-/// `Chicken`: the egg timer and the jockey flag.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Chicken {
-    /// `eggTime`.
-    pub egg_time: i32,
-    /// `isChickenJockey`.
-    pub jockey: bool,
-    /// `flapSpeed`.
-    pub flap_speed: f32,
 }
 
 impl Chicken {
@@ -73,21 +37,6 @@ impl Chicken {
     };
 }
 
-/// `EnderMan`: the carried block and the stare.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Enderman {
-    /// `DATA_CARRY_STATE`.
-    pub carried: Option<BlockState>,
-    /// `DATA_CREEPY`.
-    pub creepy: bool,
-    /// `DATA_STARED_AT` (only plugins set it: the server plays the stare sound itself).
-    pub stared_at: bool,
-    /// `targetChangeTime`.
-    pub target_change_time: i32,
-    /// `SPEED_MODIFIER_ATTACKING` (+0.15) is on.
-    pub attack_speed: bool,
-}
-
 impl Enderman {
     const NEW: Enderman = Enderman {
         carried: None,
@@ -96,15 +45,6 @@ impl Enderman {
         target_change_time: 0,
         attack_speed: false,
     };
-}
-
-/// The state of a classic kind that has one.
-#[derive(Clone, Debug, PartialEq)]
-pub enum State {
-    Creeper(Creeper),
-    Sheep(Sheep),
-    Chicken(Chicken),
-    Enderman(Enderman),
 }
 
 /// The fresh state of `kind`, if it is a classic kind with state.

@@ -17,25 +17,7 @@ use soulshale_world::entity::{EntityFlags, EntityId};
 use super::{is_piston_base, resolver::axis};
 use crate::level::{BlockEntity, Level, update};
 
-/// The data of a `PistonMovingBlockEntity`.
-#[derive(Clone, Debug, PartialEq)]
-pub struct MovingPiston {
-    /// `movedState`: the block that moves (the piston head of an extending piston, the piston
-    /// base of a retracting one).
-    pub moved_state: BlockState,
-    /// `direction`: the piston's facing.
-    pub direction: Direction,
-    /// `extending`.
-    pub extending: bool,
-    /// `isSourcePiston`: the piston itself (its head or base), not a pushed block.
-    pub source: bool,
-    /// `progress`.
-    pub progress: f32,
-    /// `progressO`.
-    pub progress_o: f32,
-    /// `lastTicked`: the game time of the last tick.
-    pub last_ticked: i64,
-}
+pub use crate::state::block::piston::moving::MovingPiston;
 
 impl MovingPiston {
     /// `MovingPistonBlock.newMovingBlockEntity(...)`.
@@ -549,7 +531,7 @@ fn move_entity_by(
 /// the ground flag and the stopped motion. Returns where it was and is, with its size.
 pub fn move_other(
     level: &Level,
-    ents: &mut crate::entities::Entities,
+    ents: &mut crate::state::Entities,
     boxes: &mut Vec<crate::mob::physics::Collider>,
     id: EntityId,
     wanted: Vec3,
@@ -702,7 +684,7 @@ fn effects_along(
 
 /// The `stuckSpeedMultiplier` of an entity that is no mob, reset (`Entity.move`); `None`
 /// when it is not stuck.
-fn take_stuck(ents: &mut crate::entities::Entities, id: EntityId) -> Option<Vec3> {
+fn take_stuck(ents: &mut crate::state::Entities, id: EntityId) -> Option<Vec3> {
     let stuck = if let Some(d) = ents.item_mut(id) {
         &mut d.stuck
     } else if let Some(d) = ents.falling_block_mut(id) {
@@ -717,7 +699,7 @@ fn take_stuck(ents: &mut crate::entities::Entities, id: EntityId) -> Option<Vec3
 
 /// `makeStuckInBlock(state, multiplier)` of an entity that is no mob: no fall distance, the
 /// next move slowed.
-fn make_stuck(ents: &mut crate::entities::Entities, id: EntityId, multiplier: Vec3) {
+fn make_stuck(ents: &mut crate::state::Entities, id: EntityId, multiplier: Vec3) {
     let (stuck, fall) = if let Some(d) = ents.item_mut(id) {
         (&mut d.stuck, &mut d.fall_distance)
     } else if let Some(d) = ents.falling_block_mut(id) {
@@ -764,7 +746,7 @@ pub(crate) fn collide_with_entities(
 
 pub(crate) fn entity_collisions(
     level: &Level,
-    ents: &crate::entities::Entities,
+    ents: &crate::state::Entities,
     id: EntityId,
     aabb: Aabb,
     movement: Vec3,
@@ -828,11 +810,7 @@ fn solid_kinds() -> &'static soulshale_world::entity::KindSet {
 
 /// `other.canBeCollidedWith(entity)` on the server: boats always, live shulkers, live adult
 /// happy ghasts on their still timeout (or carrying passengers, for another happy ghast).
-fn can_be_collided_with(
-    ents: &crate::entities::Entities,
-    other: EntityId,
-    entity: EntityId,
-) -> bool {
+fn can_be_collided_with(ents: &crate::state::Entities, other: EntityId, entity: EntityId) -> bool {
     if ents
         .store
         .get(other)
@@ -860,7 +838,7 @@ fn can_be_collided_with(
 /// `out`: the boxes of the entities it can collide with ([`can_be_collided_with`]), not of its
 /// own root vehicle's. Costs a few bit tests in a world without such entities.
 pub(crate) fn solid_entity_boxes(
-    ents: &crate::entities::Entities,
+    ents: &crate::state::Entities,
     id: EntityId,
     area: Aabb,
     out: &mut Vec<Aabb>,

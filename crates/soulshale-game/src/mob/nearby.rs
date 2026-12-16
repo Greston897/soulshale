@@ -205,7 +205,7 @@ impl NearbyPlayers {
     /// `getNaturalSpawnChunkCount`: the chunks within 8 of a counted player's chunk of the
     /// level's counter (spectators too with `spectators_generate_chunks`); a level without
     /// the counter (tests) counts those of the players.
-    pub fn spawn_chunk_count(&self, level: &mut crate::level::Level) -> i32 {
+    pub fn spawn_chunk_count(&self, level: &mut crate::state::Level) -> i32 {
         let counted = match level.chunks.spawn_chunk_count() {
             0 => self.chunk_count(),
             n => n,

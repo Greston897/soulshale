@@ -18,18 +18,7 @@ use crate::recipe::CookingKind;
 /// `BURN_COOL_SPEED`.
 const BURN_COOL_SPEED: i32 = 2;
 
-/// The data of a `CampfireBlockEntity`.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct Campfire {
-    /// The four slots.
-    pub items: [ItemStack; 4],
-    /// `cookingProgress`.
-    pub progress: [i32; 4],
-    /// `cookingTime`.
-    pub time: [i32; 4],
-    /// Paper's `stopCooking`: slots that do not cook (a plugin's, saved as [`STOPPED_KEY`]).
-    pub stopped: [bool; 4],
-}
+pub use crate::state::block::campfire::Campfire;
 
 /// Paper's saved key of [`Campfire::stopped`] (a byte per slot).
 pub const STOPPED_KEY: &str = "Paper.StopCooking";

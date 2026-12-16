@@ -428,7 +428,7 @@ fn bone_meal(ctx: &mut PlayContext<'_>, click: Click) -> Used {
         // `growCrop` on the server: `SUCCESS_SERVER`.
         result = Used::SuccessServer;
         Some(pos)
-    } else if crate::block::is_face_sturdy(level.block(pos), click.face)
+    } else if crate::block_types::is_face_sturdy(level.block(pos), click.face)
         && crate::block::bonemeal::grow_water_plant_from(
             level,
             relative,
@@ -842,7 +842,7 @@ fn spawn_egg_in_liquid(
     let peaceful = ctx
         .level
         .level()
-        .is_some_and(|l| l.spawner_env.difficulty == crate::survival::rules::Difficulty::Peaceful);
+        .is_some_and(|l| l.spawner_env.difficulty == crate::rules::Difficulty::Peaceful);
     if peaceful && kind.is_some_and(|k| !k.allowed_in_peaceful()) {
         return Used::Fail;
     }

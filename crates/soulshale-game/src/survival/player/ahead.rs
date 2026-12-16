@@ -14,9 +14,9 @@
 use soulshale_base::{Aabb, Vec3};
 use soulshale_world::entity::{Dimensions, EntityFlags, EntityRef};
 
-use super::blocks::{self, BlockAccess, BlockFacts, FluidContact, InsideAhead};
+use super::blocks::{self, BlockAccess, BlockFacts, FluidContact};
 use super::client_travel::{StepQuestion, edge_fall, server_collide, server_step_delta, step_way};
-use crate::player::PlayerData;
+use crate::state::PlayerData;
 
 /// The bits of a box: answers are kept for exactly the same box.
 fn box_bits(b: &Aabb) -> [u64; 6] {
@@ -41,41 +41,14 @@ pub(super) fn pose_box(pos: Vec3, dims: Dimensions) -> Aabb {
     dims.bounding_box(pos).inflate(-1.0e-7, -1.0e-7, -1.0e-7)
 }
 
-/// The question of the server's own step ([`super::client_travel::server_step`]).
-#[derive(Debug, Default)]
-struct StepKey {
-    aabb: [u64; 6],
-    delta: [u64; 3],
-    on_ground: bool,
-    edge_fall: Option<u64>,
-    fast_fall: bool,
-    solid: Vec<[u64; 6]>,
-}
-
-/// One player's answers, kept by its row in the players' table.
-#[derive(Debug, Default)]
-pub struct PlayerAhead {
-    /// The walk through the blocks (`applyEffectsFromBlocks`).
-    pub inside: InsideAhead,
-    /// The blocks the answers below hold for; `None` = no answers.
-    stamp: Option<u64>,
-    /// `updateFluidHeightAndDoFluidPushing`'s contact: the box and eye it is for.
-    fluids: Option<([u64; 6], [u64; 3], FluidContact)>,
-    /// The collision of the server's step and its result: the motion after backing off from
-    /// edges and the collided movement.
-    step: Option<(StepKey, (Vec3, Vec3))>,
-    /// `noCollision` of the desired pose's box.
-    fits: Option<([u64; 6], bool)>,
-    /// The walk's movements (kept for its capacity).
-    way: Vec<crate::survival::inside::Movement>,
-}
+pub use crate::state::survival::player::ahead::PlayerAhead;
 
 /// What [`PlayerAhead::work_out`] reads of the world besides the player.
 #[derive(Clone, Copy)]
 pub struct AheadWorld<'a> {
     pub blocks: &'a (dyn BlockAccess + Sync),
     pub facts: &'a BlockFacts,
-    pub border: Option<&'a crate::level::border::WorldBorder>,
+    pub border: Option<&'a crate::state::level::border::WorldBorder>,
 }
 
 impl std::fmt::Debug for AheadWorld<'_> {

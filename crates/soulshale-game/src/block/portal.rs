@@ -42,7 +42,7 @@ pub(super) fn fill(block: BlockId, b: &mut BlockBehaviour) {
 /// the portal, with a portal cooldown (`EntityType.spawn(level, pos.above(), STRUCTURE)`).
 fn nether_portal_random_tick(level: &mut Level, _state: BlockState, pos: BlockPos) {
     use crate::mob::Kind;
-    use crate::survival::rules::Difficulty;
+    use crate::rules::Difficulty;
     let difficulty = level.settings.difficulty;
     if !level.settings.spawning_monsters
         || difficulty == Difficulty::Peaceful
@@ -65,7 +65,7 @@ fn nether_portal_random_tick(level: &mut Level, _state: BlockState, pos: BlockPo
         return;
     }
     let at = pos.above();
-    let mut mob = crate::mob::MobData::new(kind, crate::seeds::new_entity_seed(&level.seeds));
+    let mut mob = crate::state::MobData::new(kind, crate::seeds::new_entity_seed(&level.seeds));
     let y_rot = soulshale_base::math::wrap_degrees_f(level.random().next_float() * 360.0);
     let env = level.spawner_env.env;
     let extra = crate::mob::spawn::with_level_random(level, |level, random| {
@@ -110,7 +110,7 @@ fn nether_portal_random_tick(level: &mut Level, _state: BlockState, pos: BlockPo
         if let Some(sound) = sound.filter(|_| !silent) {
             let p = position;
             let sound = super::sound_id(sound.trim_start_matches("minecraft:"));
-            let source = crate::level::SOUND_HOSTILE;
+            let source = crate::output::SOUND_HOSTILE;
             level.play_sound(None, p.x, p.y, p.z, sound, source, volume, pitch);
         }
     }
@@ -319,20 +319,7 @@ pub fn open_end_portal(level: &mut Level, corner: BlockPos) -> BlockPos {
     centre
 }
 
-// --- End gateways ------------------------------------------------------------------------
-
-/// The data of an End gateway (`TheEndGatewayBlockEntity`).
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Gateway {
-    /// `age`: ticks since it was placed (the beam fades in over the first 200).
-    pub age: i64,
-    /// `teleportCooldown`.
-    pub cooldown: i32,
-    /// `exitPortal`.
-    pub exit: Option<BlockPos>,
-    /// `exactTeleport`: arrive exactly at the exit instead of on the tallest block near it.
-    pub exact: bool,
-}
+pub use crate::state::block::portal::Gateway;
 
 impl Gateway {
     /// `loadAdditional`.

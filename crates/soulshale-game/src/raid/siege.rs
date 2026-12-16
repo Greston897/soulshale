@@ -5,11 +5,11 @@ use soulshale_base::random::RandomSource;
 use soulshale_base::{BlockPos, Vec3};
 use soulshale_chunk::HeightmapKind;
 
-use crate::level::Level;
 use crate::mob::fam::SpawnReason;
 use crate::mob::spawn::{self, SpawnTable};
 use crate::mob::{Environment, Kind, MobData};
-use crate::survival::rules::Difficulty;
+use crate::rules::Difficulty;
+use crate::state::Level;
 
 /// `VillageSiege.State`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

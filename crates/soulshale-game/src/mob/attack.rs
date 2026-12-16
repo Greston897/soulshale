@@ -19,11 +19,11 @@ use super::MobContext;
 use super::combat::{self, entity_source};
 use crate::enchant::Party;
 use crate::enchant::{EnchantContext, Enchantments};
-use crate::entities::Entities;
 use crate::item::{self, EquipmentSlot, ItemStack};
-use crate::level::Level;
 use crate::player::AttackPose;
-use crate::survival::damage::DamageSource;
+use crate::state::Entities;
+use crate::state::Level;
+use crate::state::damage::DamageSource;
 use crate::survival::player::{self, Env};
 use crate::survival::{Effect, play_sound};
 use soulshale_gamedata::predicate::{EntityFacts, EntityTags, SourceFacts};
@@ -164,7 +164,7 @@ pub fn facts(
 pub fn damage_context<'a>(
     data: Option<&soulshale_gamedata::GameData>,
     ents: &Entities,
-    types: &'a crate::survival::damage::DamageTypes,
+    types: &'a crate::state::damage::DamageTypes,
     tags: &'a dyn EntityTags,
     victim: EntityId,
     source: &DamageSource,
@@ -216,7 +216,7 @@ pub fn player_attribute(
 /// `detectEquipmentUpdates` (an item switched to or taken off this tick counts from the next
 /// tick on, as in `getAttributeValue`), with those of its status effects.
 pub fn player_data_attribute(
-    p: &crate::player::PlayerData,
+    p: &crate::state::PlayerData,
     name: &str,
     base: f64,
     min: f64,
@@ -254,7 +254,7 @@ pub fn attack_strength_scale(ents: &Entities, player: EntityId, a: f32) -> f32 {
 /// Plays a player sound at the player's position, heard by everyone
 /// (`playServerSideSound`).
 fn player_sound(env: &mut Env<'_>, pos: Vec3, sound: &str) {
-    let seed = crate::survival::sound_seed(env.seeds);
+    let seed = crate::output::sound_seed(env.seeds);
     play_sound(
         env.out,
         None,
@@ -430,7 +430,10 @@ pub fn player_attack(
             .blocks
             .block_state(player::block_pos(ppos))
             .is_some_and(|s| env.facts.is_climbable(s.block()));
-    let blind = p.survival.effects.has(crate::effect::MobEffect::BLINDNESS);
+    let blind = p
+        .survival
+        .effects
+        .has(soulshale_item::effect::MobEffect::BLINDNESS);
     let combat = combat_data(env.data);
     let (enchants, tags): (&Enchantments, &dyn EntityTags) = (&combat.enchants, combat);
 
@@ -1206,7 +1209,7 @@ pub fn armor_effectiveness<'t>(
     seeds: &'t crate::seeds::Seeds,
     data: Option<&'t soulshale_gamedata::GameData>,
     ents: &Entities,
-    types: &'t crate::survival::damage::DamageTypes,
+    types: &'t crate::state::damage::DamageTypes,
     victim: EntityId,
     source: &DamageSource,
 ) -> Option<Box<dyn Fn(f32) -> f32 + 't>> {
@@ -1291,7 +1294,7 @@ pub fn burning_ticks(ticks: i32, burning_time: f64) -> i32 {
 /// changed.
 pub fn ignite_mob(
     data: Option<&soulshale_gamedata::GameData>,
-    m: &mut crate::mob::MobData,
+    m: &mut crate::state::MobData,
     ticks: i32,
 ) -> bool {
     let burning = super::equipment::attribute(data, m, "minecraft:burning_time", 1.0, 0.0, 1024.0);

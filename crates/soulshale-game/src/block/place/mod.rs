@@ -69,7 +69,7 @@ pub trait BlockReader {
     }
     /// The live level, for placement rules that read block entities; `None` for readers
     /// without one.
-    fn level(&self) -> Option<&crate::level::Level> {
+    fn level(&self) -> Option<&crate::state::Level> {
         None
     }
 }

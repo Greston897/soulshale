@@ -129,9 +129,9 @@ fn water_splash(entity: &EntityMut<'_>, player: &mut PlayerData, env: &mut Env<'
         let _ = (r.next_double(), r.next_double());
         i += 1;
     }
-    let seed = crate::survival::sound_seed(env.seeds);
+    let seed = crate::output::sound_seed(env.seeds);
     let id = e.id();
-    crate::survival::play_sound(
+    crate::output::play_sound(
         env.out,
         Some(id),
         e.pos(),
@@ -141,9 +141,9 @@ fn water_splash(entity: &EntityMut<'_>, player: &mut PlayerData, env: &mut Env<'
         pitch,
         seed,
     );
-    crate::survival::game_event(
+    crate::output::game_event(
         env.out,
-        crate::level::game_event::events().splash,
+        crate::game_events::events().splash,
         e.pos(),
         Some(id),
     );
@@ -240,7 +240,9 @@ fn honey_slide(
     if env.game_time % 20 == 0 {
         player
             .advancements
-            .trigger(crate::advancements::trigger::Event::SlideDownBlock(state));
+            .trigger(crate::state::advancements::trigger::Event::SlideDownBlock(
+                state,
+            ));
     }
     // `doSlideMovement`.
     let old = old_dy(v.y);
@@ -344,7 +346,11 @@ fn wither_rose(entity: &mut EntityMut<'_>, player: &mut PlayerData, env: &mut En
     }
     crate::effect::active::add(
         &mut host,
-        crate::effect::EffectInstance::new(crate::effect::MobEffect::WITHER, 40, 0),
+        soulshale_item::effect::EffectInstance::new(
+            soulshale_item::effect::MobEffect::WITHER,
+            40,
+            0,
+        ),
     );
     crate::effect::living::sync_player(entity, player, env);
 }
@@ -393,7 +399,7 @@ fn apply_step(
         if hurt(entity, player, env, source, 4.0) {
             // `lavaHurt`: the player's own random.
             let pitch = 2.0 + player.survival.random.next_float() * 0.4;
-            let seed = crate::survival::sound_seed(env.seeds);
+            let seed = crate::output::sound_seed(env.seeds);
             play_sound(
                 env.out,
                 None,
@@ -456,7 +462,7 @@ impl StuckIn {
         let weaving = player
             .survival
             .effects
-            .has(crate::effect::MobEffect::WEAVING);
+            .has(soulshale_item::effect::MobEffect::WEAVING);
         Self {
             web: if weaving {
                 Vec3::new(0.5, 0.25, 0.5)
@@ -518,7 +524,7 @@ pub(super) fn apply_block_effects(
     let stuck_in = StuckIn::new(player, env, pos);
     let mut stuck = None;
     // `Player.onInsideBlock`: `enter_block` for every block the box is inside on its way.
-    let enter_block = crate::advancements::trigger::TriggerKind::ENTER_BLOCK;
+    let enter_block = crate::state::advancements::trigger::TriggerKind::ENTER_BLOCK;
     let listens = player.advancements.listens(enter_block);
     let mut entered = Vec::new();
     let each = |cell: &crate::survival::inside::Cell| {
@@ -577,7 +583,9 @@ pub(super) fn apply_block_effects(
     for state in entered {
         player
             .advancements
-            .trigger(crate::advancements::trigger::Event::EnterBlock(state));
+            .trigger(crate::state::advancements::trigger::Event::EnterBlock(
+                state,
+            ));
     }
     path.clear();
     player.connection.movement.path = path;
@@ -655,7 +663,7 @@ fn extinguish_sound(player: &mut PlayerData, env: &mut Env<'_>, id: EntityId, po
     // `playEntityOnFireExtinguishedSound`: the player's own random.
     let r = &mut player.survival.random;
     let pitch = 1.6 + (r.next_float() - r.next_float()) * 0.4;
-    let seed = crate::survival::sound_seed(env.seeds);
+    let seed = crate::output::sound_seed(env.seeds);
     play_sound(
         env.out,
         Some(id),

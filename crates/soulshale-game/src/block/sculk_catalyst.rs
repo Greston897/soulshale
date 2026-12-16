@@ -43,16 +43,7 @@ const MAX_CHARGE: i32 = 1000;
 /// `LevelEvent.PARTICLES_SCULK_CHARGE`.
 const CHARGE_EVENT: i32 = 3006;
 
-/// `SculkSpreader.ChargeCursor`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct ChargeCursor {
-    pub pos: BlockPos,
-    pub charge: i32,
-    pub update_delay: i32,
-    pub decay_delay: i32,
-    /// `facings` as a bit set by `Direction` ordinal; `None` = `null`.
-    pub facings: Option<u8>,
-}
+pub use crate::state::block::sculk_catalyst::{Catalyst, ChargeCursor};
 
 impl ChargeCursor {
     fn new(pos: BlockPos, charge: i32) -> ChargeCursor {
@@ -64,12 +55,6 @@ impl ChargeCursor {
             facings: None,
         }
     }
-}
-
-/// The data of a `SculkCatalystBlockEntity`: its spreader's cursors.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct Catalyst {
-    pub cursors: Vec<ChargeCursor>,
 }
 
 impl Catalyst {
@@ -179,7 +164,7 @@ pub fn catalyst_near(level: &Level, position: Vec3) -> bool {
 /// [`catalyst_near`] from the blocks alone, for a player's death in the player tick: a
 /// catalyst block within the listener radius (every catalyst block has its listener).
 pub fn catalyst_block_near(
-    blocks: &dyn crate::survival::blocks::BlockAccess,
+    blocks: &dyn crate::state::survival::blocks::BlockAccess,
     position: Vec3,
 ) -> bool {
     let c = containing(position);

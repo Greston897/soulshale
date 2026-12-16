@@ -12,7 +12,6 @@
 //! players may live on other world threads.
 
 use soulshale_base::jcast;
-use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use soulshale_base::BlockPos;
@@ -27,7 +26,7 @@ mod data;
 use soulshale_protocol::text::Component;
 
 use crate::item::ItemStack;
-use crate::level::{BlockEntity, Level};
+use crate::state::level::{Level, block_entity::BlockEntity};
 pub use soulshale_item::components::{
     MAX_SCALE, PostProcessing, add_target_decoration, decorations_nbt, map_id, set_map_id,
     set_post_processing, take_exploration_map,
@@ -119,14 +118,8 @@ const DYE_COLORS: [&str; 16] = [
     "black",
 ];
 
-/// A banner marker (`MapBanner`).
-#[derive(Clone, Debug, PartialEq)]
-pub struct Banner {
-    pub pos: BlockPos,
-    /// `DyeColor` id.
-    pub color: u8,
-    pub name: Option<Component>,
-}
+pub use crate::state::map::{Banner, Carrier, Decoration, Frame, Loader, MapData, Maps};
+use crate::state::map::{Holder, Inner};
 
 impl Banner {
     /// `getId()`.
@@ -201,14 +194,6 @@ impl Banner {
     }
 }
 
-/// An item frame marker (`MapFrame`).
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Frame {
-    pub pos: BlockPos,
-    pub rotation: i32,
-    pub entity_id: i32,
-}
-
 impl Frame {
     fn load(c: &Compound) -> Option<Frame> {
         let pos = match c.get("pos") {
@@ -236,48 +221,6 @@ impl Frame {
         c.insert("entity_id", Tag::Int(self.entity_id));
         Tag::Compound(c)
     }
-}
-
-/// A decoration on a map (`MapDecoration`).
-#[derive(Clone, Debug, PartialEq)]
-pub struct Decoration {
-    /// `minecraft:map_decoration_type` id.
-    pub kind: u16,
-    pub x: i8,
-    pub y: i8,
-    /// 0–15.
-    pub rot: i8,
-    pub name: Option<Component>,
-}
-
-/// What a map knows of a player carrying it (`HoldingPlayer` and the player fields
-/// `tickCarriedBy` reads).
-#[derive(Clone, Debug, PartialEq)]
-pub struct Carrier {
-    pub uuid: u128,
-    /// `getPlainTextName`.
-    pub name: String,
-    pub dimension: String,
-    pub x: f64,
-    pub z: f64,
-    pub y_rot: f32,
-    /// `getInventory().contains(mapMatcher)`, and not removed from the world.
-    pub has_map: bool,
-    /// `hasMapInvisibilityItemEquipped`.
-    pub invisible: bool,
-}
-
-#[derive(Clone, Debug, PartialEq)]
-struct Holder {
-    carrier: Carrier,
-    dirty_data: bool,
-    min_x: i32,
-    min_y: i32,
-    max_x: i32,
-    max_y: i32,
-    dirty_decorations: bool,
-    tick: i32,
-    step: i32,
 }
 
 impl Holder {
@@ -311,60 +254,8 @@ impl Holder {
     }
 }
 
-/// One map (`MapItemSavedData`).
-#[derive(Clone, Debug, PartialEq)]
-pub struct MapData {
-    /// `dimension`.
-    pub dimension: String,
-    /// `xCenter`.
-    pub x_center: i32,
-    /// `zCenter`.
-    pub z_center: i32,
-    /// `scale` (0–4).
-    pub scale: i8,
-    /// `trackingPosition`.
-    pub tracking_position: bool,
-    /// `unlimitedTracking`.
-    pub unlimited_tracking: bool,
-    /// `locked`.
-    pub locked: bool,
-    /// `colors` (128 × 128).
-    pub colors: Vec<i8>,
-    /// `bannerMarkers`.
-    pub banners: Vec<Banner>,
-    /// `frameMarkers`.
-    pub frames: Vec<Frame>,
-    /// `decorations`, in insertion order.
-    decorations: Vec<(String, Decoration)>,
-    tracked_count: i32,
-    /// `carriedBy`.
-    holders: Vec<Holder>,
-    /// `setDirty`: the map is saved with the next save.
-    pub dirty: bool,
-    /// A plugin draws the map (Bukkit's renderers): no colour patches go out. Not saved.
-    pub plugin_drawn: bool,
-}
-
 fn frame_key(entity_id: i32) -> String {
     format!("frame-{entity_id}")
-}
-
-/// Loads the stored `data` compound of a saved data id.
-pub type Loader = Box<dyn Fn(&str) -> Option<Compound> + Send + Sync>;
-
-#[derive(Default)]
-struct Inner {
-    /// Loaded maps (`None`: no data for that id).
-    maps: HashMap<i32, Option<Arc<Mutex<MapData>>>>,
-    /// `MapIndex.lastMapId` once read.
-    last_id: Option<i32>,
-    index_dirty: bool,
-}
-
-/// The maps of the server.
-pub struct Maps {
-    loader: Loader,
-    inner: Mutex<Inner>,
 }
 
 impl std::fmt::Debug for Maps {
@@ -592,7 +483,7 @@ pub fn on_crafted(level: &mut Level, stack: &mut ItemStack) {
 /// `MapItem.useOn` on a banner: toggles its marker. `None` when the block is no banner (the
 /// default use goes on), else whether it succeeded.
 pub fn use_on_banner(level: &Level, stack: &ItemStack, pos: BlockPos) -> Option<bool> {
-    if !crate::block::decor::is_banner(level.block(pos).block()) {
+    if !crate::block_types::is_banner(level.block(pos).block()) {
         return None;
     }
     let Some(id) = map_id(stack) else {
@@ -876,18 +767,18 @@ pub fn install_explorer(explorer: Box<dyn Explorer>) {
 /// destination tag with its biome preview and target decoration, if one is found. `skip_known`
 /// is the request's `skip_existing_chunks` after the server's switches
 /// ([`crate::level::StructureSearchSettings::skip_known`]); `hooks` are the world's for the
-/// search's plugin event ([`crate::level::locate::search_with_event`]), whose handlers read
+/// search's plugin event ([`crate::locate::search_with_event`]), whose handlers read
 /// nothing of the world.
 #[allow(clippy::too_many_arguments, reason = "Vanilla's method parameters")]
 pub fn exploration_map(
-    generation: &crate::level::Generation,
+    generation: &crate::state::level::generation::Generation,
     maps: &Maps,
     min_y: i32,
     height: i32,
     sea_level: i32,
-    request: &crate::loot::ExplorationMap,
+    request: &soulshale_gamedata::loot::ExplorationMap,
     origin: soulshale_base::Vec3,
-    refs: &crate::level::structure_refs::StructureReferences,
+    refs: &crate::state::level::structure_refs::StructureReferences,
     skip_known: bool,
     hooks: Option<std::sync::Arc<dyn crate::hooks::GameHooks + Send>>,
 ) -> Option<ItemStack> {
@@ -907,15 +798,15 @@ pub fn exploration_map(
     }
     let level = soulshale_worldgen::structure::LevelHeight { min_y, height };
     if skip_known {
-        crate::level::locate::claim_structure_at(&terrain, &wanted, at, level, refs);
+        crate::locate::claim_structure_at(&terrain, &wanted, at, level, refs);
     }
-    let search = crate::level::locate::Search {
+    let search = crate::locate::Search {
         wanted,
         origin: at,
         radius: request.search_radius,
         find_unexplored: skip_known,
     };
-    let (found, _) = crate::level::locate::search_with_event(
+    let (found, _) = crate::locate::search_with_event(
         hooks,
         crate::hooks::HookWorld::NONE,
         &terrain,

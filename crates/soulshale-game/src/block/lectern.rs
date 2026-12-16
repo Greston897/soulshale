@@ -18,16 +18,7 @@ use crate::level::game_event::{GameEventContext, events};
 use crate::level::{BlockEntity, Level, SOUND_BLOCKS};
 use soulshale_nbt::{Compound, Tag};
 
-/// The data of a `LecternBlockEntity`.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct Lectern {
-    /// The book.
-    pub book: ItemStack,
-    /// `page`.
-    pub page: i32,
-    /// `pageCount`.
-    pub page_count: i32,
-}
+pub use crate::state::block::lectern::Lectern;
 
 impl Lectern {
     /// `getRedstoneSignal()`.
@@ -145,7 +136,7 @@ fn use_without_item(
         return Interaction::Consume;
     }
     if matches!(level.block_entity(pos), Some(BlockEntity::Lectern(_))) {
-        level.request_menu(crate::menu::container::MenuRequest {
+        level.request_menu(crate::state::menu::container::MenuRequest {
             player: Some(ctx.player),
             menu: crate::menu::container::MenuKind::Lectern,
             storage: crate::menu::container::Storage::Block(pos),

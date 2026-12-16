@@ -14,15 +14,15 @@ use soulshale_protocol::packets::play::clientbound::DamageEvent;
 use soulshale_world::entity::{EntityFlags, EntityId};
 
 use super::{Kind, MobContext, kinds};
-use crate::advancements::predicate::EntityView;
 use crate::advancements::trigger::{Event, TriggerKind};
 use crate::advancements::view;
-use crate::entities::Entities;
-use crate::level::Level;
-use crate::survival::damage::{DamageKind, DamageSource, tag};
+use crate::rules::Rule;
+use crate::state::Entities;
+use crate::state::Level;
+use crate::state::damage::{DamageKind, DamageSource, tag};
 use crate::survival::player::{self, Env};
-use crate::survival::rules::Rule;
 use crate::survival::{Effect, play_sound};
+use soulshale_gamedata::advancements::predicate::EntityView;
 
 mod names;
 
@@ -111,7 +111,7 @@ pub(crate) fn plugin_damage(
 /// check). The mob stops idling all the same (`noActionTime = 0`).
 fn within_cooldown(
     ents: &mut Entities,
-    types: &crate::survival::damage::DamageTypes,
+    types: &crate::state::damage::DamageTypes,
     target: EntityId,
     kind: DamageKind,
     amount: f32,
@@ -436,7 +436,8 @@ fn invulnerable_to(
             && !creative
         || types.is(kind, tag::IS_FIRE)
             && (e.kind().info().fire_immune
-                || m.effects.has(crate::effect::MobEffect::FIRE_RESISTANCE))
+                || m.effects
+                    .has(soulshale_item::effect::MobEffect::FIRE_RESISTANCE))
         || types.is(kind, tag::IS_FALL) && m.kind.fall_damage_immune(env.data)
 }
 
@@ -523,7 +524,10 @@ fn hurt_mob_inner(
     if m.is_dead_or_dying() {
         return false;
     }
-    if types.is(kind, tag::IS_FIRE) && m.effects.has(crate::effect::MobEffect::FIRE_RESISTANCE) {
+    if types.is(kind, tag::IS_FIRE)
+        && m.effects
+            .has(soulshale_item::effect::MobEffect::FIRE_RESISTANCE)
+    {
         return false;
     }
     let mob_kind = m.kind;
@@ -871,10 +875,10 @@ fn mob_protection(
 fn protection_with(
     data: Option<&soulshale_gamedata::GameData>,
     ents: &Entities,
-    types: &crate::survival::damage::DamageTypes,
+    types: &crate::state::damage::DamageTypes,
     target: EntityId,
     source: &DamageSource,
-    random: &mut dyn crate::enchant::FloatRandom,
+    random: &mut dyn soulshale_gamedata::enchant::FloatRandom,
 ) -> f32 {
     let Some(m) = ents.mob(target) else {
         return 0.0;
@@ -900,7 +904,7 @@ fn protection_with(
 fn mob_experience(
     data: Option<&soulshale_gamedata::GameData>,
     ents: &mut Entities,
-    types: &crate::survival::damage::DamageTypes,
+    types: &crate::state::damage::DamageTypes,
     killed: EntityId,
     killer: Option<EntityId>,
     amount: i32,
@@ -957,7 +961,7 @@ fn mob_experience(
 fn equipment_drop_chances(
     data: Option<&soulshale_gamedata::GameData>,
     ents: &mut Entities,
-    types: &crate::survival::damage::DamageTypes,
+    types: &crate::state::damage::DamageTypes,
     source: &DamageSource,
     chances: [f32; 8],
 ) -> [f32; 8] {
@@ -990,7 +994,8 @@ fn equipment_drop_chances(
     let tags: &dyn soulshale_gamedata::predicate::EntityTags = combat;
     // `Enchantment.damageContext` with the killer as the entity (as Vanilla passes it).
     let cx = super::attack::damage_context(data, ents, types, tags, killer, source);
-    let random: &mut dyn crate::enchant::FloatRandom = if ents.player(killer).is_some() {
+    let random: &mut dyn soulshale_gamedata::enchant::FloatRandom = if ents.player(killer).is_some()
+    {
         match ents.player_mut(killer) {
             Some(p) => &mut p.survival.random,
             None => return chances,
@@ -1106,7 +1111,7 @@ fn actually_hurt(
         if let Some(mut e) = ents.store.get_mut(target) {
             e.mark_data_dirty();
         }
-        let event = crate::level::game_event::events().entity_damage;
+        let event = crate::game_events::events().entity_damage;
         super::animal::entity_game_event(ents, env, target, event, Some(target));
     }
     // `DAMAGE_DEALT_RESISTED` and `DAMAGE_DEALT_ABSORBED` of the player that caused it.
@@ -1127,7 +1132,7 @@ fn actually_hurt(
 pub fn blame(
     data: Option<&soulshale_gamedata::GameData>,
     ents: &mut Entities,
-    types: &crate::survival::damage::DamageTypes,
+    types: &crate::state::damage::DamageTypes,
     target: EntityId,
     source: &DamageSource,
 ) -> Option<EntityId> {
@@ -1152,17 +1157,17 @@ pub fn blame(
 fn angers(
     data: Option<&soulshale_gamedata::GameData>,
     ents: &Entities,
-    types: &crate::survival::damage::DamageTypes,
+    types: &crate::state::damage::DamageTypes,
     target: EntityId,
     source: &DamageSource,
 ) -> bool {
-    if types.is(source.kind, crate::survival::damage::tag::NO_ANGER) {
+    if types.is(source.kind, crate::state::damage::tag::NO_ANGER) {
         return false;
     }
     let id = types.get(source.kind).id.as_str();
     !(id == "minecraft:wind_charge"
         && ents.store.get(target).is_some_and(|e| {
-            crate::effect::entity_in_tag(
+            crate::status::entity_in_tag(
                 data,
                 e.kind(),
                 soulshale_data::tags::entity_type::NO_ANGER_FROM_WIND_CHARGE,
@@ -1206,7 +1211,7 @@ pub fn mob_sound(ents: &mut Entities, env: &mut Env<'_>, id: EntityId, sound: &s
         return;
     }
     let source = m.sound_source();
-    let seed = crate::survival::sound_seed(env.seeds);
+    let seed = crate::output::sound_seed(env.seeds);
     play_sound(env.out, None, pos, sound, source, volume, pitch, seed);
 }
 

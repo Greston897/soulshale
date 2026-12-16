@@ -9,7 +9,7 @@ use soulshale_data::block::property::UNSTABLE;
 use soulshale_data::block::{BlockState, ids};
 
 use crate::item::ItemStack;
-use crate::level::Level;
+use crate::state::Level;
 
 /// The experience a block drops when it breaks (`DropExperienceBlock.xpRange` and the like).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -162,11 +162,7 @@ fn pop_experience(level: &mut Level, pos: BlockPos, amount: i32) {
         );
         // A player's break names the player (set around it), others no one.
         let cause = level.entities.orb_cause.unwrap_or_else(|| {
-            crate::plugin_state::more::orb_cause(
-                crate::hooks::codes::xp_orb_reason::BLOCK_BREAK,
-                0,
-                0,
-            )
+            crate::output::orb_cause(crate::hooks::codes::xp_orb_reason::BLOCK_BREAK, 0, 0)
         });
         level.award_experience_by(at, amount, cause);
     }
@@ -197,7 +193,7 @@ pub fn has_enchantment_tag(
 /// south, without `finalizeSpawn`.
 fn spawn_infestation(level: &mut Level, pos: BlockPos) {
     let kind = crate::mob::Kind::Silverfish;
-    let mob = crate::mob::MobData::new(kind, crate::seeds::new_entity_seed(&level.seeds));
+    let mob = crate::state::MobData::new(kind, crate::seeds::new_entity_seed(&level.seeds));
     let at = Vec3::new(
         f64::from(pos.x) + 0.5,
         f64::from(pos.y),

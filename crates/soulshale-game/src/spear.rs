@@ -25,16 +25,16 @@ use soulshale_protocol::packets::play::clientbound::{EntityEvent, SoundSource, S
 use soulshale_protocol::packets::play::serverbound::Hand;
 use soulshale_world::entity::EntityId;
 
-use crate::entities::Entities;
 use crate::item::{self, ItemStack};
-use crate::level::Level;
 use crate::mob::attack::{
     attack_strength_delay, combat_data, damage_context, extra_knockback, player_attribute,
     post_attack,
 };
 use crate::mob::{MobContext, combat};
-use crate::survival::damage::DamageSource;
-use crate::survival::player::Env;
+use crate::state::Entities;
+use crate::state::Level;
+use crate::state::damage::DamageSource;
+use crate::state::survival::player::Env;
 use crate::survival::{Effect, play_sound};
 
 /// A sound event of a component: a registered name or an inline one.
@@ -585,7 +585,7 @@ fn knockback_amount(
     };
     let combat = combat_data(env.data);
     let (enchants, tags): (
-        &crate::enchant::Enchantments,
+        &soulshale_gamedata::enchant::Enchantments,
         &dyn soulshale_gamedata::predicate::EntityTags,
     ) = (&combat.enchants, combat);
     let ecx = damage_context(env.data, ents, env.types, tags, target, source);
@@ -669,7 +669,7 @@ pub fn stab_attack(
     let source = weapon_source(ents, env, a.id, weapon);
     let combat = combat_data(env.data);
     let (enchants, tags): (
-        &crate::enchant::Enchantments,
+        &soulshale_gamedata::enchant::Enchantments,
         &dyn soulshale_gamedata::predicate::EntityTags,
     ) = (&combat.enchants, combat);
     let damage = {
@@ -685,7 +685,7 @@ pub fn stab_attack(
         cause_extra_knockback(ents, env, a, target, amount, old_movement, (damage, true));
     }
     let dismountable = ents.store.get(target).is_some_and(|e| {
-        !crate::effect::entity_in_tag(
+        !crate::status::entity_in_tag(
             env.data,
             e.kind(),
             soulshale_data::tags::entity_type::CANNOT_BE_DISMOUNTED_BY_ITEM_USAGE,
@@ -750,7 +750,7 @@ fn player_stab_attack(
     let source = weapon_source(ents, env, a.id, weapon);
     let combat = combat_data(env.data);
     let (enchants, tags): (
-        &crate::enchant::Enchantments,
+        &soulshale_gamedata::enchant::Enchantments,
         &dyn soulshale_gamedata::predicate::EntityTags,
     ) = (&combat.enchants, combat);
     let mut magic_boost = {
@@ -780,7 +780,7 @@ fn player_stab_attack(
         cause_extra_knockback(ents, env, a, target, amount, old_movement, (total, true));
     }
     let dismountable = ents.store.get(target).is_some_and(|e| {
-        !crate::effect::entity_in_tag(
+        !crate::status::entity_in_tag(
             env.data,
             e.kind(),
             soulshale_data::tags::entity_type::CANNOT_BE_DISMOUNTED_BY_ITEM_USAGE,
@@ -950,7 +950,7 @@ pub fn damage_entities(
             let count = i32::try_from(count).unwrap_or(i32::MAX);
             if let Some(p) = ents.player_mut(user) {
                 p.advancements
-                    .trigger(crate::advancements::trigger::Event::SpearMobs(count));
+                    .trigger(crate::state::advancements::trigger::Event::SpearMobs(count));
             }
         }
     }
@@ -967,7 +967,7 @@ pub fn make_sound(ents: &Entities, env: &mut Env<'_>, causer: EntityId, sound: O
     let (Some(sound), Some(pos)) = (sound, ents.store.get(causer).map(|e| e.pos())) else {
         return;
     };
-    let seed = crate::survival::sound_seed(env.seeds);
+    let seed = crate::output::sound_seed(env.seeds);
     let source = sound_source(ents, causer);
     play_sound(env.out, Some(causer), pos, sound, source, 1.0, 1.0, seed);
 }
@@ -977,7 +977,7 @@ fn make_hit_sound(ents: &Entities, env: &mut Env<'_>, causer: EntityId, sound: O
     let (Some(sound), Some(pos)) = (sound, ents.store.get(causer).map(|e| e.pos())) else {
         return;
     };
-    let seed = crate::survival::sound_seed(env.seeds);
+    let seed = crate::output::sound_seed(env.seeds);
     let source = sound_source(ents, causer);
     play_sound(env.out, None, pos, sound, source, 1.0, 1.0, seed);
 }
@@ -1082,7 +1082,7 @@ fn piercing_attack(
 /// [`crate::player::using::tick`]): every player charging with a spear damages what its
 /// reach touches.
 pub fn tick_players(level: &Level, ents: &mut Entities, env: &mut Env<'_>, cx: &mut MobContext) {
-    let users: Vec<(EntityId, crate::player::using::UsingItem)> = ents
+    let users: Vec<(EntityId, crate::state::player::using::UsingItem)> = ents
         .all_players()
         .filter_map(|(id, p)| p.survival.using_item.map(|u| (id, u)))
         .collect();
@@ -1140,12 +1140,12 @@ pub fn mob_use_tick(t: &mut crate::mob::Tick<'_, '_>, used: i32) {
 }
 
 /// `computeDamageUseDuration` of the mob's main hand kinetic weapon (0 without one).
-pub fn mob_use_duration(m: &crate::mob::MobData) -> i32 {
+pub fn mob_use_duration(m: &crate::state::MobData) -> i32 {
     kinetic_weapon(m.equipment.get(item::EquipmentSlot::MainHand))
         .map_or(0, |k| k.damage_use_duration())
 }
 
 /// Whether the mob holds a kinetic weapon in the main hand.
-pub fn mob_holds_kinetic(m: &crate::mob::MobData) -> bool {
+pub fn mob_holds_kinetic(m: &crate::state::MobData) -> bool {
     is_kinetic(m.equipment.get(item::EquipmentSlot::MainHand))
 }

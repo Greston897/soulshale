@@ -16,7 +16,7 @@ use soulshale_protocol::types::RawBytes;
 use soulshale_world::entity::EntityId;
 
 use super::encode::entity_data;
-use crate::entities::Entities;
+use crate::state::Entities;
 
 thread_local! {
     /// The start of each item while [`all_items`] encodes on this thread.

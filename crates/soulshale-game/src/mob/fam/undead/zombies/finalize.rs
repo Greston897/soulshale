@@ -5,7 +5,7 @@ use crate::item::EquipmentSlot;
 use crate::mob::equipment;
 use crate::mob::fam::{ExtraMob, GroupData, Relation, SpawnContext, SpawnReason};
 use crate::mob::{Kind, MobData, kinds};
-use crate::survival::rules::Difficulty;
+use crate::rules::Difficulty;
 use soulshale_base::Vec3;
 use soulshale_base::random::{LegacyRandom, RandomSource};
 use soulshale_data::item::ids as items;

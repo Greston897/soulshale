@@ -123,7 +123,7 @@ pub fn behavior_check(t: &mut Tick<'_, '_>, b: &mut Behavior) -> bool {
                 || t.mob_ref().fluids.in_water()
                 || t.mob_ref()
                     .effects
-                    .has(crate::effect::MobEffect::LEVITATION)
+                    .has(soulshale_item::effect::MobEffect::LEVITATION)
         }
         Behavior::BreezeSlide => {
             t.on_ground() && !t.mob_ref().fluids.in_water() && t.core().pose() == Pose::Standing
@@ -364,19 +364,20 @@ fn throw_to(t: &mut Tick<'_, '_>, target: Vec3) {
     };
     let id = t.id;
     // `ALLAY_DROP_ITEM_ON_BLOCK` for the liked player, at the block below the target.
-    let drop_kind = crate::advancements::trigger::TriggerKind::ALLAY_DROP_ITEM_ON_BLOCK;
+    let drop_kind = crate::state::advancements::trigger::TriggerKind::ALLAY_DROP_ITEM_ON_BLOCK;
     if let Some(player) = liked_player_near(t)
         && crate::advancements::view::listens(t.ents, player, drop_kind)
     {
         let below = crate::player::play::block_pos_of(target).offset(0, -1, 0);
         let state = t.block(below);
         if let Some(p) = t.ents.player_mut(player) {
-            p.advancements
-                .trigger(crate::advancements::trigger::Event::AllayDropItemOnBlock(
+            p.advancements.trigger(
+                crate::state::advancements::trigger::Event::AllayDropItemOnBlock(
                     below,
                     state,
                     stack.clone(),
-                ));
+                ),
+            );
         }
     }
     super::super::allay::throw_item(
@@ -471,8 +472,8 @@ fn charge_tick(t: &mut Tick<'_, '_>, velocity: Vec3, b: &mut Behavior, now: i64)
     let effects = &t.mob_ref().effects;
     let level = |e| effects.amplifier(e).map_or(0, |a| a + 1);
     let boost = 0.25
-        * (level(crate::effect::MobEffect::SPEED) - level(crate::effect::MobEffect::SLOWNESS))
-            as f32;
+        * (level(soulshale_item::effect::MobEffect::SPEED)
+            - level(soulshale_item::effect::MobEffect::SLOWNESS)) as f32;
     let speed = if let Behavior::Charge { speed, .. } = b {
         *speed
     } else {
@@ -744,7 +745,7 @@ fn optimal_jump(t: &mut Tick<'_, '_>, target: Vec3) -> Option<Vec3> {
             if let Some(a) = t
                 .mob_ref()
                 .effects
-                .amplifier(crate::effect::MobEffect::JUMP_BOOST)
+                .amplifier(soulshale_item::effect::MobEffect::JUMP_BOOST)
             {
                 // `getJumpBoostPower`: 0.1 per level.
                 let boost = v.normalize().y * 0.1 * (f64::from(a) + 1.0);

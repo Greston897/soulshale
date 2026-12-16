@@ -7,11 +7,11 @@ use super::{
     aabb_clip, add_stuck_arrow, can_hit_entity, fire_effects, fire_ticks, hit_sound, in_rain,
     inside_blocks, lerp_rotation, outside_owner_range, weapon_hit_values,
 };
-use crate::entities::Entities;
-use crate::level::Level;
-use crate::survival::damage::DamageSource;
-use crate::survival::play_sound;
-use crate::survival::player::Env;
+use crate::output::play_sound;
+use crate::state::Entities;
+use crate::state::Level;
+use crate::state::damage::DamageSource;
+use crate::state::survival::player::Env;
 use soulshale_base::random::{LegacyRandom, RandomSource};
 use soulshale_base::{Aabb, BlockPos, Vec3, math::ceil};
 use soulshale_data::block::BlockState;
@@ -441,7 +441,7 @@ fn arrow_hit_block(
         );
     }
     let pitch = 1.2 / (random.next_float() * 0.2 + 0.9);
-    let seed = crate::survival::sound_seed(env.seeds);
+    let seed = crate::output::sound_seed(env.seeds);
     play_sound(
         env.out,
         None,
@@ -530,7 +530,7 @@ fn after_step(
 /// arrow becomes a plain one.
 #[inline]
 fn lose_potion(env: &mut Env<'_>, a: &mut ArrowData, id: EntityId, network_id: i32) {
-    env.out.push(crate::survival::Effect::Tracking {
+    env.out.push(crate::output::Effect::Tracking {
         entity: id,
         with_self: false,
         packet: soulshale_protocol::SharedPacket::of(
@@ -750,7 +750,7 @@ fn hit_entity(
 /// The arrow's hit sound where it is.
 fn play_hit_sound(env: &mut Env<'_>, h: &mut ArrowHit<'_>) {
     let pitch = 1.2 / (h.random.next_float() * 0.2 + 0.9);
-    let seed = crate::survival::sound_seed(env.seeds);
+    let seed = crate::output::sound_seed(env.seeds);
     play_sound(
         env.out,
         None,
@@ -797,8 +797,8 @@ fn hit_living(
     // `doPostHurtEffects`: the potion of an arrow, the glowing of a spectral one.
     super::super::attack::post_attack(level, ents, env, cx, target, source, None);
     if h.kind == entity_ids::SPECTRAL_ARROW {
-        let glowing = crate::effect::EffectInstance::new(
-            crate::effect::MobEffect::GLOWING,
+        let glowing = soulshale_item::effect::EffectInstance::new(
+            soulshale_item::effect::MobEffect::GLOWING,
             h.a.spectral_duration,
             0,
         );
@@ -823,7 +823,7 @@ fn hit_living(
         && ents.player(target).is_some()
         && ents.player(owner).is_some()
     {
-        env.out.push(crate::survival::Effect::To {
+        env.out.push(crate::output::Effect::To {
             player: owner,
             packet: soulshale_protocol::SharedPacket::of(
                 &soulshale_protocol::packets::play::clientbound::GameEvent {

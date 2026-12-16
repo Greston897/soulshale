@@ -11,10 +11,10 @@ use super::Env;
 /// to get, which a plugin may change; cancelled, the client keeps its own. `reported`: the
 /// velocity the event shows instead of the current one (a player's attack: from before the hit).
 /// A player the hit killed gets it after its death's drops and statistics
-/// ([`Effect::DyingVelocity`](crate::survival::Effect::DyingVelocity)), as on Paper.
+/// ([`Effect::DyingVelocity`](crate::output::Effect::DyingVelocity)), as on Paper.
 pub(super) fn hurt_marked(
     entity: &mut EntityMut<'_>,
-    player: &mut crate::player::PlayerData,
+    player: &mut crate::state::PlayerData,
     env: &mut Env<'_>,
     reported: Option<soulshale_base::Vec3>,
 ) {
@@ -26,7 +26,7 @@ pub(super) fn hurt_marked(
     if player.survival.is_dead_or_dying() {
         let player = entity.as_ref().id();
         env.out
-            .push(crate::survival::Effect::DyingVelocity { player, velocity });
+            .push(crate::output::Effect::DyingVelocity { player, velocity });
         return;
     }
     if !wants(env.hooks, action::PLAYER_VELOCITY) {
@@ -45,7 +45,7 @@ pub(super) fn hurt_marked(
 /// [`hurt_marked`] of a player that died of the hit, after its death: the event's answer goes
 /// to the motion the tracker sends.
 pub fn dying_velocity(
-    entities: &mut crate::entities::Entities,
+    entities: &mut crate::state::Entities,
     player: soulshale_world::entity::EntityId,
     velocity: soulshale_base::Vec3,
 ) {

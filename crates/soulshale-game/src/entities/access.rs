@@ -8,9 +8,9 @@ use soulshale_world::entity::{Dense, EntityId, EntityStore, NewEntity};
 use super::{Entities, KindData, KnotData, PrimedTntData, is_mob_kind};
 use crate::experience_orb::ExperienceOrbData;
 use crate::item_entity::ItemData;
-use crate::mob::MobData;
 use crate::mob::boss::special::SpecialData;
-use crate::player::PlayerData;
+use crate::state::MobData;
+use crate::state::PlayerData;
 
 /// [`Entities::split_kinds`] with the world's indexes besides.
 #[derive(Debug)]
@@ -29,12 +29,7 @@ pub struct SplitWorld<'a> {
     pub raids: &'a mut crate::raid::Raids,
 }
 
-/// Who rides what (`Entity.vehicle`, `Entity.passengers`).
-#[derive(Debug, Default)]
-pub struct Riding {
-    pub(super) vehicle: FxHashMap<EntityId, EntityId>,
-    passengers: FxHashMap<EntityId, Vec<EntityId>>,
-}
+pub use crate::state::entities::access::Riding;
 
 impl Riding {
     /// The vehicle `id` rides.

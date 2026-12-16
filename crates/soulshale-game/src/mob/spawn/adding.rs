@@ -5,8 +5,8 @@ use super::super::kinds::{self, FarmClimate, Kind};
 use super::super::nearby::NearbyPlayers;
 use super::super::{Environment, MobData};
 use super::SpawnTable;
-use crate::level::Level;
-use crate::survival::rules::Difficulty;
+use crate::rules::Difficulty;
+use crate::state::Level;
 use soulshale_base::random::LegacyRandom;
 use soulshale_base::{BlockPos, ChunkPos, Vec3};
 use soulshale_world::entity::{EntityId, Rotation};
@@ -103,7 +103,7 @@ pub fn finalize_in_group(
 }
 
 /// Adds a finished mob and the mobs spawned with it (`addFreshEntityWithPassengers`) for
-/// `reason`. A plugin may cancel the spawn ([`Entities::spawned`](crate::entities::Entities::spawned)):
+/// `reason`. A plugin may cancel the spawn ([`Entities::spawned`](crate::state::Entities::spawned)):
 /// the returned mob is then gone and nothing spawns with it.
 pub fn add_mob_with(
     level: &mut Level,

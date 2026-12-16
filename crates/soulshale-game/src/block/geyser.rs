@@ -117,8 +117,8 @@ fn nausea_tick(level: &mut Level, pos: BlockPos) {
             continue;
         };
         if can_be_reached(level, source, eye) {
-            let effect = crate::effect::EffectInstance::with_flags(
-                crate::effect::MobEffect::NAUSEA,
+            let effect = soulshale_item::effect::EffectInstance::with_flags(
+                soulshale_item::effect::MobEffect::NAUSEA,
                 80,
                 0,
                 true,

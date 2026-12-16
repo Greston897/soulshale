@@ -29,17 +29,17 @@ use soulshale_protocol::text::Component;
 use soulshale_world::entity::EntityId;
 
 use crate::boss_bar::BossBar;
-use crate::effect::MobEffect;
-use crate::entities::Entities;
 use crate::item::EquipmentSlot;
-use crate::level::Level;
 use crate::mob::fam::SpawnReason;
 use crate::mob::fam::illager::{self, raider};
 use crate::mob::spawn::{self, SpawnTable};
 use crate::mob::{Environment, Kind, MobData, constructor_y_rot};
+use crate::output::Effect;
 use crate::raid::snapshot::RaidSnapshot;
-use crate::survival::Effect;
-use crate::survival::rules::Difficulty;
+use crate::rules::Difficulty;
+use crate::state::Entities;
+use crate::state::Level;
+use soulshale_item::effect::MobEffect;
 
 /// `Raid.VALID_RAID_RADIUS_SQR`.
 pub const VALID_RAID_RADIUS_SQR: i32 = 9216;
@@ -54,15 +54,7 @@ const MAX_CELEBRATION_TICKS: i32 = 600;
 /// `Raid.HERO_OF_THE_VILLAGE_DURATION`.
 const HERO_DURATION: i32 = 48000;
 
-/// `Raid.RaidStatus`.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum RaidStatus {
-    #[default]
-    Ongoing,
-    Victory,
-    Loss,
-    Stopped,
-}
+pub use crate::state::raid::{Member, OmenView, PlayerOmen, Raid, RaidStatus, Raids};
 
 impl RaidStatus {
     fn name(self) -> &'static str {
@@ -92,47 +84,6 @@ const RAIDER_TYPES: [(Kind, [i32; 8]); 5] = [
     (Kind::Witch, [0, 0, 0, 0, 3, 0, 0, 1]),
     (Kind::Ravager, [0, 0, 0, 1, 0, 1, 0, 2]),
 ];
-
-/// A raider of a raid: the live entity and its UUID (`addWaveMob` replaces a copy with the same
-/// UUID).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Member {
-    pub id: EntityId,
-    pub uuid: u128,
-}
-
-/// `Raid`.
-#[derive(Clone, Debug)]
-pub struct Raid {
-    pub center: BlockPos,
-    pub started: bool,
-    pub active: bool,
-    pub ticks_active: i64,
-    pub raid_omen_level: i32,
-    /// `groupsSpawned`.
-    pub groups_spawned: i32,
-    /// `raidCooldownTicks`.
-    pub raid_cooldown_ticks: i32,
-    pub post_raid_ticks: i32,
-    pub total_health: f32,
-    /// `numGroups`.
-    pub num_groups: i32,
-    pub status: RaidStatus,
-    pub celebration_ticks: i32,
-    /// `heroesOfTheVillage`.
-    pub heroes: Vec<u128>,
-    /// `waveSpawnPos`.
-    pub wave_spawn_pos: Option<BlockPos>,
-    /// `groupRaiderMap`: wave → raiders.
-    pub groups: Vec<(i32, Vec<Member>)>,
-    /// `groupToLeaderMap`: wave → leader.
-    pub leaders: Vec<(i32, EntityId)>,
-    /// Raiders alive (`getTotalRaidersAlive`), kept in step with [`Raid::groups`].
-    pub raiders_alive: i32,
-    /// `raidEvent`.
-    pub bar: BossBar,
-    random: LegacyRandom,
-}
 
 impl Default for Raid {
     fn default() -> Self {
@@ -502,7 +453,7 @@ impl Raid {
             let z3 = p.z + 13.0 / dist * (raid.z - p.z);
             if dist <= 64.0 || self.bar.players().contains(&id) {
                 let packet = SharedPacket::of(&Sound::at(
-                    crate::survival::sound_event("minecraft:event.raid.horn"),
+                    crate::output::sound_event("minecraft:event.raid.horn"),
                     SoundSource::Neutral,
                     x3,
                     p.y,
@@ -575,19 +526,6 @@ impl std::fmt::Debug for RaidTick<'_> {
             .field("difficulty", &self.difficulty)
             .finish_non_exhaustive()
     }
-}
-
-/// `Raids`: the raids of a dimension by id.
-#[derive(Clone, Debug)]
-pub struct Raids {
-    /// `(id, raid)` in `raidMap` order.
-    pub raids: Vec<(i32, Raid)>,
-    /// `nextId`.
-    pub next_id: i32,
-    /// `tick`.
-    pub tick: i32,
-    /// Changed since the last save (`setDirty`).
-    pub dirty: bool,
 }
 
 impl Default for Raids {
@@ -1299,31 +1237,6 @@ pub fn rejoin_loaded(ents: &mut Entities, id: EntityId) {
     ents.raids = raids;
 }
 
-// --- Omens -------------------------------------------------------------------------------
-
-/// What the omen effects of a player know of the village and raids at its position, set by
-/// the world before the player ticks (the effects tick without the level).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct OmenView {
-    /// `level.isVillage(player.blockPosition())`.
-    pub in_village: bool,
-    /// A raid at the position already has the maximum raid omen level.
-    pub raid_full: bool,
-}
-
-/// The raid omen state of a player (`ServerPlayer.raidOmenPosition`) and the raid it starts.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct PlayerOmen {
-    /// `raidOmenPosition` (stored as `raid_omen_position`).
-    pub position: Option<BlockPos>,
-    /// This tick's view of the village (see [`OmenView`]).
-    pub view: OmenView,
-    /// A Raid Omen ran out at this position: the world starts or extends the raid.
-    pub start_raid: Option<BlockPos>,
-    /// The Raid Omen amplifier the raid absorbs (the effect is gone by then).
-    pub start_amplifier: i32,
-}
-
 /// `ServerLevel.getRaids().createOrExtendRaid` for the players whose Raid Omen ran out this
 /// tick (`RaidOmenMobEffect.applyEffectTick`), after their effects ticked.
 pub fn start_pending_raids(
@@ -1358,7 +1271,7 @@ pub fn start_pending_raids(
         {
             p.stats.award(crate::stats::custom::RAID_TRIGGER, 1);
             p.advancements
-                .trigger_player(crate::advancements::trigger::TriggerKind::VOLUNTARY_EXILE);
+                .trigger_player(crate::state::advancements::trigger::TriggerKind::VOLUNTARY_EXILE);
         }
     }
 }

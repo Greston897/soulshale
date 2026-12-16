@@ -52,7 +52,7 @@ mod tests {
     use super::*;
     use crate::mob::fam::SpawnReason;
     use crate::mob::spawn::BiomeSpawns;
-    use crate::survival::rules::Difficulty;
+    use crate::rules::Difficulty;
     use serde_json::Value;
 
     fn vanilla_pack() -> PathBuf {

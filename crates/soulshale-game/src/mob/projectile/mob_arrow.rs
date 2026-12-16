@@ -1,7 +1,9 @@
 //! Moved out of the parent module to keep it within the file size limit.
 /// The arrow a skeleton type shoots (`AbstractSkeleton.getArrow`): `Arrow.addEffect` puts the
 /// effect of strays, bogged and parched into a plain arrow's potion.
-pub(crate) fn mob_arrow(effect: Option<crate::effect::EffectInstance>) -> crate::item::ItemStack {
+pub(crate) fn mob_arrow(
+    effect: Option<soulshale_item::effect::EffectInstance>,
+) -> crate::item::ItemStack {
     use crate::effect::potion::PotionContents;
     let mut item = crate::item::ItemStack::new(
         soulshale_data::registry::ITEM

@@ -14,13 +14,13 @@ use soulshale_world::entity::{Dimensions, EntityId};
 
 use super::{Goal, State, goal, sound, state, state_mut};
 use crate::item::{EquipmentSlot, ItemStack};
-use crate::level::Level;
 use crate::mob::common::CommonGoal;
 use crate::mob::fam::{Hurt, SpawnContext};
 use crate::mob::goals::{self, flag};
 use crate::mob::nav::{self, MoveKind, NavKind, Operation};
 use crate::mob::{Kind, MobData, Tick, kinds};
 use crate::player::encode::DataWriter;
+use crate::state::Level;
 mod touch;
 pub use touch::player_touch;
 
@@ -32,53 +32,7 @@ pub use paper::*;
 pub use soulshale_gamedata::archetypes::{ArchetypeItems, Archetypes};
 pub use sulfur::*;
 
-/// The state of a cube mob.
-#[derive(Clone, Debug)]
-pub struct CubeState {
-    /// `ID_SIZE` (1–127).
-    pub size: i32,
-    /// Slime.setSize assigns the experience reward, even for size one.
-    size_initialized: bool,
-    pub was_on_ground: bool,
-    /// `CubeMobMoveControl`: the wanted yaw, whether it attacks and the jump delay.
-    pub move_yaw: f32,
-    pub aggressive: bool,
-    pub jump_delay: i32,
-    /// `SulfurCube`: from a bucket, the pickup timer, the push sound cooldown and the fuse.
-    pub from_bucket: bool,
-    pub pickup_timer: i32,
-    pub fuse: i32,
-    /// `MAX_FUSE`: the fuse it was primed with (client data).
-    pub max_fuse: i32,
-    pub push_sound_cooldown: i32,
-    /// `permanentlyInvulnerable`: set when primed.
-    pub invulnerable: bool,
-    /// `lastEquipmentItems[BODY]`: the body item the last equipment check saw.
-    pub last_body: ItemStack,
-    /// What the archetypes of the swallowed block give it.
-    pub traits: Traits,
-    /// `SulfurCube`: whether it was a baby at its last `aiStep` (not saved), to see the age
-    /// boundary.
-    pub was_baby: bool,
-}
-
-/// The effects of the archetypes of a sulfur cube's swallowed block (`floatsInLiquids`,
-/// `explosionData`, `contactDamages`, `knockbackModifier`, `soundSettings` and the
-/// bounciness attribute).
-#[derive(Clone, Debug, PartialEq)]
-pub struct Traits {
-    pub floats: bool,
-    /// Power, causes fire, fuse.
-    pub explosion: Option<(u8, bool, i32)>,
-    /// The archetypes whose contact damage it deals, in registry order (indices into the
-    /// game data's [`Archetypes`]).
-    pub contact: Vec<usize>,
-    /// Horizontal and vertical power of a hit.
-    pub knockback: (f32, f32),
-    /// The archetype whose sound settings it uses; `None` for the default ones.
-    pub sounds: Option<usize>,
-    pub bounciness: f64,
-}
+pub use crate::state::mob::fam::undead::cubes::{CubeState, Traits};
 
 impl Default for Traits {
     fn default() -> Self {
@@ -906,7 +860,7 @@ fn wanders(t: &Tick<'_, '_>) -> bool {
 /// Paper's slime pathfinder events (`SLIME_PATHFIND`): whether plugins let the cube do
 /// `action` (towards `other`).
 fn cube_allowed(t: &Tick<'_, '_>, action: u32, other: Option<EntityId>) -> bool {
-    let ents: &crate::entities::Entities = t.ents;
+    let ents: &crate::state::Entities = t.ents;
     crate::gameplay_actions::allowed_split(t.level, ents, action, t.id, |a| a.other_of(ents, other))
 }
 
@@ -928,7 +882,7 @@ pub fn goal_can_use(t: &mut Tick<'_, '_>, g: &mut Goal) -> bool {
                 && (t.on_ground()
                     || m.fluids.in_water()
                     || m.fluids.in_lava()
-                    || m.effects.has(crate::effect::MobEffect::LEVITATION))
+                    || m.effects.has(soulshale_item::effect::MobEffect::LEVITATION))
         }
         Goal::CubeKeepOnJumping => {
             wanders(t)
@@ -1056,7 +1010,7 @@ pub fn goal_tick(t: &mut Tick<'_, '_>, g: &mut Goal) {
                 *chosen = r.next_int_bounded(360) as f32;
                 // Paper's `SlimeChangeDirectionEvent`: a cancelled one leaves the cube's
                 // direction for this tick (the new one applies from the next).
-                let ents: &crate::entities::Entities = t.ents;
+                let ents: &crate::state::Entities = t.ents;
                 let degrees = f64::from(*chosen);
                 if let Some(f) = crate::gameplay_actions::fire_split(
                     t.level,

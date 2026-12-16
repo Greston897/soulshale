@@ -8,7 +8,7 @@ use soulshale_world::entity::EntityId;
 
 use crate::block::hook_events;
 use crate::item::ItemStack;
-use crate::level::Level;
+use crate::state::Level;
 
 /// `BLOCK_FAILED_DISPENSE` (Paper's `BlockFailedDispenseEvent`): the dispenser is empty.
 pub(super) fn failed(level: &Level, pos: BlockPos, state: BlockState) {

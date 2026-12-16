@@ -9,8 +9,8 @@ use soulshale_data::block::{BlockId, BlockState, ids};
 use soulshale_worldgen::feature::kinds::end::EndSpike;
 
 use super::crystal::{Crystal, spawn_crystal};
-use crate::level::Level;
-use crate::survival::player::Env;
+use crate::state::Level;
+use crate::state::survival::player::Env;
 
 /// The horizontal directions in Vanilla's order (`Direction.Plane.HORIZONTAL`).
 pub const HORIZONTAL: [Direction; 4] = [

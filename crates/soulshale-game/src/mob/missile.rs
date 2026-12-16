@@ -16,45 +16,12 @@ use soulshale_world::entity::{EntityId, EntityRef, NetworkIds, NewEntity, Rotati
 
 use super::fam::Family;
 use super::{MobContext, Tick};
-use crate::entities::Entities;
 use crate::item::ItemStack;
-use crate::level::Level;
-use crate::survival::player::Env;
+use crate::state::Entities;
+use crate::state::Level;
+use crate::state::survival::player::Env;
 
-/// The projectile kinds of the store.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum MissileKind {
-    /// `SmallFireball` (blazes).
-    SmallFireball,
-    /// `LargeFireball` (ghasts).
-    Fireball,
-    ShulkerBullet,
-    EvokerFangs,
-    /// `ThrownSplashPotion` (witches).
-    SplashPotion,
-    /// `ThrownLingeringPotion`.
-    LingeringPotion,
-    LlamaSpit,
-    Snowball,
-    /// `IceBall` (players, frostbites).
-    IceBall,
-    /// `ThrownEnderpearl` (players).
-    EnderPearl,
-    /// `ThrownEgg`.
-    Egg,
-    /// `ThrownExperienceBottle`.
-    ExperienceBottle,
-    /// `EyeOfEnder` (no `Projectile`, but it flies like one).
-    EyeOfEnder,
-    /// `FireworkRocketEntity`.
-    FireworkRocket,
-    /// `FishingHook`.
-    FishingBobber,
-    /// `ThrownTrident` (drowned).
-    Trident,
-    WindCharge,
-    BreezeWindCharge,
-}
+pub use crate::state::mob::missile::{MissileData, MissileKind};
 
 impl MissileKind {
     /// Whether its tick moves before `Projectile.tick` (`ThrowableProjectile`,
@@ -168,63 +135,6 @@ impl MissileKind {
 /// entities ([`crate::effect::thrown`]), not missiles.
 pub fn is_missile_kind(t: EntityTypeId) -> bool {
     MissileKind::of(t).is_some() && !crate::effect::thrown::is_thrown_potion(t)
-}
-
-/// The data of a projectile. The fields beyond the common ones are used as each kind needs
-/// them; the owning family documents its use.
-#[derive(Clone, Debug)]
-pub struct MissileData {
-    pub kind: MissileKind,
-    /// The entity that shot it (`Projectile.owner`), when loaded; looked up again by
-    /// `owner_uuid` every tick ([`resolve_owner`]).
-    pub owner: Option<EntityId>,
-    /// The owner's UUID (`EntityReference`; kept when the owner is not loaded).
-    pub owner_uuid: Option<u128>,
-    /// `leftOwner`.
-    pub left_owner: bool,
-    /// Ticks lived (`tickCount` / `life`).
-    pub life: i32,
-    /// Fluid contact after the last throwable move. A fresh throw starts in air.
-    pub touching_water: bool,
-    pub fluid_tracked: bool,
-    /// The item it shows or carries (snowball, potion, trident, fireball item).
-    pub item: ItemStack,
-    /// `AbstractHurtingProjectile.accelerationPower`.
-    pub acceleration: f64,
-    /// Explosion power of large fireballs (`ExplosionPower`).
-    pub explosion_power: i32,
-    /// The target of a shulker bullet or the attack target of fangs.
-    pub target: Option<EntityId>,
-    pub target_uuid: Option<u128>,
-    /// Kind specific integers (bullet flight steps and direction, fang warmup, trident
-    /// loyalty and return state).
-    pub ints: [i32; 4],
-    /// A kind specific vector (bullet target deltas).
-    pub vec: Vec3,
-    /// `inGround` of tridents.
-    pub in_ground: bool,
-    /// Removed during its tick; the world despawns it afterwards.
-    pub removed: bool,
-    /// `hasBeenShot`: the `PROJECTILE_SHOOT` game event was posted.
-    pub has_been_shot: bool,
-    /// The state of its own random ([`soulshale_base::random::LegacyRandom::state`]) for the
-    /// kinds that draw from it (ender pearls, shulker bullets); the shooter seeds it with
-    /// [`new_projectile_random`].
-    pub random_state: i64,
-    /// `AbstractArrow.pickup` of tridents: 0 disallowed, 1 allowed, 2 creative only.
-    pub pickup: u8,
-    /// The state of a fishing bobber.
-    pub bobber: Option<Box<crate::fishing::Bobber>>,
-    /// `Projectile.lastDeflectedBy`.
-    pub last_deflected: Option<EntityId>,
-    /// `AbstractArrow.shakeTime` of tridents: no pickup while above 0.
-    pub shake: u8,
-    /// `AbstractArrow.soundEvent` of tridents is `entity.arrow.hit` (after the first landing).
-    pub arrow_hit_sound: bool,
-    /// `ThrownTrident.ID_FOIL`: `hasFoil()` of the thrown item (never set again after a load).
-    pub foil: bool,
-    /// `AbstractArrow.baseDamage` of tridents (`damage`; the hit itself deals 8).
-    pub base_damage: f64,
 }
 
 impl MissileData {
@@ -561,7 +471,7 @@ pub fn deflects(
         return false;
     }
     ents.store.get(target).is_some_and(|e| {
-        crate::effect::entity_in_tag(
+        crate::status::entity_in_tag(
             data,
             e.kind(),
             soulshale_data::tags::entity_type::DEFLECTS_PROJECTILES,
@@ -705,7 +615,7 @@ pub fn hit_block_at_speed(
 /// for an entity hit (`block` = `None`), at the centre of the hit block with its state for a
 /// block hit. `owner` is the projectile's owner, which listeners still know once it is gone.
 pub fn land_event(
-    out: &mut Vec<crate::survival::Effect>,
+    out: &mut Vec<crate::output::Effect>,
     level: &Level,
     projectile: EntityId,
     owner: Option<EntityId>,
@@ -725,7 +635,7 @@ pub fn land_event(
         None => (at, GameEventContext::of(Some(projectile))),
     };
     let context = GameEventContext { owner, ..context };
-    out.push(crate::survival::Effect::GameEvent {
+    out.push(crate::output::Effect::GameEvent {
         event: events().projectile_land,
         pos,
         context,
@@ -750,10 +660,10 @@ pub fn shoot_after_move(t: &mut MissileTick<'_, '_>) {
 
 /// `Projectile.tick`'s first `PROJECTILE_SHOOT` (`hasBeenShot`), from the projectile with its
 /// owner as the source.
-pub fn shoot_event(out: &mut Vec<crate::survival::Effect>, pos: Vec3, owner: Option<EntityId>) {
-    crate::survival::game_event(
+pub fn shoot_event(out: &mut Vec<crate::output::Effect>, pos: Vec3, owner: Option<EntityId>) {
+    crate::output::game_event(
         out,
-        crate::level::game_event::events().projectile_shoot,
+        crate::game_events::events().projectile_shoot,
         pos,
         owner,
     );

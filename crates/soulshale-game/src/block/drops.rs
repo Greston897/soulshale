@@ -8,9 +8,9 @@ use soulshale_world::entity::EntityId;
 
 use crate::item::ItemStack;
 use crate::item_entity::ItemData;
-use crate::level::Level;
 use crate::loot::BlockLootContext;
 use crate::loot::RollLoot as _;
+use crate::state::Level;
 
 /// `Block.dropResources(state, level, pos, blockEntity, breaker, tool)` without a tool: the
 /// block's loot at `pos`, if the `doTileDrops` game rule allows. Player breaks evaluate the
@@ -208,11 +208,7 @@ pub fn break_naturally(
     let destroyed = level.set_block(pos, fluid.block_state(), crate::level::update::ALL);
     if destroyed {
         let context = crate::level::game_event::GameEventContext::with_state(breaker, state);
-        level.game_event_block(
-            crate::level::game_event::events().block_destroy,
-            pos,
-            context,
-        );
+        level.game_event_block(crate::game_events::events().block_destroy, pos, context);
     }
     destroyed
 }

@@ -46,9 +46,7 @@ pub struct Body {
     pub fall_flying: bool,
 }
 
-/// The connection must be closed with this reason.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Kick(pub Box<Component>);
+pub use crate::state::player::movement::{Kick, Movement};
 
 impl Kick {
     /// Vanilla's `multiplayer.disconnect.invalid_player_movement`.
@@ -154,60 +152,6 @@ pub type SolidsFn<'a> = dyn Fn(&Aabb, &mut Vec<Aabb>) + Sync + 'a;
 
 /// Sends the block at a position to the client, see [`MoveContext::resend_block`].
 pub type ResendBlockFn<'a> = dyn Fn(BlockPos, &dyn PacketSink) + Sync + 'a;
-
-/// Per-connection movement state.
-#[derive(Clone, Debug)]
-pub struct Movement {
-    first_good: Vec3,
-    last_good: Vec3,
-    received_move_packets: i32,
-    known_move_packets: i32,
-    received_position_this_tick: bool,
-    tick_count: i32,
-    /// `lastSupportedBlocksSend`: the tick the blocks below the player were last sent again.
-    last_supported_blocks_send: i32,
-    awaiting_teleport: i32,
-    awaiting_position: Option<Vec3>,
-    awaiting_teleport_time: i32,
-    /// `ServerPlayer.isChangingDimension`: set by a teleport into another dimension, cleared
-    /// when the client accepts a teleport (`hasChangedDimension`).
-    changing_dimension: bool,
-    client_loaded_timeout: i32,
-    waiting_for_respawn: bool,
-    /// The client loaded its world (`false`) or the wait for it ended (`true`) since the
-    /// plugins heard of it last (Paper's `PlayerClientLoadedWorldEvent`).
-    loaded_event: Option<bool>,
-    /// Moves accepted since the caller took them last (for fall damage and exhaustion).
-    pub moves: Vec<crate::survival::player::MoveRecord>,
-    /// The player rides a vehicle (`isPassenger`): moves only turn it, the vehicle places it.
-    pub passenger: bool,
-    /// `lastKnownClientMovement`: the last move of this client tick, zero after a client tick
-    /// without one (`getKnownMovement`).
-    pub known_movement: Vec3,
-    received_movement_this_tick: bool,
-    /// `ServerChunkCache.move(player)` is due: the server took a move of the client (or a
-    /// vehicle move, or a spectator's camera moved it). The player's chunk tickets follow it
-    /// then, and every entity is checked against it again (`TrackedEntity.updatePlayer`);
-    /// the world clears it after its entity tracking.
-    pub chunk_move: bool,
-    /// `movementThisTick`: the moves `Entity.move` made since the player's last tick, for
-    /// the blocks on their way (`applyEffectsFromBlocks`).
-    pub path: Vec<crate::survival::inside::Movement>,
-    /// `stuckSpeedMultiplier`: a cobweb, sweet berry bush or powder snow the player's tick
-    /// found it in slows the next `Entity.move`, of a move packet or of the server's own
-    /// travel ([`Self::take_stuck`]).
-    pub stuck: Vec3,
-    /// The tick of the last "moved wrongly" warning and the warnings held back since: the
-    /// log shows one per second and player, with a count of the rest.
-    wrongly_logged: Option<i32>,
-    wrongly_held: u32,
-    /// Move packets the client may still send in real time (`movement.too-fast-lag-compensation`):
-    /// one per 50 ms since `lag_clock`, at most [`LAG_BURST_PACKETS`].
-    lag_allowance: u32,
-    lag_clock: Option<Instant>,
-    /// The floating state for the kick for floating too long.
-    pub floating: super::floating::Floating,
-}
 
 /// The most move packets of one batch the lag compensation counts, and its burst allowance.
 const LAG_BURST_PACKETS: u32 = 20;
@@ -1396,7 +1340,7 @@ pub fn teleport_event(
 ///
 /// [`relative`]: soulshale_protocol::packets::play::clientbound::relative
 pub fn teleport_within_world(
-    ents: &mut crate::entities::Entities,
+    ents: &mut crate::state::Entities,
     id: soulshale_world::entity::EntityId,
     pos: Vec3,
     y_rot: f32,

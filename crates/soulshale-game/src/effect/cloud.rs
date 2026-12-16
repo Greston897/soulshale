@@ -20,40 +20,13 @@ use soulshale_world::entity::{Dimensions, EntityId, NetworkIds, NewEntity};
 use super::living::{add_to_entity_by, with_host_from};
 use super::potion::{self, PotionContents};
 use super::{EffectInstance, HurtKind, active};
-use crate::entities::Entities;
 use crate::item::ItemStack;
-use crate::level::Level;
 use crate::mob::{MobContext, WorldAction};
-use crate::survival::player::Env;
+use crate::state::Entities;
+use crate::state::Level;
+use crate::state::survival::player::Env;
 
-/// The kind data of an `area_effect_cloud` entity.
-#[derive(Clone, Debug, PartialEq)]
-pub struct CloudData {
-    /// `DATA_RADIUS`.
-    pub radius: f32,
-    pub radius_on_use: f32,
-    pub radius_per_tick: f32,
-    /// Ticks after the wait time it lasts, `-1` forever.
-    pub duration: i32,
-    pub duration_on_use: i32,
-    pub wait_time: i32,
-    pub reapplication_delay: i32,
-    /// `tickCount` (`Age`).
-    pub age: i32,
-    /// `DATA_WAITING`.
-    pub waiting: bool,
-    pub owner: Option<EntityId>,
-    /// The owner's UUID (`Owner`), kept for saving.
-    pub owner_uuid: Option<u128>,
-    pub contents: PotionContents,
-    pub duration_scale: f32,
-    /// `customParticle` is the dragon's breath (the only custom particle the server sets).
-    pub dragon_breath: bool,
-    /// `victims`: entities and the tick they may be affected again.
-    pub victims: Vec<(EntityId, i32)>,
-    /// The custom name (`CustomName`, from the potion's `custom_name`), encoded.
-    pub custom_name: Option<Box<[u8]>>,
-}
+pub use crate::state::effect::cloud::CloudData;
 
 impl Default for CloudData {
     fn default() -> CloudData {
@@ -297,10 +270,10 @@ fn affect_entities_around(
             continue;
         }
         if hurts && ents.mob(id).is_some_and(|m| m.kind.sensitive_to_water()) {
-            let source = crate::survival::damage::DamageSource {
+            let source = crate::state::damage::DamageSource {
                 cause: owner,
                 direct: projectile,
-                ..crate::survival::damage::DamageSource::of(env.types.indirect_magic)
+                ..crate::state::damage::DamageSource::of(env.types.indirect_magic)
             };
             crate::mob::combat::hurt(level, ents, env, cx, id, source, 1.0);
         }
@@ -327,7 +300,7 @@ fn affect_entities_around(
             None
         };
         if let Some((source, d)) = extinguished {
-            crate::survival::play_sound(
+            crate::output::play_sound(
                 env.out,
                 None,
                 pos,
@@ -335,7 +308,7 @@ fn affect_entities_around(
                 source,
                 0.7,
                 1.6 + d * 0.4,
-                crate::survival::sound_seed(env.seeds),
+                crate::output::sound_seed(env.seeds),
             );
         }
     }
@@ -502,7 +475,7 @@ fn is_affected_by_potions(ents: &Entities, id: EntityId) -> bool {
 pub fn spawn_lingering(
     seeds: &crate::seeds::Seeds,
     ents: &mut Entities,
-    level: Option<&crate::level::Level>,
+    level: Option<&crate::state::Level>,
     network_ids: &NetworkIds,
     pos: Vec3,
     owner: Option<EntityId>,
@@ -566,7 +539,7 @@ pub fn owner(ents: &mut Entities, id: EntityId) -> Option<EntityId> {
 pub fn spawn_cloud(
     seeds: &crate::seeds::Seeds,
     ents: &mut Entities,
-    level: Option<&crate::level::Level>,
+    level: Option<&crate::state::Level>,
     network_ids: &NetworkIds,
     pos: Vec3,
     data: CloudData,

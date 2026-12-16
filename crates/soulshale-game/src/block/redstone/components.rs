@@ -640,7 +640,7 @@ pub fn fence_gate_explosion_hit(level: &mut Level, state: BlockState, pos: Block
     let sound = BlockSet::of(state.block()).fence_gate_sound(!open);
     let pitch = door_pitch(level);
     level.play_block_sound(None, pos, sound, SOUND_BLOCKS, 1.0, pitch);
-    let events = crate::level::game_event::events();
+    let events = crate::game_events::events();
     let event = if open {
         events.block_close
     } else {

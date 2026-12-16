@@ -97,7 +97,7 @@ fn water_splash_effect(t: &mut Tick<'_, '_>) {
     };
     kinds::play_sound(t, sound, speed, pitch);
     let pos = t.pos();
-    post_game_event(t, crate::level::game_event::events().splash, pos, None);
+    post_game_event(t, crate::game_events::events().splash, pos, None);
 }
 
 /// `Monster` (and hoglins) with the hostile swim and splash sounds.
@@ -126,7 +126,7 @@ pub struct Current {
 
 /// `FluidState.getHeight`: full under the same fluid, else its own height.
 pub(crate) fn fluid_height(
-    level: &crate::level::Level,
+    level: &crate::state::Level,
     facts: &crate::survival::blocks::BlockFacts,
     pos: BlockPos,
     fluid: soulshale_data::fluid::FluidState,
@@ -143,7 +143,7 @@ pub(crate) fn fluid_height(
 /// [`crate::survival::blocks::fluid_contact`], and per fluid the flow of every block the box touches (scaled by the
 /// height while it is below 0.4).
 pub fn fluid_currents(
-    level: &crate::level::Level,
+    level: &crate::state::Level,
     facts: &crate::survival::blocks::BlockFacts,
     aabb: Aabb,
     eye: Vec3,
@@ -155,7 +155,7 @@ pub fn fluid_currents(
 /// [`fluid_currents`] in the fluid interaction box `b` of an entity whose bounding box starts
 /// at `min_y`.
 pub fn fluid_currents_in(
-    level: &crate::level::Level,
+    level: &crate::state::Level,
     facts: &crate::survival::blocks::BlockFacts,
     min_y: f64,
     b: Aabb,

@@ -15,7 +15,7 @@ use super::super::super::nav::Operation;
 use super::super::super::{MobData, Tick, WorldAction, spawn};
 use super::super::{Hurt, SpawnReason};
 use super::{Goal, attr_default, dirty, fam, st, st_mut};
-use crate::level::Level;
+use crate::state::Level;
 
 /// `Ghast.registerGoals`.
 pub fn register_goals(m: &mut MobData) {

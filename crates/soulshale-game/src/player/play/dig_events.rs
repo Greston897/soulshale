@@ -8,7 +8,7 @@ use soulshale_protocol::packets::play::serverbound::Hand;
 
 use super::{PlayContext, held};
 use crate::hooks::EventKind;
-use crate::player::sink::PacketSink;
+use crate::sink::PacketSink;
 
 /// Fires a block event of a digging player when a plugin listens: the event after the handlers.
 fn dig_event(

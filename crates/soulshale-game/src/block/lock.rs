@@ -173,7 +173,7 @@ fn sub_predicates_match(
     predicates: &soulshale_nbt::Compound,
 ) -> bool {
     let json = serde_json::json!({ "predicates": nbt_to_json(&Tag::Compound(predicates.clone())) });
-    crate::advancements::predicate::ItemPredicate::parse(&json)
+    soulshale_gamedata::advancements::predicate::ItemPredicate::parse(&json)
         .is_ok_and(|p| p.is_supported() && p.test(data, stack, &LockWorld(data)))
 }
 

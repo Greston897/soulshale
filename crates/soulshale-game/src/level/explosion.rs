@@ -49,32 +49,11 @@ mod hurt;
 )]
 pub use hurt::*;
 pub use soulshale_gamedata::explosion::{
-    BlockInteraction, BlockResistance, CustomExplosion, ExplosionLook, ExplosionStyle,
+    BlockInteraction, BlockResistance, CustomExplosion, ExplosionStyle,
 };
 
-/// The block phase of an explosion that waits for the damage of the entities it hit
-/// (`interactWithBlocks` and `createFire` after `hurtEntities`).
-#[derive(Debug)]
-pub(super) struct PendingBlast {
-    targets: Vec<BlockPos>,
-    source: Option<EntityId>,
-    indirect: Option<EntityId>,
-    interaction: BlockInteraction,
-    radius: f32,
-    center: Vec3,
-    fire: bool,
-}
-
-/// Reused buffers of a level's explosions and the per-tick exposure cache.
-#[derive(Debug, Default)]
-pub(super) struct Scratch {
-    /// The block states of [`Shapes`].
-    states: Vec<u16>,
-    /// The exposures of this tick by centre and entity box.
-    pub(super) exposures: exposure::Exposures,
-    /// The buffers of the block rays' [`Cube`].
-    cube: CubeBuffers,
-}
+pub(super) use crate::state::level::explosion::{CubeBuffers, PendingBlast, Scratch};
+pub use crate::state::level::explosion::{ExplosionEvent, ExplosionHurt};
 
 /// The block states around an explosion's centre, read once for all its exposure rays
 /// (the rays of all entities meet at the centre). Blocks do not change while an explosion
@@ -160,60 +139,9 @@ impl Shapes {
     }
 }
 
-/// An explosion for the clients (`ClientboundExplodePacket`), sent to players within 64 blocks.
-#[derive(Clone, Debug, PartialEq)]
-pub struct ExplosionEvent {
-    /// Centre.
-    pub center: Vec3,
-    /// Radius (power).
-    pub radius: f32,
-    /// Number of blocks blown up.
-    pub block_count: i32,
-    /// `isSmall()`: the small particle instead of the emitter.
-    pub small: bool,
-    /// Knockback for the clients that move what it pushed: the controlling player, the
-    /// pushed entity (the player or its vehicle) and the impulse
-    /// (`ClientboundAddEntityMotionPacket`).
-    pub hit_players: Vec<(EntityId, EntityId, Vec3)>,
-    /// The burst sound of a wind charge (gust particles, no block particles); `None` for
-    /// normal explosions.
-    pub wind_sound: Option<&'static str>,
-    /// The particles and sound of an enchantment's explosion; `None` for the default ones.
-    pub look: Option<std::sync::Arc<ExplosionLook>>,
-}
-
-/// The damage an explosion deals to a living entity (`entity.hurtServer(level,
-/// damageSources().explosion(source, indirect), amount)`), applied by the mob system.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct ExplosionHurt {
-    /// The entity hit.
-    pub target: EntityId,
-    /// `getEntityDamageAmount`.
-    pub amount: f32,
-    /// The exploding entity (`getDirectSourceEntity`).
-    pub source: Option<EntityId>,
-    /// The entity that caused it (`getIndirectSourceEntity`).
-    pub indirect: Option<EntityId>,
-    /// Centre (the damage position without a source entity).
-    pub center: Vec3,
-    /// `ServerExplosion.shouldAffectBlocklikeEntities` with mob griefing off: the explosion
-    /// breaks blocks and is no wind charge (with mob griefing on only the wind charge part
-    /// counts, see [`ExplosionHurt::wind`]).
-    pub blocklike: bool,
-    /// The source is a wind charge.
-    pub wind: bool,
-    /// `badRespawnPointExplosion` instead of `explosion`.
-    pub bad_respawn_point: bool,
-    /// The damage type of an enchantment's explosion, see [`ExplosionStyle::damage`].
-    pub damage: Option<(crate::survival::damage::DamageKind, bool)>,
-    /// The dragon part hit (`EnderDragonPart.hurtServer`), when `target` is a dragon hit
-    /// through one of its parts.
-    pub part: Option<usize>,
-}
-
 impl ExplosionHurt {
     /// `EnderDragonPart.hurtServer`: a hit through a part lands on that part of the dragon.
-    pub fn aim(&self, ents: &mut crate::entities::Entities) {
+    pub fn aim(&self, ents: &mut crate::state::Entities) {
         if let Some(i) = self.part
             && let Some(s) = ents.mob_mut(self.target).and_then(|m| m.boss.dragon_mut())
         {
@@ -744,7 +672,7 @@ impl Level {
                 // `AbstractCandleBlock.extinguish(null, ...)`; the smoke is the client's.
                 self.set_block(pos, state.set(LIT, false), update::ALL | update::IMMEDIATE);
                 let sound = crate::block::sound_id("block.candle.extinguish");
-                self.play_block_sound(None, pos, sound, crate::level::SOUND_BLOCKS, 1.0, 1.0);
+                self.play_block_sound(None, pos, sound, crate::output::SOUND_BLOCKS, 1.0, 1.0);
                 let event = super::game_event::events().block_change;
                 self.game_event_at(None, event, pos);
             }
@@ -800,20 +728,6 @@ struct Cube {
     buffers: CubeBuffers,
     /// Reached positions outside the cube (cannot happen; kept for safety).
     outside: FxHashSet<BlockPos>,
-}
-
-/// The reused buffers of [`Cube`]: between explosions every loss is unknown and no block
-/// reached.
-#[derive(Debug, Default)]
-pub(super) struct CubeBuffers {
-    /// Per block: [`Cube::UNKNOWN`] or the loss (0 for none).
-    losses: Vec<f32>,
-    /// Per block: whether a ray reached it.
-    reached: Vec<bool>,
-    /// The blocks with a known loss.
-    known: Vec<u32>,
-    /// The rays' powers.
-    powers: Vec<f32>,
 }
 
 impl Cube {

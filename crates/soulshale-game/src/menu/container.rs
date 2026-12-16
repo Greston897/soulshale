@@ -9,7 +9,6 @@
 
 use crate::hooks::codes::xp_orb_reason;
 use soulshale_base::{BlockPos, Vec3};
-use soulshale_data::block::BlockId;
 
 mod slots;
 
@@ -21,13 +20,13 @@ use soulshale_world::entity::EntityId;
 
 use super::{ClickContext, MenuState};
 use crate::advancements::award::Award;
-use crate::advancements::trigger::Event;
 use crate::block::container as blocks;
 use crate::inventory::{Drop, PlayerInventory};
 use crate::item::{self, ItemStack};
 use crate::level::{BlockEntity, Level};
-use crate::player::PacketSink;
 use crate::recipe::{CookingKind, CraftingInput};
+use crate::sink::PacketSink;
+use crate::state::advancements::trigger::Event;
 
 pub mod data;
 mod kind;
@@ -44,105 +43,7 @@ pub use plugin::{
     with_open_menu,
 };
 
-/// Where a menu's container slots live.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Storage {
-    /// The block entity at a position.
-    Block(BlockPos),
-    /// A double chest: the first half holds slots 0–26.
-    Double(BlockPos, BlockPos),
-    /// The player's ender chest, opened at an ender chest block.
-    Ender(BlockPos),
-    /// The menu's own slots (crafting grid and result).
-    Local,
-    /// A container entity: a chest or hopper minecart, a chest boat or raft.
-    Entity(EntityId),
-    /// The merchant (villager or wandering trader) of a merchant menu; the slots are the
-    /// menu's own.
-    Merchant(EntityId),
-    /// The mount of a mount inventory menu: its saddle and body slots and its chest.
-    Mount(EntityId),
-}
-
-/// A menu a block asks to open (`MenuProvider`).
-#[derive(Clone, Debug, PartialEq)]
-pub struct MenuRequest {
-    /// The player that used the block.
-    pub player: Option<EntityId>,
-    /// The menu type.
-    pub menu: MenuKind,
-    /// Where its slots live.
-    pub storage: Storage,
-    /// The title.
-    pub title: Component,
-    /// The block (for `stillValid`).
-    pub pos: BlockPos,
-    /// The block that opened it.
-    pub block: BlockId,
-}
-
-/// The player's open container menu (`player.containerMenu`).
-#[derive(Clone, Debug)]
-pub struct ContainerMenu {
-    /// Carried stack and synchronisation.
-    pub state: MenuState,
-    /// The menu type.
-    pub kind: MenuKind,
-    /// Where its container slots live.
-    pub storage: Storage,
-    /// The block it was opened at.
-    pub pos: BlockPos,
-    /// The block it was opened at.
-    pub block: BlockId,
-    /// The identities of the block entities it was opened on (`stillValid` compares them).
-    pub opened_on: [Option<u32>; 2],
-    /// The menu's own slots (crafting result and grid).
-    pub local: Vec<ItemStack>,
-    /// Crafting results to send right away (`slotChangedCraftingGrid`).
-    result_updates: Vec<ItemStack>,
-    /// Its `CRAFT_PREPARE` handlers run: a grid they change computes the result without
-    /// asking them again (no endless recursion).
-    preparing: bool,
-    /// The menu's own data slots (stonecutter selection, anvil cost, smithing error).
-    pub data: Vec<i32>,
-    /// `AnvilMenu.itemName`.
-    pub item_name: Option<String>,
-    /// `AnvilMenu.repairItemCountCost`.
-    pub repair_item_count_cost: i32,
-    /// `AnvilMenu.onlyRenaming`.
-    pub only_renaming: bool,
-    /// The anvil fields plugins set (`AnvilView`): the "too expensive" limit and whether
-    /// enchantments may exceed their maximum level.
-    pub anvil: AnvilFields,
-    /// `StonecutterMenu.input`: the input the recipe list was made for.
-    pub last_input: ItemStack,
-    /// The stonecutter recipes (indices) for the input; the loom's selectable patterns
-    /// (`minecraft:banner_pattern` ids).
-    pub recipes: Vec<usize>,
-    /// The crafter grid the result display was computed for.
-    pub(super) crafter_grid: Vec<ItemStack>,
-    /// `player.mayBuild()` of the last button click (the lectern's take button).
-    pub may_build: bool,
-    /// `StonecutterMenu.lastSoundTime`.
-    pub last_sound: i64,
-    /// The merchant menu's state.
-    pub merchant: super::merchant::MerchantMenu,
-    /// A furnace result was quick-moved: the following `onTake` counts nothing
-    /// (`FurnaceResultSlot.removeCount` is spent).
-    pub(super) quick_crafted: bool,
-    /// Opened by a plugin (`menu_open`): its container slots are the menu's own (`local`)
-    /// and its events carry `crate::hooks::codes::menu_flag::PLUGIN`.
-    pub plugin: bool,
-    /// The UUID of the player it is open for, when plugins are loaded (0 otherwise): what its
-    /// plugin events name.
-    pub player: u128,
-    /// The entity of the player it is open for (the source of the container game events).
-    pub opener: Option<EntityId>,
-    /// The plugin container whose slots a plugin menu shows (its `local` slots are a copy).
-    pub shared: Option<std::sync::Arc<SharedContainer>>,
-    /// The version of the plugin container's slots `local` holds.
-    pub shared_version: u64,
-}
+pub use crate::state::menu::container::{ContainerMenu, MenuRequest, Storage};
 
 /// Where a menu slot is stored.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -225,7 +126,7 @@ pub struct ContainerView<'a> {
     /// The player's position (experience of furnace results).
     pub player_pos: Vec3,
     /// The player's experience (anvil costs).
-    pub xp: Option<&'a mut crate::survival::player::Experience>,
+    pub xp: Option<&'a mut crate::state::survival::player::Experience>,
     /// The player's own random (`Entity.random`: anvil wear, enchantment seed); `None`: the
     /// level random.
     pub random: Option<&'a mut soulshale_base::random::LegacyRandom>,
@@ -547,14 +448,12 @@ impl ContainerView<'_> {
             hooks.event(crate::hooks::HookWorld::of(self.level), &mut ev);
             rewards = vec![i32::try_from(ev.value.clamp(0, MAX_XP)).unwrap_or(0)];
             let at = self.player_pos;
-            let cause =
-                crate::plugin_state::more::orb_cause(xp_orb_reason::FURNACE, 0, self.menu.player);
+            let cause = crate::output::orb_cause(xp_orb_reason::FURNACE, 0, self.menu.player);
             for xp in rewards {
                 self.level.award_experience_by(at, xp, cause);
             }
         } else {
-            let cause =
-                crate::plugin_state::more::orb_cause(xp_orb_reason::FURNACE, 0, self.menu.player);
+            let cause = crate::output::orb_cause(xp_orb_reason::FURNACE, 0, self.menu.player);
             let player_pos = self.player_pos;
             self.level.with_orb_cause(cause, |level| {
                 crate::block::furnace::award_experience(level, pos, player_pos);
@@ -695,7 +594,7 @@ fn send_chest_locked(
         z += (z2 - z) / 2.0;
     }
     let sound = crate::block::sound_id("block.chest.locked");
-    level.play_sound(None, x, y, z, sound, crate::level::SOUND_BLOCKS, 1.0, 1.0);
+    level.play_sound(None, x, y, z, sound, crate::output::SOUND_BLOCKS, 1.0, 1.0);
 }
 
 /// [`open`]; `plugin_items` makes it a plugin menu whose container slots are these (the
@@ -1000,7 +899,7 @@ pub fn with_view<R>(
     inv: &mut PlayerInventory,
     level: &mut Level,
     player_pos: Vec3,
-    xp: Option<&mut crate::survival::player::Experience>,
+    xp: Option<&mut crate::state::survival::player::Experience>,
     random: Option<&mut soulshale_base::random::LegacyRandom>,
     f: impl FnOnce(&mut ContainerView<'_>) -> R,
 ) -> Option<R> {

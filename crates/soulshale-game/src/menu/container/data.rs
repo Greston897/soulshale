@@ -6,8 +6,8 @@ use soulshale_world::entity::EntityId;
 
 use super::{ContainerMenu, MenuKind, Storage, with_player};
 use crate::block::beacon;
-use crate::effect::MobEffect;
 use crate::level::{BlockEntity, Level};
+use soulshale_item::effect::MobEffect;
 
 /// The level cost from which an anvil gives no result outside creative mode (`AnvilMenu`'s
 /// "too expensive" limit).
@@ -157,16 +157,7 @@ pub fn set_open_menu_data(
     .flatten()
 }
 
-/// The anvil fields of a menu (`AnvilView`).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct AnvilFields {
-    /// `repairItemCountCost`.
-    pub repair_item_count_cost: i32,
-    /// The "too expensive" limit.
-    pub maximum_repair_cost: i32,
-    /// Combined enchantments may exceed their maximum level.
-    pub bypass_enchantment_level_restriction: bool,
-}
+pub use crate::state::menu::container::data::AnvilFields;
 
 impl Default for AnvilFields {
     fn default() -> Self {

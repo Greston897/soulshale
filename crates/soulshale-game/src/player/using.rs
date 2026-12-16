@@ -13,29 +13,14 @@ use soulshale_protocol::packets::play::clientbound::{EntityEvent, SoundSource};
 use soulshale_protocol::packets::play::serverbound::Hand;
 use soulshale_world::entity::EntityId;
 
-use crate::entities::Entities;
 use crate::item::{self, ItemStack};
-use crate::survival::play_sound;
-use crate::survival::player::Env;
+use crate::output::play_sound;
+use crate::state::Entities;
+use crate::state::survival::player::Env;
 use soulshale_gamedata::GameData;
 use soulshale_item::consumable::{Consumable, ConsumeEffect};
 
-/// The item a player uses (`useItem`, `useItemRemaining`).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct UsingItem {
-    pub hand: Hand,
-    /// The item used; using stops when the hand holds another one.
-    pub item: u16,
-    /// Ticks used so far.
-    pub ticks: i32,
-    /// `getUseDuration`.
-    pub duration: i32,
-    /// The loading sounds a crossbow played.
-    pub crossbow: crate::crossbow::UseFlags,
-    /// The used stack broke in the hand (a shield that blocked): Vanilla keeps using the
-    /// emptied stack until the hand holds something else.
-    pub emptied: bool,
-}
+pub use crate::state::player::using::UsingItem;
 
 /// The equipment slot of a hand.
 pub(crate) fn hand_slot(hand: Hand) -> crate::item::EquipmentSlot {
@@ -124,7 +109,7 @@ pub(crate) fn use_vibrations(stack: &ItemStack) -> bool {
 /// `gameEvent(event)` of a player at its position.
 fn player_game_event(ents: &Entities, env: &mut Env<'_>, player: EntityId, event: u16) {
     if let Some(pos) = ents.store.get(player).map(|e| e.pos()) {
-        crate::survival::game_event(env.out, event, pos, Some(player));
+        crate::output::game_event(env.out, event, pos, Some(player));
     }
 }
 
@@ -229,7 +214,7 @@ pub fn start_using(
     }
     mark(ents, player);
     if use_vibrations(stack) {
-        let event = crate::level::game_event::events().item_interact_start;
+        let event = crate::game_events::events().item_interact_start;
         player_game_event(ents, env, player, event);
     }
 }
@@ -248,7 +233,7 @@ pub fn mark_emptied(ents: &mut Entities, player: EntityId) {
 /// `stopUsingItem`: the item in use (`stack`) vibrates when it was in use.
 pub fn stop(ents: &mut Entities, env: &mut Env<'_>, player: EntityId, stack: &ItemStack) {
     if stop_quietly(ents, player) && !stack.is_empty() && use_vibrations(stack) {
-        let event = crate::level::game_event::events().item_interact_finish;
+        let event = crate::game_events::events().item_interact_finish;
         player_game_event(ents, env, player, event);
     }
 }
@@ -372,7 +357,7 @@ pub fn tick(ents: &mut Entities, env: &mut Env<'_>, player: EntityId) {
     if let Some(p) = ents.player_mut(player) {
         // `ServerPlayer.updateUsingItem`: `USING_ITEM`.
         p.advancements.trigger_item(
-            crate::advancements::trigger::TriggerKind::USING_ITEM,
+            crate::state::advancements::trigger::TriggerKind::USING_ITEM,
             &stack,
         );
         if let Some(state) = p.survival.using_item.as_mut() {
@@ -424,7 +409,7 @@ fn is_brush(stack: &ItemStack) -> bool {
 /// in the level): the view ray must hit a block within the block interaction range, else the
 /// player stops (`releaseUsingItem`); every tenth tick (`timeElapsed % 10 == 5`) the stroke
 /// plays the brush sound and brushes a brushable block (`BrushableBlockEntity.brush`).
-pub fn tick_brushes(level: &mut crate::level::Level) {
+pub fn tick_brushes(level: &mut crate::state::Level) {
     let users: Vec<(EntityId, UsingItem)> = level
         .entities
         .all_players()
@@ -440,7 +425,7 @@ pub fn tick_brushes(level: &mut crate::level::Level) {
                 && use_vibrations(&stack)
                 && let Some(at) = level.entities.store.get(player).map(|e| e.pos())
             {
-                let event = crate::level::game_event::events().item_interact_finish;
+                let event = crate::game_events::events().item_interact_finish;
                 level.game_event(
                     event,
                     at,
@@ -472,7 +457,7 @@ pub fn tick_brushes(level: &mut crate::level::Level) {
             Some(player),
             pos,
             sound,
-            crate::level::SOUND_BLOCKS,
+            crate::output::SOUND_BLOCKS,
             1.0,
             1.0,
         );
@@ -525,7 +510,7 @@ fn dusts(state: soulshale_data::block::BlockState) -> bool {
 /// `ProjectileUtil.getHitResultOnViewVector(player, CAN_BE_PICKED, blockInteractionRange)`:
 /// the block and face the player looks at, `None` when nothing or an entity is hit first.
 fn brush_hit(
-    level: &crate::level::Level,
+    level: &crate::state::Level,
     player: EntityId,
 ) -> Option<(soulshale_base::BlockPos, soulshale_base::Direction)> {
     // `blockInteractionRange()`: the attribute (creative players have its +0.5 modifier).
@@ -577,7 +562,7 @@ fn brush_hit(
 /// `Entity.isPickable` of the entities a view ray can hit: living entities that are not
 /// spectators, boats, minecarts and other solid entities, not items, orbs or projectiles.
 fn pickable(
-    level: &crate::level::Level,
+    level: &crate::state::Level,
     id: EntityId,
     kind: soulshale_data::entity::EntityTypeId,
 ) -> bool {
@@ -691,7 +676,7 @@ fn emit(ents: &mut Entities, env: &mut Env<'_>, player: EntityId, c: &Consumable
         SoundSource::Players,
         volume,
         pitch,
-        crate::survival::sound_seed(env.seeds),
+        crate::output::sound_seed(env.seeds),
     );
 }
 
@@ -773,7 +758,7 @@ fn consume(
     crate::gameplay_events::fire_player_stats(env.hook_world.level, ents, player);
     if let Some(p) = ents.player_mut(player) {
         p.advancements.trigger_item(
-            crate::advancements::trigger::TriggerKind::CONSUME_ITEM,
+            crate::state::advancements::trigger::TriggerKind::CONSUME_ITEM,
             stack,
         );
     }
@@ -794,7 +779,7 @@ fn consume(
                 SoundSource::Neutral,
                 1.0,
                 pitch,
-                crate::survival::sound_seed(env.seeds),
+                crate::output::sound_seed(env.seeds),
             );
         }
         // Bukkit's `FoodLevelChangeEvent`: cancelled, nothing is eaten (the item is used up).
@@ -810,7 +795,7 @@ fn consume(
             SoundSource::Players,
             0.5,
             burp,
-            crate::survival::sound_seed(env.seeds),
+            crate::output::sound_seed(env.seeds),
         );
     }
     with_host(ents, env, player, |host| {
@@ -838,7 +823,7 @@ fn consume(
                     SoundSource::Players,
                     1.0,
                     1.0,
-                    crate::survival::sound_seed(env.seeds),
+                    crate::output::sound_seed(env.seeds),
                 );
             }
             status => {
@@ -854,7 +839,7 @@ fn consume(
             }
         }
     }
-    let events = crate::level::game_event::events();
+    let events = crate::game_events::events();
     let event = if c.drink { events.drink } else { events.eat };
     player_game_event(ents, env, player, event);
     // `stack.consume(1, user)`, then `UseRemainder.convertIntoRemainder`: the remainder takes
@@ -905,7 +890,7 @@ fn finish(ents: &mut Entities, env: &mut Env<'_>, player: EntityId, u: UsingItem
         finished_event(ents, player);
         // `stopUsingItem`: the kept stack vibrates.
         if was_using && use_vibrations(&stack) {
-            let event = crate::level::game_event::events().item_interact_finish;
+            let event = crate::game_events::events().item_interact_finish;
             player_game_event(ents, env, player, event);
         }
         return;
@@ -921,7 +906,7 @@ fn finish(ents: &mut Entities, env: &mut Env<'_>, player: EntityId, u: UsingItem
     // `stopUsingItem`: the used stack vibrates unless it was used up.
     let left = creative || stack.count > 1;
     if was_using && left && use_vibrations(&stack) {
-        let event = crate::level::game_event::events().item_interact_finish;
+        let event = crate::game_events::events().item_interact_finish;
         player_game_event(ents, env, player, event);
     }
 }
@@ -948,7 +933,7 @@ fn spyglass_stop(env: &mut Env<'_>, player: EntityId, pos: Vec3) {
         SoundSource::Players,
         1.0,
         1.0,
-        crate::survival::sound_seed(env.seeds),
+        crate::output::sound_seed(env.seeds),
     );
 }
 
@@ -1031,7 +1016,7 @@ fn crossbow_use_tick(
         (stage.mid_sound, sounds.mid.as_deref()),
     ] {
         if on && let Some(sound) = sound {
-            let seed = crate::survival::sound_seed(env.seeds);
+            let seed = crate::output::sound_seed(env.seeds);
             play_sound(
                 env.out,
                 None,
@@ -1050,7 +1035,7 @@ fn crossbow_use_tick(
         && let Some(sound) = sounds.end.as_deref()
     {
         let pitch = 1.0 / (env.random.next_float() * 0.5 + 1.0) + 0.2;
-        let seed = crate::survival::sound_seed(env.seeds);
+        let seed = crate::output::sound_seed(env.seeds);
         play_sound(
             env.out,
             None,
@@ -1172,7 +1157,7 @@ fn crossbow_shoot(
     if let Some(p) = ents.player_mut(player) {
         let weapon = p.inventory.get(i).clone();
         p.advancements.trigger_item(
-            crate::advancements::trigger::TriggerKind::SHOT_CROSSBOW,
+            crate::state::advancements::trigger::TriggerKind::SHOT_CROSSBOW,
             &weapon,
         );
         p.stats.award(
@@ -1268,7 +1253,7 @@ pub fn release(
     }
     // `stopUsingItem` after `releaseUsing`.
     if was_using && !stack.is_empty() && use_vibrations(&stack) {
-        let event = crate::level::game_event::events().item_interact_finish;
+        let event = crate::game_events::events().item_interact_finish;
         player_game_event(ents, env, player, event);
     }
 }
@@ -1414,7 +1399,7 @@ fn shoot_bow(
     }
     let pos = ents.store.get(player).map_or(Vec3::ZERO, |e| e.pos());
     let pitch = 1.0 / (env.random.next_float() * 0.4 + 1.2) + power * 0.5;
-    let seed = crate::survival::sound_seed(env.seeds);
+    let seed = crate::output::sound_seed(env.seeds);
     play_sound(
         env.out,
         None,

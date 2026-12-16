@@ -27,14 +27,7 @@ const SLOT_PROPERTIES: [Property<bool>; 6] = [
     SLOT_5_OCCUPIED,
 ];
 
-/// The data of a `ChiseledBookShelfBlockEntity`.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Bookshelf {
-    /// The six slots (one book each).
-    pub items: Box<[ItemStack]>,
-    /// `last_interacted_slot` (-1: none).
-    pub last_interacted_slot: i32,
-}
+pub use crate::state::block::bookshelf::Bookshelf;
 
 impl Default for Bookshelf {
     fn default() -> Self {

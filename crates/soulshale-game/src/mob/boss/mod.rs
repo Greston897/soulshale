@@ -16,21 +16,12 @@ use soulshale_nbt::Compound;
 use soulshale_world::entity::EntityId;
 
 use super::{Kind, MobContext, MobData, Tick};
-use crate::entities::Entities;
-use crate::level::Level;
-use crate::survival::damage::DamageSource;
-use crate::survival::player::Env;
+use crate::state::Entities;
+use crate::state::Level;
+use crate::state::damage::DamageSource;
+use crate::state::survival::player::Env;
 
-/// The kind specific state of a boss (`None` for other mobs).
-#[derive(Clone, Debug, Default)]
-pub enum Ext {
-    #[default]
-    None,
-    Guardian(Box<guardian::State>),
-    Wither(Box<wither::State>),
-    Dragon(Box<dragon::State>),
-    Warden(Box<warden::State>),
-}
+pub use crate::state::mob::boss::Ext;
 
 /// The fresh state of `kind`.
 pub fn new_ext(kind: Kind) -> Ext {

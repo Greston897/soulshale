@@ -36,12 +36,7 @@ use crate::survival::player::RespawnConfig;
 /// `ClientboundAnimatePacket.WAKE_UP`.
 const WAKE_UP: u8 = 0;
 
-/// `SleepStatus`: the players of a world that count and those asleep.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct SleepStatus {
-    active: i32,
-    sleeping: i32,
-}
+pub use crate::state::survival::sleep::SleepStatus;
 
 impl SleepStatus {
     /// `sleepersNeeded`: at least one, else the share of the active players.

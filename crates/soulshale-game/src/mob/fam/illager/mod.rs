@@ -27,7 +27,7 @@ use crate::item::ItemStack;
 use soulshale_world::entity::{Dimensions, EntityId};
 
 use super::super::common::{self, CommonGoal};
-use super::super::goals::{self, Goal as MobGoal, TargetState};
+use super::super::goals::{self, Goal as MobGoal};
 use super::super::kinds::{DefaultSound, Kind};
 use super::super::nav::{LookKind, MoveKind, NavKind};
 use super::super::path::{MalusTable, PathType};
@@ -35,78 +35,17 @@ use super::super::spawn;
 use super::super::{Environment, MobData, Tick};
 use super::{Ext, FamGoal, FamilyHooks, Hurt, SpawnContext, SpawnReason};
 use crate::item::EquipmentSlot;
-use crate::level::Level;
 use crate::player::encode::DataWriter;
-use crate::survival::damage::DamageSource;
-use crate::survival::player::Env;
-use crate::survival::rules::Difficulty;
+use crate::rules::Difficulty;
+use crate::state::Level;
+use crate::state::damage::DamageSource;
+use crate::state::survival::player::Env;
 
 /// The family's hooks.
 #[derive(Debug)]
 pub struct Hooks;
 
-/// The kind state of the family's mobs (in [`Ext::Illager`]); each kind uses its part.
-#[derive(Clone, Debug)]
-pub struct State {
-    // `PatrollingMonster` and `Raider`.
-    pub patrol_target: Option<BlockPos>,
-    pub patrol_leader: bool,
-    pub patrolling: bool,
-    pub celebrating: bool,
-    pub can_join_raid: bool,
-    pub wave: i32,
-    /// `Raider.raid`: the id of the raid in the level's raids.
-    pub raid: Option<i32>,
-    /// `ticksOutsideRaid`.
-    pub ticks_outside_raid: i32,
-    /// `ObtainRaidLeaderBannerGoal.unreachableBannerCache`: banner item and until when.
-    pub banner_cache: Vec<(EntityId, i64)>,
-    // Witch.
-    pub drinking: bool,
-    pub using_time: i32,
-    pub heal_cooldown: i32,
-    pub speed_before_drinking: Option<f64>,
-    // Pillager.
-    pub charging_crossbow: bool,
-    /// The pillager's `SimpleContainer(5)` (`Inventory`); `None` while empty.
-    pub inventory: Option<Box<[ItemStack; 5]>>,
-    /// The loading sounds the crossbow played.
-    pub crossbow_sounds: crate::crossbow::UseFlags,
-    // Vindicator.
-    pub johnny: bool,
-    // Spellcasters.
-    pub spell_ticks: i32,
-    pub spell: u8,
-    pub wololo_target: Option<EntityId>,
-    // Vex.
-    pub owner: Option<u128>,
-    /// The owner entity once found (checked against `owner`).
-    pub owner_id: Option<EntityId>,
-    pub bound_origin: Option<BlockPos>,
-    pub life_ticks: Option<i32>,
-    pub vex_flags: u8,
-    // Ravager.
-    pub attack_tick: i32,
-    pub stunned_tick: i32,
-    pub roar_tick: i32,
-    /// `randomStrollGoal.trigger()`.
-    pub stroll_triggered: bool,
-    // Ghast.
-    pub ghast_charging: bool,
-    pub explosion_power: i32,
-    pub float_duration: i32,
-    // Blaze.
-    pub blaze_flags: u8,
-    pub allowed_height_offset: f32,
-    pub next_height_offset_change_tick: i32,
-    // Shulker.
-    /// `Direction` 3D id: down, up, north, south, west, east.
-    pub attach_face: u8,
-    pub peek: u8,
-    pub color: u8,
-    pub current_peek: f32,
-    pub old_peek: f32,
-}
+pub use crate::state::mob::fam::illager::{Gate, Goal, State};
 
 impl Default for State {
     fn default() -> Self {
@@ -173,77 +112,6 @@ pub fn st_mut(m: &mut MobData) -> &mut State {
         Ext::Illager(s) => s,
         _ => unreachable!("set above"),
     }
-}
-
-/// A gate of a target goal (`canUse` checks before the search).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Gate {
-    /// `NearestAttackableWitchTargetGoal`: only while the witch heals no raider.
-    WitchCanAttack,
-    /// `VindicatorJohnnyAttackGoal`: only for Johnny.
-    Johnny,
-    /// `ShulkerNearestAttackGoal`: never in peaceful.
-    NotPeaceful,
-    /// `ShulkerDefenseAttackGoal`: only for a shulker in a scoreboard team.
-    InTeam,
-}
-
-/// A goal of the family.
-#[derive(Clone, Copy, Debug)]
-pub enum Goal {
-    /// Never runs.
-    Idle,
-    /// `PatrollingMonster.LongDistancePatrolGoal`.
-    Patrol(raider::Patrol),
-    /// `Raider.HoldGroundAttackGoal`.
-    HoldGround { radius_sqr: f32 },
-    /// `HurtByTargetGoal(this, Raider.class)` (and other ignore lists).
-    HurtBy(raider::HurtBy),
-    /// `LookAtPlayerGoal(this, Mob.class or Guardian.class, distance, probability)`.
-    LookAt(raider::LookAt),
-    /// `RandomStrollGoal` (no water avoidance).
-    Stroll(raider::Stroll),
-    /// A shared goal that also locks looking (`setFlags(MOVE, LOOK)`).
-    Locked(CommonGoal),
-    /// A `NearestAttackableTargetGoal` with a gate.
-    Target { inner: CommonGoal, gate: Gate },
-    /// `VindicatorBreakDoorGoal` (`breaker`) and `RaiderOpenDoorGoal`: door goals that only
-    /// run during an active raid.
-    RaidDoor { inner: CommonGoal, breaker: bool },
-    /// `Raider.ObtainRaidLeaderBannerGoal`.
-    ObtainBanner { banner: Option<EntityId> },
-    /// `PathfindToRaidGoal`.
-    PathfindToRaid { recruitment_tick: i32 },
-    /// `Raider.RaiderMoveThroughVillageGoal(1.05, 1)`.
-    MoveThroughVillage(raider::MoveThroughVillage),
-    /// `Raider.RaiderCelebration`.
-    Celebration,
-    /// `NearestHealableRaiderTargetGoal`.
-    WitchHeal(CommonGoal),
-    /// `RangedCrossbowAttackGoal`.
-    Crossbow(pillager::Crossbow),
-    /// `SpellcasterCastingSpellGoal`.
-    SpellCasting,
-    /// `SpellcasterUseSpellGoal` and its spells.
-    Spell(spellcaster::UseSpell),
-    /// `VexChargeAttackGoal`.
-    VexCharge,
-    /// `VexRandomMoveGoal`.
-    VexRandomMove,
-    /// `VexCopyOwnerTargetGoal`.
-    VexCopyOwner(TargetState),
-    /// `Ghast.RandomFloatAroundGoal`.
-    GhastFloat,
-    /// `Ghast.GhastLookGoal`.
-    GhastLook,
-    /// `Ghast.GhastShootFireballGoal`.
-    GhastShoot { charge_time: i32 },
-    /// `Blaze.BlazeAttackGoal`.
-    BlazeAttack(blaze::Attack),
-    /// `Shulker.ShulkerAttackGoal`.
-    ShulkerAttack { attack_time: i32 },
-    /// `Shulker.ShulkerPeekGoal`.
-    ShulkerPeek { peek_time: i32 },
 }
 
 fn fam(g: Goal) -> MobGoal {

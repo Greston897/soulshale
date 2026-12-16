@@ -13,26 +13,12 @@ use soulshale_world::entity::{EntityFlags, EntityId};
 
 use super::path::{Node, Path};
 use super::{HEAD, PARTS, State, alive_crystals, fight, podium, st, st_ref, y_rot};
-use crate::entities::Entities;
 use crate::mob::Tick;
-use crate::survival::player::Env;
-use crate::survival::rules::Difficulty;
+use crate::rules::Difficulty;
+use crate::state::Entities;
+use crate::state::survival::player::Env;
 
-/// `EnderDragonPhase` by id.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Phase {
-    HoldingPattern,
-    StrafePlayer,
-    LandingApproach,
-    Landing,
-    Takeoff,
-    SittingFlaming,
-    SittingScanning,
-    SittingAttacking,
-    ChargingPlayer,
-    Dying,
-    Hover,
-}
+pub use crate::state::mob::boss::dragon::phase::{Phase, Phases};
 
 impl Phase {
     const ALL: [Phase; 11] = [
@@ -79,70 +65,6 @@ impl Phase {
             _ => 0.6,
         }
     }
-}
-
-/// A phase that flies along a path to a target.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct Wander {
-    pub path: Option<Path>,
-    pub target: Option<Vec3>,
-    pub clockwise: bool,
-}
-
-/// `DragonStrafePlayerPhase`.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct Strafe {
-    pub fireball_charge: i32,
-    pub path: Option<Path>,
-    pub target: Option<Vec3>,
-    pub attack_target: Option<EntityId>,
-    pub clockwise: bool,
-}
-
-/// `DragonTakeoffPhase`.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct Takeoff {
-    pub first_tick: bool,
-    pub path: Option<Path>,
-    pub target: Option<Vec3>,
-}
-
-/// `DragonSittingFlamingPhase`.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct Flaming {
-    pub ticks: i32,
-    pub count: i32,
-    pub flame: Option<EntityId>,
-}
-
-/// `DragonChargePlayerPhase`.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct Charge {
-    pub target: Option<Vec3>,
-    pub time_since: i32,
-}
-
-/// `DragonDeathPhase`.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct Dying {
-    pub target: Option<Vec3>,
-    pub time: i32,
-}
-
-/// The state of every phase.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct Phases {
-    pub holding: Wander,
-    pub strafe: Strafe,
-    pub approach: Wander,
-    pub landing: Option<Vec3>,
-    pub takeoff: Takeoff,
-    pub flaming: Flaming,
-    pub scanning_time: i32,
-    pub attacking_ticks: i32,
-    pub charge: Charge,
-    pub dying: Dying,
-    pub hover: Option<Vec3>,
 }
 
 /// `setPhase` on the state alone: ends the old phase, begins the new one. Returns the flame
@@ -460,7 +382,7 @@ pub fn on_crystal_destroyed_tick(t: &mut Tick<'_, '_>, player: Option<EntityId>)
 fn can_attack(ents: &Entities, id: EntityId) -> bool {
     ents.player(id)
         .is_some_and(|p| !p.survival.is_dead_or_dying() && !p.unseen_or_creative())
-        || ents.mob(id).is_some_and(crate::mob::MobData::is_alive)
+        || ents.mob(id).is_some_and(crate::state::MobData::is_alive)
 }
 
 /// `strafePlayer(player)`.

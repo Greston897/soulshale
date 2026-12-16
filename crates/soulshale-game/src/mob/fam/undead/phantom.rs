@@ -16,34 +16,16 @@ use soulshale_nbt::{Compound, Tag};
 use soulshale_world::entity::{Dimensions, EntityId};
 
 use super::{Goal, State, goal, level_event, sound, state, state_mut};
-use crate::level::Level;
 use crate::mob::animal::Interaction;
 use crate::mob::fam::{Hurt, Interact, SpawnContext, SpawnReason};
 use crate::mob::goals::{self, flag};
 use crate::mob::nav::{LookKind, MoveKind, NavKind};
 use crate::mob::{Environment, Kind, MobData, Tick};
 use crate::player::encode::DataWriter;
-use crate::survival::rules::Difficulty;
+use crate::rules::Difficulty;
+use crate::state::Level;
 
-/// `Phantom.AttackPhase`.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum AttackPhase {
-    #[default]
-    Circle,
-    Swoop,
-}
-
-/// The state of a phantom.
-#[derive(Clone, Debug)]
-pub struct PhantomState {
-    /// `ID_SIZE` (0–64).
-    pub size: i32,
-    pub anchor: Option<BlockPos>,
-    pub move_target: Vec3,
-    pub phase: AttackPhase,
-    /// `PhantomMoveControl.speed`.
-    pub speed: f32,
-}
+pub use crate::state::mob::fam::undead::phantom::{AttackPhase, PhantomState};
 
 impl Default for PhantomState {
     fn default() -> Self {
@@ -431,7 +413,7 @@ pub fn goal_can_continue(t: &mut Tick<'_, '_>, g: &mut Goal) -> bool {
             }
             if t.ents
                 .player(target)
-                .is_some_and(crate::player::PlayerData::unseen_or_creative)
+                .is_some_and(crate::state::PlayerData::unseen_or_creative)
             {
                 return false;
             }

@@ -92,7 +92,7 @@ fn revive_statue(level: &mut Level, state: BlockState, pos: BlockPos) {
         at.y,
         at.z,
         sound_id("entity.copper_golem.spawn"),
-        crate::level::SOUND_NEUTRAL,
+        crate::output::SOUND_NEUTRAL,
         1.0,
         1.0,
     );

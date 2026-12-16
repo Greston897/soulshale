@@ -5,16 +5,7 @@ use super::{LookKind, atan2_deg_f, rotate_if_necessary, rotate_towards};
 use soulshale_base::Vec3;
 use soulshale_base::math::wrap_degrees_f;
 
-/// `LookControl`.
-#[derive(Clone, Copy, Debug, Default)]
-pub struct LookControl {
-    /// The control type.
-    pub kind: LookKind,
-    pub wanted: Vec3,
-    pub y_max_rot_speed: f32,
-    pub x_max_rot_angle: f32,
-    pub cooldown: i32,
-}
+pub use crate::state::mob::nav::look::{BodyRotation, LookControl};
 
 impl LookControl {
     /// `setLookAt(x, y, z, yMaxRotSpeed, xMaxRotAngle)`.
@@ -130,13 +121,6 @@ fn tick_smooth_swimming_look_control(t: &mut Tick<'_, '_>, max_y_rot: i32) {
         t.mob().y_body_rot += 4.0;
     }
     t.core_mut().set_rot(rot);
-}
-
-/// `BodyRotationControl`.
-#[derive(Clone, Copy, Debug, Default)]
-pub struct BodyRotation {
-    head_stable_time: i32,
-    last_stable_y_head_rot: f32,
 }
 
 /// `BodyRotationControl.clientTick` (run by `Mob.tickHeadTurn` on the server too).

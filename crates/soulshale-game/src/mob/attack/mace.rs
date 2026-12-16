@@ -4,13 +4,13 @@ use super::super::MobContext;
 use super::{
     combat_data, damage_context, ents_is_player, is_allied, knockback_resistance, player_sound,
 };
-use crate::enchant::Enchantments;
-use crate::entities::Entities;
 use crate::item::{self, ItemStack};
-use crate::survival::Effect;
-use crate::survival::damage::DamageSource;
-use crate::survival::player::Env;
+use crate::output::Effect;
+use crate::state::Entities;
+use crate::state::damage::DamageSource;
+use crate::state::survival::player::Env;
 use soulshale_base::Vec3;
+use soulshale_gamedata::enchant::Enchantments;
 use soulshale_gamedata::predicate::EntityTags;
 use soulshale_protocol::SharedPacket;
 use soulshale_protocol::packets::play::clientbound::SetEntityMotion;

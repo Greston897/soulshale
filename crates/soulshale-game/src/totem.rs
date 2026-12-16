@@ -9,11 +9,11 @@ use soulshale_protocol::codec::Reader;
 use soulshale_protocol::packets::play::clientbound::EntityEvent;
 use soulshale_world::entity::EntityId;
 
-use crate::effect::EffectHost;
-use crate::effect::consume::ConsumeEffect;
 use crate::item::{self, EquipmentSlot, ItemStack};
-use crate::survival::Effect;
-use crate::survival::damage::{DamageKind, DamageTypes, tag};
+use crate::output::Effect;
+use crate::status::EffectHost;
+use crate::status::consume::ConsumeEffect;
+use soulshale_item::damage::{DamageKind, DamageTypes, tag};
 
 /// The death effects of a stack's `death_protection` component, `None` without one.
 pub fn death_protection(
@@ -76,13 +76,13 @@ pub fn apply_effects(
         match effect {
             ConsumeEffect::PlaySound(name) => sound(name),
             &ConsumeEffect::Teleport(diameter, particles) => teleport(diameter, particles),
-            _ => crate::effect::consume::apply_status_by(
+            _ => crate::status::consume::apply_status_by(
                 data,
                 effect,
                 kind,
                 host,
                 random,
-                Some(crate::effect::active::effect_cause::TOTEM),
+                Some(crate::status::active::effect_cause::TOTEM),
             ),
         }
     }
@@ -97,7 +97,7 @@ pub fn play_consume_sound(
     sound: &str,
     source: soulshale_protocol::packets::play::clientbound::SoundSource,
 ) {
-    crate::survival::play_sound(
+    crate::output::play_sound(
         out,
         None,
         soulshale_base::Vec3::new(
@@ -109,7 +109,7 @@ pub fn play_consume_sound(
         source,
         1.0,
         1.0,
-        crate::survival::sound_seed(seeds),
+        crate::output::sound_seed(seeds),
     );
 }
 

@@ -9,8 +9,8 @@ use super::{
     nearest_player_with, other_pos, random_float, random_int, reduced, set_target, tempting_player,
     test_player, walk_target_value, within_melee_range,
 };
-use crate::survival::damage::tag;
-use crate::survival::rules::Rule;
+use crate::rules::Rule;
+use crate::state::damage::tag;
 use soulshale_base::{BlockPos, Vec3};
 use soulshale_world::entity::EntityId;
 

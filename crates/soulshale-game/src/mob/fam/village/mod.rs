@@ -20,64 +20,23 @@ use soulshale_protocol::packets::play::clientbound::SoundSource;
 use soulshale_world::entity::{Dimensions, EntityId};
 
 use super::{FamilyHooks, Hurt, Interact, SpawnContext, SpawnReason};
-use crate::entities::Entities;
 use crate::item::ItemStack;
-use crate::level::Level;
 use crate::mob::animal::Interaction;
 use crate::mob::brain::behavior::Shape;
 use crate::mob::brain::{MemoryStatus, MemoryType};
 use crate::mob::path::MalusTable;
 use crate::mob::{Environment, Kind, MobData, Tick};
 use crate::player::encode::DataWriter;
-use crate::survival::damage::DamageSource;
-use crate::survival::player::Env;
-use soulshale_gamedata::trading::MerchantOffers;
+use crate::state::Entities;
+use crate::state::Level;
+use crate::state::damage::DamageSource;
+use crate::state::survival::player::Env;
 
 /// The family's hooks.
 #[derive(Debug)]
 pub struct Hooks;
 
-/// What villagers and wandering traders share (`AbstractVillager`).
-#[derive(Clone, Debug, Default)]
-pub struct Merchant {
-    /// `offers`: `None` until first asked for (`getOffers` generates them).
-    pub offers: Option<MerchantOffers>,
-    /// `tradingPlayer`.
-    pub trading_player: Option<EntityId>,
-    /// `DATA_UNHAPPY_COUNTER`.
-    pub unhappy_counter: i32,
-    /// The `SimpleContainer(8)` inventory.
-    pub inventory: [ItemStack; 8],
-    /// `Villager.villagerXp` (`Xp`).
-    pub villager_xp: i32,
-    /// `Villager.lastRestockGameTime` (`LastRestock`).
-    pub last_restock: i64,
-    /// `Villager.numberOfRestocksToday` (`RestocksToday`).
-    pub restocks_today: i32,
-    /// `Villager.lastRestockCheckDay` (not saved).
-    pub last_restock_check_day: i64,
-    /// `Villager.lastTradedPlayer`: the reputation event of the last trade, taken by the
-    /// villager's `customServerAiStep`.
-    pub last_traded_player: Option<EntityId>,
-    /// The trading player's UUID and Hero of the Village amplifier, as of the start of the
-    /// trade or the last refresh (`updateSpecialPrices`).
-    pub trading_uuid: u128,
-    pub trading_hero: Option<i32>,
-}
-
-/// The kind state of the family's mobs (in [`super::Ext::Village`]).
-#[derive(Clone, Debug, Default)]
-pub struct State {
-    pub merchant: Merchant,
-    pub villager: villager::Villager,
-    pub trader: trader::Trader,
-}
-
-/// The family's goals (wandering traders; villagers think with their brain).
-#[derive(Clone, Copy, Debug)]
-pub enum Goal {
-    Trader(trader::Goal),
-}
+pub use crate::state::mob::fam::village::{Goal, Merchant, State};
 
 /// The family's brain behaviours (villagers).
 pub use ai::Behavior;

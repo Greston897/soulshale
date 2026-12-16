@@ -14,7 +14,6 @@ use soulshale_nbt::Compound;
 use soulshale_world::entity::{EntityFlags, EntityId};
 
 use super::{SpawnContext, convert_to, make_sound, nbt_int, state, state_mut};
-use crate::level::Level;
 use crate::mob::animal::Interaction;
 use crate::mob::brain::behavior::{self as bh, Spec, for_manhattan};
 use crate::mob::brain::{
@@ -24,6 +23,7 @@ use crate::mob::brain::{
 use crate::mob::fam::Interact;
 use crate::mob::{Kind, MobData, Tick};
 use crate::player::encode::DataWriter;
+use crate::state::Level;
 
 /// `HoglinSpecificSensor.requires`.
 pub const SENSOR_MEMORIES: &[M] = &[
@@ -336,7 +336,11 @@ pub fn update_activity(t: &mut Tick<'_, '_>) {
                 crate::effect::living::add_to_mob(
                     t.level.game_data(),
                     m,
-                    crate::effect::EffectInstance::new(crate::effect::MobEffect::NAUSEA, 200, 0),
+                    soulshale_item::effect::EffectInstance::new(
+                        soulshale_item::effect::MobEffect::NAUSEA,
+                        200,
+                        0,
+                    ),
                 );
             }
         }
@@ -383,7 +387,9 @@ pub fn ai_step(t: &mut Tick<'_, '_>) {
     let m = t.mob();
     let expected = if m.baby { 0.5 } else { 6.0 };
     #[allow(clippy::float_cmp, reason = "Vanilla compares these floats exactly")]
-    if m.attrs.attack_damage != expected && !m.effects.has(crate::effect::MobEffect::STRENGTH) {
+    if m.attrs.attack_damage != expected
+        && !m.effects.has(soulshale_item::effect::MobEffect::STRENGTH)
+    {
         age_boundary(m);
     }
 }

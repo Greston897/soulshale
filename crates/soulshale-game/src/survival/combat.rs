@@ -3,20 +3,11 @@
 
 use soulshale_protocol::text::{ClickEvent, Component, HoverEvent};
 
-use super::damage::{DamageSource, DamageTypes, DeathMessageType, tag};
+use super::damage::{DamageTypes, DeathMessageType, tag};
 
-/// `FallLocation`: where a fall started.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum FallLocation {
-    Generic,
-    Ladder,
-    Vines,
-    WeepingVines,
-    TwistingVines,
-    Scaffolding,
-    OtherClimbable,
-    Water,
-}
+pub use crate::state::survival::combat::{
+    AttackerName, CombatEntry, CombatTracker, FallLocation, SourceNames,
+};
 
 impl FallLocation {
     /// `languageKey`.
@@ -49,53 +40,6 @@ impl FallLocation {
             _ => FallLocation::OtherClimbable,
         }
     }
-}
-
-/// `getDisplayName` of an entity behind a damage source and the display name of the item in
-/// its main hand when that has a custom name (`getMainHandItem`, living entities only).
-#[derive(Clone, Debug, PartialEq)]
-pub struct AttackerName {
-    pub name: Component,
-    pub item: Option<Component>,
-}
-
-/// The names of a damage source's entities, resolved when the damage is taken by callers that
-/// have the entities (the death message needs them after the entities may be gone).
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct SourceNames {
-    /// The causing entity (`getEntity`).
-    pub cause: Option<AttackerName>,
-    /// The direct entity (`getDirectEntity`).
-    pub direct: Option<Component>,
-    /// The player responsible for the damage (`resolvePlayerResponsibleForDamage`).
-    pub responsible: Option<Component>,
-    /// Network ids of the causing and the direct entity (`ClientboundDamageEventPacket`).
-    pub cause_id: Option<i32>,
-    pub direct_id: Option<i32>,
-    /// The causing entity's UUID (for the plugins' knockback event).
-    pub cause_uuid: Option<u128>,
-}
-
-/// `CombatEntry`.
-#[derive(Clone, Debug, PartialEq)]
-pub struct CombatEntry {
-    pub source: DamageSource,
-    pub damage: f32,
-    pub fall_location: Option<FallLocation>,
-    pub fall_distance: f32,
-    /// The names of the source's entities.
-    pub names: SourceNames,
-}
-
-/// `CombatTracker`. `tick_count` is the owner's `tickCount`.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct CombatTracker {
-    entries: Vec<CombatEntry>,
-    last_damage_time: i32,
-    combat_start_time: i32,
-    combat_end_time: i32,
-    in_combat: bool,
-    taking_damage: bool,
 }
 
 /// What [`CombatTracker::record_damage`] changed.
@@ -387,7 +331,7 @@ pub fn fall_location(s: &super::player::Survival) -> Option<FallLocation> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::survival::damage::DamageSource;
+    use crate::state::damage::DamageSource;
     use soulshale_world::entity::EntityId;
 
     /// `/kill Bob` on Vanilla (`cargo xtask vectors`): the death screen packet carries the same message.
@@ -434,7 +378,7 @@ mod tests {
 
     /// The types the death message tests need (the built-in set lacks the entity sources).
     fn message_types() -> DamageTypes {
-        use crate::survival::damage::{DamageType, Effects, Scaling};
+        use crate::state::damage::{DamageType, Effects, Scaling};
         let t = |id: &str, msg: &str, dm: DeathMessageType, tags: u64| DamageType {
             id: format!("minecraft:{id}"),
             msg_id: msg.to_owned(),

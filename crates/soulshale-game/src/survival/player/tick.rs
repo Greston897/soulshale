@@ -32,7 +32,7 @@ pub fn start_swing(s: &mut Survival, duration: i32) -> bool {
         duration - (1 + s.effects.dig_speed_amplification())
     } else if let Some(fatigue) = s
         .effects
-        .amplifier(crate::effect::MobEffect::MINING_FATIGUE)
+        .amplifier(soulshale_item::effect::MobEffect::MINING_FATIGUE)
     {
         duration + (1 + fatigue) * 2
     } else {
@@ -249,9 +249,7 @@ pub fn base_tick_after_portal(
             s.removed = true;
             // `remove(KILLED)` → `triggerOnDeathMobEffects`.
             if !s.effects.is_empty() {
-                let cramming = env
-                    .rules
-                    .get(crate::survival::rules::Rule::MAX_ENTITY_CRAMMING);
+                let cramming = env.rules.get(crate::rules::Rule::MAX_ENTITY_CRAMMING);
                 s.world_actions
                     .push(crate::mob::WorldAction::PlayerDeathEffects(id, cramming));
             }
@@ -314,8 +312,9 @@ pub fn do_tick_ai(
         let s = &mut player.survival;
         let riding = entity.as_ref().flags().contains(EntityFlags::PASSENGER);
         if (s.flying && !riding && player.connection.paper.flying_spares_falls())
-            || s.effects.has(crate::effect::MobEffect::SLOW_FALLING)
-            || s.effects.has(crate::effect::MobEffect::LEVITATION)
+            || s.effects
+                .has(soulshale_item::effect::MobEffect::SLOW_FALLING)
+            || s.effects.has(soulshale_item::effect::MobEffect::LEVITATION)
         {
             reset_fall_distance(player);
         }
@@ -578,8 +577,8 @@ pub fn do_tick_end(
             }
             crate::effect::active::add(
                 &mut host,
-                crate::effect::EffectInstance::with_flags(
-                    crate::effect::MobEffect::WATER_BREATHING,
+                soulshale_item::effect::EffectInstance::with_flags(
+                    soulshale_item::effect::MobEffect::WATER_BREATHING,
                     200,
                     0,
                     false,

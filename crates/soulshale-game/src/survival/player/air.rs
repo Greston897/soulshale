@@ -2,8 +2,8 @@
 
 use soulshale_nbt::{Compound, Tag};
 
-use crate::player::PlayerData;
-use crate::plugin_state::entity::MAX_AIR_KEY;
+use crate::state::PlayerData;
+use crate::state::plugin_state::MAX_AIR_KEY;
 use soulshale_base::random::RandomSource;
 
 /// `LivingEntity.decreaseAirSupply`: with `OXYGEN_BONUS` (Respiration) a tick may keep the air,

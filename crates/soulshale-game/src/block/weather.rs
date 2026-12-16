@@ -5,7 +5,7 @@
 use soulshale_base::jcast;
 use soulshale_data::block::property::{AGE, CHEST_TYPE, DOUBLE_BLOCK_HALF, LAYERS, LEVEL, LIT};
 use soulshale_data::block::values::{ChestType, DoubleBlockHalf};
-use std::sync::{Arc, OnceLock};
+use std::sync::OnceLock;
 
 use crate::hooks::EventKind;
 use soulshale_base::random::RandomSource;
@@ -13,22 +13,12 @@ use soulshale_base::{BlockPos, Direction};
 use soulshale_block::{PosExt, StateExt, with_properties_of};
 use soulshale_chunk::HeightmapKind;
 use soulshale_data::block::{BLOCK_COUNT, BlockId, BlockState, ids};
-use soulshale_worldgen::biome::{BiomeManager, BiomeRegistry};
 
 use super::hook_events as he;
 use super::{drops, fluid, is_liquid};
 use crate::level::{Level, update};
 
-/// The biomes of a world as far as the simulation needs them: temperatures for freezing.
-#[derive(Debug)]
-pub struct Climate {
-    /// The world's biomes by protocol id (the ids its chunks store).
-    pub biomes: Arc<BiomeRegistry>,
-    /// `BiomeManager` of the world seed.
-    pub manager: BiomeManager,
-    /// The dimension's sea level.
-    pub sea_level: i32,
-}
+pub use crate::state::block::weather::Climate;
 
 /// `Biome.Precipitation`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -121,7 +111,7 @@ fn handle_precipitation(
     pos: BlockPos,
     precipitation: Precipitation,
 ) {
-    let block_change = crate::level::game_event::events().block_change;
+    let block_change = crate::game_events::events().block_change;
     if state.is(ids::CAULDRON) {
         if cauldron_fills(level, precipitation) {
             let filled = if precipitation == Precipitation::Rain {
@@ -219,7 +209,7 @@ fn melt(level: &mut Level, state: BlockState, pos: BlockPos) -> bool {
         return true;
     }
     level.game_event_block(
-        crate::level::game_event::events().block_destroy,
+        crate::game_events::events().block_destroy,
         pos,
         crate::level::game_event::GameEventContext::with_state(None, state),
     );
@@ -299,7 +289,7 @@ fn slightly_melt(level: &mut Level, state: BlockState, pos: BlockPos) -> bool {
                 None,
                 pos,
                 super::sound_id("block.brittle_ice.crack"),
-                crate::level::SOUND_BLOCKS,
+                crate::output::SOUND_BLOCKS,
                 1.0,
                 1.0,
             );
@@ -308,7 +298,7 @@ fn slightly_melt(level: &mut Level, state: BlockState, pos: BlockPos) -> bool {
             }
         }
         level.game_event_block(
-            crate::level::game_event::events().block_change,
+            crate::game_events::events().block_change,
             pos,
             crate::level::game_event::GameEventContext::with_state(None, state),
         );
@@ -394,7 +384,7 @@ pub(super) fn snow_random_tick(level: &mut Level, state: BlockState, pos: BlockP
         drops::drop_resources(level, pos, state, None);
         level.remove_block(pos, false);
         level.game_event_block(
-            crate::level::game_event::events().block_destroy,
+            crate::game_events::events().block_destroy,
             pos,
             crate::level::game_event::GameEventContext::with_state(None, state),
         );

@@ -21,13 +21,13 @@ use super::movement::{
 };
 use crate::block::is_rail;
 use crate::block::rail::RailShape;
-use crate::entities::Entities;
-use crate::level::Level;
 use crate::level::signal::powered;
 use crate::mob::MobContext;
+use crate::rules::Rule;
+use crate::state::Entities;
+use crate::state::Level;
+use crate::state::survival::player::Env;
 use crate::survival::inside::Movement;
-use crate::survival::player::Env;
-use crate::survival::rules::Rule;
 
 /// `1.0E-5F` widened, the threshold Vanilla compares lengths with.
 fn epsilon() -> f64 {

@@ -12,7 +12,7 @@ use soulshale_worldgen::structure::state::StructureState;
 use soulshale_worldgen::structure::{LevelHeight, StructureId, StructureSetId};
 
 use crate::hooks::{GameHooks, HookWorld};
-use crate::level::structure_refs::StructureReferences;
+use crate::state::level::structure_refs::StructureReferences;
 
 /// `LocateCommand.MAX_STRUCTURE_SEARCH_RADIUS` (the radius eyes of ender search too).
 pub const MAX_STRUCTURE_SEARCH_RADIUS: i32 = 100;
@@ -69,26 +69,10 @@ pub struct Search {
     pub find_unexplored: bool,
 }
 
-/// A structure search as plugins see it before it runs (`STRUCTURES_LOCATE`, Paper's
-/// `StructuresLocateEvent`): they may cancel it, change what it searches or give its result.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct StructuresLocate {
-    /// Where the search starts.
-    pub origin: BlockPos,
-    /// The structures searched (their ids); changeable.
-    pub structures: Vec<String>,
-    /// How far it goes; changeable.
-    pub radius: i32,
-    /// Only unreferenced starts; changeable.
-    pub find_unexplored: bool,
-    /// Cancelled: nothing is found.
-    pub cancelled: bool,
-    /// The result a handler gave in place of the search: position and structure id.
-    pub result: Option<(BlockPos, String)>,
-}
+pub use crate::state::level::locate::StructuresLocate;
 
 /// `ChunkGenerator.findNearestMapStructure` with its plugin event: when `hooks` (the world's,
-/// as [`crate::level::Level::hooks_for`] gives them for `STRUCTURES_LOCATE`) are given,
+/// as [`crate::state::Level::hooks_for`] gives them for `STRUCTURES_LOCATE`) are given,
 /// the handlers see the search first (with `world` to read) and may cancel it (nothing is
 /// found), give the result (no search runs) or change its structures, radius and
 /// `find_unexplored`. Then it searches the start-referencing way with `refs` when it finds
@@ -152,7 +136,7 @@ pub fn search_with_event(
 /// structures `names` (the content of a structure tag) with its plugin event (`world` is what
 /// the handlers read): `None` in a world that generates no structures.
 pub fn nearest_named(
-    level: &crate::level::Level,
+    level: &crate::state::Level,
     world: HookWorld<'_>,
     names: &[&str],
     origin: BlockPos,

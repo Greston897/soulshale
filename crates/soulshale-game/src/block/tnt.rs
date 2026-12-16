@@ -20,9 +20,9 @@ use soulshale_data::entity::ids as entity_ids;
 use soulshale_world::entity::{EntityFlags, EntityId, NewEntity};
 
 use super::{BlockBehaviour, falling, sound_id};
-use crate::entities::PrimedTntData;
 use crate::level::explosion::BlockInteraction;
 use crate::level::{Level, SOUND_BLOCKS};
+use crate::state::entities::PrimedTntData;
 
 /// `PrimedTnt.DEFAULT_FUSE_TIME`.
 pub const DEFAULT_FUSE: i32 = 80;
@@ -88,7 +88,7 @@ fn use_item_on(
             let pitch =
                 soulshale_base::random::RandomSource::next_float(level.random()) * 0.4 + 0.8;
             let sound = super::sound_id("item.flintandsteel.use");
-            level.play_block_sound(None, pos, sound, crate::level::SOUND_PLAYERS, 1.0, pitch);
+            level.play_block_sound(None, pos, sound, crate::output::SOUND_PLAYERS, 1.0, pitch);
         } else {
             crate::player::play::item_use::play_fire_charge_sound(level, pos);
         }
@@ -180,7 +180,7 @@ pub fn prime(level: &mut Level, pos: BlockPos, source: Option<EntityId>) -> bool
         1.0,
         1.0,
     );
-    level.game_event_at(source, crate::level::game_event::events().prime_fuse, pos);
+    level.game_event_at(source, crate::game_events::events().prime_fuse, pos);
     true
 }
 
@@ -447,7 +447,7 @@ pub fn tick_entity(level: &mut Level, id: EntityId) {
             id,
             new_pos,
             on_state,
-            crate::level::SOUND_NEUTRAL,
+            crate::output::SOUND_NEUTRAL,
         );
     }
     let Some(entity) = level.entities.store.get(id) else {
@@ -644,7 +644,7 @@ fn move_self(
     }
     if bounced {
         level.game_event(
-            crate::level::game_event::events().bounce,
+            crate::game_events::events().bounce,
             new_pos,
             crate::level::game_event::GameEventContext::of(Some(id)),
         );

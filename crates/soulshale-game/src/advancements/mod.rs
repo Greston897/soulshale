@@ -25,7 +25,7 @@ pub use tracking::tick as tracking_tick;
 pub use trigger::{Event, Snapshot, TriggerContext, TriggerKind, WithProgress};
 pub use view::{fire, listens, looked_at, resolve_combat, snapshot};
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::BTreeMap;
 
 pub use progress::{Grant, GrantFn, GrantGate, PlayerAdvancements};
 use serde_json::Value;
@@ -37,13 +37,9 @@ use predicate::{Res, object, string};
 use soulshale_data::registry::qualify;
 use trigger::Conditions;
 
-/// `AdvancementType`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Frame {
-    Task,
-    Challenge,
-    Goal,
-}
+pub use crate::state::advancements::{
+    Advancement, Advancements, Criterion, Display, Frame, Rewards,
+};
 
 impl Frame {
     /// The serialized name.
@@ -70,63 +66,6 @@ impl Frame {
             _ => NamedColor::Green,
         })
     }
-}
-
-/// `DisplayInfo`.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Display {
-    pub title: Component,
-    pub description: Component,
-    /// Icon item id and count (component changes of icons are not kept).
-    pub icon: (u16, i32),
-    pub background: Option<String>,
-    pub frame: Frame,
-    pub show_toast: bool,
-    pub announce_to_chat: bool,
-    pub hidden: bool,
-}
-
-/// `AdvancementRewards`.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct Rewards {
-    pub experience: i32,
-    /// Loot table ids.
-    pub loot: Vec<String>,
-    /// Recipe ids.
-    pub recipes: Vec<String>,
-    /// The function id.
-    pub function: Option<String>,
-}
-
-/// A named criterion.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Criterion {
-    pub name: String,
-    pub trigger: TriggerKind,
-    pub conditions: Conditions,
-}
-
-/// An advancement with its place in the tree.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Advancement {
-    pub id: String,
-    /// The parent's index; `None` for roots and advancements outside the tree.
-    pub parent: Option<u32>,
-    /// Boxed: most advancements (the recipe ones) have none.
-    pub display: Option<Box<Display>>,
-    pub rewards: Rewards,
-    /// The criteria, sorted by name.
-    pub criteria: Vec<Criterion>,
-    /// `AdvancementRequirements`: all lists, any criterion (index) of each list.
-    pub requirements: Vec<Vec<u16>>,
-    pub sends_telemetry_event: bool,
-    /// Whether it is in the tree (its parents exist).
-    pub in_tree: bool,
-    /// Children in insertion order.
-    pub children: Vec<u32>,
-    parent_id: Option<String>,
-    x: f32,
-    y: f32,
 }
 
 impl Advancement {
@@ -182,17 +121,6 @@ impl Advancement {
             y: self.y,
         }
     }
-}
-
-/// The advancements of the data packs (`ServerAdvancementManager` with its tree).
-#[derive(Debug, Default)]
-pub struct Advancements {
-    list: Vec<Advancement>,
-    by_id: HashMap<String, u32>,
-    /// Indices in tree insertion order.
-    tree_order: Vec<u32>,
-    /// The files that failed to parse (registry loading errors: the caller fails the load).
-    errors: Vec<soulshale_gamedata::registry_errors::ElementError>,
 }
 
 /// `DisplayInfo.CODEC`.
@@ -908,10 +836,10 @@ mod tests {
             }
         }
         struct Nowhere;
-        use crate::advancements::predicate::{EntityView, World};
         use crate::advancements::trigger::{TriggerContext, TriggerKind};
         use crate::inventory::PlayerInventory;
         use crate::item::ItemStack;
+        use soulshale_gamedata::advancements::predicate::{EntityView, World};
 
         let game_data: Option<&soulshale_gamedata::GameData> = None;
         let cache = std::env::var_os("SOULSHALE_CACHE").map_or_else(

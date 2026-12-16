@@ -11,19 +11,7 @@ use super::Editor;
 use crate::block::BlockBehaviour;
 use crate::level::{BlockEntity, Level};
 
-/// `TestBlockMode`.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
-pub enum Mode {
-    /// `start`: powered by the test when it starts.
-    #[default]
-    Start,
-    /// `log`: logs its message when powered.
-    Log,
-    /// `fail`: fails the test when powered.
-    Fail,
-    /// `accept`: passes the test when powered.
-    Accept,
-}
+pub use crate::state::block::technical::test_block::{Mode, TestBlock};
 
 impl Mode {
     /// The modes in id order.
@@ -72,19 +60,6 @@ impl Mode {
     pub fn value(self) -> TestBlockMode {
         TestBlockMode::ALL[self as usize]
     }
-}
-
-/// `TestBlockEntity`.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct TestBlock {
-    /// `mode` (the constructor takes the block state's).
-    pub mode: Mode,
-    /// `message`.
-    pub message: String,
-    /// `powered`.
-    pub powered: bool,
-    /// `triggered`: not saved.
-    pub triggered: bool,
 }
 
 impl TestBlock {

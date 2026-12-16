@@ -10,18 +10,9 @@ use soulshale_world::entity::EntityMut;
 
 use super::Effect;
 use super::player::Env;
-use crate::player::PlayerData;
+use crate::state::PlayerData;
 
-/// The entities on a player's shoulders.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct Shoulders {
-    /// `shoulderEntityLeft` (empty: none).
-    pub left: Compound,
-    /// `shoulderEntityRight` (empty: none).
-    pub right: Compound,
-    /// `timeEntitySatOnShoulder`: the game time the last one landed.
-    pub sat_at: i64,
-}
+pub use crate::state::survival::shoulder::Shoulders;
 
 impl Shoulders {
     /// `ShoulderEntityLeft` and `ShoulderEntityRight` of a player data file.
@@ -120,7 +111,7 @@ pub fn remove_entities(entity: &mut EntityMut<'_>, player: &mut PlayerData, env:
 /// which first tries to imitate a mob nearby (with the level's random) and else plays its
 /// own; the shoulders empty when the player falls, is in water, sleeps or spectates.
 pub fn handle(
-    ents: &mut crate::entities::Entities,
+    ents: &mut crate::state::Entities,
     env: &mut Env<'_>,
     id: soulshale_world::entity::EntityId,
     ids: &mut Vec<soulshale_world::entity::EntityId>,
@@ -154,8 +145,8 @@ pub fn handle(
             let imitated =
                 crate::mob::fam::companion::parrot::imitation(ents, &area, &mut *env.random, ids);
             if let Some((sound, pitch)) = imitated {
-                let seed = crate::survival::sound_seed(env.seeds);
-                crate::survival::play_sound(
+                let seed = crate::output::sound_seed(env.seeds);
+                crate::output::play_sound(
                     env.out,
                     None,
                     pos,
@@ -175,8 +166,8 @@ pub fn handle(
         let random = &mut player.survival.random;
         let sound = crate::mob::fam::companion::parrot::ambient(env.difficulty, &mut *random);
         let pitch = (random.next_float() - random.next_float()) * 0.2 + 1.0;
-        let seed = crate::survival::sound_seed(env.seeds);
-        crate::survival::play_sound(
+        let seed = crate::output::sound_seed(env.seeds);
+        crate::output::play_sound(
             env.out,
             None,
             pos,

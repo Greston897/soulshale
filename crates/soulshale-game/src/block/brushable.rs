@@ -23,24 +23,7 @@ const RESET: i64 = 40;
 /// `REQUIRED_BRUSHES_TO_BREAK`.
 const REQUIRED: i32 = 10;
 
-/// The data of a `BrushableBlockEntity`.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct Brushable {
-    /// `brushCount`.
-    pub brush_count: i32,
-    /// `brushCountResetsAtTick`.
-    pub resets_at: i64,
-    /// `coolDownEndsAtTick`.
-    pub cooldown_ends_at: i64,
-    /// The uncovered item.
-    pub item: ItemStack,
-    /// `hit_direction`.
-    pub hit_direction: Option<Direction>,
-    /// `LootTable` not rolled yet.
-    pub loot_table: Option<String>,
-    /// `LootTableSeed`.
-    pub loot_seed: i64,
-}
+pub use crate::state::block::brushable::Brushable;
 
 impl Brushable {
     /// `loadAdditional`.

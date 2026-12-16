@@ -7,7 +7,6 @@ use soulshale_nbt::{Compound, Tag};
 use soulshale_world::entity::EntityId;
 
 use super::{make_sound, nbt_int, spec, state, state_mut};
-use crate::level::Level;
 use crate::mob::animal::Interaction;
 use crate::mob::brain::behavior::{self as bh, Shape, Spec};
 use crate::mob::brain::memory::MemoryStatus as S;
@@ -18,7 +17,8 @@ use crate::mob::brain::{
 use crate::mob::fam::Interact;
 use crate::mob::{Environment, MobData, Tick};
 use crate::player::encode::DataWriter;
-use crate::survival::damage::tag;
+use crate::state::Level;
+use crate::state::damage::tag;
 
 /// `ArmadilloState` ids.
 pub const IDLE: u8 = 0;
@@ -27,17 +27,7 @@ pub const SCARED: u8 = 2;
 pub const UNROLLING: u8 = 3;
 const NAMES: [&str; 4] = ["idle", "rolling", "scared", "unrolling"];
 
-/// The armadillo behaviours.
-#[derive(Clone, Copy, Debug)]
-pub enum Behavior {
-    /// `ARMADILLO_ROLLING_OUT`.
-    RollingOut,
-    /// `ArmadilloBallUp`.
-    BallUp {
-        peek_timer: i32,
-        danger_was_around: bool,
-    },
-}
+pub use crate::state::mob::fam::brainy::armadillo::Behavior;
 
 fn ar(b: Behavior) -> Spec {
     spec(super::Behavior::Armadillo(b))
@@ -208,7 +198,7 @@ pub fn roll_up(t: &mut Tick<'_, '_>) {
     m.speed = 0.0;
     m.in_love = 0;
     t.set_velocity(soulshale_base::Vec3::new(0.0, 0.0, 0.0));
-    own_game_event(t, crate::level::game_event::events().entity_action);
+    own_game_event(t, crate::game_events::events().entity_action);
     make_sound(t, "minecraft:entity.armadillo.roll");
     switch_to(t, ROLLING);
 }
@@ -218,7 +208,7 @@ pub fn roll_out(t: &mut Tick<'_, '_>) {
     if !is_scared(t.mob_ref()) {
         return;
     }
-    own_game_event(t, crate::level::game_event::events().entity_action);
+    own_game_event(t, crate::game_events::events().entity_action);
     make_sound(t, "minecraft:entity.armadillo.unroll_finish");
     switch_to(t, IDLE);
 }
@@ -226,7 +216,7 @@ pub fn roll_out(t: &mut Tick<'_, '_>) {
 /// `gameEvent(event)`: at the armadillo, caused by it.
 fn own_game_event(t: &mut Tick<'_, '_>, event: u16) {
     let (pos, id) = (t.pos(), t.id);
-    crate::survival::game_event(t.env.out, event, pos, Some(id));
+    crate::output::game_event(t.env.out, event, pos, Some(id));
 }
 
 /// `ArmadilloAi.updateActivity`, then the scute shedding of `customServerAiStep`.
@@ -238,10 +228,7 @@ pub fn update_activity(t: &mut Tick<'_, '_>) {
     let s = state_mut(t.mob());
     s.scute_time -= 1;
     // `shouldDropLoot`: adults with `mobDrops`; otherwise the timer keeps running down.
-    if s.scute_time <= 0
-        && !t.mob_ref().baby
-        && t.env.rules.bool(crate::survival::rules::Rule::MOB_DROPS)
-    {
+    if s.scute_time <= 0 && !t.mob_ref().baby && t.env.rules.bool(crate::rules::Rule::MOB_DROPS) {
         {
             let items = super::gift_loot(t, "minecraft:gameplay/armadillo_shed");
             if !items.is_empty() {
@@ -256,9 +243,9 @@ pub fn update_activity(t: &mut Tick<'_, '_>) {
                     1.0,
                     pitch,
                 );
-                let event = crate::level::game_event::events().entity_place;
+                let event = crate::game_events::events().entity_place;
                 let pos = t.pos();
-                crate::survival::game_event(t.env.out, event, pos, Some(t.id));
+                crate::output::game_event(t.env.out, event, pos, Some(t.id));
             }
         }
         let time = next_scute_time(t.mob());
@@ -292,11 +279,7 @@ pub fn hurt_filter(h: &mut crate::mob::fam::Hurt<'_, '_>, amount: f32) -> Option
 }
 
 /// `actuallyHurt`: living attackers make it roll up, environmental damage unrolls it.
-pub fn actually_hurt(
-    t: &mut Tick<'_, '_>,
-    living: bool,
-    kind: crate::survival::damage::DamageKind,
-) {
+pub fn actually_hurt(t: &mut Tick<'_, '_>, living: bool, kind: crate::state::damage::DamageKind) {
     if t.mob_ref().no_ai || t.mob_ref().is_dead_or_dying() {
         return;
     }
@@ -342,13 +325,13 @@ pub fn brush_off_scute(
         crate::mob::equipment::spawn_at_location(t, i, 0.0);
     }
     crate::mob::kinds::play_sound(t, "minecraft:entity.armadillo.brush", 1.0, 1.0);
-    own_game_event(t, crate::level::game_event::events().entity_interact);
+    own_game_event(t, crate::game_events::events().entity_interact);
 }
 
 /// A dispenser's brush on the armadillo `id`: `brushOffScute(null, brush)`, whether it took.
 pub fn dispense_brush(
     level: &Level,
-    ents: &mut crate::entities::Entities,
+    ents: &mut crate::state::Entities,
     env: &mut crate::mob::Env<'_>,
     cx: &mut crate::mob::MobContext,
     id: soulshale_world::entity::EntityId,

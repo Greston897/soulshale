@@ -16,15 +16,15 @@ use soulshale_world::entity::{Dimensions, EntityId, Rotation};
 
 use super::hanging::{Attached, Placed};
 use super::{Decor, DecorData};
-use crate::entities::Entities;
 use crate::item::ItemStack;
-use crate::level::Level;
 use crate::mob::MobContext;
 use crate::mob::animal::Interaction;
+use crate::output::Effect;
 use crate::player::encode::{DataWriter, serializer};
-use crate::survival::Effect;
-use crate::survival::damage::DamageSource;
-use crate::survival::player::Env;
+use crate::state::Entities;
+use crate::state::Level;
+use crate::state::damage::DamageSource;
+use crate::state::survival::player::Env;
 
 /// `Cushion.DEFAULT_COLOR`: white.
 const DEFAULT_COLOR: u8 = 0;
@@ -49,13 +49,7 @@ pub const COLORS: [&str; 16] = [
     "black",
 ];
 
-/// A cushion.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Cushion {
-    pub attached: Attached,
-    /// `DATA_COLOR` (`DyeColor` id).
-    pub color: u8,
-}
+pub use crate::state::decoration::cushion::Cushion;
 
 /// The item of a cushion colour (`Items.CUSHION.pick(color)`).
 pub fn item_name(color: u8) -> String {
@@ -365,7 +359,7 @@ pub fn use_on(
             entity_pos.y,
             entity_pos.z,
             super::hanging::sound_id("minecraft:entity.cushion.break"),
-            crate::level::SOUND_NEUTRAL,
+            crate::output::SOUND_NEUTRAL,
             1.0,
             1.0,
         );
@@ -382,11 +376,11 @@ pub fn use_on(
         entity_pos.y,
         entity_pos.z,
         super::hanging::sound_id("minecraft:entity.cushion.place"),
-        crate::level::SOUND_BLOCKS,
+        crate::output::SOUND_BLOCKS,
         0.75,
         0.8,
     );
-    let event = crate::level::game_event::events().entity_place;
+    let event = crate::game_events::events().entity_place;
     level.game_event(
         event,
         entity_pos,
@@ -535,9 +529,7 @@ pub fn drop_item(ents: &Entities, env: &mut Env<'_>, id: EntityId, caused_by: Op
             }),
         });
     }
-    if !env.rules.bool(crate::survival::rules::Rule::ENTITY_DROPS)
-        || super::creative(ents, caused_by)
-    {
+    if !env.rules.bool(crate::rules::Rule::ENTITY_DROPS) || super::creative(ents, caused_by) {
         return;
     }
     let name = ents.decor(id).and_then(|d| d.name.clone());

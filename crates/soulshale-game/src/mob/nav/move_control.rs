@@ -6,38 +6,7 @@ use super::{MoveKind, rotate_towards};
 use soulshale_base::math::wrap_degrees_f;
 use soulshale_base::{BlockPos, Vec3};
 
-/// `MoveControl.Operation`.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum Operation {
-    #[default]
-    Wait,
-    MoveTo,
-    Strafe,
-    Jumping,
-}
-
-/// `MoveControl`.
-#[derive(Clone, Copy, Debug, Default)]
-pub struct MoveControl {
-    /// The control type.
-    pub kind: MoveKind,
-    pub wanted: Vec3,
-    pub speed_modifier: f64,
-    pub strafe_forwards: f32,
-    pub strafe_right: f32,
-    pub operation: Operation,
-    /// `RabbitMoveControl`'s state; `None` for other controls.
-    pub rabbit: Option<RabbitMove>,
-}
-
-/// `RabbitMoveControl`: the speed of the next hop and whether the rabbit is in water.
-#[derive(Clone, Copy, Debug, Default)]
-pub struct RabbitMove {
-    /// `nextJumpSpeed`: the last positive wanted speed.
-    pub next_jump_speed: f64,
-    /// `isInWater()`, kept current by the fluid update.
-    pub in_water: bool,
-}
+pub use crate::state::mob::nav::move_control::{MoveControl, Operation, RabbitMove};
 
 impl MoveControl {
     /// `setWantedPosition` (`RabbitMoveControl`: 1.5 in water, a positive speed is the next

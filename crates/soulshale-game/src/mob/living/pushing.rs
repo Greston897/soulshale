@@ -2,8 +2,10 @@
 
 use super::super::Tick;
 use super::{hurt_self, on_climbable, pushable};
-use crate::survival::damage::DamageSource;
-use crate::survival::rules::Rule;
+use crate::rules::Rule;
+use crate::state::damage::DamageSource;
+use crate::state::entities::is_position_entity_ticking;
+use crate::state::{Entities, MobData};
 use soulshale_base::Vec3;
 use soulshale_base::random::RandomSource;
 use soulshale_world::entity::{EntityFlags, EntityId};
@@ -22,9 +24,9 @@ fn golem_push(t: &mut Tick<'_, '_>, other: EntityId) {
 
 // LivingEntity.isPushable checks the feet of the other entity too.
 fn climbing(
-    level: &crate::level::Level,
+    level: &crate::state::Level,
     facts: &crate::survival::blocks::BlockFacts,
-    ents: &crate::entities::Entities,
+    ents: &crate::state::Entities,
     id: EntityId,
 ) -> bool {
     use super::super::Kind;
@@ -80,7 +82,7 @@ pub(super) fn push_entities(t: &mut Tick<'_, '_>) {
         t.ents.mob(o).is_some_and(|m| {
             // `Entity.push` does nothing with the dragon, which has `noPhysics`.
             m.kind != super::super::Kind::EnderDragon
-                && crate::entities::mob_pushable(chunks, t.ents, o, m)
+                && crate::mob::living::mob_pushable(chunks, t.ents, o, m)
                 && !climbing(level, t.env.facts, t.ents, o)
         }) || t.ents.minecart(o).is_some()
             || t.ents.boat(o).is_some()
@@ -123,7 +125,7 @@ pub(super) fn push_entities(t: &mut Tick<'_, '_>) {
     // `!isVehicle() && isPushable()`: climbing counts for the kinds without an override.
     let kind = t.mob_ref().kind;
     let pushable_self = t.ents.passengers_of(id).is_empty()
-        && crate::entities::mob_pushable(&level.chunks, t.ents, id, t.mob_ref())
+        && crate::mob::living::mob_pushable(&level.chunks, t.ents, id, t.mob_ref())
         && (kind == super::super::Kind::Parrot || kind.is_abstract_horse() || !on_climbable(t));
     let root = super::super::root_vehicle(t.ents, id);
     // `max-entity-collisions`: only the first ones push.
@@ -160,7 +162,7 @@ pub(super) fn push_entities(t: &mut Tick<'_, '_>) {
         // `Entity.push`: nothing between passengers of the same vehicle; a sleeper's
         // `LivingEntity.push(this)` does nothing.
         if super::super::root_vehicle(t.ents, other) == root
-            || crate::entities::ignores_pushes(t.ents, other)
+            || crate::mob::living::ignores_pushes(t.ents, other)
         {
             push_contact(t, other);
             if !t.exists() {
@@ -241,9 +243,9 @@ fn push_contact(t: &mut Tick<'_, '_>, other: EntityId) {
 /// player goes back where it was (`ServerGamePacketListenerImpl.tickPlayer` puts it back
 /// where its client's validated movement has it).
 pub fn player_ai_step_end(
-    level: &crate::level::Level,
+    level: &crate::state::Level,
     ents: &mut super::super::Entities,
-    env: &mut crate::survival::player::Env<'_>,
+    env: &mut crate::state::survival::player::Env<'_>,
     cx: &mut super::super::MobContext,
     player: EntityId,
     touch_more: impl FnOnce(&mut super::super::Entities, &soulshale_base::Aabb),
@@ -325,7 +327,7 @@ pub fn player_touch_area(
 /// `LivingEntity.pushEntities` of a player ([`player_ai_step_end`]): it pushes and is pushed
 /// by the mobs, minecarts and players in its box.
 pub fn player_push_entities(
-    level: &crate::level::Level,
+    level: &crate::state::Level,
     facts: &crate::survival::blocks::BlockFacts,
     ents: &mut super::super::Entities,
     teams: Option<&crate::scoreboard::TeamPush>,
@@ -348,7 +350,7 @@ pub fn player_push_entities(
         }
         ents.mob(o).is_some_and(|m| {
             m.kind != super::super::Kind::EnderDragon
-                && crate::entities::mob_pushable(&level.chunks, ents, o, m)
+                && crate::mob::living::mob_pushable(&level.chunks, ents, o, m)
                 && !climbing(level, facts, ents, o)
         }) || ents.minecart(o).is_some()
             || ents.player(o).is_some_and(|p| {
@@ -367,7 +369,7 @@ pub fn player_push_entities(
             continue;
         }
         // A sleeper's `LivingEntity.push(player)` does nothing.
-        if crate::entities::ignores_pushes(ents, other) {
+        if crate::mob::living::ignores_pushes(ents, other) {
             continue;
         }
         let (Some(o), Some(p)) = (ents.store.get(other), ents.store.get(player)) else {
@@ -407,4 +409,45 @@ pub fn player_push_entities(
             }
         }
     }
+}
+
+/// `isPushable` of an entity in the mob store (`LivingEntity.isPushable` and the kinds'
+/// overrides): a living entity outside entity-ticking chunks is not pushed and pushes nobody
+/// in the others' `pushEntities`. A climbing spider (`Spider.onClimbable`) is not pushable
+/// either; a `#climbable` block at the feet is the caller's (only the ticking mob checks it).
+pub fn mob_pushable(
+    chunks: &soulshale_world::chunks::Chunks,
+    ents: &Entities,
+    id: EntityId,
+    m: &MobData,
+) -> bool {
+    use crate::mob::Kind;
+    match m.kind {
+        Kind::ArmorStand | Kind::Bat => false,
+        Kind::Parrot => true,
+        // `AbstractHorse.isPushable`: not while carrying someone.
+        k if k.is_abstract_horse() => ents.passengers_of(id).is_empty(),
+        k => {
+            m.is_alive()
+                && !(matches!(k, Kind::Spider | Kind::CaveSpider) && m.climbing)
+                && ents
+                    .store
+                    .get(id)
+                    .is_some_and(|e| is_position_entity_ticking(chunks, &ents.store, e.pos()))
+                && (k != Kind::Creaking || crate::mob::fam::mount::creaking::can_move(m))
+                && (k != Kind::Warden
+                    || !crate::mob::boss::warden::is_digging_or_emerging(ents, id))
+        }
+    }
+}
+
+/// `LivingEntity.push(Entity)` does nothing while the entity sleeps (`isSleeping`: a villager
+/// in bed, a sleeping fox, a player in bed): another's `doPush` moves neither of them.
+pub fn ignores_pushes(ents: &Entities, id: EntityId) -> bool {
+    if let Some(m) = ents.mob(id) {
+        return crate::mob::fam::village::villager::is_villager_sleeping(m)
+            || crate::mob::fam::companion::fox::is_sleeping(m);
+    }
+    ents.player(id)
+        .is_some_and(|p| p.survival.sleeping_pos.is_some())
 }

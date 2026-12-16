@@ -21,7 +21,7 @@ use soulshale_world::entity::EntityId;
 
 use super::BlockBehaviour;
 use crate::level::{BlockEntity, Level};
-use crate::player::sink::PacketSink;
+use crate::sink::PacketSink;
 
 /// The player that edits a technical block.
 pub struct Editor<'a> {

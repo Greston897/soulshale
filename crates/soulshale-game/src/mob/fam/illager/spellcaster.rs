@@ -23,7 +23,7 @@ use super::{
 };
 use crate::effect as effects;
 use crate::effect::{EffectInstance, MobEffect};
-use crate::survival::rules::Rule;
+use crate::rules::Rule;
 
 /// `SpellcasterIllager.IllagerSpell` ids.
 #[allow(
@@ -39,15 +39,7 @@ pub mod spell {
     pub const BLINDNESS: u8 = 5;
 }
 
-/// `SpellcasterUseSpellGoal` with its spell.
-#[derive(Clone, Copy, Debug)]
-pub struct UseSpell {
-    pub spell: u8,
-    pub warmup: i32,
-    pub next_attack_tick: i32,
-    /// `IllusionerBlindnessSpellGoal.lastTargetId` (network id).
-    pub last_target: i32,
-}
+pub use crate::state::mob::fam::illager::spellcaster::UseSpell;
 
 fn use_spell(spell: u8) -> MobGoal {
     fam(Goal::Spell(UseSpell {
@@ -324,7 +316,7 @@ fn summon_vexes(t: &mut Tick<'_, '_>) {
             f64::from(pos.y) + 0.5,
             f64::from(pos.z) + 0.5,
         );
-        let event = crate::level::game_event::events().entity_place;
+        let event = crate::game_events::events().entity_place;
         crate::mob::living::post_game_event(t, event, centre, None);
     }
 }
@@ -427,7 +419,7 @@ fn fang(t: &mut Tick<'_, '_>, x: f64, z: f64, min_y: f64, max_y: f64, angle: f32
     };
     let at = Vec3::new(x, f64::from(pos.y) + top, z);
     missile::spawn_from(t, at, Vec3::ZERO, rot, d);
-    let event = crate::level::game_event::events().entity_place;
+    let event = crate::game_events::events().entity_place;
     crate::mob::living::post_game_event(t, event, at, None);
 }
 

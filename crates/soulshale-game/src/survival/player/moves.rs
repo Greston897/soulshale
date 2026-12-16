@@ -152,7 +152,7 @@ fn jump_from_ground(
     let boost = player
         .survival
         .effects
-        .amplifier(crate::effect::MobEffect::JUMP_BOOST)
+        .amplifier(soulshale_item::effect::MobEffect::JUMP_BOOST)
         .map_or(0.0, |a| 0.1 * (a as f32 + 1.0));
     let power = strength as f32 * block_factor + boost;
     if power <= 1.0e-5 {
@@ -256,7 +256,7 @@ pub(super) fn movement_emission(
         let climbable = env.facts.step_climbable(st.block());
         if (mv.on_ground || climbable || crouching && delta.y == 0.0) && !swimming {
             if vibrate {
-                out.push((crate::level::game_event::events().step, pos, Some(st)));
+                out.push((crate::game_events::events().step, pos, Some(st)));
             }
             true
         } else {
@@ -279,7 +279,7 @@ pub(super) fn movement_emission(
         player
             .survival
             .game_events
-            .push((crate::level::game_event::events().swim, pos, None));
+            .push((crate::game_events::events().swim, pos, None));
     }
     if effect_stepped && let Some(on_state) = state(effect_pos) {
         player_walking_step_sound(player, env, id, pos, velocity, effect_pos, on_state);
@@ -298,8 +298,8 @@ fn step_sound_event(
     if sound.0 == i32::from(soulshale_data::block::NO_SOUND) {
         return;
     }
-    let seed = crate::survival::sound_seed(env.seeds);
-    crate::survival::play_sound_event(
+    let seed = crate::output::sound_seed(env.seeds);
+    crate::output::play_sound_event(
         env.out,
         Some(id),
         pos,
@@ -340,7 +340,7 @@ fn player_swim_sound(player: &mut PlayerData, env: &mut Env<'_>, id: EntityId, p
         env,
         id,
         pos,
-        crate::survival::sound_event("minecraft:entity.player.swim"),
+        crate::output::sound_event("minecraft:entity.player.swim"),
         volume,
         pitch,
     );
@@ -406,7 +406,7 @@ fn player_walking_step_sound(
             env,
             id,
             pos,
-            crate::survival::sound_event("minecraft:block.amethyst_block.chime"),
+            crate::output::sound_event("minecraft:block.amethyst_block.chime"),
             volume,
             pitch,
         );
@@ -488,7 +488,7 @@ fn check_fall_damage(
                 .and_then(|p| env.blocks.block_state(p))
                 .unwrap_or(on_state);
             player.survival.game_events.push((
-                crate::level::game_event::events().hit_ground,
+                crate::game_events::events().hit_ground,
                 pos,
                 Some(context),
             ));
@@ -527,8 +527,7 @@ fn check_fall_damage(
                     });
                     if cause_fall_damage(entity, player, env, fall, 0.2, env.types.fall) {
                         // The honey block's fall sound (`soundType.getFallSound()`).
-                        let sound =
-                            crate::survival::sound_event("minecraft:block.honey_block.fall");
+                        let sound = crate::output::sound_event("minecraft:block.honey_block.fall");
                         step_sound_event(env, id, pos, sound, 0.5, 0.75);
                     }
                 }
@@ -699,7 +698,7 @@ pub fn shelf_mushroom_bounce(seeds: &crate::seeds::Seeds, out: &mut Vec<Effect>,
         soulshale_protocol::packets::play::clientbound::SoundSource::Blocks,
         1.0,
         1.0,
-        crate::survival::sound_seed(seeds),
+        crate::output::sound_seed(seeds),
     );
 }
 
@@ -718,7 +717,7 @@ pub fn fall_damage_with(fall_distance: f64, multiplier: f32, safe_fall_distance:
 
 /// `Entity.propagateFallToPassengers` for a player riding a falling mob.
 pub(crate) fn passenger_fall(
-    ents: &mut crate::entities::Entities,
+    ents: &mut crate::state::Entities,
     env: &mut Env<'_>,
     player: EntityId,
     fall_distance: f64,

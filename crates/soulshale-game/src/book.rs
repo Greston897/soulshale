@@ -99,7 +99,7 @@ pub fn edit(
         None => return None,
     };
     let kind = crate::hooks::EventKind::PlayerEditBook;
-    let Some(ev) = crate::player::player_event(hooks, world, kind, player, |e| {
+    let Some(ev) = crate::gameplay_events::player_event(hooks, world, kind, player, |e| {
         e.player = player;
         e.value = i64::try_from(slot).unwrap_or(0);
         e.other_item = crate::hooks::item_snbt(stack);

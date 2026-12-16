@@ -11,7 +11,7 @@ use super::{
     reset_fall_distance,
 };
 use crate::mob::supporting::SupportingBlock;
-use crate::player::PlayerData;
+use crate::state::PlayerData;
 
 /// The vertical collision of the server's own move of a player (`Entity.move`).
 #[derive(Clone, Copy, Debug, Default)]
@@ -86,7 +86,7 @@ pub(super) fn handle_on_climbable(
 /// The boxes of the entities (boats, shulkers, happy ghasts) the server's own move of the
 /// player `id` ([`server_step`]) may collide with (`getEntityCollisions`), into `out`: those
 /// around its motion and its step up. Costs a few bit tests in a world without such entities.
-pub fn server_step_solids(ents: &crate::entities::Entities, id: EntityId, out: &mut Vec<Aabb>) {
+pub fn server_step_solids(ents: &crate::state::Entities, id: EntityId, out: &mut Vec<Aabb>) {
     out.clear();
     if let Some(e) = ents.store.get(id) {
         let v = e.velocity();
@@ -198,7 +198,7 @@ pub(super) type StepQuestion = (Aabb, Vec3, bool, Option<f64>, bool);
 /// boxes (the collision of [`server_step`]); only reads the blocks.
 pub(super) fn server_collide(
     blocks: &dyn super::BlockAccess,
-    border: Option<&crate::level::border::WorldBorder>,
+    border: Option<&crate::state::level::border::WorldBorder>,
     (aabb, delta, on_ground, edge_fall, fast_fall): StepQuestion,
     solid: &[Aabb],
 ) -> (Vec3, Vec3) {
@@ -344,7 +344,7 @@ pub(super) fn travel_motion(
         let y = if let Some(a) = player
             .survival
             .effects
-            .amplifier(crate::effect::MobEffect::LEVITATION)
+            .amplifier(soulshale_item::effect::MobEffect::LEVITATION)
         {
             fall + (0.05 * f64::from(a + 1) - fall) * 0.2
         } else {
@@ -460,5 +460,5 @@ fn bounced(player: &mut PlayerData, env: &mut Env<'_>, (to, effect): (Vec3, Bloc
     player
         .survival
         .game_events
-        .push((crate::level::game_event::events().bounce, to, None));
+        .push((crate::game_events::events().bounce, to, None));
 }

@@ -111,7 +111,7 @@ pub fn vibration_to_entity(network_id: i32, y_offset: f32, arrival_in_ticks: i32
 
 /// Whether `ServerLevel.sendParticles` reaches a player: one within 32 blocks of the particle
 /// (`BlockPos.closerToCenterThan` of the player's block).
-pub fn reaches_a_player(entities: &crate::entities::Entities, pos: Vec3) -> bool {
+pub fn reaches_a_player(entities: &crate::state::Entities, pos: Vec3) -> bool {
     entities.all_players().any(|(id, _)| {
         entities.store.get(id).is_some_and(|e| {
             let p = e.pos();
@@ -164,17 +164,16 @@ impl Level {
         let Some(network_id) = self.entities.store.get(entity).map(|e| e.network_id().0) else {
             return;
         };
-        self.tracking_effects
-            .push(crate::survival::Effect::Tracking {
-                entity,
-                with_self: true,
-                packet: soulshale_protocol::SharedPacket::of(
-                    &soulshale_protocol::packets::play::clientbound::EntityEvent {
-                        entity_id: network_id,
-                        event: crate::mob::living::event::SPAWN_POOF,
-                    },
-                ),
-            });
+        self.tracking_effects.push(crate::output::Effect::Tracking {
+            entity,
+            with_self: true,
+            packet: soulshale_protocol::SharedPacket::of(
+                &soulshale_protocol::packets::play::clientbound::EntityEvent {
+                    entity_id: network_id,
+                    event: crate::mob::living::event::SPAWN_POOF,
+                },
+            ),
+        });
     }
 
     /// `broadcastEntityEvent(entity, event)` for the players near the entity.

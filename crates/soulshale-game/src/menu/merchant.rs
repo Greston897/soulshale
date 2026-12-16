@@ -15,31 +15,11 @@ use super::{ClickContext, MenuSlots};
 use crate::inventory::Drop;
 use crate::inventory_events;
 use crate::item::{self, ItemStack};
-use crate::level::Level;
 use crate::mob::fam::village::{self as village, merchant};
+use crate::state::Level;
 use soulshale_gamedata::trading::MerchantOffers;
 
-/// The merchant part of a merchant menu (`MerchantContainer` and the menu's flags).
-#[derive(Clone, Debug, Default)]
-pub struct MerchantMenu {
-    /// `selectionHint`: the offer the player picked.
-    pub selection_hint: i32,
-    /// `activeOffer`: the index of the matching offer.
-    pub active_offer: Option<usize>,
-    /// `futureXp`.
-    pub future_xp: i32,
-    /// `MerchantResultSlot.removeCount`.
-    pub remove_count: i32,
-    /// The offers changed: send them again (`sendMerchantOffers`).
-    pub send_offers: bool,
-    /// The merchant changed its offers: `updateSellItem` before the next sync.
-    pub update_sell: bool,
-    /// A plugin's merchant: its offers live here (`None` for a merchant mob's menu).
-    pub own: Option<Box<MerchantOffers>>,
-    /// The outcome of the `PLAYER_TRADE` of a quick move of the result (reward experience,
-    /// increase uses), for its `onTake`.
-    pub trade: Option<(bool, bool)>,
-}
+pub use crate::state::menu::merchant::MerchantMenu;
 
 /// The offers a merchant menu trades: the merchant mob's (made on first use) or a plugin's.
 fn offers_of<'a>(menu: &'a ContainerMenu, level: &'a mut Level) -> Option<&'a MerchantOffers> {
@@ -474,7 +454,7 @@ impl ContainerView<'_> {
     }
 
     /// Runs the merchant updates other code asked for and sends the offers again.
-    pub(super) fn flush_merchant(&mut self, sink: &dyn crate::player::PacketSink) {
+    pub(super) fn flush_merchant(&mut self, sink: &dyn crate::sink::PacketSink) {
         if std::mem::take(&mut self.menu.merchant.update_sell) {
             self.merchant_update_sell();
         }

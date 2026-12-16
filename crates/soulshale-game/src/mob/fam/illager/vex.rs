@@ -17,7 +17,7 @@ use super::super::SpawnContext;
 use super::raider::{self, Ignore, LookFilter};
 use super::{Goal, State, dirty, fam, look_at_player, sound, st, st_mut, target_players};
 use crate::item::EquipmentSlot;
-use crate::survival::damage::DamageSource;
+use crate::state::damage::DamageSource;
 
 /// `Vex.registerGoals`.
 pub fn register_goals(m: &mut MobData) {

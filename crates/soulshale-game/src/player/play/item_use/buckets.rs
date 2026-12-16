@@ -13,8 +13,8 @@ use super::{
 };
 use crate::advancements::trigger::{Event, TriggerKind};
 use crate::block::sound_id;
+use crate::game_events::events;
 use crate::item::ItemStack;
-use crate::level::game_event::events;
 use crate::level::{Level, SOUND_NEUTRAL, SOUND_PLAYERS};
 
 /// What a bucket item holds (`BucketItem.content`, mob buckets with their mob).

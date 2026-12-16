@@ -19,13 +19,13 @@ use soulshale_worldgen::anchor::WorldGenerationContext;
 use soulshale_worldgen::biome::BiomeRegistry;
 use soulshale_worldgen::feature::region::LiveLevel;
 use soulshale_worldgen::feature::{
-    FeatureContext, FeatureEnv, FeatureId, FeatureParser, PlacedFeatureId, WorldGenRegion,
+    FeatureContext, FeatureEnv, FeatureId, FeatureParser, WorldGenRegion,
 };
 use soulshale_worldgen::proto::ProtoChunk;
 use soulshale_worldgen::random_state::RandomState;
 
 use super::block_tags;
-use crate::level::Level;
+use crate::state::Level;
 
 /// `ServerLevel.setBlock` flags of `removeSapling` (818) and `resetSaplings` (260).
 const REMOVE_FLAGS: u32 = 818;
@@ -122,21 +122,7 @@ fn grower(block: BlockId) -> Option<&'static Grower> {
     })
 }
 
-/// The tree features of a world, parsed once.
-#[derive(Debug)]
-pub struct TreeFeatures {
-    env: FeatureEnv,
-    random_state: RandomState,
-    /// The parsed features by key: the saplings' and bone meal's, and every tree-like one
-    /// ([`PLUGIN_FEATURE_TYPES`]) plugins place.
-    ids: FxHashMap<Box<str>, FeatureId>,
-    sea_level: i32,
-    /// `VegetationPlacements.GRASS_BONEMEAL`.
-    grass_bonemeal: Option<PlacedFeatureId>,
-    /// `getBoneMealFeatures()` of each biome by protocol id: the features of its placed
-    /// features in `#can_spawn_from_bone_meal` (the flowers grass grows).
-    biome_flowers: Vec<Vec<FeatureId>>,
-}
+pub use crate::state::block::tree::TreeFeatures;
 
 /// The feature types of the configured features plugins place (`World.generateTree`).
 const PLUGIN_FEATURE_TYPES: [&str; 5] = [

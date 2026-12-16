@@ -21,28 +21,15 @@ use soulshale_world::entity::{Dimensions, EntityId};
 
 use super::BlockBehaviour;
 use crate::item::EquipmentSlot;
-use crate::level::Level;
 use crate::level::block_entity::BlockEntity;
 use crate::level::game_event::{GameEventContext, events};
 use crate::mob::spawn::{self, Category};
 use crate::mob::{Environment, Kind, MobData, kinds, physics};
-use crate::survival::rules::Difficulty;
+use crate::rules::Difficulty;
+use crate::state::Level;
 pub use soulshale_gamedata::spawn_data::{CustomSpawnRules, SpawnData, SpawnPotentials};
 
-/// What spawner blocks read of the world's rules and sky this tick (the world sets it before
-/// block entities tick).
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct SpawnerEnv {
-    /// Sky darkening, weather and the dimension's monster light rules.
-    pub env: Environment,
-    pub difficulty: Difficulty,
-    /// `spawner_blocks_work`.
-    pub spawner_blocks_work: bool,
-    /// `spawn_mobs`.
-    pub spawn_mobs: bool,
-    /// `spawn_monsters`.
-    pub spawn_monsters: bool,
-}
+pub use crate::state::block::spawner::{MobSpawner, SpawnerEnv};
 
 impl Default for SpawnerEnv {
     fn default() -> Self {
@@ -133,7 +120,7 @@ pub fn custom_rules_valid(level: &Level, rules: CustomSpawnRules, pos: BlockPos)
 /// (every spawner asks it every tick).
 pub fn has_nearby_alive_player(level: &Level, pos: Vec3, range: f64) -> bool {
     let ents = &level.entities;
-    let near = |id: EntityId, p: &crate::player::PlayerData| {
+    let near = |id: EntityId, p: &crate::state::PlayerData| {
         if p.unseen() || p.survival.is_dead_or_dying() || !ents.affects_spawning(id) {
             return false;
         }
@@ -312,7 +299,7 @@ fn spawn_other(
 /// kinds' overrides).
 pub fn mob_spawn_checks(
     level: &Level,
-    mob: &crate::mob::MobData,
+    mob: &crate::state::MobData,
     pos: Vec3,
     check_rules: bool,
 ) -> bool {
@@ -331,21 +318,6 @@ pub fn entity_place_event(level: &mut Level, entity: EntityId, pos: BlockPos) {
         pos,
         GameEventContext::of(Some(entity)),
     );
-}
-
-/// `BaseSpawner` of a `SpawnerBlockEntity`.
-#[derive(Clone, Debug, PartialEq)]
-pub struct MobSpawner {
-    /// `spawnDelay`: ticks until the next attempt, `-1` to draw a new delay first.
-    pub spawn_delay: i32,
-    pub spawn_potentials: SpawnPotentials,
-    pub next_spawn_data: Option<SpawnData>,
-    pub min_spawn_delay: i32,
-    pub max_spawn_delay: i32,
-    pub spawn_count: i32,
-    pub max_nearby_entities: i32,
-    pub required_player_range: i32,
-    pub spawn_range: i32,
 }
 
 impl Default for MobSpawner {
@@ -771,7 +743,7 @@ pub fn fixed_pos(data: &SpawnData) -> Option<Vec3> {
 /// returns the mobs that spawn with it (`tryAddFreshEntityWithPassengers`).
 pub(crate) fn finalize_spawner_mob(
     level: &mut Level,
-    mob: &mut crate::mob::MobData,
+    mob: &mut crate::state::MobData,
     at: soulshale_base::Vec3,
     reason: crate::mob::fam::SpawnReason,
 ) -> Vec<crate::mob::fam::ExtraMob> {

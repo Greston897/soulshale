@@ -16,13 +16,7 @@ use super::super::super::missile::{self, MissileData, MissileKind};
 use super::super::super::{MobData, Tick, WorldAction, combat};
 use super::{Goal, dirty, fam, look_at_player, st, st_mut, target_players};
 
-/// `BlazeAttackGoal` state.
-#[derive(Clone, Copy, Debug, Default)]
-pub struct Attack {
-    pub attack_step: i32,
-    pub attack_time: i32,
-    pub last_seen: i32,
-}
+pub use crate::state::mob::fam::illager::blaze::Attack;
 
 /// `Blaze.registerGoals`.
 pub fn register_goals(m: &mut MobData) {

@@ -5,11 +5,11 @@ use super::super::combat::{self, entity_source};
 use super::{combat_data, facts, hurt_equipment, post_attack, static_sound};
 use crate::enchant::EnchantContext;
 use crate::enchant::{EntityEffect, Party};
-use crate::entities::Entities;
 use crate::item::EquipmentSlot;
-use crate::level::Level;
-use crate::survival::Effect;
-use crate::survival::damage::DamageSource;
+use crate::output::Effect;
+use crate::state::Entities;
+use crate::state::Level;
+use crate::state::damage::DamageSource;
 use crate::survival::player::{self, Env};
 use soulshale_base::Vec3;
 use soulshale_base::random::RandomSource;
@@ -250,7 +250,7 @@ pub(crate) fn run_entity_effect_at(
             if let Some((sound, source, volume, pitch)) = crate::enchant::world::sound(
                 env.seeds, ents, sounds, volume, pitch, ench_level, target,
             ) {
-                crate::survival::play_sound(
+                crate::output::play_sound(
                     env.out,
                     None,
                     pos,
@@ -258,7 +258,7 @@ pub(crate) fn run_entity_effect_at(
                     source,
                     volume,
                     pitch,
-                    crate::survival::sound_seed(env.seeds),
+                    crate::output::sound_seed(env.seeds),
                 );
             }
         }

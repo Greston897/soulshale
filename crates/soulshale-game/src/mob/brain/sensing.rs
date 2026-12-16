@@ -245,7 +245,7 @@ fn mob_visibility(
             let n = r.varint().ok()?;
             let targets = if n == 0 {
                 let tag = r.string(32767).ok()?.to_owned();
-                crate::effect::entity_in_named_tag(data, viewer, &tag)
+                crate::status::entity_in_named_tag(data, viewer, &tag)
             } else {
                 let mut found = false;
                 for _ in 1..n {

@@ -12,9 +12,9 @@ use soulshale_base::{Aabb, BlockPos, Vec3};
 use soulshale_world::entity::{EntityFlags, EntityId};
 
 use super::is_animal;
-use crate::entities::Entities;
 use crate::mob::{Kind, physics};
-use crate::survival::player::Env;
+use crate::state::Entities;
+use crate::state::survival::player::Env;
 
 /// `dismountTo`: players are teleported (a plugin may cancel or move it: Bukkit's
 /// `PlayerTeleportEvent` with `DISMOUNT`, which Bukkit's `connection.teleport` leaves out for a
@@ -22,7 +22,7 @@ use crate::survival::player::Env;
 pub(super) fn dismount_to(
     ents: &mut Entities,
     hooks: &dyn crate::hooks::GameHooks,
-    level: Option<&crate::level::Level>,
+    level: Option<&crate::state::Level>,
     passenger: EntityId,
     target: Vec3,
 ) {
@@ -113,8 +113,8 @@ pub(super) fn dismount_to(
 
 /// The blocks of the survival environment as collision blocks (unloaded = air).
 struct EnvBlocks<'a>(
-    &'a dyn crate::survival::blocks::BlockAccess,
-    Option<&'a crate::level::border::WorldBorder>,
+    &'a dyn crate::state::survival::blocks::BlockAccess,
+    Option<&'a crate::state::level::border::WorldBorder>,
 );
 
 impl physics::Blocks for EnvBlocks<'_> {
@@ -124,7 +124,7 @@ impl physics::Blocks for EnvBlocks<'_> {
             .unwrap_or(soulshale_data::block::BlockState::AIR)
     }
 
-    fn border(&self) -> Option<&crate::level::border::WorldBorder> {
+    fn border(&self) -> Option<&crate::state::level::border::WorldBorder> {
         self.1
     }
 }

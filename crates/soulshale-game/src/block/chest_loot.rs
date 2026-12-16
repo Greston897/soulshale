@@ -234,7 +234,7 @@ pub fn generated_loot(level: &mut Level, player: Option<EntityId>, table: &str) 
             .is_some_and(|e| e.kind() == soulshale_data::entity::ids::PLAYER)
     };
     if let Some(player) = player.filter(is_player) {
-        let event = crate::advancements::trigger::Event::GenerateLoot(table.to_owned());
+        let event = crate::state::advancements::trigger::Event::GenerateLoot(table.to_owned());
         level.trigger(player, event);
     }
 }

@@ -39,7 +39,7 @@ use crate::item::ItemStack;
 use crate::level::block_entity::BlockEntity;
 use crate::level::{Level, SOUND_BLOCKS as SOUND, update};
 use crate::mob::{Kind, physics, spawn};
-use crate::survival::rules::Difficulty;
+use crate::rules::Difficulty;
 use soulshale_gamedata::trial_spawner::num_i32;
 pub use soulshale_gamedata::trial_spawner::{TrialConfig, TrialConfigs};
 
@@ -90,12 +90,7 @@ impl TrialState {
     }
 }
 
-/// A `Holder<TrialSpawnerConfig>`: a registry id or an inline configuration.
-#[derive(Clone, Debug, PartialEq)]
-pub enum ConfigRef {
-    Named(String),
-    Inline(Box<TrialConfig>, Compound),
-}
+pub use crate::state::block::trial_spawner::{ConfigRef, TrialSpawner};
 
 impl Default for ConfigRef {
     fn default() -> Self {
@@ -130,31 +125,6 @@ impl ConfigRef {
                 .unwrap_or_default(),
         }
     }
-}
-
-/// The block entity of a trial spawner: `TrialSpawner.FullConfig` and `TrialSpawnerStateData`.
-#[derive(Clone, Debug, PartialEq)]
-pub struct TrialSpawner {
-    pub normal_config: ConfigRef,
-    pub ominous_config: ConfigRef,
-    pub target_cooldown_length: i32,
-    pub required_player_range: i32,
-    /// `detectedPlayers` (UUIDs), in detection order.
-    pub detected_players: Vec<u128>,
-    /// `currentMobs`: UUIDs with the entity once it was found.
-    pub current_mobs: Vec<(u128, Option<EntityId>)>,
-    pub cooldown_ends_at: i64,
-    pub next_mob_spawns_at: i64,
-    pub total_mobs_spawned: i32,
-    pub next_spawn_data: Option<SpawnData>,
-    pub ejecting_loot_table: Option<String>,
-    /// `displayEntity != null`.
-    pub(crate) display: bool,
-    /// `isOminous`, from the block state.
-    pub(crate) ominous: bool,
-    /// `dispensing`: the items to drop when ominous with their weights, rolled once (not
-    /// saved).
-    pub(crate) dispensing: Option<Vec<(ItemStack, i32)>>,
 }
 
 impl Default for TrialSpawner {

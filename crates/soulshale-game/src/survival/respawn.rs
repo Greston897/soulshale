@@ -15,7 +15,7 @@ use soulshale_data::block::{BlockState, ids};
 use soulshale_world::entity::Dimensions;
 
 use crate::block::bed;
-use crate::level::Level;
+use crate::state::Level;
 use crate::survival::player::RespawnConfig;
 
 fn player_dims() -> Dimensions {
@@ -97,7 +97,7 @@ pub fn find_respawn_and_use_spawn_block(
                 | K::WallHangingSignBlock
                 | K::PressurePlateBlock
                 | K::WeightedPressurePlateBlock
-        ) || (!crate::block::is_solid(s) && !crate::block::is_liquid(s))
+        ) || (!crate::block_types::is_solid(s) && !crate::block::is_liquid(s))
     };
     (free(state) && free(level.block(pos.offset(0, 1, 0)))).then(|| {
         (

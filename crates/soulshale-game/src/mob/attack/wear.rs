@@ -27,7 +27,7 @@ pub(crate) fn hurt_inventory_item(
     let Some(p) = ents.player_mut(owner) else {
         return;
     };
-    let crate::player::PlayerData {
+    let crate::state::PlayerData {
         inventory,
         advancements,
         stats,

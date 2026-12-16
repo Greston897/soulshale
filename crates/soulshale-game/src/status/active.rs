@@ -15,7 +15,7 @@
 use soulshale_nbt::Tag;
 use soulshale_world::entity::EntityId;
 
-use super::attribute::{Attribute, Modifiers};
+use super::attribute::Attribute;
 use super::instance::{self, EffectInstance};
 use super::{MobEffect, Particle};
 pub use crate::gameplay_actions::{EffectChange, EffectVerdict, effect_action, effect_cause};
@@ -94,60 +94,14 @@ pub trait EffectHost {
     }
 }
 
-/// What the entity's own client is told (`ServerPlayer.onEffectAdded` /
-/// `onEffectUpdated` / `onEffectsRemoved`, and `sendEffectToPassengers` for riders).
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum EffectEvent {
-    /// `update_mob_effect`; `blend` for a newly added effect; the entity that caused it
-    /// (`addEffect(effect, source)`).
-    Update {
-        instance: EffectInstance,
-        blend: bool,
-        source: Option<EntityId>,
-    },
-    /// `remove_mob_effect`.
-    Remove(MobEffect),
-    /// `update_mob_effect` without a change (`sendActivePlayerEffects`): no `onEffectUpdated`.
-    Resend(EffectInstance),
-    /// The sound of an effect added outside the entity's tick (`onEffectAdded`), played by
-    /// the owner at the entity.
-    Sound(Box<str>),
-}
-
-/// The active effects of a living entity, sorted by effect id.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct ActiveEffects {
-    list: Vec<EffectInstance>,
-    /// The attribute modifiers effects (and other sources) add.
-    pub modifiers: Modifiers,
-    /// `effectsDirty`: particles, invisibility and glowing must be recomputed.
-    dirty: bool,
-    /// Packets for the entity's own client (and riders), drained by the owner.
-    events: Vec<EffectEvent>,
-    /// Effects added while the effects tick (`addEffect` from inside an effect tick).
-    deferred: Vec<EffectInstance>,
-    /// Structural changes of the effect map (`HashMap.modCount`): the effects tick stops
-    /// where Vanilla's iterator throws `ConcurrentModificationException`.
-    mods: ModCount,
-    /// The plugin cause (`effect_cause`) of the next change ([`Self::set_cause`]).
-    cause: ModCount,
-    /// The synched effect data as last set ([`Self::take_data_change`]).
-    synced: SyncedDigest,
-}
-
-/// A digest of the synched effect data that never makes two effect sets differ.
-#[derive(Clone, Copy, Debug, Default)]
-struct SyncedDigest(u64);
+pub use crate::state::effect::active::{ActiveEffects, EffectEvent};
+use crate::state::effect::active::{ModCount, SyncedDigest};
 
 impl PartialEq for SyncedDigest {
     fn eq(&self, _: &SyncedDigest) -> bool {
         true
     }
 }
-
-/// A change counter that never makes two effect sets differ.
-#[derive(Clone, Copy, Debug, Default)]
-struct ModCount(u32);
 
 impl PartialEq for ModCount {
     fn eq(&self, _: &ModCount) -> bool {

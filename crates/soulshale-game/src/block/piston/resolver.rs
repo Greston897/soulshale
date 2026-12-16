@@ -5,22 +5,13 @@ use soulshale_base::{BlockPos, Direction};
 use soulshale_data::block::{BlockState, ids};
 
 use super::{is_pushable, push_reaction_of};
-use crate::level::Level;
+use crate::state::Level;
 use soulshale_data::block::PushReaction;
 
 /// `PistonStructureResolver.MAX_PUSH_DEPTH`.
 pub const MAX_PUSH_DEPTH: usize = 12;
 
-/// A resolved structure; the lists are reused between resolutions.
-#[derive(Debug, Default)]
-pub struct Structure {
-    /// `toPush`, in Vanilla's order.
-    pub to_push: Vec<BlockPos>,
-    /// `toDestroy`.
-    pub to_destroy: Vec<BlockPos>,
-    /// Scratch for `reorderListAtCollision`.
-    reorder: Vec<BlockPos>,
-}
+pub use crate::state::block::piston::resolver::Structure;
 
 /// The resolver's inputs.
 #[derive(Clone, Copy, Debug)]

@@ -8,11 +8,11 @@ use soulshale_data::entity::ids;
 use soulshale_nbt::{Compound, Tag};
 
 use super::super::state_mut;
-use crate::level::Level;
 use crate::mob::fam::SpawnReason;
 use crate::mob::spawn::{self, SpawnTable};
 use crate::mob::{Environment, Kind, MobData};
-use crate::survival::rules::Difficulty;
+use crate::rules::Difficulty;
+use crate::state::Level;
 
 /// `WanderingTraderData` (saved as `minecraft:wandering_trader`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

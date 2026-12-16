@@ -20,8 +20,8 @@ use soulshale_world::entity::{EntityId, EntityRef, Pose};
 use soulshale_world::tracking::{EntityUpdate, Message};
 
 use super::MainHand;
-use crate::entities::Entities;
 use crate::item::{EquipmentSlot, ItemStack};
+use crate::state::Entities;
 use soulshale_protocol::codec::Encode;
 
 /// The packets of one update, shared by all its viewers.
@@ -380,7 +380,7 @@ fn custom_name<'a>(entities: &'a Entities, entity: &EntityRef<'_>) -> Option<&'a
 #[inline]
 fn mob_entity_data(
     out: &mut Vec<u8>,
-    mob: &crate::mob::MobData,
+    mob: &crate::state::MobData,
     entity: &EntityRef<'_>,
     entities: &Entities,
     all: bool,
@@ -573,7 +573,7 @@ fn cloud_data(out: &mut Vec<u8>, cloud: &crate::effect::cloud::CloudData, all: b
 
 /// The primed TNT items of [`entity_data`].
 #[inline]
-fn tnt_data(out: &mut Vec<u8>, tnt: &crate::entities::PrimedTntData, all: bool) {
+fn tnt_data(out: &mut Vec<u8>, tnt: &crate::state::entities::PrimedTntData, all: bool) {
     if all || tnt.fuse != 80 {
         item(out, data_id::TNT_FUSE, serializer::INT, |o| {
             write_varint(o, tnt.fuse);
@@ -751,7 +751,7 @@ fn effect_data(out: &mut Vec<u8>, fx: &crate::effect::ActiveEffects, all: bool) 
 /// The synched data of a mob after the entity's own: health, mob flags and the kind's values.
 fn mob_data(
     out: &mut Vec<u8>,
-    mob: &crate::mob::MobData,
+    mob: &crate::state::MobData,
     arrows: crate::mob::projectile::StuckArrows,
     all: bool,
     (as_player, riptide): (bool, bool),
@@ -1273,7 +1273,7 @@ pub(crate) mod layout_tests {
             WRITTEN.with_borrow_mut(Vec::clear);
             super::mob_data(
                 &mut Vec::new(),
-                &crate::mob::MobData::new(kind, 1),
+                &crate::state::MobData::new(kind, 1),
                 crate::mob::projectile::StuckArrows::default(),
                 true,
                 (false, false),

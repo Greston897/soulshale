@@ -14,7 +14,7 @@ use soulshale_base::{BlockPos, ChunkPos};
 use soulshale_chunk::ProtoChunk;
 use soulshale_nbt::{Compound, Tag};
 
-use crate::level::Level;
+use crate::state::Level;
 
 /// A box of block positions (`BoundingBox`, inclusive).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

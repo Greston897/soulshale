@@ -7,7 +7,7 @@ use soulshale_base::BlockPos;
 use soulshale_data::block::BlockState;
 
 use crate::hooks::{Event, EventKind};
-use crate::level::Level;
+use crate::state::Level;
 
 /// A block state as text: `minecraft:oak_log[axis=y]` (the `key` of block change events).
 pub fn state_text(state: BlockState) -> String {

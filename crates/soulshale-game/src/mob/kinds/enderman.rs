@@ -3,9 +3,9 @@
 use super::super::fam::classic;
 use super::super::physics::{self, Blocks};
 use super::super::{MobContext, Tick, WorldAction, nav};
-use crate::entities::Entities;
-use crate::level::Level;
-use crate::survival::player::Env;
+use crate::state::Entities;
+use crate::state::Level;
+use crate::state::survival::player::Env;
 use soulshale_base::random::RandomSource;
 use soulshale_base::{BlockPos, Vec3};
 use soulshale_data::block::{BlockState, ids};
@@ -199,7 +199,7 @@ fn teleport_to(
     // `broadcastEntityEvent(this, 46)`: the teleport particles.
     if let Some(e) = ents.store.get(id) {
         let network_id = e.network_id().0;
-        env.out.push(crate::survival::Effect::Tracking {
+        env.out.push(crate::output::Effect::Tracking {
             entity: id,
             with_self: false,
             packet: soulshale_protocol::SharedPacket::of(
@@ -217,9 +217,9 @@ fn teleport_to(
         }
         None => (true, SoundSource::Hostile),
     };
-    crate::survival::game_event(
+    crate::output::game_event(
         env.out,
-        crate::level::game_event::events().teleport,
+        crate::game_events::events().teleport,
         old,
         Some(id),
     );
@@ -233,8 +233,8 @@ fn teleport_to(
             .push(super::super::WorldAction::LevelEvent(2018, from, packed));
         // `playSound(xo, yo, zo)` after `snapTo` and `this.playSound`: both at the new spot.
         for at in [dest, dest] {
-            let seed = crate::survival::sound_seed(env.seeds);
-            crate::survival::play_sound(
+            let seed = crate::output::sound_seed(env.seeds);
+            crate::output::play_sound(
                 env.out,
                 None,
                 at,
@@ -342,7 +342,7 @@ pub fn enderman_leave_block(t: &mut Tick<'_, '_>) {
     }
     // `setBlockAndUpdate` of the block fitted to its neighbours, `gameEvent(BLOCK_PLACE)`.
     t.cx.actions.push(WorldAction::PlaceShaped(pos, carried));
-    let place = crate::level::game_event::events().block_place;
+    let place = crate::game_events::events().block_place;
     super::super::living::post_game_event(t, place, block_center(pos), Some(carried));
     classic::enderman_mut(t.mob()).carried = None;
     t.core_mut().mark_data_dirty();
@@ -382,7 +382,7 @@ pub fn enderman_take_block(t: &mut Tick<'_, '_>) {
     // `removeBlock(pos, false)`.
     t.cx.actions
         .push(WorldAction::SetBlock(pos, BlockState::AIR, 3));
-    let destroy = crate::level::game_event::events().block_destroy;
+    let destroy = crate::game_events::events().block_destroy;
     super::super::living::post_game_event(t, destroy, block_center(pos), Some(state));
     classic::enderman_mut(t.mob()).carried = Some(state.block().default_state());
     t.core_mut().mark_data_dirty();

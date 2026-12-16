@@ -9,10 +9,10 @@ use soulshale_protocol::packets::play::clientbound::{ContainerSetSlot, SetPlayer
 use soulshale_protocol::packets::play::serverbound::{ContainerInput, HashedStack};
 
 use crate::item::{self, EquipmentSlot, ItemStack, ToolTable};
-use crate::menu::{self, MenuSlots, MenuState};
-use crate::player::PacketSink;
+use crate::sink::PacketSink;
+use crate::slots::{self as menu, MenuSlots, MenuState};
 
-pub use crate::menu::ClickContext;
+pub use crate::slots::ClickContext;
 
 /// Slots of the inventory menu.
 pub const MENU_SLOTS: usize = 46;
@@ -24,17 +24,7 @@ pub const OFFHAND: usize = 40;
 pub const BODY: usize = 41;
 /// Inventory index of the saddle slot.
 pub const SADDLE: usize = 42;
-/// Size of the ender chest inventory.
-pub const ENDER_CHEST: usize = 27;
-
-/// A stack the player drops (`Player.drop`): thrown from the eye position in look direction.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Drop {
-    /// The stack.
-    pub stack: ItemStack,
-    /// Whether the player threw it on purpose (it remembers the thrower).
-    pub thrown: bool,
-}
+pub use crate::state::inventory::{Crafted, Drop, ENDER_CHEST, PlayerInventory};
 
 /// Where a menu slot is stored.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -76,61 +66,6 @@ fn armor_slot(menu_slot: usize) -> Option<EquipmentSlot> {
         8 => Some(EquipmentSlot::Feet),
         _ => None,
     }
-}
-
-/// A result taken from a crafting grid (`ResultSlot.checkTakeAchievements`): the taken stack,
-/// the recipe and the grid it was crafted from.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Crafted {
-    pub stack: ItemStack,
-    pub recipe: Option<String>,
-    pub ingredients: Vec<ItemStack>,
-}
-
-/// A player's inventory and its inventory menu.
-#[derive(Clone, Debug)]
-pub struct PlayerInventory {
-    /// Hotbar (0–8) and main inventory (9–35).
-    pub items: [ItemStack; 36],
-    /// Feet, legs, chest, head.
-    pub armor: [ItemStack; 4],
-    /// Off hand.
-    pub offhand: ItemStack,
-    /// The body and saddle equipment slots: only commands and plugins fill them.
-    pub body: ItemStack,
-    pub saddle: ItemStack,
-    /// Selected hotbar slot.
-    pub selected: usize,
-    /// Crafting grid of the inventory menu.
-    pub craft: [ItemStack; 4],
-    /// Crafting result of the inventory menu.
-    pub craft_result: ItemStack,
-    /// The ender chest inventory (`PlayerEnderChestContainer`).
-    pub ender_chest: [ItemStack; ENDER_CHEST],
-    /// The inventory menu's state (carried stack, synchronisation).
-    pub menu: MenuState,
-    /// The open container menu (`containerMenu` when it is not the inventory menu).
-    pub container: Option<Box<menu::container::ContainerMenu>>,
-    /// `containerCounter`: the id of the last opened container menu (1–100).
-    pub container_counter: i32,
-    /// Result slots of the crafting grid to send (`slotChangedCraftingGrid` sends them right
-    /// away, in this order).
-    pub(crate) result_updates: Vec<ItemStack>,
-    /// Inventory slots [`Self::place_back`] filled, with their new stack, to send
-    /// (`ClientboundSetPlayerInventoryPacket`) before the next menu broadcast.
-    pub(crate) inventory_updates: Vec<(usize, ItemStack)>,
-    /// Crafting results taken since the server last took them (statistics and triggers).
-    pub crafted: Vec<Crafted>,
-    /// A shift-click on the crafting result counted its statistic already
-    /// (`ResultSlot.onQuickCraft`), so its `onTake` does not.
-    pub(crate) quick_crafted: bool,
-    /// The selected item of a bundle: its contents key and index ([`soulshale_item::bundle`]).
-    pub bundle_selection: Option<(u64, i32)>,
-    /// Statistics and triggers menus awarded since the server last took them.
-    pub awards: Vec<crate::advancements::award::Award>,
-    /// `ArmorSlot.setByPlayer` since the player handlers last took them: the slot, the old
-    /// and the new stack (`onEquipItem` needs the level).
-    pub equips: Vec<(EquipmentSlot, ItemStack, ItemStack)>,
 }
 
 impl Default for PlayerInventory {
@@ -741,13 +676,13 @@ impl PlayerInventory {
 /// `ResultSlot.onQuickCraft` → `checkTakeAchievements`: `onCraftedBy` of the shift-clicked
 /// result with the count moved.
 pub(crate) fn quick_crafted(
-    awards: &mut Vec<crate::advancements::award::Award>,
+    awards: &mut Vec<crate::state::advancements::award::Award>,
     item: u16,
     count: i32,
 ) {
     if count > 0 && item != 0 {
         let stat = crate::stats::Stat::of(crate::stats::StatType::Crafted, item);
-        awards.push(crate::advancements::award::Award::Stat(stat, count));
+        awards.push(crate::state::advancements::award::Award::Stat(stat, count));
     }
 }
 
@@ -1029,7 +964,7 @@ pub fn destroy_speed(
     if speed > 1.0 {
         speed += mining_efficiency;
     }
-    speed = crate::player::play::dig_effects(speed, dig_speed, mining_fatigue);
+    speed = dig_effects(speed, dig_speed, mining_fatigue);
     speed *= block_break_speed;
     if let Some(factor) = submerged_mining_speed {
         speed *= factor;
@@ -1085,7 +1020,7 @@ impl PlayerInventory {
             out.insert("equipment", equipment);
         }
         let mut ender = Compound::new();
-        crate::block::container::save_items(&self.ender_chest, &mut ender);
+        save_items(&self.ender_chest, &mut ender);
         out.insert(
             "EnderItems",
             ender
@@ -1142,8 +1077,75 @@ impl PlayerInventory {
         if let Some(list @ Tag::List(_)) = data.get("EnderItems") {
             let mut ender = Compound::new();
             ender.insert("Items", list.clone());
-            crate::block::container::load_items(&ender, &mut inv.ender_chest);
+            load_items(&ender, &mut inv.ender_chest);
         }
         inv
+    }
+}
+
+/// `Player.getDestroySpeed`'s effect part: Haste / Conduit Power speed it up by 20 % per level,
+/// Mining Fatigue slows it to `0.3^(level)`.
+pub fn dig_effects(speed: f32, dig_speed: Option<i32>, fatigue: Option<i32>) -> f32 {
+    let mut speed = speed;
+    if let Some(amplification) = dig_speed {
+        #[allow(
+            clippy::cast_precision_loss,
+            clippy::as_conversions,
+            reason = "Java's primitive cast"
+        )]
+        let factor = 1.0 + (amplification as f32 + 1.0) * 0.2;
+        speed *= factor;
+    }
+    if let Some(amplifier) = fatigue {
+        #[allow(
+            clippy::cast_possible_truncation,
+            clippy::as_conversions,
+            reason = "Java's primitive cast"
+        )]
+        let scale = soulshale_base::jmath::pow(0.3, f64::from(amplifier.saturating_add(1))) as f32;
+        speed *= scale;
+    }
+    speed
+}
+
+/// `ContainerHelper.saveAllItems`: the non-empty stacks with their slot.
+pub fn save_items(items: &[ItemStack], out: &mut Compound) {
+    let mut list = List::new();
+    for (i, stack) in items.iter().enumerate() {
+        if stack.is_empty() {
+            continue;
+        }
+        let mut c = crate::inventory::stack_to_nbt(stack);
+        c.insert("Slot", i8::try_from(i).unwrap_or(0));
+        list.0.push(Tag::Compound(c));
+    }
+    if !list.0.is_empty() {
+        out.insert("Items", list);
+    }
+}
+
+/// `ContainerHelper.saveAllItems(output, items, true)`: `Items` even when empty.
+pub fn save_items_always(items: &[ItemStack], out: &mut Compound) {
+    save_items(items, out);
+    if out.get("Items").is_none() {
+        out.insert("Items", List::new());
+    }
+}
+
+/// `ContainerHelper.loadAllItems`.
+pub fn load_items(nbt: &Compound, items: &mut [ItemStack]) {
+    let Some(Tag::List(list)) = nbt.get("Items") else {
+        return;
+    };
+    for tag in &list.0 {
+        let Some(c) = tag.as_compound() else {
+            continue;
+        };
+        let slot = c.get("Slot").and_then(Tag::as_i64).unwrap_or(-1);
+        // `Slot` is an unsigned byte.
+        let slot = slot & 255;
+        if let Some(target) = usize::try_from(slot).ok().and_then(|s| items.get_mut(s)) {
+            *target = crate::inventory::stack_from_nbt(c);
+        }
     }
 }

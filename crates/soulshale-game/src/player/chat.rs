@@ -118,13 +118,10 @@ impl Default for ChatSettings {
     }
 }
 
-/// A chat session with a validated profile key (`RemoteChatSession`).
-#[derive(Clone)]
-pub struct ChatSession {
-    /// The data the client sent, forwarded to other players in the tab list.
-    pub data: ChatSessionData,
-    key: PublicKey,
-}
+use crate::state::player::chat::Tracked;
+pub use crate::state::player::chat::{
+    ChatInbox, ChatSession, LastSeenValidator, MessageChain, SignatureCache, TickThrottler,
+};
 
 impl std::fmt::Debug for ChatSession {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -319,16 +316,6 @@ impl ChainError {
     }
 }
 
-/// The sender side of a player's chat: its session and message chain
-/// (`SignedMessageChain.Decoder`).
-#[derive(Debug, Default)]
-pub struct MessageChain {
-    session: Option<ChatSession>,
-    /// Index of the next message; `None` once the chain broke.
-    next_index: Option<i32>,
-    last_timestamp: i64,
-}
-
 impl MessageChain {
     /// The validated session, if any.
     pub fn session(&self) -> Option<&ChatSession> {
@@ -403,21 +390,6 @@ impl MessageChain {
         self.next_index = index.checked_add(1);
         Ok(message)
     }
-}
-
-/// One tracked message of the last-seen window.
-#[derive(Debug, Clone, PartialEq, Eq)]
-struct Tracked {
-    signature: MessageSignature,
-    pending: bool,
-}
-
-/// `LastSeenMessagesValidator`: the signed messages sent to a player that its client may
-/// acknowledge.
-#[derive(Debug)]
-pub struct LastSeenValidator {
-    tracked: VecDeque<Option<Tracked>>,
-    last_pending: Option<MessageSignature>,
 }
 
 impl Default for LastSeenValidator {
@@ -511,12 +483,6 @@ pub fn checksum(signatures: &[MessageSignature]) -> i8 {
     if byte == 0 { 1 } else { byte }
 }
 
-/// `MessageSignatureCache`: signatures the client knows, so they can be sent as ids.
-#[derive(Debug)]
-pub struct SignatureCache {
-    entries: Vec<Option<MessageSignature>>,
-}
-
 impl Default for SignatureCache {
     fn default() -> Self {
         SignatureCache {
@@ -555,17 +521,6 @@ impl SignatureCache {
             }
         }
     }
-}
-
-/// The receiver side of a player's chat, shared by all threads that send chat to it.
-#[derive(Debug)]
-pub struct ChatInbox {
-    /// Chat visibility from the client settings.
-    pub visibility: ChatVisibility,
-    /// Messages the client may acknowledge.
-    pub last_seen: LastSeenValidator,
-    cache: SignatureCache,
-    next_index: i32,
 }
 
 impl Default for ChatInbox {
@@ -670,14 +625,6 @@ impl ChatInbox {
             chat_type: chat_type.clone(),
         });
     }
-}
-
-/// `TickThrottler`: counts up by `step` per action and down by one per tick.
-#[derive(Debug, Clone, Copy)]
-pub struct TickThrottler {
-    step: i32,
-    threshold: i32,
-    count: i32,
 }
 
 impl TickThrottler {

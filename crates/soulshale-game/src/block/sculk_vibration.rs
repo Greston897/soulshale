@@ -8,37 +8,11 @@ use soulshale_block::tags;
 use soulshale_nbt::{Compound, List, Tag};
 use soulshale_world::entity::{EntityFlags, EntityId};
 
-use crate::level::Level;
 use crate::level::game_event::{GameEventContext, frequency};
 use crate::level::signal::DIRECTIONS;
+use crate::state::Level;
 
-/// `VibrationInfo`: a vibration on its way.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Vibration {
-    /// The game event.
-    pub event: u16,
-    /// Distance from its origin to the listener.
-    pub distance: f32,
-    /// Where it started.
-    pub pos: Vec3,
-    /// The entity that caused it.
-    pub source: Option<EntityId>,
-    /// The owner of the projectile that caused it (`projectileOwnerUuid`).
-    pub projectile_owner: Option<EntityId>,
-}
-
-/// `VibrationSystem.Data` with its `VibrationSelector`.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct VibrationData {
-    /// `currentVibration`.
-    pub current: Option<Vibration>,
-    /// `travelTimeInTicks`.
-    pub travel_time: i32,
-    /// `VibrationSelector.currentVibrationData`: the candidate and the game time it came.
-    pub candidate: Option<(Vibration, i64)>,
-    /// `reloadVibrationParticle`: loaded data shows its travelling vibration again.
-    pub reload: bool,
-}
+pub use crate::state::block::sculk_vibration::{LoadedUuids, Vibration, VibrationData};
 
 /// Which `getListenableEvents()` tag a listener hears.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -173,7 +147,7 @@ impl VibrationData {
 /// `eye` above its feet (wardens, allays), after `try_select` (`selected`): the one from the
 /// origin of a newly selected vibration, then `tryReloadVibrationParticle`.
 pub fn entity_listener_particles(
-    ents: &crate::entities::Entities,
+    ents: &crate::state::Entities,
     cx: &mut crate::mob::MobContext,
     id: EntityId,
     data: &mut VibrationData,
@@ -258,13 +232,6 @@ fn load_info(c: &Compound, entity: &impl Fn(u128) -> Option<EntityId>) -> Option
         projectile_owner: uuid_of("projectile_owner"),
     })
 }
-
-/// The entity UUIDs a block listener's `listener` data was loaded with, for the vibrations
-/// they belong to: `VibrationInfo` keeps its `source` and `projectile_owner` UUIDs and finds
-/// the entities when it is used (`getEntity(level)`), so entities that load after the block
-/// (or never) keep them across saves.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct LoadedUuids(Vec<(Vibration, [Option<u128>; 2])>);
 
 impl LoadedUuids {
     /// The UUIDs of the `listener` NBT's vibrations (`None` without any).
@@ -356,7 +323,7 @@ pub fn save_entity_listener(data: &VibrationData, uuids: Option<&LoadedUuids>) -
 /// [`LoadedUuids::remember`] of a candidate an entity listener just took: the UUIDs of its
 /// source and projectile owner, from the level's entities.
 pub fn remember_candidate(
-    ents: &crate::entities::Entities,
+    ents: &crate::state::Entities,
     data: &VibrationData,
     uuids: &mut Option<Box<LoadedUuids>>,
 ) {
@@ -370,7 +337,7 @@ pub fn remember_candidate(
 /// `VibrationInfo.getEntity` / `getProjectileOwner` of an entity listener's vibration: its
 /// live entities, else the ones its kept UUIDs name.
 pub fn entity_listener_entities(
-    ents: &crate::entities::Entities,
+    ents: &crate::state::Entities,
     uuids: Option<&LoadedUuids>,
     v: &Vibration,
 ) -> (Option<EntityId>, Option<EntityId>) {
@@ -416,7 +383,7 @@ pub fn is_valid_vibration(
         if level
             .entities
             .player(entity)
-            .is_some_and(crate::player::PlayerData::unseen)
+            .is_some_and(crate::state::PlayerData::unseen)
         {
             return false;
         }
@@ -435,8 +402,8 @@ pub fn is_valid_vibration(
             if listenable != Listenable::Shrieker && is_player {
                 level.trigger(
                     entity,
-                    crate::advancements::trigger::Event::Player(
-                        crate::advancements::trigger::TriggerKind::AVOID_VIBRATION,
+                    crate::state::advancements::trigger::Event::Player(
+                        crate::state::advancements::trigger::TriggerKind::AVOID_VIBRATION,
                     ),
                 );
             }

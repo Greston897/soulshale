@@ -25,9 +25,9 @@ use super::kinds::{FarmClimate, Kind};
 use super::nearby::{CloseForSpawning, NearbyPlayers, RADIUS, chunk_center_distance_sqr};
 use super::physics;
 use super::{Environment, MobData};
-use crate::level::Level;
 use crate::level::tiles::TilePos;
-use crate::survival::rules::Difficulty;
+use crate::rules::Difficulty;
+use crate::state::Level;
 mod distance;
 mod reach;
 

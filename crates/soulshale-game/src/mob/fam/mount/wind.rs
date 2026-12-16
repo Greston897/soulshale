@@ -15,7 +15,7 @@ use soulshale_world::entity::{EntityId, Rotation};
 
 use crate::mob::missile::{MissileData, MissileKind, MissileTick};
 use crate::mob::{WindBurst, WorldAction, combat};
-use crate::survival::damage::DamageSource;
+use crate::state::damage::DamageSource;
 
 /// `MissileData.ints[0]`: `WindCharge.noDeflectTicks`.
 const NO_DEFLECT: usize = 0;
@@ -68,8 +68,8 @@ pub fn new_charge(kind: MissileKind) -> MissileData {
 /// `WindChargeItem.use`: a wind charge from the player's eyes (`spawnProjectileFromRotation`
 /// with power 1.5), the throw sound, the use statistic and one item less.
 pub fn player_throw(
-    ents: &mut crate::entities::Entities,
-    env: &mut crate::survival::player::Env<'_>,
+    ents: &mut crate::state::Entities,
+    env: &mut crate::state::survival::player::Env<'_>,
     network_ids: &soulshale_world::entity::NetworkIds,
     player: EntityId,
     stack: &mut crate::item::ItemStack,
@@ -95,7 +95,7 @@ pub fn player_throw(
         return;
     }
     let pitch = 0.4 / (env.random.next_float() * 0.4 + 0.8);
-    crate::survival::play_sound(
+    crate::output::play_sound(
         env.out,
         None,
         pos,
@@ -103,7 +103,7 @@ pub fn player_throw(
         soulshale_protocol::packets::play::clientbound::SoundSource::Neutral,
         0.5,
         pitch,
-        crate::survival::sound_seed(env.seeds),
+        crate::output::sound_seed(env.seeds),
     );
     let infinite = ents.player_mut(player).is_some_and(|p| {
         p.stats.award(
@@ -359,9 +359,9 @@ fn on_hit_entity(t: &mut MissileTick<'_, '_>, target: EntityId, owner: Option<En
 /// Paper's `AbstractWindCharge.explode()`: the burst where the charge is, then it goes.
 /// `false` when `id` is no wind charge.
 pub fn explode_now(
-    level: &crate::level::Level,
-    ents: &mut crate::entities::Entities,
-    env: &mut crate::survival::player::Env<'_>,
+    level: &crate::state::Level,
+    ents: &mut crate::state::Entities,
+    env: &mut crate::state::survival::player::Env<'_>,
     cx: &mut crate::mob::MobContext,
     id: EntityId,
 ) -> bool {

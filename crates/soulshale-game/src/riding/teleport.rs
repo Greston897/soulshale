@@ -6,7 +6,7 @@ use soulshale_protocol::SharedPacket;
 use soulshale_world::entity::EntityId;
 
 use super::controls;
-use crate::level::Level;
+use crate::state::Level;
 
 /// `getMoveSimulationType() == SERVER_AND_CLIENT` (items, falling blocks, TNT, experience
 /// orbs, projectiles) or `!type.hasUpdateInterval()` (area effect clouds, cushions, end

@@ -13,26 +13,9 @@ use soulshale_protocol::packets::play::clientbound::{
 use soulshale_protocol::types::{GameProfile as WireProfile, Property, Uuid};
 use soulshale_world::entity::EntityId;
 
-use crate::entities::Entities;
-use crate::player::GameProfile;
+use crate::state::Entities;
 
-/// The NPC state of an entity ([`Entities::npc`]).
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Npc {
-    /// Whether its Vanilla goals, target selection and kind-specific AI run.
-    pub ai: bool,
-    /// A player NPC: its game profile and tab list entry.
-    pub player: Option<Box<NpcPlayer>>,
-}
-
-/// What clients see of a player NPC besides its entity.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct NpcPlayer {
-    /// Name (at most 16 characters) and properties (`textures`: the skin).
-    pub profile: GameProfile,
-    /// Whether the tab list shows it.
-    pub listed: bool,
-}
+pub use crate::state::npc::{Npc, NpcPlayer};
 
 impl Entities {
     /// The NPC state of an entity; `None` for every entity that is no NPC.

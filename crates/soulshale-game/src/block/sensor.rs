@@ -83,7 +83,7 @@ pub fn target_projectile_hit(
         if let Some(view) =
             crate::advancements::view::snapshot(level.game_data(), &level.entities, projectile)
         {
-            let event = crate::advancements::trigger::Event::TargetHit(view, strength);
+            let event = crate::state::advancements::trigger::Event::TargetHit(view, strength);
             level.trigger(owner, event);
         }
     }
@@ -184,11 +184,7 @@ fn daylight_use(
     level.set_block(pos, new_state, update::CLIENTS);
     let context =
         crate::level::game_event::GameEventContext::with_state(Some(context.player), new_state);
-    level.game_event_block(
-        crate::level::game_event::events().block_change,
-        pos,
-        context,
-    );
+    level.game_event_block(crate::game_events::events().block_change, pos, context);
     update_signal_strength(level, new_state, pos);
     Interaction::Success
 }

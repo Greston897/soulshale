@@ -974,7 +974,7 @@ pub fn blocks_building(level: &Level, id: soulshale_world::entity::EntityId) -> 
 
 /// [`blocks_building`] on the entities themselves (while they are taken out of the level).
 pub fn entity_blocks_building(
-    ents: &crate::entities::Entities,
+    ents: &crate::state::Entities,
     id: soulshale_world::entity::EntityId,
 ) -> bool {
     let Some(kind) = ents.store.get(id).map(|e| e.kind()) else {

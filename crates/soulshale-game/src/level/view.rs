@@ -21,7 +21,7 @@ use soulshale_world::chunks::ChunkView;
 use super::border::WorldBorder;
 use crate::block;
 use crate::mob::physics::Blocks;
-use crate::survival::blocks::BlockAccess;
+use crate::state::survival::blocks::BlockAccess;
 
 /// A pure, read-only view of a level's blocks and world border.
 #[derive(Clone, Copy, Debug)]

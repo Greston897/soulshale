@@ -33,41 +33,16 @@ use super::kinds::{DefaultSound, FarmClimate, Kind};
 use super::path::MalusTable;
 use super::spawn::{BiomeSpawns, Category};
 use super::{Environment, MobContext, MobData, Tick};
-use crate::entities::Entities;
 use crate::item::ItemStack;
-use crate::level::Level;
 use crate::level::difficulty::DifficultyInstance;
 use crate::player::encode::DataWriter;
-use crate::survival::damage::DamageSource;
-use crate::survival::player::Env;
-use crate::survival::rules::Difficulty;
+use crate::rules::Difficulty;
+use crate::state::Entities;
+use crate::state::Level;
+use crate::state::damage::DamageSource;
+use crate::state::survival::player::Env;
 
-/// The family of a kind: which module implements it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum Family {
-    /// The kinds in `kinds.rs`.
-    Classic,
-    /// Zombie and skeleton variants, small monsters, cubes, phantoms.
-    Undead,
-    /// Raiders, vexes, ghasts, blazes, shulkers.
-    Illager,
-    /// Brain AI mobs: piglins, hoglins, goats, axolotls, frogs, armadillos, sniffers.
-    Brainy,
-    /// Brain AI mounts and helpers: camels, happy ghasts, nautiluses, allays, copper golems,
-    /// breezes, creakings.
-    Mount,
-    /// Horses, llamas, wolves, cats, parrots, foxes, pandas, polar bears, rabbits.
-    Companion,
-    /// Bees, turtles, mooshrooms, striders, golems, bats, squids, dolphins, fish.
-    Wildlife,
-    /// Guardians, the wither, the ender dragon and the warden (`crate::mob::boss`).
-    Boss,
-    /// Armor stands and mannequins: living entities without AI (`crate::decoration::stand`).
-    Decor,
-    /// Villagers and wandering traders (`AbstractVillager`).
-    Village,
-}
-
+pub use crate::mob_kind::Family;
 /// Why a mob spawns (`EntitySpawnReason`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SpawnReason {
@@ -169,7 +144,7 @@ pub enum GroupData {
     /// member that made it; `TropicalFish.TropicalFishGroupData` with its packed variant.
     School { leader: u32, variant: Option<i32> },
     /// `Spider.SpiderEffectsGroupData`: the effect of the group, if any.
-    Spider(Option<crate::effect::MobEffect>),
+    Spider(Option<soulshale_item::effect::MobEffect>),
     /// `Zombie.ZombieGroupData`: the whole group spawns as babies or as adults.
     Zombie(bool),
 }
@@ -278,20 +253,7 @@ fn month_day(days: i64) -> (u32, u32) {
     )
 }
 
-/// A player using an item on a mob (`mobInteract`).
-pub struct Interact<'a, 'e> {
-    pub level: &'a Level,
-    pub ents: &'a mut Entities,
-    pub env: &'a mut Env<'e>,
-    pub cx: &'a mut MobContext,
-    pub player: EntityId,
-    pub target: EntityId,
-    pub hand: Hand,
-    pub sneaking: bool,
-    /// The held stack (a copy; change the player's inventory through the helpers in
-    /// `animal.rs`).
-    pub stack: &'a ItemStack,
-}
+pub use crate::state::mob::fam::{Ext, FamGoal, Interact};
 
 impl Interact<'_, '_> {
     /// Bukkit's `PlayerBucketEntityEvent` (`BUCKET_ENTITY`) before the player puts the target
@@ -667,37 +629,6 @@ pub trait FamilyHooks {
     fn goal_start(_t: &mut Tick<'_, '_>, _g: &mut Self::Goal) {}
     fn goal_stop(_t: &mut Tick<'_, '_>, _g: &mut Self::Goal) {}
     fn goal_tick(_t: &mut Tick<'_, '_>, _g: &mut Self::Goal) {}
-}
-
-/// The kind state of a family mob.
-#[derive(Clone, Debug, Default)]
-pub enum Ext {
-    #[default]
-    None,
-    /// A classic kind with state of its own (creeper, sheep, chicken, enderman).
-    Classic(classic::State),
-    Undead(undead::State),
-    Brainy(brainy::State),
-    Mount(mount::State),
-    /// Boxed: the records are large and most mobs are of other families.
-    Illager(Box<illager::State>),
-    Companion(Box<companion::State>),
-    Wildlife(Box<wildlife::State>),
-    /// Armor stands and mannequins.
-    Decor(Box<crate::decoration::stand::State>),
-    Village(Box<village::State>),
-}
-
-/// A goal of a family.
-#[derive(Clone, Copy, Debug)]
-pub enum FamGoal {
-    Undead(undead::Goal),
-    Illager(illager::Goal),
-    Brainy(brainy::Goal),
-    Mount(mount::Goal),
-    Companion(companion::Goal),
-    Wildlife(wildlife::Goal),
-    Village(village::Goal),
 }
 
 /// Calls a hook of the kind's family; `$classic` for the classic kinds.
@@ -1243,7 +1174,7 @@ pub(crate) fn set_bucket_data(stack: &mut ItemStack, data: Compound) {
 
 /// `loadDefaultDataFromBucketTag`'s entity flags (`NoGravity`, `Glowing`, `Invulnerable`) of
 /// the bucket's `bucket_entity_data` on the spawned mob.
-pub fn load_bucket_flags(ents: &mut crate::entities::Entities, id: EntityId, stack: &ItemStack) {
+pub fn load_bucket_flags(ents: &mut crate::state::Entities, id: EntityId, stack: &ItemStack) {
     use soulshale_world::entity::EntityFlags;
     let Some(soulshale_nbt::Tag::Compound(tag)) = soulshale_data::registry::DATA_COMPONENT_TYPE
         .id("minecraft:bucket_entity_data")
@@ -1254,7 +1185,7 @@ pub fn load_bucket_flags(ents: &mut crate::entities::Entities, id: EntityId, sta
     };
     let glowing_effect = ents
         .mob(id)
-        .is_some_and(|m| m.effects.has(crate::effect::MobEffect::GLOWING));
+        .is_some_and(|m| m.effects.has(soulshale_item::effect::MobEffect::GLOWING));
     let Some(mut e) = ents.store.get_mut(id) else {
         return;
     };

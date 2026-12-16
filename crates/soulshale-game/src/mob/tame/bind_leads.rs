@@ -90,7 +90,7 @@ pub fn binds_player_mobs(ents: &Entities, player: EntityId, pos: BlockPos) -> bo
 /// `LeadItem.bindPlayerMobs`: whether any mob got tied (`SUCCESS_SERVER`, else `PASS`).
 pub fn bind_player_mobs(
     ents: &mut Entities,
-    level: Option<&crate::level::Level>,
+    level: Option<&crate::state::Level>,
     env: &mut Env<'_>,
     network_ids: &NetworkIds,
     player: EntityId,
@@ -121,9 +121,9 @@ pub fn bind_player_mobs(
         }
     }
     entity_sound(ents, env, knot, "minecraft:item.lead.tied");
-    crate::survival::game_event(
+    crate::output::game_event(
         env.out,
-        crate::level::game_event::events().block_attach,
+        crate::game_events::events().block_attach,
         center,
         Some(player),
     );

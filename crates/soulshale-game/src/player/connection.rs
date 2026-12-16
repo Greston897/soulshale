@@ -5,10 +5,10 @@ use std::sync::{Arc, Mutex};
 
 use soulshale_base::Vec3;
 
+use soulshale_protocol::InboundReceiver;
 use soulshale_protocol::packets::common::ChatVisibility;
 use soulshale_protocol::packets::common::{ClientInfo, MainHand as WireMainHand};
 use soulshale_protocol::packets::play::clientbound::debug_subscription;
-use soulshale_protocol::{Inbound, InboundReceiver};
 
 use crate::block::technical;
 
@@ -59,115 +59,9 @@ pub struct PlayerState {
     pub flying: bool,
 }
 
-/// The attacker as its `attack` packet found it. Vanilla handles the attack when it arrives,
-/// before the move and the `STOP_SPRINTING` the client sends after its own attack in the same
-/// client tick; the world resolves attacks after all of the tick's packets, with this state.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct AttackPose {
-    pub pos: Vec3,
-    pub y_rot: f32,
-    pub x_rot: f32,
-    pub on_ground: bool,
-    pub sprinting: bool,
-    pub fall_flying: bool,
-    /// The selected hotbar slot.
-    pub selected: usize,
-    pub known_movement: Vec3,
-    /// The moves of the tick handled before the attack (`Movement::moves`).
-    pub moves: usize,
-    /// [`Connection::sprint_changes`] at the attack.
-    pub sprint_changes: u32,
-    /// `fallDistance` after those moves, filled in when the moves are applied; `None`: the
-    /// current one.
-    pub fall_distance: Option<f64>,
-}
-
-/// An attack or interaction of a player with an entity, by network id.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum EntityAction {
-    /// `attack`.
-    Attack { entity: i32, pose: AttackPose },
-    /// `interact`: hand, hit location relative to the entity, sneaking.
-    Interact {
-        entity: i32,
-        hand: Hand,
-        location: Vec3,
-        sneaking: bool,
-    },
-    /// `use_item` (after the block handling): items used on air that need the entities
-    /// (boats, carrot on a stick, shields, eating, throwing), with the player's known movement
-    /// when the packet arrived (later moves of the tick change it).
-    /// `slot` is the hotbar slot selected then: the use acts on that stack.
-    UseItem {
-        hand: Hand,
-        known_movement: Vec3,
-        held: HeldAt,
-        /// The player's position, rotation (yaw, pitch) and ground contact when the packet
-        /// arrived: Vanilla uses the item right then, before later moves of the tick (a thrown
-        /// projectile takes the vertical known movement only off the ground).
-        pos: Vec3,
-        rot: (f32, f32),
-        on_ground: bool,
-    },
-    /// `use_item_on` with an item that acts on entities (spawn eggs, leads on fences).
-    UseItemOn {
-        hand: Hand,
-        pos: soulshale_base::BlockPos,
-        face: soulshale_base::Direction,
-        /// The clicked point (`BlockHitResult.getLocation`).
-        location: Vec3,
-        /// The player is an operator (`entity_data` of op-only entity types).
-        op: bool,
-        held: HeldAt,
-    },
-    /// `FenceBlock.useWithoutItem`: the player's leashed mobs get tied to the fence.
-    BindToFence(soulshale_base::BlockPos),
-    /// `BlockItem.useOn` falling back to `Item.use`: the consumable in this hand is used
-    /// (`startUsingItem`), with the hands as they were then.
-    StartUsing(Hand, HeldAt),
-    /// `player_action` `RELEASE_USE_ITEM`: `releaseUsingItem` of the item in use, with the
-    /// hands, the known movement, the position, the rotation (yaw, pitch) and the ground
-    /// contact of when the packet came (a bow shoots from there).
-    ReleaseUseItem {
-        held: HeldAt,
-        known_movement: Vec3,
-        pos: Vec3,
-        rot: (f32, f32),
-        on_ground: bool,
-    },
-    /// `player_command` `OPEN_INVENTORY` while riding: the vehicle's inventory opens
-    /// (`HasCustomInventoryScreen`: chest boats).
-    OpenVehicleInventory,
-    /// `spectator_action` of a spectator: spectate the entity of this network id.
-    Spectate(i32),
-    /// `pick_item_from_entity`: the entity's pick result goes to the hand.
-    PickItem { entity: i32, include_data: bool },
-    /// `player_action` `STAB`: a jab with the piercing weapon in the main hand.
-    Stab,
-    /// `player_command` `START_FALL_FLYING`.
-    StartFallFlying,
-    /// `player_action` `START_DESTROY_BLOCK` of a survival player: the `hit_block` effects
-    /// of its main hand on the block and the state it hit.
-    HitBlock(soulshale_base::BlockPos, soulshale_data::block::BlockState),
-    /// `punch`: the swing resets the attack strength (`resetAttackStrengthTicker`).
-    Punch,
-    /// `stopUsingItem` (a new hotbar slot while the main hand is in use: `main_hand_only`; a
-    /// hand swap: any hand).
-    StopUsing { main_hand_only: bool },
-}
-
-/// The hands as a queued item use saw them when its packet came: Vanilla handles each
-/// packet in order, while the hotbar slot and a hand swap of a later packet of the tick
-/// change the inventory at once, before the world runs the queued use.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct HeldAt {
-    /// The hotbar slot selected when the packet came.
-    pub slot: usize,
-    /// A later packet of the tick swapped this hotbar slot with the offhand
-    /// (`SWAP_ITEM_WITH_OFFHAND`); a second swap of the same slot undoes it. With swaps of
-    /// two different slots only the last one is undone.
-    pub swapped: Option<usize>,
-}
+pub use crate::state::player::connection::{
+    AttackPose, Connection, EntityAction, HeldAt, VehicleInput,
+};
 
 impl HeldAt {
     /// The hands with `slot` selected and nothing swapped since.
@@ -207,21 +101,6 @@ impl EntityAction {
     }
 }
 
-/// What a player sends to steer its vehicle.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct VehicleInput {
-    /// The last `player_input`.
-    pub input: soulshale_protocol::packets::play::serverbound::Input,
-    /// `paddle_boat`: left and right paddle.
-    pub paddles: (bool, bool),
-    /// The last `move_vehicle` since the world took it: position, yaw, pitch, on ground.
-    pub moved: Option<(Vec3, f32, f32, bool)>,
-    /// The player is in `movement.too-fast-exempt`: no "vehicle moved too quickly" check.
-    pub too_fast_exempt: bool,
-    /// `player_command` `START_RIDING_JUMP` with its strength, taken by the world.
-    pub jump: Option<i32>,
-}
-
 /// How handling a player's packets ended.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Handled {
@@ -236,60 +115,6 @@ pub enum Handled {
     ///
     /// [`PacketSink::reconfigure_requested`]: super::PacketSink::reconfigure_requested
     Reconfigure,
-}
-
-/// A player's connection: packet queues and per-connection protocol state.
-pub struct Connection {
-    /// Clientbound packets.
-    pub sink: Arc<dyn PacketSink>,
-    inbound: InboundReceiver,
-    /// The packets taken from `inbound` for this tick (kept for its capacity).
-    taken: Vec<Inbound>,
-    /// This tick's packets are in `taken` already ([`Connection::take_ahead`]): whether the
-    /// client was gone then.
-    taken_ahead: Option<bool>,
-    /// A chat packet handled ahead ([`Connection::handle_chat_ahead`]) kicks the player: the
-    /// tick's other packets are not handled.
-    kick_ahead: Option<Kick>,
-    /// `taken` holds packets of this tick that wait for the queued entity actions
-    /// ([`Connection::waits_for_actions`]); [`Connection::resume_packets`] handles them.
-    waiting: bool,
-    /// Movement validation and teleports.
-    pub movement: Movement,
-    /// Chunk view and sending.
-    pub chunks: PlayerChunks,
-    /// Chat and commands.
-    pub chat: PlayerChatState,
-    /// Attacks and interactions with entities since the last tick (`attack`, `interact`), in
-    /// packet order; the world resolves them with the entities.
-    pub entity_actions: Vec<EntityAction>,
-    /// Sprint changes by `player_command` so far (wrapping), to tell whether one came after
-    /// an attack of the tick ([`AttackPose::sprint_changes`]).
-    pub sprint_changes: u32,
-    /// `STOP_SLEEPING` (leave bed) arrived; the world wakes the player after its packets.
-    pub leave_bed: bool,
-    /// `ServerPlayer.camera`: the entity a spectator watches through (`None`: itself).
-    pub camera: Option<soulshale_world::entity::EntityId>,
-    /// Vehicle input: the last `player_input`, `paddle_boat` and `move_vehicle`.
-    pub vehicle: VehicleInput,
-    /// Digging, placing and item handling.
-    pub play: Digging,
-    /// The `anticheat.interaction` checks.
-    pub guard: InteractionGuard,
-    /// A virtual connection (test bot, Bedrock player). These have no chat session, so their
-    /// chat is accepted unsigned even when the server enforces secure chat.
-    pub is_virtual: bool,
-    /// The last action of the player (`lastActionTime`, for `player-idle-timeout`).
-    pub last_action: soulshale_platform::time::Instant,
-    /// The packets handled since the session recording (`debug.session-recording`) last took
-    /// them; `None` while the player is not recorded.
-    pub recorded: Option<Vec<ServerboundPlay>>,
-    /// Where the other worlds see the player (shared through the player list).
-    pub presence: Arc<crate::presence::Presence>,
-    pub paper: crate::plugin_state::extra::PaperPlayer,
-    /// Where the player stood and looked when the packets of this tick dropped stacks: the
-    /// first index into the tick's drops with that pose (Vanilla throws them right away).
-    drop_poses: Vec<(usize, Vec3, f32, f32)>,
 }
 
 impl std::fmt::Debug for Connection {
@@ -366,7 +191,7 @@ impl Connection {
             is_virtual,
             recorded: None,
             presence: Arc::default(),
-            paper: crate::plugin_state::extra::PaperPlayer::default(),
+            paper: crate::state::plugin_state::extra::PaperPlayer::default(),
             drop_poses: Vec::new(),
         }
     }
@@ -1419,7 +1244,7 @@ fn play_bundle_sounds(play: &mut PlayContext<'_>, sounds: Vec<soulshale_item::bu
         } else {
             1.0
         };
-        let id = u16::try_from(crate::survival::sound_event(name).0).unwrap_or(0);
+        let id = u16::try_from(crate::output::sound_event(name).0).unwrap_or(0);
         play.level.play_sound(
             Some(play.actor.network_id),
             play.actor.pos,

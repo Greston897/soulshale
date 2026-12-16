@@ -12,8 +12,6 @@ use soulshale_data::entity::ids;
 use soulshale_world::entity::{EntityId, Rotation};
 
 use super::{G, Goal as FamGoal, SpawnContext, TemptItems, common, fam, st, st_mut};
-use crate::entities::Entities;
-use crate::level::Level;
 use crate::mob::animal::Interaction;
 use crate::mob::common::{CommonGoal, TargetFilter};
 use crate::mob::fam::{GroupData, Interact, SpawnReason};
@@ -22,24 +20,10 @@ use crate::mob::kinds::Kind;
 use crate::mob::missile::{MissileData, MissileKind, MissileTick};
 use crate::mob::physics::{self, Blocks};
 use crate::mob::{MobData, Tick, nav};
+use crate::state::Entities;
+use crate::state::Level;
 
-/// The llama goals.
-#[derive(Clone, Copy, Debug)]
-pub enum Goal {
-    /// `LlamaFollowCaravanGoal`.
-    FollowCaravan { speed: f64, dist_check: i32 },
-    /// `LlamaAttackWolfGoal`: untamed wolves within a quarter of the follow range.
-    AttackWolf {
-        state: TargetState,
-        found: Option<EntityId>,
-    },
-    /// `TraderLlamaDefendWanderingTraderGoal`.
-    DefendTrader {
-        state: TargetState,
-        timestamp: i32,
-        found: Option<EntityId>,
-    },
-}
+pub use crate::state::mob::fam::companion::llama::Goal;
 
 pub fn flags(g: &Goal) -> u8 {
     match g {

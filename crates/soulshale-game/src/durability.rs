@@ -12,8 +12,8 @@
 use soulshale_protocol::SharedPacket;
 use soulshale_protocol::packets::play::clientbound::EntityEvent;
 
-use crate::enchant::FloatRandom;
 use crate::item::{self, EquipmentSlot, ItemStack};
+use soulshale_gamedata::enchant::FloatRandom;
 
 /// `ItemStack.processDurabilityChange(amount, level, player)`: nothing for items that take no
 /// damage or for players with infinite materials; a positive amount through the
@@ -107,7 +107,7 @@ pub fn break_packet(network_id: i32, slot: EquipmentSlot) -> std::sync::Arc<Shar
 
 /// `onEquippedItemBroken` on a level: the break event to the entity's trackers and itself.
 pub fn broken_on_level(
-    level: &mut crate::level::Level,
+    level: &mut crate::state::Level,
     owner: soulshale_world::entity::EntityId,
     slot: EquipmentSlot,
 ) {
@@ -117,13 +117,13 @@ pub fn broken_on_level(
 /// `onEquippedItemBroken` from a survival environment: the break event to the entity's
 /// trackers and itself.
 pub fn broken_in_env(
-    ents: &crate::entities::Entities,
-    env: &mut crate::survival::player::Env<'_>,
+    ents: &crate::state::Entities,
+    env: &mut crate::state::survival::player::Env<'_>,
     owner: soulshale_world::entity::EntityId,
     slot: EquipmentSlot,
 ) {
     if let Some(e) = ents.store.get(owner) {
-        env.out.push(crate::survival::Effect::Tracking {
+        env.out.push(crate::output::Effect::Tracking {
             entity: owner,
             with_self: true,
             packet: break_packet(e.network_id().0, slot),

@@ -12,8 +12,8 @@ use soulshale_data::block::{BlockId, BlockState, ids};
 use soulshale_world::entity::EntityId;
 
 use super::{BlockBehaviour, Interaction, ItemInteraction, UseContext, sound_id};
+use crate::game_events::events;
 use crate::item::ItemStack;
-use crate::level::game_event::events;
 use crate::level::{Level, SOUND_RECORDS};
 
 /// Fills the note block behaviours.

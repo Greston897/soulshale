@@ -25,48 +25,16 @@ use soulshale_protocol::packets::play::clientbound::SoundSource;
 use soulshale_protocol::packets::play::serverbound::Hand;
 use soulshale_world::entity::{EntityFlags, EntityId, NetworkIds, NewEntity, Rotation};
 
-use crate::entities::Entities;
 use crate::item::ItemStack;
-use crate::level::Level;
 use crate::mob::MobContext;
 use crate::mob::animal::Interaction;
 use crate::player::encode::DataWriter;
-use crate::survival::damage::{DamageSource, tag};
-use crate::survival::player::Env;
+use crate::state::Entities;
+use crate::state::Level;
+use crate::state::damage::{DamageSource, tag};
+use crate::state::survival::player::Env;
 
-/// The kind data of a decoration entity.
-#[derive(Clone, Debug, PartialEq)]
-pub enum DecorData {
-    /// `item_frame` and `glow_item_frame`.
-    Frame(Box<hanging::Frame>),
-    Painting(hanging::Painting),
-    Cushion(cushion::Cushion),
-    /// `Marker`: no data, never sent to clients.
-    Marker,
-    Interaction(Box<display::Interaction>),
-    /// `block_display`, `item_display` and `text_display`.
-    Display(Box<display::Display>),
-}
-
-/// A decoration entity: its kind data and the `Entity` fields it keeps.
-#[derive(Clone, Debug)]
-pub struct Decor {
-    pub data: DecorData,
-    /// `getCustomName` as network NBT.
-    pub name: Option<Box<[u8]>>,
-    /// `isCustomNameVisible`.
-    pub name_visible: bool,
-    /// `isSilent`.
-    pub silent: bool,
-    /// `isInvulnerable`.
-    pub invulnerable: bool,
-    /// `tickCount`.
-    pub tick_count: i32,
-    /// The stored fields the game does not model (custom data, fire, …), written back.
-    pub extra: Compound,
-    /// The entity's own random (`Entity.random`, seeded from the entity seed stream).
-    pub random: soulshale_base::random::LegacyRandom,
-}
+pub use crate::state::decoration::{Decor, DecorData};
 
 impl Decor {
     /// A decoration with the `Entity` defaults (`new Entity`: a fresh random).
@@ -113,7 +81,7 @@ pub(crate) fn spawn_item(
         return;
     }
     let (uuid, y_rot, velocity, item_random) = crate::seeds::new_item_entity(env.seeds);
-    env.out.push(crate::survival::Effect::DropItem {
+    env.out.push(crate::output::Effect::DropItem {
         dropper,
         random: item_random,
         uuid,
@@ -336,7 +304,7 @@ pub fn kill(
     if let Some(pos) = ents.store.get(id).map(|e| e.pos()) {
         cx.actions.push(crate::mob::WorldAction::Level(
             crate::mob::boss::warden::LevelAction::GameEvent {
-                event: crate::level::game_event::events().entity_die,
+                event: crate::game_events::events().entity_die,
                 pos,
                 context: crate::level::game_event::GameEventContext::of(Some(id)),
             },
@@ -445,7 +413,7 @@ pub(crate) fn hurt_attached(
         return false;
     }
     let mob_cause = source.cause.is_some_and(|c| ents.mob(c).is_some());
-    if mob_cause && !env.rules.bool(crate::survival::rules::Rule::MOB_GRIEFING) {
+    if mob_cause && !env.rules.bool(crate::rules::Rule::MOB_GRIEFING) {
         return false;
     }
     // Bukkit's `EntityDamageEvent`, then `HangingBreakByEntityEvent` of paintings and frames.
@@ -578,7 +546,7 @@ pub(crate) fn play_sound(
     let Some(pos) = ents.store.get(id).map(|e| e.pos()) else {
         return;
     };
-    crate::survival::play_sound(
+    crate::output::play_sound(
         env.out,
         None,
         pos,
@@ -586,7 +554,7 @@ pub(crate) fn play_sound(
         SoundSource::Neutral,
         volume,
         pitch,
-        crate::survival::sound_seed(env.seeds),
+        crate::output::sound_seed(env.seeds),
     );
 }
 
@@ -1014,7 +982,7 @@ pub fn break_in_level(level: &mut Level, id: EntityId) {
     };
     // `kill`: `ENTITY_DIE` with the entity itself as the source, before `dropItem`.
     level.game_event(
-        crate::level::game_event::events().entity_die,
+        crate::game_events::events().entity_die,
         pos,
         crate::level::game_event::GameEventContext::of(Some(id)),
     );
@@ -1026,7 +994,7 @@ pub fn break_in_level(level: &mut Level, id: EntityId) {
             pos.y,
             pos.z,
             hanging::sound_id(sound),
-            crate::level::SOUND_NEUTRAL,
+            crate::output::SOUND_NEUTRAL,
             1.0,
             1.0,
         );

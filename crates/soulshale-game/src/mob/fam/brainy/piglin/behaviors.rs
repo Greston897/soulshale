@@ -13,7 +13,7 @@ use crate::mob::brain::{
     self, MemValue, MemoryStatus, MemoryType as M, Tracker, brain_ref, sensing,
 };
 use crate::mob::{Kind, MobData, Tick, nav, randompos};
-use crate::survival::rules::Rule;
+use crate::rules::Rule;
 use soulshale_base::BlockPos;
 use soulshale_base::random::RandomSource;
 

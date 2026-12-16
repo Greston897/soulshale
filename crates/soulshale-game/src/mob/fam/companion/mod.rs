@@ -15,15 +15,14 @@ pub mod polar_bear;
 pub mod rabbit;
 pub mod wolf;
 
+use soulshale_base::BlockPos;
 use soulshale_base::random::{LegacyRandom, RandomSource};
-use soulshale_base::{BlockPos, Vec3};
 use soulshale_nbt::{Compound, Tag};
 use soulshale_protocol::packets::play::clientbound::SoundSource;
 use soulshale_world::entity::{Dimensions, EntityId};
 
 use super::{FamilyHooks, Hurt, Interact, SpawnContext, SpawnReason};
 use crate::item::{self, ItemStack};
-use crate::level::Level;
 use crate::mob::animal::Interaction;
 use crate::mob::common::CommonGoal;
 use crate::mob::goals::{self, Goal as BaseGoal};
@@ -32,95 +31,13 @@ use crate::mob::missile::{MissileData, MissileTick};
 use crate::mob::path::{MalusTable, PathType};
 use crate::mob::{Environment, MobData, Tick};
 use crate::player::encode::{DataWriter, serializer};
+use crate::state::Level;
 
 /// The family's hooks.
 #[derive(Debug)]
 pub struct Hooks;
 
-/// The kind state of the companion mobs (in [`super::Ext::Companion`]).
-#[derive(Clone, Debug, Default)]
-pub struct State {
-    // --- `AbstractHorse` / `AbstractChestedHorse` / `Llama` ---
-    /// `DATA_ID_FLAGS` (2 tamed, 8 bred, 16 eating, 32 standing, 64 mouth open).
-    pub horse_flags: u8,
-    pub temper: i32,
-    pub eating_counter: i32,
-    pub mouth_counter: i32,
-    pub stand_counter: i32,
-    /// `standAnim` and `standAnimO`: the rearing animation, which lifts and moves the rider.
-    pub stand_anim: f32,
-    pub stand_anim_o: f32,
-    /// `yHeadRotO` and `xRotO`: the head yaw and pitch at the start of the last tick
-    /// (`getViewYRot(0)`, `getViewXRot(0)`), which a new rider takes (`addPassenger`).
-    pub view_rot_o: [f32; 2],
-    pub sprint_counter: i32,
-    /// `AbstractHorse.gallopSoundCounter`.
-    pub gallop_counter: i32,
-    /// `allowStandSliding`.
-    pub stand_sliding: bool,
-    /// `AbstractChestedHorse.hasChest`.
-    pub chest: bool,
-    /// The mount inventory (`inventory`, without the equipment slots).
-    pub inventory: Vec<ItemStack>,
-    /// `Llama.strength` (1–5).
-    pub strength: i32,
-    pub did_spit: bool,
-    pub caravan_head: Option<EntityId>,
-    pub caravan_tail: Option<EntityId>,
-    /// `SkeletonHorse.isTrap` and `trapTime`.
-    pub trap: bool,
-    pub trap_time: i32,
-    /// `TraderLlama.despawnDelay`.
-    pub despawn_delay: i32,
-    // --- Tamable animals ---
-    /// `DATA_COLLAR_COLOR` (dye id; red = 14).
-    pub collar: u8,
-    /// Index into the `*_sound_variant` registry.
-    pub sound_variant: u8,
-    /// `Wolf.isInterested` (begging).
-    pub interested: bool,
-    pub wet: bool,
-    pub shaking: bool,
-    pub shake_anim: f32,
-    /// `Cat.isLying`, `isRelaxStateOne`.
-    pub lying: bool,
-    pub relax_one: bool,
-    /// `Ocelot.isTrusting`.
-    pub trusting: bool,
-    // --- Fox ---
-    /// `DATA_FLAGS_ID` of the fox (1 sitting, 4 crouching, 8 interested, 16 pouncing,
-    /// 32 sleeping, 64 faceplanted, 128 defending).
-    pub fox_flags: u8,
-    pub trusted: [Option<u128>; 2],
-    pub ticks_since_eaten: i32,
-    /// `crouchAmount`: grows by 0.2 a tick while crouching, up to 5 (`isFullyCrouched`).
-    pub crouch_amount: f32,
-    // --- Panda ---
-    pub main_gene: u8,
-    pub hidden_gene: u8,
-    /// `DATA_ID_FLAGS` (2 sneezing, 4 rolling, 8 sitting, 16 on back).
-    pub panda_flags: u8,
-    pub unhappy: i32,
-    pub sneeze: i32,
-    pub eat: i32,
-    pub roll_counter: i32,
-    /// `rollDelta` (x, z).
-    pub roll_delta: (f64, f64),
-    /// `gotBamboo`, `didBite`: the hurt-by goal lets go of the target.
-    pub got_bamboo: bool,
-    pub did_bite: bool,
-    // --- Polar bear ---
-    pub standing: bool,
-    pub warning_sound_ticks: i32,
-    // --- Rabbit ---
-    pub more_carrot_ticks: i32,
-    pub jump_ticks: i32,
-    pub jump_duration: i32,
-    pub jump_delay_ticks: i32,
-    pub was_on_ground: bool,
-    // --- Parrot ---
-    pub flap: f32,
-}
+pub use crate::state::mob::fam::companion::{Cond, Goal, State};
 
 /// The kind state of a companion mob (a default when it has none yet).
 pub fn st(m: &MobData) -> &State {
@@ -140,44 +57,6 @@ pub fn st_mut(m: &mut MobData) -> &mut State {
         super::Ext::Companion(s) => s,
         _ => unreachable!("set above"),
     }
-}
-
-/// A guard on a shared goal (the subclasses that only add a condition).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Cond {
-    /// `NonTameRandomTargetGoal`: only while not tamed.
-    NotTame,
-    /// Only while not trusting (ocelots avoid players).
-    NotTrusting,
-    /// Only adults.
-    NotBaby,
-}
-
-/// The family's goals.
-#[derive(Clone, Copy, Debug)]
-pub enum Goal {
-    /// Never runs.
-    Idle,
-    /// A shared goal behind a condition.
-    Guard(Cond, CommonGoal),
-    /// `TamableAnimal.TamableAnimalPanicGoal` (and the plain `PanicGoal` with the
-    /// environmental causes): `env_only` panics only from fire, lava, freezing and the like.
-    TamePanic {
-        speed: f64,
-        env_only: bool,
-        pos: Vec3,
-    },
-    Horse(horse::Goal),
-    Llama(llama::Goal),
-    Wolf(wolf::Goal),
-    Feline(feline::Goal),
-    Parrot(parrot::Goal),
-    Fox(fox::Goal),
-    Panda(panda::Goal),
-    Bear(polar_bear::Goal),
-    Rabbit(rabbit::Goal),
-    /// `ClimbOnTopOfPowderSnowGoal` (rabbits and foxes).
-    ClimbPowderSnow,
 }
 
 /// A family goal as a selector goal.
@@ -278,8 +157,8 @@ pub fn sound(ix: &mut Interact<'_, '_>, sound: &str, volume: f32, pitch: f32) {
         return;
     }
     let source = m.sound_source();
-    let seed = crate::survival::sound_seed(&ix.level.seeds);
-    crate::survival::play_sound(ix.env.out, None, pos, sound, source, volume, pitch, seed);
+    let seed = crate::output::sound_seed(&ix.level.seeds);
+    crate::output::play_sound(ix.env.out, None, pos, sound, source, volume, pitch, seed);
 }
 
 /// `heal(amount)`.
@@ -939,8 +818,8 @@ impl FamilyHooks for Hooks {
     }
 
     fn rider_jump(
-        ents: &mut crate::entities::Entities,
-        env: &mut crate::survival::player::Env<'_>,
+        ents: &mut crate::state::Entities,
+        env: &mut crate::state::survival::player::Env<'_>,
         vehicle: EntityId,
         _strength: i32,
     ) {
@@ -1217,7 +1096,7 @@ impl FamilyHooks for Hooks {
 fn climb_powder_snow_can_use(t: &Tick<'_, '_>) -> bool {
     let m = t.mob_ref();
     if !(m.was_in_powder_snow || m.in_powder_snow)
-        || !crate::effect::entity_in_tag(
+        || !crate::status::entity_in_tag(
             t.level.game_data(),
             m.kind.type_id(),
             soulshale_data::tags::entity_type::POWDER_SNOW_WALKABLE_MOBS,
@@ -1242,14 +1121,13 @@ fn should_panic(t: &Tick<'_, '_>, env_only: bool) -> bool {
         return false;
     };
     if env_only {
-        t.env.types.is(
-            kind,
-            crate::survival::damage::tag::PANIC_ENVIRONMENTAL_CAUSES,
-        )
+        t.env
+            .types
+            .is(kind, crate::state::damage::tag::PANIC_ENVIRONMENTAL_CAUSES)
     } else {
         t.env
             .types
-            .is(kind, crate::survival::damage::tag::PANIC_CAUSES)
+            .is(kind, crate::state::damage::tag::PANIC_CAUSES)
     }
 }
 
@@ -1272,7 +1150,7 @@ pub fn teleport_to_owner_if_far(t: &mut Tick<'_, '_>) {
 }
 
 /// Whether a player holds a matching stack in either hand.
-pub fn holds(pd: &crate::player::PlayerData, test: impl Fn(&ItemStack) -> bool) -> bool {
+pub fn holds(pd: &crate::state::PlayerData, test: impl Fn(&ItemStack) -> bool) -> bool {
     [
         crate::item::EquipmentSlot::MainHand,
         crate::item::EquipmentSlot::OffHand,

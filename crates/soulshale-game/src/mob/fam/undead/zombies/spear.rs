@@ -5,21 +5,7 @@ use crate::mob::nav;
 use crate::mob::{Kind, Tick, kinds, randompos};
 use soulshale_base::Vec3;
 
-/// `SpearUseGoal`: approach the target, charge it with the spear lowered for the weapon's
-/// damage use duration, then back off and charge again (`SpearUseState`; `active` while the
-/// goal has a state).
-#[derive(Clone, Copy, Debug)]
-pub struct SpearUse {
-    pub charge_speed: f64,
-    pub reposition_speed: f64,
-    pub approach_sqr: f32,
-    pub in_range_sqr: f32,
-    pub active: bool,
-    pub engage_time: i32,
-    pub fleeing_time: i32,
-    pub away: Option<Vec3>,
-    pub done: bool,
-}
+pub use crate::state::mob::fam::undead::zombies::spear::SpearUse;
 
 impl SpearUse {
     /// `SpearUseGoal(mob, charging, repositioning, approachDistance, targetInRangeRadius)`.

@@ -17,15 +17,15 @@ use soulshale_protocol::packets::play::clientbound::{EntityEvent, SetEquipment, 
 use soulshale_protocol::packets::play::serverbound::Hand;
 use soulshale_world::entity::{Dimensions, EntityFlags, EntityId, Pose};
 
-use crate::entities::Entities;
 use crate::item::{EquipmentSlot, ItemStack};
-use crate::level::Level;
 use crate::mob::animal::Interaction;
 use crate::mob::{Kind, MobContext, MobData};
+use crate::output::Effect;
 use crate::player::encode::{DataWriter, serializer};
-use crate::survival::Effect;
-use crate::survival::damage::{DamageSource, tag};
-use crate::survival::player::Env;
+use crate::state::Entities;
+use crate::state::Level;
+use crate::state::damage::{DamageSource, tag};
+use crate::state::survival::player::Env;
 
 /// `CLIENT_FLAG_SMALL`.
 pub const SMALL: u8 = 1;
@@ -58,39 +58,7 @@ const LAYER_NAMES: [&str; 7] = [
     "hat",
 ];
 
-/// The kind state of an armor stand or mannequin (in [`crate::mob::fam::Ext::Decor`]).
-#[derive(Clone, Debug, PartialEq)]
-pub struct State {
-    /// `DATA_CLIENT_FLAGS`.
-    pub flags: u8,
-    /// `DATA_*_POSE`.
-    pub pose: [[f32; 3]; 6],
-    /// `disabledSlots`.
-    pub disabled_slots: i32,
-    /// `lastHit` (game time).
-    pub last_hit: i64,
-    /// `isCustomNameVisible`.
-    pub name_visible: bool,
-    /// `Invisible` as read (`ArmorStand.invisible`).
-    pub invisible: bool,
-    /// `Glowing` and `NoGravity` as read, for the entity's flags once it is spawned.
-    pub glowing: bool,
-    pub no_gravity: bool,
-    /// Mannequin: `DATA_PROFILE` as NBT (`ResolvableProfile.CODEC`).
-    pub profile: Tag,
-    /// Mannequin: `DATA_PLAYER_MODE_CUSTOMISATION`.
-    pub layers: u8,
-    /// Mannequin: the main arm is the right one.
-    pub right_handed: bool,
-    /// Mannequin: `DATA_IMMOVABLE`.
-    pub immovable: bool,
-    /// Mannequin: `description` (`None`: the default label).
-    pub description: Option<Tag>,
-    /// Mannequin: `hide_description`.
-    pub hide_description: bool,
-    /// Mannequin: the stored pose.
-    pub mannequin_pose: Pose,
-}
+pub use crate::state::decoration::stand::State;
 
 impl Default for State {
     fn default() -> State {
@@ -284,11 +252,11 @@ pub fn use_on(
             at.y,
             at.z,
             super::hanging::sound_id("minecraft:entity.armor_stand.place"),
-            crate::level::SOUND_BLOCKS,
+            crate::output::SOUND_BLOCKS,
             0.75,
             0.8,
         );
-        let event = crate::level::game_event::events().entity_place;
+        let event = crate::game_events::events().entity_place;
         level.game_event(
             event,
             at,
@@ -709,7 +677,7 @@ pub fn hurt(
     let types = env.types;
     let is = |t: u64| types.is(source.kind, t);
     let mob_cause = source.cause.is_some_and(|c| ents.mob(c).is_some());
-    if mob_cause && !env.rules.bool(crate::survival::rules::Rule::MOB_GRIEFING) {
+    if mob_cause && !env.rules.bool(crate::rules::Rule::MOB_GRIEFING) {
         return false;
     }
     if is(tag::BYPASSES_INVULNERABILITY) {
@@ -781,7 +749,7 @@ pub fn hurt(
             ents,
             cx,
             id,
-            crate::level::game_event::events().entity_damage,
+            crate::game_events::events().entity_damage,
             source.cause,
         );
         if let Some(m) = ents.mob_mut(id) {
@@ -866,13 +834,7 @@ fn kill(
         .insert(id, crate::gameplay_actions::remove_cause::DEATH);
     // `kill(level, source)` keeps the source as the last damage source and posts `ENTITY_DIE`
     // with the stand itself as the source entity.
-    game_event(
-        ents,
-        cx,
-        id,
-        crate::level::game_event::events().entity_die,
-        None,
-    );
+    game_event(ents, cx, id, crate::game_events::events().entity_die, None);
     // `CatalystListener` takes the stand as the dying mob: its experience reward is 0, so the
     // nearest catalyst only blooms.
     if let Some(pos) = ents.store.get(id).map(|e| e.pos()) {
@@ -908,7 +870,7 @@ fn cause_damage(
             ents,
             cx,
             id,
-            crate::level::game_event::events().entity_damage,
+            crate::game_events::events().entity_damage,
             source.cause,
         );
     }
@@ -916,7 +878,7 @@ fn cause_damage(
 
 fn play_broken_sound(ents: &Entities, env: &mut Env<'_>, id: EntityId) {
     if let Some(pos) = ents.store.get(id).map(|e| e.pos()) {
-        crate::survival::play_sound(
+        crate::output::play_sound(
             env.out,
             None,
             pos,
@@ -924,7 +886,7 @@ fn play_broken_sound(ents: &Entities, env: &mut Env<'_>, id: EntityId) {
             SoundSource::Neutral,
             1.0,
             1.0,
-            crate::survival::sound_seed(env.seeds),
+            crate::output::sound_seed(env.seeds),
         );
     }
 }

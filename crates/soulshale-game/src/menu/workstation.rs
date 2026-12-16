@@ -694,7 +694,7 @@ impl ContainerView<'_> {
         }
         if let Some(id) = recipe {
             self.inv.awards.push(Award::Trigger(
-                crate::advancements::trigger::Event::RecipeCrafted(id.clone(), inputs),
+                crate::state::advancements::trigger::Event::RecipeCrafted(id.clone(), inputs),
             ));
             self.inv.awards.push(Award::Recipes(vec![id]));
         }
@@ -732,7 +732,7 @@ impl ContainerView<'_> {
             MenuKind::Grindstone => {
                 let xp = grindstone_experience(game_data, self);
                 let at = crate::block::furnace::center(pos);
-                let cause = crate::plugin_state::more::orb_cause(
+                let cause = crate::output::orb_cause(
                     crate::hooks::codes::xp_orb_reason::GRINDSTONE,
                     0,
                     self.menu.player,
@@ -1351,7 +1351,7 @@ impl ContainerView<'_> {
             .awards
             .push(Award::Stat(crate::stats::custom::ENCHANT_ITEM, 1));
         self.inv.awards.push(Award::Trigger(
-            crate::advancements::trigger::Event::EnchantedItem(enchanted, cost),
+            crate::state::advancements::trigger::Event::EnchantedItem(enchanted, cost),
         ));
         // `enchantmentSeed.set(player.getEnchantmentSeed())` before `slotsChanged`.
         let seed = self.enchantment_seed();

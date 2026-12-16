@@ -15,25 +15,19 @@ use soulshale_data::block::property::DRAG;
 use soulshale_data::entity::EntityTypeId;
 use soulshale_world::entity::{EntityFlags, EntityId, NetworkIds, NewEntity, Rotation};
 
-use crate::entities::Entities;
 use crate::item::ItemStack;
-use crate::level::Level;
 use crate::mob::{MobContext, is_water, physics};
-use crate::survival::Effect;
-use crate::survival::damage::DamageSource;
-use crate::survival::player::Env;
-use crate::survival::rules::Rule;
+use crate::output::Effect;
+use crate::rules::Rule;
+use crate::state::Entities;
+use crate::state::Level;
+use crate::state::damage::DamageSource;
+use crate::state::survival::player::Env;
 
 mod item;
 pub use item::{apply_stack_entity_data, use_boat_item};
 
-/// A boat type: its entity type, whether it is a raft and whether it has a chest.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct BoatKind {
-    pub kind: EntityTypeId,
-    pub raft: bool,
-    pub chest: bool,
-}
+pub use crate::state::vehicle::{BoatData, BoatKind, Status};
 
 impl BoatKind {
     /// The boat kind of an entity type (`*_boat`, `*_chest_boat`, `*_raft`, `*_chest_raft`).
@@ -70,68 +64,6 @@ impl BoatKind {
     pub fn single_passenger_offset(self) -> f32 {
         if self.chest { 0.15 } else { 0.0 }
     }
-}
-
-/// `AbstractBoat.Status`.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum Status {
-    InWater,
-    UnderWater,
-    UnderFlowingWater,
-    OnLand,
-    InAir,
-    /// Not computed yet (`null` before the first tick).
-    #[default]
-    Unset,
-}
-
-/// The kind data of a boat.
-#[derive(Clone, Debug, PartialEq)]
-pub struct BoatData {
-    pub kind: BoatKind,
-    pub status: Status,
-    pub old_status: Status,
-    pub out_of_control_ticks: f32,
-    pub delta_rotation: f32,
-    pub water_level: f64,
-    pub land_friction: f32,
-    pub last_yd: f64,
-    /// `DATA_ID_HURT`, `DATA_ID_HURTDIR`, `DATA_ID_DAMAGE`.
-    pub hurt_time: i32,
-    pub hurt_dir: i32,
-    pub damage: f32,
-    /// `DATA_ID_PADDLE_LEFT` / `RIGHT`.
-    pub paddles: (bool, bool),
-    pub fall_distance: f64,
-    /// Custom name (the `custom_name` component of the item it came from), encoded.
-    pub custom_name: Option<Box<[u8]>>,
-    pub tick_count: i32,
-    /// The 27 slots of a chest boat or raft (empty for the others).
-    pub items: Vec<ItemStack>,
-    /// `LootTable` and `LootTableSeed` of a chest boat until the loot is rolled
-    /// ([`crate::block::chest_loot::unpack_entity`]).
-    pub loot_table: Option<(String, i64)>,
-    /// `paddlePositions`: the paddle angles for the paddle sounds.
-    pub paddle_positions: [f32; 2],
-    /// The boat's own random (`Entity.random`).
-    pub random: LegacyRandom,
-    /// `DATA_ID_BUBBLE_TIME`, `isAboveBubbleColumn` and `bubbleColumnDirectionIsDown`.
-    pub bubble_time: i32,
-    pub above_bubble_column: bool,
-    pub bubble_column_down: bool,
-    /// A leash read from NBT until its holder is found (`delayedLeashInfo`).
-    pub pending_leash: Option<crate::mob::LeashRef>,
-    /// Bukkit's `lastLocation`: the tick count and place of the last `VehicleMoveEvent` check
-    /// (only while a plugin listens).
-    pub last_place: Option<(i32, crate::hooks::Place)>,
-    /// `EntityFluidInteraction` after the last `baseTick`: touching water, eyes in water, and
-    /// whether a fluid tracker is kept (the next update applies currents then too).
-    pub in_water: bool,
-    pub eye_in_water: bool,
-    pub fluid_tracked: bool,
-    /// `Entity.firstTick`: true until the end of the first `baseTick` of this entity object
-    /// (also after a load).
-    pub first_tick: bool,
 }
 
 impl BoatData {
@@ -415,7 +347,7 @@ fn update_fluids(level: &Level, ents: &mut Entities, env: &mut Env<'_>, id: Enti
     b.fluid_tracked = contact.tracked();
     b.first_tick = false;
     if let Some((volume, pitch)) = splash {
-        crate::survival::play_sound(
+        crate::output::play_sound(
             env.out,
             None,
             pos,
@@ -423,14 +355,9 @@ fn update_fluids(level: &Level, ents: &mut Entities, env: &mut Env<'_>, id: Enti
             soulshale_protocol::packets::play::clientbound::SoundSource::Neutral,
             volume,
             pitch,
-            crate::survival::sound_seed(env.seeds),
+            crate::output::sound_seed(env.seeds),
         );
-        crate::survival::game_event(
-            env.out,
-            crate::level::game_event::events().splash,
-            pos,
-            Some(id),
-        );
+        crate::output::game_event(env.out, crate::game_events::events().splash, pos, Some(id));
     }
     let scale = crate::experience_orb::lava_current_scale(level);
     let pushed = currents.apply(
@@ -647,7 +574,7 @@ fn paddle_sounds(level: &Level, ents: &mut Entities, env: &mut Env<'_>, id: Enti
                     (view.z, -view.x)
                 };
                 let pitch = 0.8 + 0.4 * b.random.next_float();
-                crate::survival::play_sound(
+                crate::output::play_sound(
                     env.out,
                     None,
                     Vec3::new(pos.x + dx, pos.y, pos.z + dz),
@@ -655,7 +582,7 @@ fn paddle_sounds(level: &Level, ents: &mut Entities, env: &mut Env<'_>, id: Enti
                     soulshale_protocol::packets::play::clientbound::SoundSource::Neutral,
                     1.0,
                     pitch,
-                    crate::survival::sound_seed(env.seeds),
+                    crate::output::sound_seed(env.seeds),
                 );
             }
         }
@@ -719,9 +646,9 @@ fn bubble_columns(level: &Level, ents: &mut Entities, env: &mut Env<'_>, id: Ent
             if splash {
                 let rider = ents.passengers_of(id).first().copied();
                 if let Some(p) = ents.store.get(id).map(|e| e.pos()) {
-                    crate::survival::game_event(
+                    crate::output::game_event(
                         env.out,
-                        crate::level::game_event::events().splash,
+                        crate::game_events::events().splash,
                         p,
                         rider.filter(|_| controlled),
                     );
@@ -827,7 +754,7 @@ fn board_nearby(
             continue;
         };
         // `EntitySelector.pushableBy`: pushable mobs.
-        if !crate::entities::mob_pushable(&level.chunks, ents, o, m)
+        if !crate::mob::living::mob_pushable(&level.chunks, ents, o, m)
             || ents.vehicle_of(o) == Some(id)
         {
             continue;
@@ -837,7 +764,7 @@ fn board_nearby(
             && ents.passengers_of(id).len() < max
             && ents.vehicle_of(o).is_none()
             && fits
-            && !crate::effect::entity_in_tag(
+            && !crate::status::entity_in_tag(
                 env.data,
                 m.kind.type_id(),
                 soulshale_data::tags::entity_type::CANNOT_BE_PUSHED_ONTO_BOATS,
@@ -1110,9 +1037,9 @@ fn move_boat(
         if effect_block == soulshale_data::block::ids::SHELF_MUSHROOM {
             crate::survival::player::shelf_mushroom_bounce(env.seeds, env.out, new_pos);
         }
-        crate::survival::game_event(
+        crate::output::game_event(
             env.out,
-            crate::level::game_event::events().bounce,
+            crate::game_events::events().bounce,
             new_pos,
             Some(id),
         );
@@ -1343,7 +1270,7 @@ fn can_be_picked(ents: &Entities, id: EntityId) -> bool {
 
 /// `AbstractBoat.canCollideWith(other)` of a new boat: what it collides with
 /// (`canBeCollidedWith`: boats, minecarts, shulkers; or `isPushable`: players that are not
-/// spectators, mobs as [`crate::entities::mob_pushable`] says).
+/// spectators, mobs as [`crate::mob::living::mob_pushable`] says).
 pub(crate) fn blocks_boat(
     chunks: &soulshale_world::chunks::Chunks,
     ents: &Entities,
@@ -1357,7 +1284,7 @@ pub(crate) fn blocks_boat(
     };
     if let Some(m) = ents.mob(id) {
         return (m.kind == crate::mob::Kind::Shulker && m.is_alive())
-            || crate::entities::mob_pushable(chunks, ents, id, m);
+            || crate::mob::living::mob_pushable(chunks, ents, id, m);
     }
     BoatKind::of(kind).is_some() || crate::minecart::MinecartKind::of(kind).is_some()
 }

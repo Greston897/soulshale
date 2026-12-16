@@ -12,11 +12,11 @@ use soulshale_protocol::packets::play::clientbound::{OpenBook, SoundSource};
 use soulshale_protocol::packets::play::serverbound::Hand;
 use soulshale_world::entity::EntityId;
 
-use crate::entities::Entities;
 use crate::item::{self, ItemStack};
-use crate::level::Level;
+use crate::state::Entities;
+use crate::state::Level;
+use crate::state::survival::player::Env;
 use crate::stats::{Stat, StatType};
-use crate::survival::player::Env;
 use crate::survival::{Effect, play_sound, sound_seed};
 pub use soulshale_gamedata::instrument::Instrument;
 
@@ -373,11 +373,9 @@ fn use_instrument(
     let Some(p) = ents.player_mut(player) else {
         return;
     };
-    p.survival.game_events.push((
-        crate::level::game_event::events().instrument_play,
-        pos,
-        None,
-    ));
+    p.survival
+        .game_events
+        .push((crate::game_events::events().instrument_play, pos, None));
     // `hurtAndBreak(durabilityDamage, player, hand)`.
     let change = if instrument.durability_damage > 0 {
         crate::durability::change_by(

@@ -64,14 +64,8 @@ impl GossipType {
     }
 }
 
-/// The gossip about one entity (`EntityGossips`).
-#[derive(Clone, Debug, PartialEq)]
-struct Target {
-    uuid: u128,
-    values: [Option<i32>; 5],
-    /// Insertion order in the map.
-    seq: u64,
-}
+pub use crate::state::mob::fam::village::gossip::Gossips;
+use crate::state::mob::fam::village::gossip::Target;
 
 impl Target {
     fn is_empty(&self) -> bool {
@@ -86,15 +80,6 @@ impl Target {
             .filter_map(|(t, v)| v.map(|v| v * t.weight()))
             .sum()
     }
-}
-
-/// `GossipContainer`.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct Gossips {
-    targets: Vec<Target>,
-    /// `HashMap` table length (0 before the first insertion; never shrinks).
-    capacity: usize,
-    seq: u64,
 }
 
 /// `UUID.hashCode` spread like `HashMap.hash`.

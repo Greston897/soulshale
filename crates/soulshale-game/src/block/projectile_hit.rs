@@ -13,21 +13,7 @@ use soulshale_world::entity::{EntityFlags, EntityId};
 use super::{BlockBehaviour, block_tags, sound_id};
 use crate::level::{Level, SOUND_BLOCKS, update};
 
-/// A projectile hit on a block.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct ProjectileHit {
-    /// The projectile.
-    pub projectile: EntityId,
-    /// The hit location.
-    pub at: Vec3,
-    /// The face hit (`BlockHitResult.getDirection`).
-    pub face: Direction,
-    /// The projectile's speed when it hit (`getDeltaMovement().length()`).
-    pub speed: f64,
-}
-
-/// `onProjectileHit(level, state, hitResult, projectile)`.
-pub type ProjectileHitFn = fn(&mut Level, BlockState, BlockPos, &ProjectileHit);
+pub use crate::state::block::projectile_hit::{ProjectileHit, ProjectileHitFn};
 
 /// Fills the `onProjectileHit` behaviours.
 pub(super) fn fill(block: BlockId, b: &mut BlockBehaviour) {
@@ -173,7 +159,7 @@ pub fn may_break(level: &Level, projectile: EntityId, pos: BlockPos) -> bool {
     let Some(kind) = level.entities.store.get(projectile).map(|e| e.kind()) else {
         return false;
     };
-    crate::effect::entity_in_tag(
+    crate::status::entity_in_tag(
         level.game_data(),
         kind,
         soulshale_data::tags::entity_type::IMPACT_PROJECTILES,

@@ -150,57 +150,7 @@ fn distance_squared(a: ChunkPos, b: ChunkPos) -> i32 {
     dx.wrapping_mul(dx).wrapping_add(dz.wrapping_mul(dz))
 }
 
-/// The chunks of one player: its view and the chunks waiting to be sent.
-#[derive(Debug)]
-pub struct PlayerChunks {
-    view: Option<ChunkView>,
-    pending: FxHashSet<ChunkPos>,
-    /// The pending chunks that are ready, as Vanilla's `pendingChunks` holds them: its order
-    /// breaks the ties between chunks as near.
-    ordered: JavaLongSet,
-    /// Pending chunks the client still has from an earlier send ([`PlayerChunks::resend`]).
-    refreshing: FxHashSet<ChunkPos>,
-    /// Pending chunks not in `ordered` whose readiness is to be checked: those that became
-    /// pending and those the world reported as possibly ready
-    /// ([`PlayerChunks::note_ready`]). A pending chunk outside it and `ordered` was not
-    /// ready when last checked and has not become ready since.
-    unchecked: FxHashSet<ChunkPos>,
-    /// Every pending chunk is to be checked ([`ReadyChanges::all`]).
-    check_all: bool,
-    memory_connection: bool,
-    /// All pending chunks go out at once (Vanilla's `memoryConnection`), not in batches.
-    all_at_once: bool,
-    desired_chunks_per_tick: f32,
-    batch_quota: f32,
-    unacknowledged_batches: i32,
-    max_unacknowledged_batches: i32,
-    /// The batch [`PlayerChunks::choose_next_chunks`] chose, until it is sent.
-    scratch: Vec<ChunkPos>,
-    /// [`PlayerChunks::sent_radius`] by centre, until `pending` changes.
-    sent_radius: Option<(ChunkPos, i32)>,
-    /// The last step of the view centre (chunks; zero after a jump).
-    motion: (i32, i32),
-    /// Ticks since the view centre last moved.
-    still_ticks: u32,
-    /// `performance.chunks.fast-view-fill`.
-    fast_fill: bool,
-    /// `performance.chunks.min-chunks-per-tick`: the least chunks per tick, whatever the
-    /// client's estimate.
-    min_rate: f32,
-    /// `performance.chunks.player-max-send-rate` in chunks per tick: the most a moving view
-    /// gets; 0 = no limit.
-    max_moving_rate: f32,
-    /// Chunks sent since the last light broadcast whose packet held a light change not
-    /// broadcast yet, with its [`ChunkSource::light_stamp`].
-    sent_light: Vec<(ChunkPos, u64)>,
-    /// The chunks sent (true) and forgotten (false) since [`PlayerChunks::take_reported`],
-    /// for the plugin events of the player's tick; at most [`MAX_REPORTED`].
-    reported: Vec<(ChunkPos, bool)>,
-    /// The entities (by UUID) plugins told this player to see (true) or not to see (false)
-    /// otherwise than by their default (`Player.showEntity` / `hideEntity`); empty for nearly
-    /// every player, and then the entity tracker never asks.
-    pub entity_overrides: soulshale_base::hash::FxHashMap<u128, bool>,
-}
+pub use crate::state::player::chunks::PlayerChunks;
 
 impl PlayerChunks {
     /// A player without a view yet. In-memory connections get all pending chunks at once
