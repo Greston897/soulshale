@@ -280,7 +280,8 @@ pub trait GameHooks<C: WorldTypes = World>: Sync {
     /// An entity is about to take `amount` damage of `damage_type` (e.g. `minecraft:fall`)
     /// from `attacker` (the responsible entity) and `direct` (e.g. its projectile);
     /// `protection` is its enchantments' damage protection against it. Returns the damage to
-    /// apply, or `None` to cancel it.
+    /// apply, or `None` to cancel it. When lent separately, `entities` is the live store
+    /// for the duration of this call and takes precedence over the level's entities.
     #[allow(clippy::too_many_arguments, reason = "one parameter per field")]
     fn entity_damage(
         &self,
@@ -292,6 +293,7 @@ pub trait GameHooks<C: WorldTypes = World>: Sync {
         _protection: f32,
         _attacker: Option<u128>,
         _direct: Option<u128>,
+        _entities: Option<&mut C::Entities>,
     ) -> Option<f32> {
         Some(amount)
     }
