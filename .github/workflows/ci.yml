@@ -227,7 +227,21 @@ jobs:
           echo "POI_BASE_BENCH=$(git -C "$worktree" rev-parse HEAD)" >> "$GITHUB_ENV"
       - name: Compare release baseline and current tick performance
         run: |
-          cargo xtask microbench ab "$POI_BASE_BENCH" . tick/ -p soulshale-test --rounds 12 --measure-ms 1000
+          set +e
+          cargo xtask microbench ab "$POI_BASE_BENCH" . tick/ -p soulshale-test --rounds 12 --measure-ms 1000 2>&1 | tee "$RUNNER_TEMP/poi-ab.log"
+          status=${PIPESTATUS[0]}
+          set -e
+          if [ "$status" -ne 0 ]; then
+            python3 - "$RUNNER_TEMP/poi-ab.log" <<'PY'
+          from pathlib import Path
+          import sys
+          lines = Path(sys.argv[1]).read_text(errors="replace").splitlines()[-80:]
+          message = "\\n".join(lines)[-6000:]
+          message = message.replace("%", "%25").replace("\\r", "%0D").replace("\\n", "%0A")
+          print(f"::error title=POI A/B diagnostic::{message}")
+          PY
+            exit "$status"
+          fi
           summary=$(find target/microbench/runs -mindepth 2 -maxdepth 2 -name summary.md -type f | sort | tail -n 1)
           test -n "$summary"
           cat "$summary" >> "$GITHUB_STEP_SUMMARY"
