@@ -29,3 +29,6 @@
 30100/2026-12-09_14-42-20 gameplay-developer: stray p0@277 The recording lacks operator status for the spectator switch at tick 111. Survival rejects flight through the fences.
 30100/2026-12-12_20-56-24 gameplay-developer: stray p0@1112 The recording lacks the random respawn column after death. Both runners respawn at (144,70,-742) and reject moves from (132,75,-750).
 30100/2026-12-13_12-41-12 gameplay-developer: stray p0@1148 Solo replay lacks the 298-block teleport to spawn. The joint replay matches.
+30100/2026-12-13_14-48-26 tooling-developer: stray p0@919 Segment 1 starts at tick 12000 without the encounter random state. In the End fight p0 stays at y 59 instead of rising to y 83.245. The first rejected tick varies on replay.
+30100/2026-12-15_13-37-48 tooling-developer: stray p0@3804 The recording has a respawn request at tick 3799 without the preceding mob damage or respawn checkpoint. Replay stays at (-126,80,81) instead of (-53,66,100).
+30100/2026-12-15_17-28-07 tooling-developer: stray p0@2806 The recording has a respawn request at tick 2800 without the preceding mob damage or respawn checkpoint. Replay stays at (-101,78,120) instead of (-70,71,86).

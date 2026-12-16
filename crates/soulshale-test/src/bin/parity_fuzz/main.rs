@@ -869,20 +869,36 @@ fn shrink(
             Outcome::Diverges(t, ..) => *t,
             _ => best["ticks"].as_u64().unwrap_or(0) as u32,
         };
-        let candidates = fuzz::shrink_candidates(&best, first, granularity);
-        if candidates.is_empty() {
+        // A session can have dozens of inventory variants with the same long action list.
+        let limit = if args.progress.is_some() {
+            args.jobs.max(1)
+        } else {
+            usize::MAX
+        };
+        let mut batch = Vec::new();
+        let mut hit = None;
+        let mut check = |batch: &mut Vec<(String, Value)>| {
+            let outcomes = evaluate(args, recorders, dir, batch);
+            let found = batch
+                .drain(..)
+                .zip(outcomes)
+                .find(|(_, o)| o.signature().as_deref() == Some(signature.as_str()));
+            hit = hit.take().or(found);
+        };
+        let mut count = 0;
+        fuzz::visit_shrink_candidates(&best, first, granularity, |candidate| {
+            batch.push((format!("{name}_r{round}_{count}"), candidate));
+            count += 1;
+            if batch.len() == limit {
+                check(&mut batch);
+            }
+        });
+        if count == 0 {
             break;
         }
-        let batch: Vec<(String, Value)> = candidates
-            .into_iter()
-            .enumerate()
-            .map(|(i, c)| (format!("{name}_r{round}_{i}"), c))
-            .collect();
-        let outcomes = evaluate(args, recorders, dir, &batch);
-        let hit = batch
-            .into_iter()
-            .zip(outcomes)
-            .find(|(_, o)| o.signature().as_deref() == Some(signature.as_str()));
+        if !batch.is_empty() {
+            check(&mut batch);
+        }
         match hit {
             Some(((_, s), o)) if size(&s) < size(&best) => {
                 best = s;
