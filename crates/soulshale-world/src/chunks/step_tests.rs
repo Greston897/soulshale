@@ -382,3 +382,63 @@ fn neighbour_light_ends_once_neighbours_are_lit() {
     // Ticket level 30: the 7 x 7 chunks around the ticket are full.
     assert_eq!(settled.len(), 49, "chunks whose neighbours were lit");
 }
+
+#[test]
+fn stored_ticks_survive_light_updates_before_promotion() {
+    use super::system::{Adopted, LivePort};
+    use soulshale_chunk::slots::SavedTick;
+
+    let (mut chunks, _pool) = world();
+    let pos = ChunkPos::new(0, -1);
+    let fluid = SavedTick {
+        pos: BlockPos::new(7, 3, -7),
+        kind: 1,
+        delay: -5,
+        priority: 0,
+    };
+    let block = SavedTick {
+        kind: 7,
+        delay: 4,
+        ..fluid
+    };
+    let mut chunk = ProtoChunk::empty(pos, chunks.info());
+    chunk.status = ChunkStatus::Full;
+    chunk.block_ticks.push(block);
+    chunk.fluid_ticks.push(fluid);
+    let chunk = Arc::new(chunk);
+    chunks.adopt(
+        pos,
+        Adopted {
+            chunk: Arc::clone(&chunk),
+            level: super::levels::UNLOADED,
+            unload_at: Some(0),
+            saved: super::system::SaveState::default(),
+        },
+    );
+    let check = |saved: &ProtoChunk| {
+        assert_eq!(saved.block_ticks, [block]);
+        assert_eq!(saved.fluid_ticks, [fluid]);
+    };
+    chunks.merge_light(&chunk);
+    check(&chunks.checkpoint(pos).unwrap().into_chunk());
+    chunks
+        .with_system(|system, world| {
+            check(&world.capture(pos, system).unwrap().chunk);
+            world.merge_light(&chunk);
+            world.unload(system);
+        })
+        .unwrap();
+    let saved = chunks.encoding(pos).unwrap();
+    check(&saved);
+    chunks.adopt(
+        pos,
+        Adopted {
+            chunk: saved,
+            level: super::FULL_LEVEL,
+            unload_at: None,
+            saved: super::system::SaveState::default(),
+        },
+    );
+    assert_eq!(chunks.scheduled_ticks(), (1, 1));
+    check(&chunks.checkpoint(pos).unwrap().into_chunk());
+}

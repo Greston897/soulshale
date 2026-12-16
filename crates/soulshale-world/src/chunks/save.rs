@@ -87,8 +87,11 @@ impl Chunks {
             chunk.inhabited_time = chunk
                 .inhabited_time
                 .saturating_add(std::mem::take(&mut holder.inhabited));
-            chunk.block_ticks = self.block_ticks.pack(pos, self.game_time);
-            chunk.fluid_ticks = self.fluid_ticks.pack(pos, self.game_time);
+            // Until promotion the chunk itself still owns the stored ticks.
+            if !holder.unpromoted {
+                chunk.block_ticks = self.block_ticks.pack(pos, self.game_time);
+                chunk.fluid_ticks = self.fluid_ticks.pack(pos, self.game_time);
+            }
             chunk.last_update = self.game_time;
         }
         Some(Snapshot {
