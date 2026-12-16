@@ -10,7 +10,7 @@ use soulshale_protocol::packets::play;
 use soulshale_protocol::sets::ServerboundPlay;
 use soulshale_protocol::text::Component;
 use soulshale_protocol::types::GameProfile;
-use soulshale_protocol::{Inbound, InboundSender, Offer};
+use soulshale_protocol::{Inbound, InboundSender, Offer, Packet, Reader};
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use tokio::time::Instant;
@@ -18,6 +18,21 @@ use tokio::time::Instant;
 /// How often an operator's burst that filled the inbound queue looks for room again: half a
 /// tick, so the world never waits for it.
 const QUEUE_RETRY: std::time::Duration = std::time::Duration::from_millis(25);
+
+/// Only a valid position dropped by a play listener can leave a flying client out of sync.
+/// Never pass the rejected coordinates to the world.
+pub(super) fn note_drop(play: Option<&InboundSender>, body: &[u8]) {
+    use play::serverbound::{MovePlayerPos, MovePlayerPosRot};
+    if let Some(tx) = play
+        && matches!(
+            Reader::new(body).varint(),
+            Ok(MovePlayerPos::ID | MovePlayerPosRot::ID)
+        )
+        && ServerboundPlay::decode(body).is_ok()
+    {
+        tx.position_dropped();
+    }
+}
 
 impl Conn {
     /// Play, and back through configuration into play as often as the world sends the player
@@ -88,7 +103,12 @@ impl Conn {
         }
         let mut seq: u64 = 0;
         loop {
-            let packet = self.recv(ServerboundPlay::decode).await?;
+            let Some(packet) = self
+                .recv_or_released(ServerboundPlay::decode, Some(&tx))
+                .await?
+            else {
+                continue;
+            };
             if self.out.is_closed() {
                 return Err(End::Closed(None));
             }

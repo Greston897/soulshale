@@ -222,18 +222,21 @@ impl Connection {
         play: &mut PlayContext<'_>,
         budget: usize,
     ) -> Handled {
-        if self.taken_ahead.is_none() {
-            self.put_back_waiting();
-        }
-        let mut taken = std::mem::take(&mut self.taken);
-        let disconnected = if let Some(disconnected) = self.taken_ahead.take() {
-            disconnected
-        } else {
-            taken.clear();
-            self.inbound.take(budget, &mut taken).is_err()
-        };
+        self.take_tick(budget);
+        let taken = std::mem::take(&mut self.taken);
+        let disconnected = self.taken_ahead.take() == Some(true);
         self.guard.tick();
-        self.handle_taken(taken, disconnected, state, ctx, chat, play)
+        let handled = self.handle_taken(taken, disconnected, state, ctx, chat, play);
+        if self.movement.dropped_position_ticks > 0 {
+            let free_flight = matches!(handled, Handled::Ok)
+                && !self.waiting
+                && self.camera.is_none()
+                && !play.actor.dead
+                && play.actor.game_mode == soulshale_config::GameMode::Spectator;
+            self.movement
+                .sync_filtered_flight(free_flight, &mut state.body, self.sink.as_ref());
+        }
+        handled
     }
 
     /// `actor` as it stood and looked when the packet that dropped the stack `index` of this

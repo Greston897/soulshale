@@ -14,6 +14,8 @@ pub struct Movement {
     pub(crate) received_move_packets: i32,
     pub(crate) known_move_packets: i32,
     pub(crate) received_position_this_tick: bool,
+    /// Consecutive ticks with positions cancelled by packet listeners.
+    pub(crate) dropped_position_ticks: u8,
     pub(crate) tick_count: i32,
     /// `lastSupportedBlocksSend`: the tick the blocks below the player were last sent again.
     pub(crate) last_supported_blocks_send: i32,

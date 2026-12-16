@@ -90,6 +90,7 @@ pub fn set_game_mode(
     }
     player.previous_game_mode = Some(player.game_mode);
     player.game_mode = mode;
+    player.connection.movement.dropped_position_ticks = 0;
     // `updatePlayerAbilities`: creative keeps the flying state, unless the player is close
     // above the ground (`changeGameModeForPlayer`).
     player.survival.update_abilities(mode);
