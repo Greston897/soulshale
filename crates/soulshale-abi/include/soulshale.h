@@ -11729,8 +11729,8 @@ struct SoulPlayers {
      * Since 1.14. Writes the online player's data file from its live state now (Paper's
      * `Player.saveData`, `PlayerDataStorage.save`): position, rotation, game mode and
      * what `load_data` reads; statistics and advancements are not part
-     * of it. The write runs in the background; reads of the file after this call, a
-     * `load_data` among them, see it. `status::NOT_FOUND` for a player not in this world.
+     * of it. Returns after the data file has been written.
+     * `status::NOT_FOUND` for a player not in this world.
      */
     SoulStatus (*save_live)(SoulContext *ctx, SoulUuid player);
     /**
