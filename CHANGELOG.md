@@ -15,6 +15,8 @@ version shows its section.
 
 ### Worlds
 
+- Save commands and backups now report failures when the server cannot write `level.dat`
+  or save chunks. Pending chunk writes remain queued for retry.
 - Imported dimensions now load terrain, entities and points of interest together even when a
   dimension folder contains a complete world save. If both locations contain conflicting data,
   the server stops before opening either one.
@@ -75,8 +77,11 @@ version shows its section.
   chests.
 - During player actions, plugins can update other players' inventories and teleport them
   even when they are in another world.
-- Plugins can recognise Creative mode inventory changes and see who is viewing either half
-  of a double chest during open and close events.
+- Plugins can inspect the original slot contents before allowing a Creative mode inventory
+  change or item drop.
+- When a player picks a block or entity, plugins can update the player's inventory, including
+  the personal crafting grid and the item on the cursor.
+- Plugins can see who is viewing either half of a double chest during open and close events.
 - Custom trades retain their use counts when a player closes the trading window.
 - When a plugin makes a player drop an item, the server now removes it from the original slot
   and spawns it in the world in one operation, including during right-click events.
@@ -89,7 +94,8 @@ version shows its section.
 - Breaking a custom block now gives the drops and experience specified by plugins without
   also dropping the underlying block, such as a note block.
 - Plugins can change player attributes while mining and check respawn locations during
-  interactions and block breaks.
+  interactions and block breaks. They can also set or clear another player's respawn point
+  during gameplay events.
 - Changing base damage in a plugin no longer counts it twice when recalculating damage.
   Plugins can remove entities during mob death events without losing kill credit.
 - Plugins can read current player data during disconnects and game mode changes, and check
@@ -104,6 +110,8 @@ version shows its section.
 - Plugins can spawn temporary projectiles that disappear when the world reloads.
 - World editing plugins now load server biomes at startup and paste them at the selected
   height. Copying, cutting, pasting and undoing edits preserve chest contents.
+  Cutting and pasting a selection now preserves armor stands and their equipment, even
+  after reloading a newly saved clipboard.
 - Editing one line of a sign preserves the text and formatting on the other lines.
 - Chests opened by plugins now show their default titles in the player's language.
   Custom names stay unchanged.
