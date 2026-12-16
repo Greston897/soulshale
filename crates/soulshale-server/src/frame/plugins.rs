@@ -377,6 +377,16 @@ impl PluginPorts for ServerWorld {
         ServerWorld::save_player_data(self, &frame.global, player)
     }
 
+    fn restore_saved(
+        &mut self,
+        player: u128,
+        stack: soulshale_game::item::ItemStack,
+        receipt: u128,
+    ) -> std::io::Result<bool> {
+        let frame = Arc::clone(ServerWorld::frame(self));
+        ServerWorld::restore_saved(self, &frame.global, player, stack, receipt)
+    }
+
     fn save_players(&mut self) {
         self.players.save_all(ServerWorld::level(self));
     }

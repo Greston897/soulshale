@@ -298,6 +298,14 @@ pub trait PluginPorts: WorldPorts {
     /// Saves `player`'s data now; false when it is not in this world.
     fn save_player_data(&mut self, player: u128) -> bool;
 
+    /// Commit a complete saved deposit or acknowledge its last receipt. False means no room.
+    fn restore_saved(
+        &mut self,
+        player: u128,
+        stack: soulshale_game::item::ItemStack,
+        receipt: u128,
+    ) -> std::io::Result<bool>;
+
     /// Saves the data of every player of the world.
     fn save_players(&mut self);
 }

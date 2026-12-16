@@ -1,6 +1,7 @@
-abi 1.0
-struct MenuStorage size=40 align=8
+abi 1.1
+struct MenuStorage size=48 align=8
   track(plugin:PluginId,container:u64) [global] @8
   deposits(plugin:PluginId,container:u64)->Str [global] @16
   attach(ctx:Ctx,player:Uuid,session:u64,first:u64,second:u64) [write(player)] @24
   restore(ctx:Ctx,player:Uuid,stack:ItemStack)->Bool [write(player)] @32
+  restore_saved(ctx:Ctx,player:Uuid,stack:ItemStack,receipt:Uuid)->Bool [write(player)] @40
