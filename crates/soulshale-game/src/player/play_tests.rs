@@ -13,22 +13,33 @@ use super::{Actor, Digging, GameData, PlayContext};
 use crate::block::place::util::StateExt;
 use crate::inventory::PlayerInventory;
 use crate::item::ItemStack;
+use crate::level::Level;
 use crate::player::sink::PacketSink;
 use crate::player::world::{PlayLevel, SoundSource};
 
 /// A stone floor at y = -1 and air above.
 #[derive(Default)]
 struct TestLevel {
+    world: Option<Box<Level>>,
     changed: HashMap<BlockPos, BlockState>,
     sounds: Vec<u16>,
     seeds: crate::seeds::Seeds,
 }
 
 impl PlayLevel for TestLevel {
+    fn level(&self) -> Option<&Level> {
+        self.world.as_deref()
+    }
+    fn level_mut(&mut self) -> Option<&mut Level> {
+        self.world.as_deref_mut()
+    }
     fn seeds(&self) -> &crate::seeds::Seeds {
         &self.seeds
     }
     fn block(&self, pos: BlockPos) -> BlockState {
+        if let Some(level) = self.level() {
+            return level.block(pos);
+        }
         self.changed.get(&pos).copied().unwrap_or(if pos.y == -1 {
             blocks::STONE.default_state()
         } else {
@@ -44,7 +55,10 @@ impl PlayLevel for TestLevel {
     fn max_y(&self) -> i32 {
         319
     }
-    fn set_block(&mut self, pos: BlockPos, state: BlockState, _: u32) -> bool {
+    fn set_block(&mut self, pos: BlockPos, state: BlockState, flags: u32) -> bool {
+        if let Some(level) = self.level_mut() {
+            return level.set_block(pos, state, flags);
+        }
         self.changed.insert(pos, state);
         true
     }
@@ -176,6 +190,58 @@ fn with_hooks(
 }
 
 const FLOOR: BlockPos = BlockPos::new(1, -1, 0);
+
+#[test]
+fn player_break_drops_contents_once_when_physics_replaces_the_barrel() {
+    use crate::hooks::{EventKind, GameHooks, NoHooks};
+    use soulshale_data::item::ids::DIAMOND;
+
+    struct Listen;
+    impl GameHooks for Listen {
+        fn wants(&self, kind: EventKind) -> bool {
+            kind == EventKind::BlockDrop
+        }
+    }
+
+    let listeners: [&dyn GameHooks; 2] = [&NoHooks, &Listen];
+    for hooks in listeners {
+        let mut behaviours = crate::block::Behaviours::vanilla();
+        let mut barrel = *behaviours.get(blocks::BARREL);
+        barrel.affect_neighbors_after_removal = Some(|level, _, pos, _| {
+            assert!(level.block(pos).is_air());
+            level.set_block_and_update(pos, blocks::STONE.default_state());
+        });
+        behaviours.set(blocks::BARREL, barrel);
+        let mut world = crate::level::tests::flat_level_with(behaviours);
+        world.set_block_and_update(FLOOR, blocks::BARREL.default_state());
+        let slots = crate::block::container::items_mut(&mut world, FLOOR).expect("barrel");
+        *slots.first_mut().expect("first slot") = ItemStack::new(DIAMOND.0, 64);
+        let mut level = TestLevel {
+            world: Some(Box::new(world)),
+            ..TestLevel::default()
+        };
+        with_hooks(
+            None,
+            &mut level,
+            GameMode::Survival,
+            ItemStack::EMPTY,
+            hooks,
+            |ctx| {
+                assert!(ctx.destroy_block(FLOOR, None));
+            },
+        );
+        let world = level.level().expect("world");
+        assert!(world.block(FLOOR).is(blocks::STONE));
+        assert!(world.block_entity(FLOOR).is_none());
+        let diamonds: i32 = world
+            .entities
+            .all_items()
+            .filter(|(_, item)| item.stack.item == DIAMOND.0)
+            .map(|(_, item)| item.stack.count)
+            .sum();
+        assert_eq!(diamonds, 64);
+    }
+}
 
 /// `anticheat.digging.fast-break-check` of a profile.
 fn profile_rule(profile: Profile) -> bool {
