@@ -1,4 +1,4 @@
-abi 1.11
+abi 1.12
 const set_mode::UPDATE: u32 = 0
 const set_mode::NO_PHYSICS: u32 = 1
 const set_mode::SKIP_BLOCK_ENTITY_DROPS: u32 = 256
@@ -25,6 +25,7 @@ const block_action::CATALYST_BLOOM: u32 = 4
 const block_action::SHRIEKER_SHRIEK: u32 = 5
 const block_action::CREAKING_HEART_SPAWN: u32 = 6
 const block_action::CREAKING_HEART_SPREAD: u32 = 7
+const block_action::BREAK_AS_PLAYER: u32 = 8
 const destroy_flag::DROP_ITEMS: u32 = 1
 const destroy_flag::DROP_XP: u32 = 2
 const destroy_flag::EFFECTS: u32 = 4
@@ -53,6 +54,14 @@ struct BlockActionSpec size=64 align=8
   target: Uuid @16
   at: BlockPos @32
   data: Str @48
+struct BlockUpdate size=56 align=8
+  size: u32 @0
+  state: BlockState @4
+  mode: u32 @8
+  force: Bool @12
+  identity: u32 @16
+  nbt: Bytes @24
+  remove: Items<Str> @40
 struct ReadKey size=16 align=8
   table: u64 @0
   epoch: u64 @8
@@ -61,7 +70,7 @@ struct BellState size=16 align=4
   shaking_ticks: i32 @4
   resonating: u32 @8
   resonating_ticks: i32 @12
-struct Blocks size=320 align=8
+struct Blocks size=328 align=8
   parse_state(plugin:PluginId,text:Str)->BlockState [global] @8
   state_text(plugin:PluginId,state:BlockState)->Str [global] @16
   state_type(plugin:PluginId,state:BlockState)->Key [global] @24
@@ -101,3 +110,4 @@ struct Blocks size=320 align=8
   data_keys(ctx:Ctx,world:WorldHandle,pos:BlockPos)->Each<Str> [read(world,pos)] @296
   entity_nbt_bytes(ctx:Ctx,world:WorldHandle,pos:BlockPos)->Bytes [read(world,pos)] @304
   merge_entity_nbt_bytes(ctx:Ctx,world:WorldHandle,pos:BlockPos,nbt:Bytes) [write(world,pos)] @312
+  update_state(ctx:Ctx,world:WorldHandle,pos:BlockPos,spec:In<BlockUpdate>)->Bool [write(world,pos)] @320
