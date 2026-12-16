@@ -373,7 +373,7 @@ fn place_recipe(
     let mut max = packet.use_max_items;
     let kind = crate::hooks::EventKind::PlayerRecipeBookClick;
     if let Some(hooks) = view.level.hooks_for(kind)
-        && let Some(event) = crate::player::player_event(
+        && let Some(event) = crate::gameplay_events::player_event(
             &*hooks,
             crate::hooks::HookWorld::of(view.level),
             kind,
@@ -393,7 +393,7 @@ fn place_recipe(
         return;
     };
     let Some((grid, matches)) =
-        crate::player::connection::container_grid(view, &data, entry.recipe)
+        crate::menu::recipe_place::container_grid(view, &data, entry.recipe)
     else {
         return;
     };

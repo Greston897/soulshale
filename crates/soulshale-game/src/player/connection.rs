@@ -16,7 +16,6 @@ mod client_events;
 mod inventory;
 mod place_recipe;
 pub use client_events::{client_options, client_options_event};
-pub(crate) use place_recipe::container_grid;
 use soulshale_protocol::packets::play::serverbound::{
     ClientCommandAction, MoveFlags, PlayerAction, SeenAdvancementsAction,
 };
