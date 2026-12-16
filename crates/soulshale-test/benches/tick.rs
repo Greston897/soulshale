@@ -4,6 +4,8 @@
 //!
 //! - `tick/mobs_mixed_1000`: zombies, villagers, cows, sheep, bats and cod at night (mob AI,
 //!   pathfinding, movement and collision).
+//! - `tick/village_ai_poi`: 16 villagers and 32 zombies at night among beds, composters and
+//!   bells (villager POI sensors and zombie MoveThroughVillageGoal).
 //! - `tick/items_500`: 500 dropped items that fall and lie on the ground (item physics).
 //! - `tick/animals_200` and `tick/animals_200_players_8`: wandering animals alone and with
 //!   eight players watching them; the difference is the players' share, mostly the entity
@@ -159,6 +161,58 @@ fn mob_scenes(c: &mut Bench) {
     });
 }
 
+fn village_scenes(c: &mut Bench) {
+    ticks(c, "tick/village_ai_poi", || {
+        let mut commands = Vec::new();
+        let mut entities = Vec::new();
+        for i in 0..16 {
+            let (column, row) = (i % 4, i / 4);
+            let (x, z) = (4 + column * 14, 4 + row * 14);
+            commands.push(format!("setblock {x} {Y} {z} minecraft:composter"));
+            commands.push(format!(
+                "setblock {} {Y} {} minecraft:bell[attachment=floor,facing=north]",
+                x + 6,
+                z + 2
+            ));
+            commands.push(format!(
+                "setblock {} {Y} {} minecraft:red_bed[facing=north,part=foot]",
+                x + 3,
+                z + 1
+            ));
+            commands.push(format!(
+                "setblock {} {Y} {z} minecraft:red_bed[facing=north,part=head]",
+                x + 3
+            ));
+            entities.push(serde_json::json!({
+                "name": format!("villager{i}"),
+                "type": "minecraft:villager",
+                "pos": [f64::from(x) + 1.5, f64::from(Y), f64::from(z) + 3.5],
+                "seed": 10_000 + i,
+                "finalize": false,
+            }));
+            for j in 0..2 {
+                entities.push(serde_json::json!({
+                    "name": format!("zombie{i}_{j}"),
+                    "type": "minecraft:zombie",
+                    "pos": [
+                        f64::from(x) + 7.5 + f64::from(j),
+                        f64::from(Y),
+                        f64::from(z) + 6.5,
+                    ],
+                    "seed": 20_000 + 2 * i + j,
+                    "finalize": false,
+                }));
+            }
+        }
+        let extra = serde_json::json!({
+            "time": 18000,
+            "difficulty": "normal",
+            "entities": entities,
+        });
+        world("village_ai_poi", 64, &extra, &commands)
+    });
+}
+
 /// `count` stacks of 64 `item` in slots 0.. as block entity NBT.
 fn items(item: &str, count: usize) -> String {
     let stacks: Vec<String> = (0..count)
@@ -276,5 +330,5 @@ fn block_scenes(c: &mut Bench) {
     });
 }
 
-bench_group!(benches, mob_scenes, hopper_scenes, block_scenes);
+bench_group!(benches, mob_scenes, village_scenes, hopper_scenes, block_scenes);
 bench_main!(benches);
