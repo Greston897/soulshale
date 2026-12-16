@@ -201,7 +201,23 @@ jobs:
       - name: Tools present
         run: bash scripts/ci-tools.sh cargo-clippy
       # Clippy with the clean-code rules: no warning (#502).
-      - run: cargo xtask lints
+      - name: Clippy
+        shell: bash
+        run: |
+          set +e
+          cargo xtask lints > "$RUNNER_TEMP/clippy-diagnostics.log" 2>&1
+          status=$?
+          if [ "$status" -ne 0 ]; then
+            python3 - "$RUNNER_TEMP/clippy-diagnostics.log" <<'PY'
+          import sys
+          from pathlib import Path
+          lines = Path(sys.argv[1]).read_text(errors="replace").splitlines()
+          text = "\n".join(lines[-100:])
+          text = text.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+          print(f"::error title=Clippy diagnostics::{text}")
+          PY
+          fi
+          exit "$status"
 
   # The tests run in parallel jobs: the world generation goldens and the game and world crates
   # (menu fuzz and chunk level tests) in two parts each, the test harness (parity scenarios) in
@@ -553,9 +569,39 @@ jobs:
       - name: Tools present
         run: bash scripts/ci-tools.sh llvm-ar cargo-xwin "$HOME/.cache/wasi-sdk/$WASI_SDK/bin/clang" "$HOME/.cache/wasi-sdk/$WASI_SDK/bin/llvm-ar"
       - name: wasm32-wasip1-threads
-        run: bash scripts/portability-check.sh wasm32-wasip1-threads
+        shell: bash
+        run: |
+          set +e
+          bash scripts/portability-check.sh wasm32-wasip1-threads > "$RUNNER_TEMP/portability-wasm.log" 2>&1
+          status=$?
+          if [ "$status" -ne 0 ]; then
+            python3 - "$RUNNER_TEMP/portability-wasm.log" <<'PY'
+          import sys
+          from pathlib import Path
+          lines = Path(sys.argv[1]).read_text(errors="replace").splitlines()
+          text = "\n".join(lines[-100:])
+          text = text.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+          print(f"::error title=Portability WASM diagnostics::{text}")
+          PY
+          fi
+          exit "$status"
       - name: Windows (x86_64-pc-windows-msvc)
-        run: bash scripts/portability-check.sh windows
+        shell: bash
+        run: |
+          set +e
+          bash scripts/portability-check.sh windows > "$RUNNER_TEMP/portability-windows.log" 2>&1
+          status=$?
+          if [ "$status" -ne 0 ]; then
+            python3 - "$RUNNER_TEMP/portability-windows.log" <<'PY'
+          import sys
+          from pathlib import Path
+          lines = Path(sys.argv[1]).read_text(errors="replace").splitlines()
+          text = "\n".join(lines[-100:])
+          text = text.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+          print(f"::error title=Portability Windows diagnostics::{text}")
+          PY
+          fi
+          exit "$status"
 
   test-worldgen:
     name: Tests (world generation ${{ matrix.part }})
