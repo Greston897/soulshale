@@ -360,7 +360,8 @@ impl PoiSection {
                 .iter()
                 .filter_map(|&(k, seq)| {
                     let r = self.records.get(&k)?;
-                    r.matches(occupancy).then_some((java_hash(r.pos) & mask, seq, *r))
+                    r.matches(occupancy)
+                        .then_some((java_hash(r.pos) & mask, seq, *r))
                 })
                 .collect();
             order.sort_unstable_by_key(|&(h, seq, _)| (h, seq));

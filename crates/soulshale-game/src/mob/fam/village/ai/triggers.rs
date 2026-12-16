@@ -578,7 +578,7 @@ pub(crate) fn door(
 
 /// Whether a per-tick POI check runs this tick under `sensor-interval-scale`.
 /// At the Vanilla default (`1`) it always runs; higher values space checks out across mobs.
-pub(super) fn poi_check_due(t: &Tick<'_, '_>) -> bool {
+pub(in super::super) fn poi_check_due(t: &Tick<'_, '_>) -> bool {
     let scale = i64::from(t.cx.settings.sensor_interval_scale);
     if scale <= 1 {
         return true;

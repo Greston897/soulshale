@@ -34,10 +34,10 @@ mod checks;
 mod running;
 mod sensors;
 mod triggers;
-pub(super) use triggers::poi_check_due;
 pub use checks::*;
 pub use running::*;
 pub use sensors::*;
+pub(super) use triggers::poi_check_due;
 pub use triggers::*;
 
 const SPEED: f32 = 0.5;

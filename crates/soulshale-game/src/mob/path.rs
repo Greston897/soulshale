@@ -741,12 +741,10 @@ impl WorldView<'_> {
                 return (idx, stamp);
             }
         }
-        let idx = if a.1 == 0 {
+        let idx = if a.1 == 0 || (a.1 != self.tag && b.1 == self.tag) {
             base
         } else if b.1 == 0 || (b.1 != self.tag && a.1 == self.tag) {
             base + 1
-        } else if a.1 != self.tag && b.1 == self.tag {
-            base
         } else {
             let v = self.victim.get();
             self.victim.set(v.wrapping_add(1));
