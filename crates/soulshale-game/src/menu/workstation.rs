@@ -3,6 +3,8 @@
 //! input and result slots belong to the menu ([`ContainerMenu::local`]); every change of an
 //! input slot computes the result again, like their `SimpleContainer.setChanged`.
 
+use crate::actions::{Game, PlayerActions};
+
 use crate::hooks::EventKind;
 use soulshale_base::random::RandomSource;
 use soulshale_data::item::ids as items;
@@ -12,13 +14,14 @@ use soulshale_protocol::text::Component;
 
 use super::container::{ContainerView, MenuKind};
 use super::{ClickContext, MenuSlots};
-use crate::enchant::enchantment_component;
-use crate::enchant::{self, Enchanting};
-pub use crate::enchant::{crafting_enchantments, set_crafting_enchantments};
 use crate::inventory::Drop;
 use crate::inventory_events;
 use crate::item::{self, ItemStack};
 use crate::recipe::{Recipes, Smithing};
+use soulshale_gamedata::enchant::Enchanting;
+pub use soulshale_gamedata::enchant::crafting_enchantments;
+use soulshale_gamedata::enchant::enchantment_component;
+pub use soulshale_gamedata::enchant::set_crafting_enchantments;
 
 /// `Mth.clamp`-free saturating `(int)Math.min(baseCost * 2L + 1L, MAX)`.
 fn increased_repair_cost(base: i32) -> i32 {
@@ -103,25 +106,29 @@ fn can_store_enchantments(stack: &ItemStack) -> bool {
 
 /// `EnchantmentHelper.hasAnyEnchantments`.
 pub fn has_any_enchantments(stack: &ItemStack) -> bool {
-    !enchant::read(stack.component(components::ENCHANTMENTS)).is_empty()
-        || !enchant::read(stack.component(components::STORED_ENCHANTMENTS)).is_empty()
+    !soulshale_gamedata::enchant::read(stack.component(components::ENCHANTMENTS)).is_empty()
+        || !soulshale_gamedata::enchant::read(stack.component(components::STORED_ENCHANTMENTS))
+            .is_empty()
 }
 
 fn repair_cost(stack: &ItemStack) -> i32 {
-    enchant::read_int(stack.component(components::REPAIR_COST))
+    soulshale_gamedata::enchant::read_int(stack.component(components::REPAIR_COST))
 }
 
 fn set_repair_cost(stack: &mut ItemStack, cost: i32) {
     if cost == 0 {
         stack.patch_mut().unset(components::REPAIR_COST);
     } else {
-        stack.set_component(components::REPAIR_COST, enchant::write_int(cost));
+        stack.set_component(
+            components::REPAIR_COST,
+            soulshale_gamedata::enchant::write_int(cost),
+        );
     }
 }
 
 /// `getHoverName().getString()` with the server's language.
 fn hover_name(stack: &ItemStack) -> String {
-    soulshale_item::item_name::hover_name(stack).to_string_in(&crate::player::language::translate)
+    soulshale_item::item_name::hover_name(stack).to_string_in(&Game::translate)
 }
 
 fn set_custom_name(stack: &mut ItemStack, name: Option<&str>) {
@@ -924,7 +931,10 @@ fn grindstone_result(
     let mut out = input.with_count(count);
     if item::is_damageable(&out) {
         if durability != item::max_damage(&out) {
-            out.set_component(components::MAX_DAMAGE, enchant::write_int(durability));
+            out.set_component(
+                components::MAX_DAMAGE,
+                soulshale_gamedata::enchant::write_int(durability),
+            );
         }
         item::set_damage(&mut out, (durability - remaining).max(0));
     }
@@ -1138,7 +1148,8 @@ impl ContainerView<'_> {
         let unenchanted = !item
             .patch()
             .is_some_and(|p| p.is_removed(components::ENCHANTMENTS))
-            && enchant::read(item.component(components::ENCHANTMENTS)).is_empty();
+            && soulshale_gamedata::enchant::read(item.component(components::ENCHANTMENTS))
+                .is_empty();
         if item.is_empty() || enchantable == 0 || !unenchanted {
             for i in 0..3 {
                 self.set_data(i, 0);
@@ -1383,7 +1394,8 @@ fn enchantment_list(
     if enchantable <= 0 {
         return Vec::new();
     }
-    let mut results = crate::enchant::select_enchantment(e, random, item, cost, &e.table);
+    let mut results =
+        soulshale_gamedata::enchant::select_enchantment(e, random, item, cost, &e.table);
     let is_book = item::item_id(item) == items::BOOK;
     if is_book && results.len() > 1 {
         let len = i32::try_from(results.len()).unwrap_or(1);

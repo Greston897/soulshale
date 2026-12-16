@@ -11,7 +11,10 @@ use soulshale_world::entity::EntityId;
 use super::DESTROY_BLOCK;
 use crate::block::sound_id;
 use crate::game_events::events;
-use crate::level::{Level, SOUND_BLOCKS, SOUND_NEUTRAL, update};
+use crate::output::SOUND_BLOCKS;
+use crate::output::SOUND_NEUTRAL;
+use crate::state::level::Level;
+use crate::update;
 
 /// `BucketItem.emptyContents(null, level, pos, null)` of a water or lava bucket (`fluid` is
 /// the liquid block): whether the bucket emptied.
@@ -79,14 +82,14 @@ pub(crate) fn empty_bucket_contents_by(
             pitch,
         );
         // `sendParticles(LARGE_SMOKE, x, y, z, 8, 1, 1, 1, 0, ALTERNATIVE)`.
-        let mut smoke = crate::level::particles::packet(
-            crate::level::particles::simple("minecraft:large_smoke"),
+        let mut smoke = crate::particles::packet(
+            crate::particles::simple("minecraft:large_smoke"),
             Vec3::new(f64::from(pos.x), f64::from(pos.y), f64::from(pos.z)),
             8,
             Vec3::new(1.0, 1.0, 1.0),
             0.0,
         );
-        smoke.randomization = crate::level::particles::ALTERNATIVE;
+        smoke.randomization = crate::particles::ALTERNATIVE;
         level.send_particles_packet(smoke);
         return true;
     }

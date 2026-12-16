@@ -1,5 +1,7 @@
 //! Pillagers: crossbows (`CrossbowAttackMob`, `RangedCrossbowAttackGoal`).
 
+use crate::actions::{CrossbowActions, Game};
+
 use soulshale_base::Vec3;
 use soulshale_base::random::RandomSource;
 use soulshale_world::entity::EntityId;
@@ -125,8 +127,8 @@ pub fn crossbow_can_continue(t: &mut Tick<'_, '_>) -> bool {
 
 /// `CrossbowItem.getChargeDuration` of the crossbow in use.
 fn charge_duration(data: Option<&soulshale_gamedata::GameData>, m: &mut MobData) -> i32 {
-    let s = m.equipment.get(crate::crossbow::mob_hand(m)).clone();
-    crate::crossbow::charge_duration(data, &s, &mut m.random)
+    let s = m.equipment.get(Game::mob_hand(m)).clone();
+    Game::charge_duration(data, &s, &mut m.random)
 }
 
 fn set_charging(t: &mut Tick<'_, '_>, on: bool) {
@@ -161,7 +163,7 @@ pub fn use_tick(t: &mut Tick<'_, '_>) {
 /// `CrossbowItem.onUseTick` after `used` ticks.
 fn crossbow_use_tick(t: &mut Tick<'_, '_>, used: i32) {
     let mut flags = st(t.mob_ref()).crossbow_sounds;
-    crate::crossbow::mob_use_tick(t, &mut flags, used);
+    Game::crossbow_mob_use_tick(t, &mut flags, used);
     if t.exists() {
         st_mut(t.mob()).crossbow_sounds = flags;
     }
@@ -246,7 +248,7 @@ pub fn crossbow_tick(t: &mut Tick<'_, '_>, c: &mut Crossbow) {
 /// target.
 pub fn perform_crossbow_attack(t: &mut Tick<'_, '_>, _target: EntityId) {
     let target = t.target();
-    crate::crossbow::mob_shoot(t, target, crate::crossbow::MOB_ARROW_POWER);
+    Game::mob_shoot(t, target, crate::state::crossbow::MOB_ARROW_POWER);
     // `onCrossbowAttackPerformed`.
     t.mob().no_action_time = 0;
     let _ = Difficulty::Peaceful;

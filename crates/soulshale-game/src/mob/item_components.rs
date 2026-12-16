@@ -2,6 +2,8 @@
 //! the item's entity components (`applyImplicitComponents` of the entity classes: variants,
 //! sound variants, collars, colours) and then its `entity_data` (`updateCustomEntityTag`).
 
+use crate::actions::{ArmorStand, DecorationActions, Game};
+
 use soulshale_nbt::Tag;
 use soulshale_world::entity::EntityId;
 
@@ -18,7 +20,7 @@ pub fn apply_spawn_item(
     stack: &ItemStack,
 ) {
     apply_components(ents, id, stack);
-    crate::decoration::stand::apply_entity_data_component(data, ents, id, stack);
+    Game::apply_entity_data_component(data, ents, id, stack);
 }
 
 /// `Entity.applyComponentsFromItemStack` of a mob (the custom name is set by the callers):
@@ -241,7 +243,7 @@ pub fn entity_component(ents: &Entities, id: EntityId, cid: u16) -> Option<Box<[
         return ents
             .mob(id)
             .and_then(|m| m.custom_name.as_deref())
-            .or_else(|| crate::decoration::custom_name(ents, id))
+            .or_else(|| Game::custom_name(ents, id))
             .or_else(|| ents.boat(id).and_then(|b| b.custom_name.as_deref()))
             .or_else(|| ents.minecart(id).and_then(|m| m.custom_name.as_deref()))
             .map(Box::from);

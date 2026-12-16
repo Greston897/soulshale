@@ -1,6 +1,8 @@
 //! Observers, levers, buttons, the redstone block, lamps, copper bulbs, lightning rods, doors,
 //! trapdoors and fence gates.
 
+use crate::actions::{Game, MobProjectile};
+
 use soulshale_base::{BlockPos, Direction};
 use soulshale_block::{BlockLevel, PosExt, StateExt};
 use soulshale_data::block::property::{DOUBLE_BLOCK_HALF, FACING, LEVEL, LIT, OPEN, POWERED};
@@ -10,8 +12,10 @@ use soulshale_data::block::{BlockId, BlockState};
 use super::{BlockSet, connected_direction, direction_from_yaw, door_pitch, game_event};
 use crate::block::fluid::WATER;
 use crate::block::{Interaction, UseContext};
-use crate::level::signal::powered;
-use crate::level::{Level, SOUND_BLOCKS, update};
+use crate::output::SOUND_BLOCKS;
+use crate::signal::powered;
+use crate::state::level::Level;
+use crate::update;
 
 // --- Shared signals ------------------------------------------------------------------------
 
@@ -274,8 +278,7 @@ fn first_arrow_in(
     store.for_each_in(&aabb, false, |id| {
         if found.is_none()
             && store.get(id).is_some_and(|e| {
-                crate::mob::projectile::is_arrow_kind(e.kind())
-                    || e.kind() == soulshale_data::entity::ids::TRIDENT
+                Game::is_arrow_kind(e.kind()) || e.kind() == soulshale_data::entity::ids::TRIDENT
             })
         {
             found = Some(id);
@@ -649,7 +652,7 @@ pub fn fence_gate_explosion_hit(level: &mut Level, state: BlockState, pos: Block
     level.game_event_block(
         event,
         pos,
-        crate::level::game_event::GameEventContext {
+        crate::output::GameEventContext {
             source: None,
             affected: Some(state),
             owner: None,

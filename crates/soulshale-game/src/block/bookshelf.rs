@@ -13,9 +13,12 @@ use soulshale_data::item::ids as items;
 use soulshale_nbt::{Compound, Tag};
 
 use super::{BlockBehaviour, Interaction, ItemInteraction, UseContext, sound_id};
+use crate::game_events::events;
 use crate::item::{self, ItemStack};
-use crate::level::game_event::{GameEventContext, events};
-use crate::level::{BlockEntity, Level, SOUND_BLOCKS};
+use crate::output::GameEventContext;
+use crate::output::SOUND_BLOCKS;
+use crate::state::level::Level;
+use crate::state::level::block_entity::BlockEntity;
 
 /// `SLOT_OCCUPIED_PROPERTIES`.
 const SLOT_PROPERTIES: [Property<bool>; 6] = [

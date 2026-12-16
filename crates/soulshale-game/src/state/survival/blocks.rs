@@ -45,16 +45,6 @@ pub struct BlockFacts {
     pub(crate) lava: [u16; 2],
 }
 
-/// The result of `EntityFluidInteraction.update` for water and lava.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct FluidContact {
-    /// Height of the water above the box bottom (`getFluidHeight(WATER)`).
-    pub water_height: f64,
-    pub lava_height: f64,
-    pub eye_in_water: bool,
-    pub eye_in_lava: bool,
-}
-
 /// The effects one step of the way collected (`InsideBlockEffectApplier.StepBasedCollector`).
 /// They apply in this order: `FREEZE`, `CLEAR_FREEZE`, `FIRE_IGNITE` and the fire damage,
 /// `LAVA_IGNITE` and `lavaHurt`, what runs before `EXTINGUISH` (melting powder snow, the
@@ -124,3 +114,5 @@ pub struct InsidePortals {
     pub end: Option<BlockPos>,
     pub gateway: Option<BlockPos>,
 }
+
+pub use crate::state::motion::FluidContact;

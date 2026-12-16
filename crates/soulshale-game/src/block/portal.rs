@@ -10,6 +10,8 @@
     reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
 )]
 
+use crate::actions::{Game, MobFamily, MobKinds, Spawn};
+
 use soulshale_base::random::{LegacyRandom, RandomSource};
 use soulshale_base::{BlockPos, ChunkPos, Direction};
 use soulshale_block::{HorizontalAxis, PortalShape, PosExt, StateExt};
@@ -19,8 +21,9 @@ use soulshale_data::block::{BlockId, BlockState, ids};
 use soulshale_nbt::{Compound, Tag};
 
 use super::BlockBehaviour;
-use crate::level::block_entity::BlockEntity;
-use crate::level::{Level, update};
+use crate::state::level::Level;
+use crate::state::level::block_entity::BlockEntity;
+use crate::update;
 
 /// `TheEndGatewayBlockEntity.COOLDOWN_TIME`.
 const GATEWAY_COOLDOWN: i32 = 40;
@@ -41,14 +44,14 @@ pub(super) fn fill(block: BlockId, b: &mut BlockBehaviour) {
 /// `NetherPortalBlock.randomTick`: now and then a zombified piglin spawns on the block below
 /// the portal, with a portal cooldown (`EntityType.spawn(level, pos.above(), STRUCTURE)`).
 fn nether_portal_random_tick(level: &mut Level, _state: BlockState, pos: BlockPos) {
-    use crate::mob::Kind;
+    use crate::mob_kind::Kind;
     use crate::rules::Difficulty;
     let difficulty = level.settings.difficulty;
     if !level.settings.spawning_monsters
         || difficulty == Difficulty::Peaceful
         || !level.bool_attribute_at(
             soulshale_gamedata::environment::attr::NETHER_PORTAL_SPAWNS_PIGLIN,
-            crate::level::attributes::center(pos),
+            crate::game_events::center(pos),
             level.spawner_env.env.nether_portal_spawns_piglins,
         )
         || level.random().next_int_bounded(2000) >= difficulty.id()
@@ -61,15 +64,15 @@ fn nether_portal_random_tick(level: &mut Level, _state: BlockState, pos: BlockPo
         pos = pos.below();
     }
     let kind = Kind::ZombifiedPiglin;
-    if !crate::mob::spawn::is_valid_spawn(level, level.block(pos), kind.type_id()) {
+    if !Game::is_valid_spawn(level, level.block(pos), kind.type_id()) {
         return;
     }
     let at = pos.above();
     let mut mob = crate::state::MobData::new(kind, crate::seeds::new_entity_seed(&level.seeds));
     let y_rot = soulshale_base::math::wrap_degrees_f(level.random().next_float() * 360.0);
     let env = level.spawner_env.env;
-    let extra = crate::mob::spawn::with_level_random(level, |level, random| {
-        crate::mob::spawn::finalize(
+    let extra = Game::with_level_random(level, |level, random| {
+        Game::mob_finalize(
             level,
             None,
             &env,
@@ -77,7 +80,7 @@ fn nether_portal_random_tick(level: &mut Level, _state: BlockState, pos: BlockPo
             at,
             difficulty,
             0,
-            crate::mob::fam::SpawnReason::Structure,
+            crate::spawn_data::SpawnReason::Structure,
             random,
         )
     });
@@ -86,18 +89,18 @@ fn nether_portal_random_tick(level: &mut Level, _state: BlockState, pos: BlockPo
         f64::from(at.y),
         f64::from(at.z) + 0.5,
     );
-    let id = crate::mob::spawn::add_mob_with(
+    let id = Game::add_mob_with(
         level,
         mob,
         position,
         y_rot,
         extra,
-        crate::mob::fam::SpawnReason::Structure,
+        crate::spawn_data::SpawnReason::Structure,
     );
     // `mob.playAmbientSound()`.
     let level_data = level.game_data_arc().cloned();
     if let Some(m) = level.entities.mob_mut(id) {
-        let sound = crate::mob::kinds::ambient_sound(level_data.as_deref(), m);
+        let sound = Game::ambient_sound(level_data.as_deref(), m);
         let a = m.random.next_float();
         let b = m.random.next_float();
         let pitch = if m.baby {
@@ -105,7 +108,7 @@ fn nether_portal_random_tick(level: &mut Level, _state: BlockState, pos: BlockPo
         } else {
             (a - b) * 0.2 + 1.0
         };
-        let volume = crate::mob::fam::mob_sound_volume(m);
+        let volume = Game::mob_sound_volume(m);
         let silent = m.silent;
         if let Some(sound) = sound.filter(|_| !silent) {
             let p = position;
@@ -134,8 +137,8 @@ fn any_player_close_enough_for_spawning(level: &mut Level, chunk: ChunkPos) -> b
     level.entities.all_players().any(|(id, p)| {
         p.game_mode != soulshale_config::GameMode::Spectator
             && level.entities.store.get(id).is_some_and(|e| {
-                crate::mob::nearby::chunk_center_distance_sqr(chunk, e.pos())
-                    < crate::mob::nearby::SPAWN_DISTANCE_SQR
+                crate::nearby::chunk_center_distance_sqr(chunk, e.pos())
+                    < crate::nearby::SPAWN_DISTANCE_SQR
             })
     })
 }

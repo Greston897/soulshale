@@ -6,10 +6,12 @@
     reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
 )]
 
+use crate::actions::{Game, RidingActions};
+
 use soulshale_base::random::RandomSource;
 use soulshale_base::{BlockPos, Vec3};
-use soulshale_data::block::property::{AGE, BERRIES, DOUBLE_BLOCK_HALF, WATERLOGGED};
-use soulshale_data::block::values::DoubleBlockHalf;
+use soulshale_data::block::property::{AGE, BERRIES};
+
 use soulshale_nbt::Compound;
 
 use super::{Goal, block_tags, st, st_mut};
@@ -215,8 +217,8 @@ fn beehive<'a>(t: &'a Tick<'_, '_>) -> Option<&'a Beehive> {
 pub fn enter_hive(t: &mut Tick<'_, '_>, hive: BlockPos) {
     // `stopRiding`, `ejectPassengers`, `dropLeash`.
     let id = t.id;
-    crate::riding::stop_riding(t.ents, t.env, id);
-    crate::riding::eject_passengers(t.ents, t.env, id);
+    Game::stop_riding(t.ents, t.env, id);
+    Game::eject_passengers(t.ents, t.env, id);
     crate::mob::tame::drop_leash(t.ents, t.env, id, true);
     let data = crate::mob::nbt::save_mob(t.level.game_data(), &t.core(), t.mob_ref());
     let flower = st(t.mob_ref()).flower_pos;
@@ -319,17 +321,7 @@ fn find_nearby_hives_with_space(t: &Tick<'_, '_>) -> Vec<BlockPos> {
     hives
 }
 
-/// `Bee.attractsBees(state)`.
-pub(crate) fn attracts_bees(state: soulshale_data::block::BlockState) -> bool {
-    if !block_tags().bee_attractive.contains(state) {
-        return false;
-    }
-    if state.get(WATERLOGGED) == Some(true) {
-        return false;
-    }
-    state.block() != soulshale_data::block::ids::SUNFLOWER
-        || state.get(DOUBLE_BLOCK_HALF) == Some(DoubleBlockHalf::Upper)
-}
+pub(crate) use crate::block_types::attracts_bees;
 
 /// `Bee.tick` after `super.tick()`: a bee with nectar drips it now and then. The server
 /// shows no particles, but the draws stay: the bee's random, and two draws of the level's

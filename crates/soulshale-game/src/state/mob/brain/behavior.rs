@@ -1,5 +1,5 @@
 use crate::mob_kind::Kind;
-use crate::state::mob::Tick;
+use crate::state::callback::Tick;
 use crate::state::mob::brain::memory::{MemoryStatus, MemoryType};
 use soulshale_base::BlockPos;
 use soulshale_world::entity::EntityId;

@@ -11,7 +11,7 @@ use soulshale_worldgen::feature::WorldGenRegion;
 use soulshale_worldgen::generator::TerrainGenerator;
 use soulshale_worldgen::proto::ProtoChunk;
 
-use super::{Level, update};
+use crate::{state::Level, update};
 
 /// A square of chunks copied from a level for one placement.
 #[derive(Debug)]

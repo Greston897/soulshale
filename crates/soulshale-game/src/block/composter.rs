@@ -11,9 +11,11 @@ use soulshale_data::block::{BlockId, BlockState, ids};
 use soulshale_world::entity::EntityId;
 
 use super::{BlockBehaviour, Interaction, ItemInteraction, UseContext, sound_id};
+use crate::game_events::events;
 use crate::item::{self, ItemStack};
-use crate::level::game_event::{GameEventContext, events};
-use crate::level::{Level, SOUND_BLOCKS};
+use crate::output::GameEventContext;
+use crate::output::SOUND_BLOCKS;
+use crate::state::level::Level;
 use crate::stats::{Stat, StatType};
 pub use soulshale_gamedata::int_provider::{IntProvider, ProviderSite, load_providers};
 
@@ -215,7 +217,7 @@ pub fn provider_at<R: RandomSource>(
     let world = crate::loot::LevelLootWorld::of(level, &level.entities, source);
     let site = ProviderSite {
         world: world.as_ref().map(crate::loot::LevelLootWorld::as_dyn),
-        origin: crate::level::attributes::center(pos),
+        origin: crate::game_events::center(pos),
         source,
     };
     provider.get(level.game_data(), Some(&site), state, random)

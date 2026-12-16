@@ -3,7 +3,7 @@
 use soulshale_world::entity::EntityId;
 
 use crate::state::Entities;
-use crate::state::survival::player::Env;
+use crate::state::context::Env;
 
 /// `Entity.getTeam`: the scoreboard team of a player (its name holds the score) or of another
 /// entity (its UUID).

@@ -9,6 +9,8 @@
     reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
 )]
 
+use crate::actions::{Game, RidingActions};
+
 use soulshale_base::random::RandomSource;
 use soulshale_base::{Aabb, BlockPos, Vec3};
 use soulshale_nbt::Compound;
@@ -16,13 +18,13 @@ use soulshale_protocol::packets::play::clientbound::SoundSource;
 use soulshale_world::entity::EntityId;
 
 use super::{Goal, State, encode_ageable, load_ageable, save_ageable};
+use crate::entity_data::DataWriter;
 use crate::item::EquipmentSlot;
 use crate::mob::animal::{self, Interaction};
 use crate::mob::fam::{FamGoal, Interact};
 use crate::mob::goals;
 use crate::mob::nav::{LookKind, MoveKind, NavKind, NavVariant, Operation};
 use crate::mob::{MobData, Tick};
-use crate::player::encode::DataWriter;
 use crate::state::Level;
 
 /// `BABY_SCALE`.
@@ -279,7 +281,7 @@ fn player_above_of(ents: &crate::state::Entities, id: EntityId) -> bool {
 /// goggles come down and the still timeout ends (or is capped at 10 with a player on top).
 pub fn add_passenger(
     ents: &mut crate::state::Entities,
-    env: &mut crate::state::survival::player::Env<'_>,
+    env: &mut crate::state::context::Env<'_>,
     id: EntityId,
     first: bool,
 ) {
@@ -305,7 +307,7 @@ pub fn passenger_added(ents: &mut crate::state::Entities, id: EntityId) {
 /// the goggles go up.
 pub fn passenger_removed(
     ents: &mut crate::state::Entities,
-    env: &mut crate::state::survival::player::Env<'_>,
+    env: &mut crate::state::context::Env<'_>,
     id: EntityId,
 ) {
     set_still_timeout(ents, id, |_| 10);
@@ -650,7 +652,7 @@ pub fn interact(ix: &mut Interact<'_, '_>) -> Interaction {
     };
     if harnessed(m) && !ix.sneaking {
         // `doPlayerRide`; `addPassenger` plays the goggles sound.
-        crate::riding::start_riding(ix.ents, ix.env, ix.player, ix.target, false);
+        Game::start_riding(ix.ents, ix.env, ix.player, ix.target, false);
         return Interaction::Success;
     }
     animal::animal_interact(ix.ents, ix.env, ix.player, ix.target, ix.hand, ix.stack)

@@ -17,7 +17,8 @@ use soulshale_data::block::{BLOCK_COUNT, BlockId, BlockState, flags, ids};
 use soulshale_data::fluid::FluidState;
 
 use super::hook_events as he;
-use crate::level::{Level, update};
+use crate::state::level::Level;
+use crate::update;
 
 pub use crate::state::block::fire::Infiniburn;
 
@@ -427,7 +428,7 @@ pub(super) fn tick(level: &mut Level, mut state: BlockState, pos: BlockPos) {
     }
     // `EnvironmentAttributes.INCREASED_FIRE_BURNOUT` at the fire: the biome's value, else the
     // dimension's.
-    let increased_burnout = crate::mob::spawn::biome_at(level, pos)
+    let increased_burnout = crate::spawn_data::biome_at(level, pos)
         .and_then(|b| b.increased_fire_burnout)
         .unwrap_or(level.settings.increased_fire_burnout);
     let extra = if increased_burnout { -50 } else { 0 };

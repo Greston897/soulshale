@@ -408,8 +408,7 @@ fn apply_step(
     true
 }
 
-/// `Entity.getTicksRequiredToFreeze`.
-pub const TICKS_TO_FREEZE: i32 = 140;
+pub use crate::contact_blocks::TICKS_TO_FREEZE;
 
 /// `LivingEntity.canFreeze`: not an `#immune_to_freezing` kind, not on fire and no
 /// `#freeze_immune_wearables` (leather) armor.

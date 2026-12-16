@@ -13,6 +13,8 @@
     reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
 )]
 
+use crate::actions::{Game, PlayerActions, RidingActions};
+
 use soulshale_base::random::{LegacyRandom, RandomSource};
 use soulshale_base::{ChunkPos, Vec3};
 use soulshale_config::GameMode;
@@ -27,11 +29,12 @@ use crate::item::ItemStack;
 use crate::mob::WorldAction;
 use crate::mob::missile::{self, MissileData, MissileKind, MissileTick};
 use crate::output::play_sound;
-use crate::portal::{PearlArrival, TravelRequest};
 use crate::rules::{Difficulty, Rule};
 use crate::state::Entities;
+use crate::state::context::Env;
 use crate::state::damage::DamageSource;
-use crate::state::survival::player::Env;
+use crate::state::portal::PearlArrival;
+use crate::state::portal::TravelRequest;
 
 /// The item's cooldown group.
 pub const ITEM: &str = "minecraft:ender_pearl";
@@ -70,7 +73,7 @@ pub fn throw(
         e.flags().contains(EntityFlags::ON_GROUND),
         e.uuid(),
     );
-    let eye = crate::player::player_eye_height(ents, player);
+    let eye = crate::player_size::player_eye_height(ents, player);
     let pitch = 0.4 / (env.random.next_float() * 0.4 + 0.8);
     play_sound(
         env.out,
@@ -362,7 +365,7 @@ fn on_hit(t: &mut MissileTick<'_, '_>, owner: Owner) {
                 if let Some(p) = t.ents.player_mut(id)
                     && cooldown
                 {
-                    p.survival.portal.cooldown = crate::portal::PLAYER_PORTAL_COOLDOWN;
+                    p.survival.portal.cooldown = crate::state::portal::PLAYER_PORTAL_COOLDOWN;
                 }
                 arrive(t.ents, t.env, id, to, turn);
                 teleport_sound(t, to);
@@ -416,7 +419,7 @@ fn pearl_event(
     }
     let rot = t.ents.store.get(player)?.rot();
     let place = crate::hooks::Place::looking(to, rot.y_rot, rot.x_rot);
-    let landing = crate::player::movement::teleport_event(
+    let landing = Game::teleport_event(
         Some(t.env.hooks),
         crate::hooks::HookWorld::split(t.level, t.ents),
         player,
@@ -437,11 +440,9 @@ fn arrive(ents: &mut Entities, env: &mut Env<'_>, player: EntityId, pos: Vec3, t
     let rotation = relative::Y_ROT | relative::X_ROT;
     // `ServerPlayer.teleport`: not `asPassenger`, so `removeVehicle` first.
     if ents.vehicle_of(player).is_some() {
-        crate::riding::stop_riding(ents, env, player);
+        Game::stop_riding(ents, env, player);
     }
-    if crate::player::movement::teleport_within_world(ents, player, pos, turn.0, turn.1, rotation)
-        .is_some()
-    {
+    if Game::teleport_within_world(ents, player, pos, turn.0, turn.1, rotation).is_some() {
         land(ents, env, player);
     }
 }

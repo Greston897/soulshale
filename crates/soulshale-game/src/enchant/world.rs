@@ -6,6 +6,8 @@
     reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
 )]
 
+use crate::actions::{Game, LightningActions, SpearActions};
+
 pub use soulshale_gamedata::enchant::world::*;
 
 use crate::level::explosion::{BlockInteraction, CustomExplosion, ExplosionStyle};
@@ -239,7 +241,7 @@ fn apply_summon(level: &mut Level, a: &EnchantAction, summon: &Summon) -> Option
     let yaw =
         soulshale_base::math::wrap_degrees_f(RandomSource::next_float(level.random()) * 360.0);
     if kind == "minecraft:lightning_bolt" {
-        if !crate::lightning::may_strike(
+        if !Game::may_strike(
             level,
             a.pos,
             false,
@@ -247,7 +249,7 @@ fn apply_summon(level: &mut Level, a: &EnchantAction, summon: &Summon) -> Option
         ) {
             return None;
         }
-        let bolt = crate::lightning::spawn(level, a.pos, false);
+        let bolt = Game::lightning_spawn(level, a.pos, false);
         let cause = a.owner.filter(|&o| level.entities.player(o).is_some());
         if let Some(b) = level.entities.bolt_mut(bolt) {
             b.cause = cause;
@@ -376,7 +378,7 @@ pub fn spawn_particles(
     pos: Vec3,
 ) -> Option<crate::level::particles::LevelParticles> {
     let dims = ents.store.get(entity)?.dims();
-    let movement = crate::spear::known_movement(ents, entity);
+    let movement = Game::known_movement(ents, entity);
     Some(with_ents_random(seeds, ents, entity, |r| {
         effect.packet(pos, movement, (dims.width, dims.height), r)
     }))

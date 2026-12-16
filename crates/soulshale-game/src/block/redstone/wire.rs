@@ -7,8 +7,11 @@ use soulshale_data::block::values::RedstoneSide;
 use soulshale_data::block::{BlockState, flags, ids};
 
 use crate::block::{Interaction, UseContext, drops};
-use crate::level::signal::{DIRECTIONS, wire_power, with_power};
-use crate::level::{Level, update};
+use crate::signal::DIRECTIONS;
+use crate::signal::wire_power;
+use crate::signal::with_power;
+use crate::state::level::Level;
+use crate::update;
 
 /// `Direction.Plane.VERTICAL`.
 pub(super) const VERTICAL: [Direction; 2] = [Direction::Up, Direction::Down];

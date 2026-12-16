@@ -9,6 +9,8 @@
     reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
 )]
 
+use crate::actions::{Game, MinecartActions, RidingActions};
+
 use soulshale_base::random::RandomSource;
 use soulshale_base::{Vec3, math::floor};
 use soulshale_nbt::{Compound, List, Tag};
@@ -17,15 +19,16 @@ use soulshale_protocol::packets::play::clientbound::{EntityEvent, SetEquipment, 
 use soulshale_protocol::packets::play::serverbound::Hand;
 use soulshale_world::entity::{Dimensions, EntityFlags, EntityId, Pose};
 
+use crate::entity_data::DataWriter;
+use crate::entity_data::serializer;
 use crate::item::{EquipmentSlot, ItemStack};
 use crate::mob::animal::Interaction;
 use crate::mob::{Kind, MobContext, MobData};
 use crate::output::Effect;
-use crate::player::encode::{DataWriter, serializer};
 use crate::state::Entities;
 use crate::state::Level;
+use crate::state::context::Env;
 use crate::state::damage::{DamageSource, tag};
-use crate::state::survival::player::Env;
 
 /// `CLIENT_FLAG_SMALL`.
 pub const SMALL: u8 = 1;
@@ -829,7 +832,7 @@ fn kill(
         m.killed = true;
     }
     death_event(ents, env, id, source);
-    crate::riding::eject_passengers_of_removed(ents, env, id);
+    Game::eject_passengers_of_removed(ents, env, id);
     cx.discard_causes
         .insert(id, crate::gameplay_actions::remove_cause::DEATH);
     // `kill(level, source)` keeps the source as the last damage source and posts `ENTITY_DIE`
@@ -1208,7 +1211,7 @@ pub fn push_minecarts(ents: &mut Entities, id: EntityId) {
         if o != id
             && ents
                 .minecart(o)
-                .is_some_and(|m| m.kind == crate::minecart::MinecartKind::Plain)
+                .is_some_and(|m| m.kind == crate::state::minecart::MinecartKind::Plain)
             && ents
                 .store
                 .get(o)
@@ -1218,6 +1221,6 @@ pub fn push_minecarts(ents: &mut Entities, id: EntityId) {
         }
     });
     for c in carts {
-        crate::minecart::push_by(ents, c, id);
+        Game::push_by(ents, c, id);
     }
 }

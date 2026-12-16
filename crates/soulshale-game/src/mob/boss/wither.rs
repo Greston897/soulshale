@@ -12,6 +12,8 @@
     reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
 )]
 
+use crate::actions::{ArmorStand, Game};
+
 use std::sync::OnceLock;
 
 use crate::hooks::codes::spawn_reason;
@@ -37,8 +39,8 @@ pub use skull::*;
 
 use crate::mob::{ExplosionRequest, Kind, MobContext, MobData, Tick, WorldAction, kinds, living};
 use crate::rules::{Difficulty, Rule};
+use crate::state::context::Env;
 use crate::state::damage::{DamageSource, tag};
-use crate::state::survival::player::Env;
 
 /// `INVULNERABLE_TICKS`: the charge-up after summoning.
 pub const INVULNERABLE_TICKS: i32 = 220;
@@ -410,7 +412,7 @@ fn can_attack(ents: &Entities, env: &Env<'_>, me: EntityId, target: EntityId) ->
         return !p.survival.is_dead_or_dying() && !p.unseen_or_creative();
     }
     ents.mob(target)
-        .is_some_and(|m| m.is_alive() && crate::decoration::stand::attackable(m))
+        .is_some_and(|m| m.is_alive() && Game::stand_attackable(m))
 }
 
 /// `TargetingConditions.forCombat().range(range).selector(LIVING_ENTITY_SELECTOR)` with
@@ -1197,7 +1199,7 @@ pub fn on_death(
     };
     // `spawnAtLocation`: `new ItemEntity(level, x, y, z, stack)` draws from its own random.
     let (uuid, y_rot, velocity, item_random) = crate::seeds::new_item_entity(env.seeds);
-    let mut data = crate::item_entity::ItemData::new(
+    let mut data = crate::state::item_entity::ItemData::new(
         crate::item::ItemStack::new(item, 1),
         10,
         None,

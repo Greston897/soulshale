@@ -19,11 +19,18 @@ use soulshale_data::entity::ids as entity_ids;
 use soulshale_world::entity::EntityId;
 
 use super::{BlockBehaviour, sound_id};
-use crate::level::game_event::{
-    self, GameEventContext, center, containing, dist_sqr, events, frequency,
-};
-use crate::level::signal::DIRECTIONS;
-use crate::level::{BlockEntity, Level, SOUND_BLOCKS, update};
+use crate::game_events as game_event;
+use crate::game_events::center;
+use crate::game_events::containing;
+use crate::game_events::dist_sqr;
+use crate::game_events::events;
+use crate::game_events::frequency;
+use crate::output::GameEventContext;
+use crate::output::SOUND_BLOCKS;
+use crate::signal::DIRECTIONS;
+use crate::state::level::Level;
+use crate::state::level::block_entity::BlockEntity;
+use crate::update;
 
 /// `SculkSensorBlock.getActiveTicks()`.
 const ACTIVE_TICKS: i32 = 30;
@@ -325,7 +332,7 @@ pub fn tick_block_entity(level: &mut Level, pos: BlockPos, _: BlockState) {
         // `trySelectAndScheduleVibration`: the particle from the origin to the listener.
         let ticks = sensor.vibration.travel_time;
         level.send_particles(
-            crate::level::particles::vibration_to_block(pos, ticks),
+            crate::particles::vibration_to_block(pos, ticks),
             vibration.pos,
             1,
             soulshale_base::Vec3::ZERO,
@@ -343,13 +350,13 @@ pub fn tick_block_entity(level: &mut Level, pos: BlockPos, _: BlockState) {
     );
     if let Some((at, ticks)) = sensor.vibration.reload_particle(Some(centre)) {
         level.send_particles(
-            crate::level::particles::vibration_to_block(pos, ticks),
+            crate::particles::vibration_to_block(pos, ticks),
             at,
             1,
             soulshale_base::Vec3::ZERO,
             0.0,
         );
-        if crate::level::particles::reaches_a_player(&level.entities, at)
+        if crate::particles::reaches_a_player(&level.entities, at)
             && let Some(BlockEntity::SculkSensor(sensor)) = level.block_entity_mut(pos)
         {
             sensor.vibration.reload = false;

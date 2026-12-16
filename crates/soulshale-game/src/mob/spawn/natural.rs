@@ -1,5 +1,7 @@
 //! The natural spawn round: chunk selection, mob picking and placement per category.
 
+use crate::actions::{Game, LightningActions};
+
 use super::super::MobData;
 use super::super::fam::{ExtraMob, GroupData, Relation, SpawnReason};
 use super::super::kinds::Kind;
@@ -210,7 +212,7 @@ impl CategoryTimes {
 fn tick_spawning_chunk(level: &mut Level, chunk: ChunkPos, input: &SpawnInput<'_>) {
     level.chunks.increment_inhabited_time(chunk);
     if level.is_thundering() && level.is_raining() && level.chunks.in_entity_ticking_range(chunk) {
-        crate::lightning::tick_thunder(level, chunk, input.thunder);
+        Game::tick_thunder(level, chunk, input.thunder);
     }
 }
 
@@ -438,7 +440,7 @@ pub fn tick_tiled(
             // `tickSpawningChunk`.
             level.chunks.increment_inhabited_time(chunk);
             if level.chunks.in_entity_ticking_range(chunk) {
-                crate::lightning::tick_thunder(level, chunk, input.thunder);
+                Game::tick_thunder(level, chunk, input.thunder);
             }
         }
         let mut added = Vec::with_capacity(mobs.len());

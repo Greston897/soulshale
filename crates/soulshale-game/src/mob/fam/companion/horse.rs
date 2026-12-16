@@ -2,6 +2,8 @@
 //! `SkeletonTrapGoal`) and `ZombieHorse`; the shared mount parts (`handleEating`, saddles,
 //! body armour, chests, taming by riding) are used by the llamas too.
 
+use crate::actions::{Game, LightningActions, MenuActions, RidingActions};
+
 use soulshale_base::jcast;
 use soulshale_base::random::{LegacyRandom, RandomSource};
 use soulshale_base::{Aabb, BlockPos, Vec3};
@@ -12,6 +14,7 @@ use super::{
     Cond, G, Goal as FamGoal, Interact, SpawnContext, State, TemptItems, consume, dirty, fam, int,
     item_name, sound, st, st_mut,
 };
+use crate::entity_data::DataWriter;
 use crate::item::{EquipmentSlot, ItemStack};
 use crate::mob::animal::Interaction;
 use crate::mob::equipment;
@@ -20,7 +23,6 @@ use crate::mob::goals::flag;
 use crate::mob::kinds::Kind;
 use crate::mob::{MobData, Tick, nav, randompos};
 use crate::output::Effect;
-use crate::player::encode::DataWriter;
 use crate::state::Level;
 
 const TAMED: u8 = 2;
@@ -127,7 +129,7 @@ fn stand_if_possible(m: &mut MobData) {
 /// where it can (`standIfPossible`) and plays its jump sound (`playJumpSound`).
 pub fn handle_start_jump(
     ents: &mut crate::state::Entities,
-    env: &mut crate::state::survival::player::Env<'_>,
+    env: &mut crate::state::context::Env<'_>,
     id: EntityId,
 ) {
     let Some(pos) = ents.store.get(id).map(|e| e.pos()) else {
@@ -543,7 +545,7 @@ pub fn on_die(h: &mut Hurt<'_, '_>) {
 }
 
 /// An item entity at `pos` with the default random motion (`spawnAtLocation`).
-pub fn drop_item(env: &mut crate::state::survival::player::Env<'_>, pos: Vec3, stack: ItemStack) {
+pub fn drop_item(env: &mut crate::state::context::Env<'_>, pos: Vec3, stack: ItemStack) {
     let (uuid, y_rot, velocity, item_random) = crate::seeds::new_item_entity(env.seeds);
     env.out.push(Effect::DropItem {
         dropper: None,
@@ -828,7 +830,7 @@ fn ride(ix: &mut Interact<'_, '_>) -> Interaction {
         });
     }
     // `AbstractHorse.addPassenger` turns the rider (in `start_riding`).
-    crate::riding::start_riding(ix.ents, ix.env, ix.player, ix.target, false);
+    Game::start_riding(ix.ents, ix.env, ix.player, ix.target, false);
     Interaction::Success
 }
 
@@ -905,7 +907,7 @@ pub fn interact(ix: &mut Interact<'_, '_>) -> Interaction {
 
 /// `openCustomInventoryScreen`: the mount inventory menu.
 pub fn open_inventory_screen(ix: &mut Interact<'_, '_>) {
-    if let Some(request) = crate::menu::mount::request(ix.ents, ix.target, ix.player) {
+    if let Some(request) = Game::mount_request(ix.ents, ix.target, ix.player) {
         ix.cx.menus.push(request);
     }
 }
@@ -1314,7 +1316,7 @@ pub fn tick(t: &mut Tick<'_, '_>, g: &mut Goal) {
                 let s = st_mut(t.mob());
                 s.temper = (s.temper + 5).clamp(0, max);
             }
-            crate::riding::eject_passengers(t.ents, t.env, t.id);
+            Game::eject_passengers(t.ents, t.env, t.id);
             // `makeMad`.
             let standing = has_flag(t.mob_ref(), STANDING);
             if !standing {
@@ -1387,11 +1389,11 @@ fn skeleton_trap(t: &mut Tick<'_, '_>) {
         let uuid = crate::seeds::new_uuid(&t.level.seeds);
         let id = crate::mob::spawn(t.ents, &network_ids, uuid, hp, constructor_rot(seed), sk);
         // `startRiding(horse)`: `AbstractHorse.addPassenger` turns it the horse's old way.
-        crate::riding::start_riding(t.ents, t.env, id, horse, false);
+        Game::start_riding(t.ents, t.env, id, horse, false);
         t.spawned(id, crate::hooks::codes::spawn_reason::TRIGGERED, 0);
     };
     // The visual-only bolt comes first (its random takes the next entity seed).
-    crate::lightning::spawn_in(&t.level.seeds, t.ents, &network_ids, pos, true);
+    Game::spawn_in(&t.level.seeds, t.ents, &network_ids, pos, true);
     let me = t.id;
     spawn_skeleton(t, me);
     for _ in 0..3 {

@@ -3,6 +3,8 @@
 //! `SweetBerryBushBlock`), the dragon egg (`DragonEggBlock`), light blocks (`LightBlock`) and
 //! copper golem statues (`CopperGolemStatueBlock`).
 
+use crate::actions::{BlockNbt, Game, Spawn};
+
 use soulshale_base::random::RandomSource;
 use soulshale_base::{BlockPos, Direction, Vec3};
 use soulshale_block::StateExt;
@@ -12,10 +14,13 @@ use soulshale_data::item::ids as items;
 use soulshale_world::entity::EntityId;
 
 use super::{BlockBehaviour, Interaction, ItemInteraction, UseContext, sound_id};
+use crate::game_events::events;
 use crate::item::{self, ItemStack};
-use crate::level::game_event::{GameEventContext, events};
-use crate::level::{Level, SOUND_BLOCKS, update};
+use crate::output::GameEventContext;
+use crate::output::SOUND_BLOCKS;
+use crate::state::level::Level;
 use crate::stats::{Stat, StatType};
+use crate::update;
 
 /// Fills the behaviours of this module's blocks.
 pub(super) fn fill(block: BlockId, b: &mut BlockBehaviour) {
@@ -62,7 +67,8 @@ pub(super) fn fill(block: BlockId, b: &mut BlockBehaviour) {
 /// `CopperGolemStatueBlockEntity.removeStatue`: a copper golem stands where the statue was,
 /// facing its way (`playSpawnSound`).
 fn revive_statue(level: &mut Level, state: BlockState, pos: BlockPos) {
-    use crate::mob::{Kind, MobData};
+    use crate::mob_kind::Kind;
+    use crate::state::mob::MobData;
     let y_rot = match state.get(FACING).unwrap_or(Direction::South) {
         Direction::West => 90.0,
         Direction::North => 180.0,
@@ -75,12 +81,9 @@ fn revive_statue(level: &mut Level, state: BlockState, pos: BlockPos) {
     );
     golem.y_body_rot = y_rot;
     // `setCustomName(components().get(CUSTOM_NAME))`.
-    golem.custom_name = level.block_entity(pos).and_then(|e| {
-        crate::level::block_entity::collect_component(
-            e,
-            soulshale_protocol::components::ids::CUSTOM_NAME,
-        )
-    });
+    golem.custom_name = level
+        .block_entity(pos)
+        .and_then(|e| Game::collect_component(e, soulshale_protocol::components::ids::CUSTOM_NAME));
     let at = Vec3::new(
         f64::from(pos.x) + 0.5,
         f64::from(pos.y),
@@ -102,7 +105,7 @@ fn revive_statue(level: &mut Level, state: BlockState, pos: BlockPos) {
         x_rot: 0.0,
         y_head_rot: y_rot,
     };
-    let id = crate::mob::spawn(
+    let id = Game::spawn_mob(
         &mut level.entities,
         &network_ids,
         crate::seeds::new_uuid(&level.seeds),

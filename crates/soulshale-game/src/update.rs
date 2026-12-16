@@ -26,3 +26,6 @@ pub const NONE: u32 = KNOWN_SHAPE | INVISIBLE;
 pub const ALL: u32 = NEIGHBORS | CLIENTS;
 /// Neighbours and clients, re-rendered at once (`UPDATE_ALL_IMMEDIATE`).
 pub const ALL_IMMEDIATE: u32 = ALL | IMMEDIATE;
+
+/// Vanilla's update depth of `setBlock` (`Block.UPDATE_LIMIT`).
+pub const UPDATE_LIMIT: i32 = 512;

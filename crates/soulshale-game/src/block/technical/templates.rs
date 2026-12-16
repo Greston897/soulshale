@@ -13,7 +13,7 @@ use soulshale_worldgen::template::structure::{
 };
 use soulshale_worldgen::template::transform::{Mirror, Rotation};
 
-use crate::level::place::PlaceArea;
+use crate::place_area::PlaceArea;
 use crate::state::Level;
 
 /// The `StructurePlaceSettings` structure and test instance blocks place with.

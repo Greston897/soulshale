@@ -1,5 +1,7 @@
 //! Travel and collision movement of living mobs.
 
+use crate::actions::{Game, MinecartActions, VehicleActions};
+
 use super::super::Tick;
 use super::super::physics;
 use super::{
@@ -392,7 +394,7 @@ fn vehicle_block_collision(t: &mut Tick<'_, '_>, delta: Vec3, movement: Vec3) {
         return;
     };
     let pos = t.pos();
-    crate::minecart::hooks::block_collision(&*hooks, t.level, t.ents, t.id, pos, delta, movement);
+    Game::block_collision(&*hooks, t.level, t.ents, t.id, pos, delta, movement);
 }
 
 /// The part of `Entity.move` after the mover's own adjustments: collide, move, the collision
@@ -451,7 +453,7 @@ pub(super) fn move_and_collide(t: &mut Tick<'_, '_>, delta: Vec3) {
     let moved_vertically = delta.y.abs() > 0.0;
     let mut vertical = t.mob_ref().vertical_collision;
     // `isLocalInstanceAuthoritative`: always, unless a player steers the mob.
-    if moved_vertically || !crate::vehicle::player_controlled(t.ents, t.id) {
+    if moved_vertically || !Game::player_controlled(t.ents, t.id) {
         vertical = delta.y != movement.y;
         let below = vertical && delta.y < 0.0;
         t.mob().vertical_collision = vertical;

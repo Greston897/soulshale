@@ -16,6 +16,8 @@ use super::{
     Cond, G, Goal as FamGoal, Interact, MeleeKind, SpawnContext, common, consume, dirty, event,
     fam, guard, in_tag, item_name, owned_by, sound, st, st_mut,
 };
+use crate::entity_data::DataWriter;
+use crate::entity_data::serializer;
 use crate::item::EquipmentSlot;
 use crate::mob::animal::Interaction;
 use crate::mob::common::{CommonGoal, TargetFilter};
@@ -24,7 +26,6 @@ use crate::mob::goals::{flag, reduced};
 use crate::mob::kinds::Kind;
 use crate::mob::variants;
 use crate::mob::{MobData, Tick};
-use crate::player::encode::{DataWriter, serializer};
 use crate::state::Level;
 
 /// `wolf_variant` registry ids (alphabetical): ashen, black, chestnut, pale, rusty, snowy,

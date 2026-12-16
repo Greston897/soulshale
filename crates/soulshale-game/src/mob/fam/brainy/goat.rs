@@ -15,6 +15,7 @@ use soulshale_protocol::packets::play::clientbound::SoundSource;
 use soulshale_world::entity::{EntityFlags, EntityId, Pose};
 
 use super::{SpawnContext, entity_event, spec, state, state_mut};
+use crate::entity_data::DataWriter;
 use crate::mob::animal::Interaction;
 use crate::mob::brain::behavior::{Shape, Spec};
 use crate::mob::brain::memory::MemoryStatus as S;
@@ -25,7 +26,6 @@ use crate::mob::brain::{
 use crate::mob::fam::Interact;
 use crate::mob::path::{MalusTable, PathType};
 use crate::mob::{Kind, MobData, Tick, nav};
-use crate::player::encode::DataWriter;
 
 /// `setPathfindingMalus`: powder snow is off limits.
 pub const MALUS: &MalusTable = &[

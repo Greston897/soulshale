@@ -8,7 +8,8 @@ use soulshale_nbt::{Compound, Tag};
 use soulshale_protocol::components::ids;
 use soulshale_protocol::item::ItemStack;
 
-use crate::level::{BlockEntity, Level};
+use crate::state::level::Level;
+use crate::state::level::block_entity::BlockEntity;
 pub(crate) use soulshale_gamedata::advancements::predicate::LockWorld;
 
 /// `LockCode.TAG_LOCK`.

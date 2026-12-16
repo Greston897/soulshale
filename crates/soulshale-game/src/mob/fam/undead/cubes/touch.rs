@@ -9,7 +9,7 @@ use super::*;
 pub fn player_touch(
     level: &Level,
     ents: &mut crate::state::Entities,
-    env: &mut crate::state::survival::player::Env<'_>,
+    env: &mut crate::state::context::Env<'_>,
     cx: &mut crate::mob::MobContext,
     player: EntityId,
     area: &soulshale_base::Aabb,

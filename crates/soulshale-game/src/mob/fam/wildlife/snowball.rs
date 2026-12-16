@@ -8,6 +8,8 @@
     reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
 )]
 
+use crate::actions::{ExperienceOrbActions, FireworkActions, FishingActions, Game, PortalActions};
+
 use soulshale_base::random::{LegacyRandom, RandomSource};
 use soulshale_base::{Aabb, Vec3};
 use soulshale_config::GameMode;
@@ -19,7 +21,7 @@ use crate::mob::WorldAction;
 use crate::mob::missile::MissileData;
 use crate::output::play_sound;
 use crate::state::Entities;
-use crate::state::survival::player::Env;
+use crate::state::context::Env;
 
 use crate::mob::kinds::Kind;
 use crate::mob::missile::{MissileKind, MissileTick};
@@ -172,7 +174,7 @@ pub(super) fn fly(t: &mut MissileTick<'_, '_>) -> Flight {
         e.set_rot(new_rot);
     }
     // `applyEffectsFromBlocks`: End gateways and bubble columns on the way.
-    crate::portal::enter_portals(t.level, t.ents, t.id, &mut t.cx.gateways);
+    Game::enter_portals(t.level, t.ents, t.id, &mut t.cx.gateways);
     bubble_columns(t.level, t.ents, t.env.random, t.cx, t.id, Some(pos), drag);
     crate::mob::missile::shoot_after_move(t);
     // `Projectile.checkLeftOwner`, after the move.
@@ -188,7 +190,7 @@ pub(super) fn fly(t: &mut MissileTick<'_, '_>) -> Flight {
     }
     // `baseTick`: `handlePortal`, then `checkBelowWorld`.
     let in_end = t.env.dimension == "minecraft:the_end";
-    if crate::portal::tick_portal(t.level, t.ents, t.id, in_end, &mut t.cx.travel) {
+    if Game::tick_portal(t.level, t.ents, t.id, in_end, &mut t.cx.travel) {
         return Flight::Away;
     }
     update_fluids(t, tracked);
@@ -287,8 +289,8 @@ pub(super) fn tick(t: &mut MissileTick<'_, '_>) {
         MissileKind::EnderPearl => return super::ender_pearl::tick(t),
         MissileKind::Egg | MissileKind::ExperienceBottle => return tick_egg_or_bottle(t),
         MissileKind::EyeOfEnder => return super::eye_of_ender::tick(t),
-        MissileKind::FireworkRocket => return crate::firework::tick(t),
-        MissileKind::FishingBobber => return crate::fishing::tick(t),
+        MissileKind::FireworkRocket => return Game::firework_tick(t),
+        MissileKind::FishingBobber => return Game::fishing_tick(t),
         _ => return,
     }
     let owner = d.owner;
@@ -637,7 +639,7 @@ fn egg_or_bottle_hit(
         );
         let (level, random) = (t.level, &mut *t.env.random);
         t.ents.with_orb_cause(cause, |ents| {
-            crate::experience_orb::award_in(
+            Game::award_in(
                 &t.level.seeds,
                 ents,
                 Some(level),
@@ -707,9 +709,7 @@ fn spawn_chick(t: &mut MissileTick<'_, '_>, at: Vec3, y_rot: f32, variant: i32) 
         let y = (h + 1.0e-6) / 2.0;
         Aabb::new(at.x - w, at.y - y, at.z - w, at.x + w, at.y + y, at.z + w)
     };
-    let free = |h: f64| {
-        crate::experience_orb::find_free_position(t.level, &allowed(h), at, [width, h, width])
-    };
+    let free = |h: f64| Game::find_free_position(t.level, &allowed(h), at, [width, h, width]);
     let pos = if let Some(p) = free(height) {
         Vec3::new(p.x, p.y - height / 2.0, p.z)
     } else if let Some(p) = free(0.0) {
@@ -760,7 +760,7 @@ fn egg_throw_event(
         player: None,
         attributes: None,
     };
-    let Some(e) = crate::player::player_event(&*hooks, world, kind, player, |e| {
+    let Some(e) = crate::gameplay_events::player_event(&*hooks, world, kind, player, |e| {
         e.other = egg;
         e.flags = u32::from(hatching);
         e.value = i64::from(if hatching { count } else { 0 });

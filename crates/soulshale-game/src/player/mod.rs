@@ -18,7 +18,7 @@ pub(crate) mod chunks;
 pub(crate) mod connection;
 pub(crate) use crate::cooldowns;
 pub(crate) mod data_sync;
-pub(crate) mod edge;
+pub(crate) use crate::edge;
 pub(crate) mod encode;
 pub(crate) mod floating;
 pub(crate) mod item_use;
@@ -69,10 +69,12 @@ pub use connection::{
 pub use movement::{Body, Kick, MoveContext, MoveRequest, Movement};
 pub use sink::PacketSink;
 
+pub use crate::player_size::{dimensions, eye_height, player_eye_height, scaled_dimensions};
 use soulshale_base::ChunkPos;
 use soulshale_config::GameMode;
 pub use soulshale_protocol::packets::common::ChatVisibility;
-use soulshale_world::entity::{Dimensions, Pose};
+#[cfg(test)]
+use soulshale_world::entity::Pose;
 
 pub use crate::state::player::{ChunkView, ClientInformation, MainHand, PlayerData};
 pub use crate::state::profile::{GameProfile, ProfileProperty};
@@ -347,69 +349,6 @@ pub fn send_inventory(
 /// The hooks without the `Send` bound.
 fn plain_hooks(h: &(dyn crate::hooks::GameHooks + Send)) -> &dyn crate::hooks::GameHooks {
     h
-}
-
-/// `Player.getDefaultDimensions(pose)`.
-pub fn dimensions(pose: Pose) -> Dimensions {
-    let (width, height) = match pose {
-        Pose::Crouching => (0.6, 1.5),
-        Pose::Swimming | Pose::FallFlying | Pose::SpinAttack => (0.6, 0.6),
-        Pose::Sleeping | Pose::Dying => (0.2, 0.2),
-        _ => (0.6, 1.8),
-    };
-    Dimensions { width, height }
-}
-
-/// `LivingEntity.getDimensions`: the pose's size scaled by `minecraft:scale` (sleeping and
-/// dying are fixed).
-pub fn scaled_dimensions(pose: Pose, scale: f64) -> Dimensions {
-    let d = dimensions(pose);
-    if matches!(pose, Pose::Sleeping | Pose::Dying) {
-        return d;
-    }
-    #[allow(
-        clippy::cast_possible_truncation,
-        clippy::as_conversions,
-        reason = "Java's primitive cast"
-    )]
-    let s = scale as f32;
-    Dimensions {
-        width: d.width * s,
-        height: d.height * s,
-    }
-}
-
-/// `Player.getEyeHeight(pose)`: the `EntityDimensions.eyeHeight` of the pose (`Avatar.POSES`)
-/// scaled by `minecraft:scale` (`scale`); sleeping and dying have fixed dimensions.
-pub fn eye_height(pose: Pose, scale: f64) -> f64 {
-    let eye: f32 = match pose {
-        Pose::Sleeping => return f64::from(0.2f32),
-        Pose::Dying => return f64::from(1.62f32),
-        Pose::Crouching => 1.27,
-        Pose::Swimming | Pose::FallFlying | Pose::SpinAttack => 0.4,
-        _ => 1.62,
-    };
-    #[allow(
-        clippy::cast_possible_truncation,
-        clippy::as_conversions,
-        reason = "Java's (float) getScale()"
-    )]
-    let s = scale as f32;
-    f64::from(eye * s)
-}
-
-/// [`eye_height`] of the player `id` in its current pose and scale (0 without the entity).
-pub fn player_eye_height(
-    ents: &crate::state::Entities,
-    id: soulshale_world::entity::EntityId,
-) -> f64 {
-    let Some(e) = ents.store.get(id) else {
-        return 0.0;
-    };
-    let scale = ents.player(id).map_or(1.0, |p| {
-        crate::effect::attribute_map::scale_of(&p.survival.effects.modifiers)
-    });
-    eye_height(e.pose(), scale)
 }
 
 pub use crate::gameplay_events::player_event;

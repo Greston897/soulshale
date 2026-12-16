@@ -1,5 +1,7 @@
 //! Sulfur cube priming and explosion, sounds, knockback and contact damage.
 
+use crate::actions::{Game, SpearActions};
+
 use super::{cs, cs_mut, has_body_item};
 use crate::mob::{Kind, MobData, Tick};
 use crate::state::Level;
@@ -75,7 +77,7 @@ pub(super) fn sulfur_tick(t: &mut Tick<'_, '_>) {
 pub fn prime(
     level: &Level,
     ents: &mut crate::state::Entities,
-    env: &mut crate::state::survival::player::Env<'_>,
+    env: &mut crate::state::context::Env<'_>,
     id: EntityId,
     imminent: bool,
 ) -> bool {
@@ -114,7 +116,7 @@ pub fn prime(
 /// Plays a sound of the cube at full volume and pitch (`playSound(sound)`).
 fn cube_sound(
     ents: &crate::state::Entities,
-    env: &mut crate::state::survival::player::Env<'_>,
+    env: &mut crate::state::context::Env<'_>,
     id: EntityId,
     name: &str,
 ) {
@@ -162,7 +164,7 @@ fn archetype_sound(
 pub fn sulfur_hurt(
     level: &Level,
     ents: &mut crate::state::Entities,
-    env: &mut crate::state::survival::player::Env<'_>,
+    env: &mut crate::state::context::Env<'_>,
     target: EntityId,
     source: &crate::state::damage::DamageSource,
     amount: f32,
@@ -251,7 +253,7 @@ fn rotate((x, y): (f32, f32), angle: f64) -> (f32, f32) {
 #[allow(clippy::too_many_arguments, reason = "split borrows of world state")]
 pub fn knockback(
     ents: &mut crate::state::Entities,
-    env: &mut crate::state::survival::player::Env<'_>,
+    env: &mut crate::state::context::Env<'_>,
     target: EntityId,
     power: f64,
     xd: f64,
@@ -349,7 +351,7 @@ pub fn knockback(
 pub fn contact_damage(
     level: &Level,
     ents: &mut crate::state::Entities,
-    env: &mut crate::state::survival::player::Env<'_>,
+    env: &mut crate::state::context::Env<'_>,
     cx: &mut crate::mob::MobContext,
     cube: EntityId,
     other: EntityId,
@@ -390,7 +392,7 @@ pub fn contact_damage(
 pub(super) fn player_push(
     level: &Level,
     ents: &mut crate::state::Entities,
-    env: &mut crate::state::survival::player::Env<'_>,
+    env: &mut crate::state::context::Env<'_>,
     cx: &mut crate::mob::MobContext,
     cube: EntityId,
     player: EntityId,
@@ -429,8 +431,7 @@ pub(super) fn player_push(
     let knockback = (1.0 - resistance).max(0.0);
     let dir = Vec3::new(to.x, 0.0, to.z).normalize() * knockback;
     let scale = if passenger { 0.16_f32 } else { 0.3 };
-    let speed =
-        (crate::spear::known_speed(ents, player).length() * 2.0 * f64::from(scale)).clamp(0.0, 0.5);
+    let speed = (Game::known_speed(ents, player).length() * 2.0 * f64::from(scale)).clamp(0.0, 0.5);
     let y = if on_ground {
         knockback * f64::from(0.3_f32)
     } else {

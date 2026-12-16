@@ -20,6 +20,8 @@ pub(crate) mod turtle;
 #[cfg(test)]
 mod tests;
 
+use crate::actions::{FireworkActions, FishingActions, Game};
+
 use soulshale_base::random::{LegacyRandom, RandomSource};
 use soulshale_base::{BlockPos, Vec3};
 use soulshale_nbt::{Compound, Tag};
@@ -28,12 +30,12 @@ use soulshale_world::entity::{Dimensions, EntityId};
 
 use super::{FamilyHooks, Hurt, Interact, SpawnContext, SpawnReason};
 use crate::effect as effects;
+use crate::entity_data::DataWriter;
 use crate::mob::animal::Interaction;
 use crate::mob::kinds::{DefaultSound, Kind};
 use crate::mob::missile::{MissileData, MissileKind, MissileTick};
 use crate::mob::path::{MalusTable, PathType};
 use crate::mob::{Environment, MobData, Tick};
-use crate::player::encode::DataWriter;
 use crate::state::Level;
 use crate::state::damage::DamageSource;
 use soulshale_item::effect::EffectInstance;
@@ -882,7 +884,7 @@ impl FamilyHooks for Hooks {
     }
 
     fn encode_data(w: &mut DataWriter<'_>, m: &MobData) {
-        use crate::player::encode::serializer;
+        use crate::entity_data::serializer;
         let s = st(m);
         if Self::ageable(m.kind) {
             w.boolean(16, m.baby, false);
@@ -1002,24 +1004,24 @@ impl FamilyHooks for Hooks {
 
     fn missile_save(d: &MissileData, out: &mut Compound) {
         match d.kind {
-            MissileKind::FireworkRocket => crate::firework::save(d, out),
-            MissileKind::FishingBobber => crate::fishing::save(d, out),
+            MissileKind::FireworkRocket => Game::firework_save(d, out),
+            MissileKind::FishingBobber => Game::fishing_save(d, out),
             _ => {}
         }
     }
 
     fn missile_load(_seeds: &Seeds, _data: Option<&GameData>, d: &mut MissileData, tag: &Compound) {
         match d.kind {
-            MissileKind::FireworkRocket => crate::firework::load(d, tag),
-            MissileKind::FishingBobber => crate::fishing::load(d, tag),
+            MissileKind::FireworkRocket => Game::firework_load(d, tag),
+            MissileKind::FishingBobber => Game::fishing_load(d, tag),
             _ => {}
         }
     }
 
     fn missile_encode(w: &mut DataWriter<'_>, d: &MissileData) {
         match d.kind {
-            MissileKind::FireworkRocket => crate::firework::encode(w, d),
-            MissileKind::FishingBobber => crate::fishing::encode(w, d),
+            MissileKind::FireworkRocket => Game::firework_encode(w, d),
+            MissileKind::FishingBobber => Game::fishing_encode(w, d),
             // `ThrowableItemProjectile.DATA_ITEM_STACK`, `EyeOfEnder.DATA_ITEM_STACK`.
             _ => w.stack(8, &d.item),
         }

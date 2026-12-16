@@ -1,5 +1,5 @@
 use crate::rules::Difficulty;
-use crate::state::mob::Environment;
+use crate::state::environment::Environment;
 use soulshale_gamedata::spawn_data::{SpawnData, SpawnPotentials};
 
 /// What spawner blocks read of the world's rules and sky this tick (the world sets it before

@@ -2,6 +2,8 @@
 //! the selected hotbar slot; powered shelves chain up to three wide sideways and swap the whole
 //! hotbar with the chain.
 
+use crate::actions::{Game, PlayerActions};
+
 use soulshale_base::{BlockPos, Direction, Vec3};
 use soulshale_data::block::property::{FACING, POWERED, SIDE_CHAIN};
 use soulshale_data::block::values::SideChainPart;
@@ -10,9 +12,12 @@ use soulshale_data::block::{BlockId, BlockKind, BlockState};
 use super::place::tags::WOODEN_SHELVES;
 use super::place::util::DirExt;
 use super::{BlockBehaviour, Interaction, sound_id};
+use crate::game_events::events;
 use crate::item::ItemStack;
-use crate::level::game_event::{GameEventContext, events};
-use crate::level::{BlockEntity, Level, SOUND_BLOCKS};
+use crate::output::GameEventContext;
+use crate::output::SOUND_BLOCKS;
+use crate::state::level::Level;
+use crate::state::level::block_entity::BlockEntity;
 
 /// `getMaxChainLength`.
 const MAX_CHAIN: usize = 3;
@@ -325,8 +330,7 @@ pub fn use_item_on(
         } else {
             removed
         };
-        let event =
-            crate::player::using::use_vibrations(&new).then_some(events().item_interact_finish);
+        let event = Game::use_vibrations(&new).then_some(events().item_interact_finish);
         if let Some(s) = hotbar.get_mut(selected) {
             *s = new;
         }

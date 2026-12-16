@@ -1,10 +1,10 @@
 //! Enchantment effects of attacks: post-attack, hit-block and entity effects.
 
+use crate::actions::{EnchantActions, ExperienceOrbActions, Game};
+
 use super::super::MobContext;
 use super::super::combat::{self, entity_source};
 use super::{combat_data, facts, hurt_equipment, post_attack, static_sound};
-use crate::enchant::EnchantContext;
-use crate::enchant::{EntityEffect, Party};
 use crate::item::EquipmentSlot;
 use crate::output::Effect;
 use crate::state::Entities;
@@ -13,6 +13,9 @@ use crate::state::damage::DamageSource;
 use crate::survival::player::{self, Env};
 use soulshale_base::Vec3;
 use soulshale_base::random::RandomSource;
+use soulshale_gamedata::enchant::EnchantContext;
+use soulshale_gamedata::enchant::EntityEffect;
+use soulshale_gamedata::enchant::Party;
 use soulshale_protocol::SharedPacket;
 use soulshale_protocol::packets::play::clientbound::SetEntityMotion;
 use soulshale_protocol::types::LpVec3;
@@ -198,10 +201,7 @@ pub(crate) fn run_entity_effect_at(
             } else if let Some(p) = ents.player_mut(target) {
                 p.survival.random.next_float()
             } else {
-                crate::experience_orb::with_entity_random(
-                    env.seeds,
-                    soulshale_base::RandomSource::next_float,
-                )
+                Game::with_entity_random(env.seeds, soulshale_base::RandomSource::next_float)
             };
             let amount = roll * (max - min) + min;
             let Some(kind) = env.types.kind(damage_type) else {
@@ -247,9 +247,9 @@ pub(crate) fn run_entity_effect_at(
             volume,
             pitch,
         } => {
-            if let Some((sound, source, volume, pitch)) = crate::enchant::world::sound(
-                env.seeds, ents, sounds, volume, pitch, ench_level, target,
-            ) {
+            if let Some((sound, source, volume, pitch)) =
+                Game::enchant_sound(env.seeds, ents, sounds, volume, pitch, ench_level, target)
+            {
                 crate::output::play_sound(
                     env.out,
                     None,
@@ -263,16 +263,13 @@ pub(crate) fn run_entity_effect_at(
             }
         }
         EntityEffect::SpawnParticles(p) => {
-            if let Some(packet) =
-                crate::enchant::world::spawn_particles(env.seeds, ents, p, target, pos)
-            {
+            if let Some(packet) = Game::spawn_particles(env.seeds, ents, p, target, pos) {
                 cx.actions
                     .push(super::super::WorldAction::Particles(Box::new(packet)));
             }
         }
         EntityEffect::World(w) => {
-            let action =
-                crate::enchant::world::action(w, ench_level, target, pos, owner, env.types);
+            let action = Game::enchant_action(w, ench_level, target, pos, owner, env.types);
             cx.actions
                 .push(super::super::WorldAction::Enchant(Box::new(action)));
         }

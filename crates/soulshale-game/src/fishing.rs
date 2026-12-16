@@ -20,16 +20,16 @@ use soulshale_protocol::packets::play::clientbound::{EntityEvent, SoundSource};
 use soulshale_protocol::packets::play::serverbound::Hand;
 use soulshale_world::entity::{EntityFlags, EntityId, NetworkIds, Rotation};
 
+use crate::entity_data::DataWriter;
 use crate::item::{self, ItemStack};
 use crate::mob::MobContext;
 use crate::mob::missile::{self, MissileData, MissileKind, MissileTick};
 use crate::mob::physics::{self, Blocks};
 use crate::output::play_sound;
-use crate::player::encode::DataWriter;
-use crate::player::item_use::Used;
 use crate::state::Entities;
 use crate::state::Level;
-use crate::state::survival::player::Env;
+use crate::state::context::Env;
+use crate::state::using::Used;
 
 pub use crate::state::fishing::{Bobber, HookState};
 
@@ -1207,12 +1207,9 @@ pub fn encode(w: &mut DataWriter<'_>, d: &MissileData) {
         .bobber
         .as_deref()
         .map_or((0, false), |b| (b.hooked_network, b.biting));
-    w.raw(
-        8,
-        crate::player::encode::serializer::INT,
-        hooked == 0,
-        |o| soulshale_protocol::codec::write_varint(o, hooked),
-    );
+    w.raw(8, crate::entity_data::serializer::INT, hooked == 0, |o| {
+        soulshale_protocol::codec::write_varint(o, hooked);
+    });
     w.boolean(9, biting, false);
 }
 

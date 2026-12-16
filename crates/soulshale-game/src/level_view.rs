@@ -1,8 +1,8 @@
 //! The pure read view of a level.
 //!
-//! A [`Level`](super::Level) has two read paths:
+//! A [`Level`](crate::state::level::Level) has two read paths:
 //!
-//! - The tick view, [`Level::block`](super::Level::block) and the other `&Level` reads: the
+//! - The tick view, [`Level::block`](crate::state::level::Level::block) and the other `&Level` reads: the
 //!   world thread's `getBlockState`. It keeps the `unknown` ticket of a synchronously loaded
 //!   chunk alive, a side effect that does not depend on the order of the reads.
 //! - The read view, [`LevelView`]: reads without side effects, as Vanilla's collision
@@ -13,14 +13,19 @@
 //! Code that only reads blocks and models a Vanilla read without tickets takes a
 //! [`LevelView`] (or `&dyn` [`Blocks`]), never `&Level`.
 
+use crate::actions::{BlockActions, Game};
+use crate::physics::Stamp;
+use crate::state::{Level, level::fluid_shapes::FluidShapes};
+use soulshale_data::block::CollisionGrid;
+
 use soulshale_base::{BlockPos, ChunkPos};
 use soulshale_data::block::BlockState;
 use soulshale_data::fluid::FluidState;
 use soulshale_world::chunks::ChunkView;
 
-use super::border::WorldBorder;
-use crate::block;
-use crate::mob::physics::Blocks;
+use crate::block_types as block;
+use crate::physics::Blocks;
+use crate::state::level::border::WorldBorder;
 use crate::state::survival::blocks::BlockAccess;
 
 /// A pure, read-only view of a level's blocks and world border.
@@ -28,8 +33,8 @@ use crate::state::survival::blocks::BlockAccess;
 pub struct LevelView<'a> {
     chunks: ChunkView<'a>,
     border: &'a WorldBorder,
-    block_entities: &'a super::block_entity::BlockEntities,
-    fluid_shapes: &'a super::fluid_shapes::FluidShapes,
+    block_entities: &'a crate::state::level::block_entity::BlockEntities,
+    fluid_shapes: &'a crate::state::level::fluid_shapes::FluidShapes,
     min_y: i32,
     max_y: i32,
 }
@@ -40,11 +45,11 @@ const _: () = {
 };
 
 impl<'a> LevelView<'a> {
-    pub(super) fn new(
+    pub(crate) fn new(
         chunks: ChunkView<'a>,
         border: &'a WorldBorder,
-        block_entities: &'a super::block_entity::BlockEntities,
-        fluid_shapes: &'a super::fluid_shapes::FluidShapes,
+        block_entities: &'a crate::state::level::block_entity::BlockEntities,
+        fluid_shapes: &'a crate::state::level::fluid_shapes::FluidShapes,
         min_y: i32,
         max_y: i32,
     ) -> LevelView<'a> {
@@ -58,7 +63,7 @@ impl<'a> LevelView<'a> {
         }
     }
 
-    /// The block at `pos` like [`Level::block`](super::Level::block): void air below and above
+    /// The block at `pos` like [`Level::block`](crate::state::level::Level::block): void air below and above
     /// the world, air in chunks that are not live.
     #[inline]
     pub fn block(&self, pos: BlockPos) -> BlockState {
@@ -115,7 +120,7 @@ impl Blocks for LevelView<'_> {
     }
 
     #[inline]
-    fn fluid_shapes(&self) -> Option<&super::fluid_shapes::FluidShapes> {
+    fn fluid_shapes(&self) -> Option<&crate::state::level::fluid_shapes::FluidShapes> {
         Some(self.fluid_shapes)
     }
 
@@ -124,7 +129,7 @@ impl Blocks for LevelView<'_> {
         pos: BlockPos,
         out: &mut Vec<[f64; 6]>,
     ) -> Option<&'static soulshale_data::block::CollisionGrid> {
-        crate::block::piston::collision_boxes_at(self.block_entities, pos, || self.state(pos), out)
+        Game::collision_boxes_at(self.block_entities, pos, || self.state(pos), out)
     }
 
     #[inline]
@@ -170,11 +175,63 @@ impl BlockAccess for LevelView<'_> {
         pos: BlockPos,
         out: &mut Vec<[f64; 6]>,
     ) -> Option<&'static soulshale_data::block::CollisionGrid> {
-        crate::block::piston::collision_boxes_at(
+        Game::collision_boxes_at(
             self.block_entities,
             pos,
             || self.block_state(pos).unwrap_or(BlockState::AIR),
             out,
         )
+    }
+}
+
+impl Blocks for Level {
+    #[inline]
+    fn state(&self, pos: BlockPos) -> BlockState {
+        self.block(pos)
+    }
+
+    fn states_in(&self, min: BlockPos, max: BlockPos, out: &mut [BlockState]) {
+        let mut slots = out.iter_mut();
+        let mut y = min.y;
+        self.chunks.blocks_in(min, max, |state| {
+            if let Some(slot) = slots.next() {
+                *slot = match state {
+                    Some(state) => BlockState(state),
+                    None if self.in_height(y) => BlockState::AIR,
+                    None => crate::block_types::VOID_AIR,
+                };
+            }
+            y = if y == max.y { min.y } else { y + 1 };
+        });
+    }
+
+    #[inline]
+    fn border(&self) -> Option<&WorldBorder> {
+        Some(&self.border)
+    }
+
+    #[inline]
+    fn fluid_shapes(&self) -> Option<&FluidShapes> {
+        Some(self.fluid_shapes())
+    }
+
+    fn moving_piston_boxes(
+        &self,
+        pos: BlockPos,
+        out: &mut Vec<[f64; 6]>,
+    ) -> Option<&'static CollisionGrid> {
+        Game::collision_boxes_at(&self.block_entities, pos, || self.block(pos), out)
+    }
+
+    /// Moving pistons and shulker box lids change their boxes without a block change: none
+    /// while a piston moves; a moved lid gives a new stamp.
+    fn stamp(&self) -> Option<Stamp> {
+        (!self.block_entities.has_moving_pistons()).then(|| {
+            let epoch = self.chunks.change_epoch();
+            Stamp::new(
+                epoch.wrapping_add(self.block_entities.lid_epoch()),
+                Some(&self.border),
+            )
+        })
     }
 }

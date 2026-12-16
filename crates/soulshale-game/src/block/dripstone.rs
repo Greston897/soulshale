@@ -228,7 +228,7 @@ fn is_start(level: &Level, state: BlockState, pos: BlockPos) -> bool {
 fn icicle_would_melt(level: &Level, pos: BlockPos) -> bool {
     let evaporates = level.bool_attribute_at(
         soulshale_gamedata::environment::attr::WATER_EVAPORATES,
-        crate::level::attributes::center(pos),
+        crate::game_events::center(pos),
         level.settings.water_evaporates,
     );
     let melts = |p: BlockPos| {
@@ -271,7 +271,7 @@ fn maybe_transfer_fluid(level: &mut Level, state: BlockState, pos: BlockPos, val
         level.game_event_block(
             crate::game_events::events().block_change,
             source,
-            crate::level::game_event::GameEventContext::with_state(None, clay),
+            crate::output::GameEventContext::with_state(None, clay),
         );
         level.level_event(None, DRIP, tip, 0);
         return;
@@ -511,7 +511,7 @@ pub(super) fn cauldron_tick(level: &mut Level, state: BlockState, pos: BlockPos)
     level.game_event_block(
         block_change,
         pos,
-        crate::level::game_event::GameEventContext::with_state(None, new),
+        crate::output::GameEventContext::with_state(None, new),
     );
     level.level_event(None, event, pos, 0);
 }

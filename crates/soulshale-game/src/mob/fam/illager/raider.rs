@@ -2,6 +2,8 @@
 //! ground, retaliating) shared by the raiders, the family's generic goals (`RandomStrollGoal`,
 //! `LookAtPlayerGoal` for mobs) and the vindicator.
 
+use crate::actions::{Game, MenuActions, RaidActions};
+
 use soulshale_base::random::RandomSource;
 use soulshale_base::{Aabb, BlockPos, Vec3};
 use soulshale_chunk::HeightmapKind;
@@ -119,7 +121,7 @@ pub fn ominous_banner(game_data: Option<&soulshale_gamedata::GameData>) -> ItemS
                 .iter()
                 .position(|n| n.strip_prefix("minecraft:").unwrap_or(n) == name);
             if let Some(id) = id.and_then(|i| u32::try_from(i).ok()) {
-                crate::menu::add_layer(&mut s, id, color);
+                Game::add_layer(&mut s, id, color);
             }
         }
     }
@@ -250,7 +252,7 @@ fn patrol_companions(t: &mut Tick<'_, '_>, out: &mut Vec<EntityId>) {
     for &id in &ids {
         if id != t.id
             && t.ents.mob(id).is_some_and(|m| {
-                is_raider(m.kind) && m.is_alive() && !crate::raid::has_active_raid(t.ents, m)
+                is_raider(m.kind) && m.is_alive() && !Game::has_active_raid(t.ents, m)
             })
         {
             out.push(id);
@@ -657,12 +659,12 @@ pub fn ai_step(t: &mut Tick<'_, '_>) {
             && let Some((id, raid)) = t
                 .ents
                 .raids
-                .nearby_raid(t.block_pos(), crate::raid::VALID_RAID_RADIUS_SQR)
-            && crate::raid::can_join_raid(t.mob_ref())
+                .nearby_raid(t.block_pos(), crate::state::raid::VALID_RAID_RADIUS_SQR)
+            && Game::can_join_raid(t.mob_ref())
         {
             let wave = raid.groups_spawned;
             let me = t.id;
-            crate::raid::join_existing(t.ents, id, wave, me, t.env.out);
+            Game::join_existing(t.ents, id, wave, me, t.env.out);
         }
     } else {
         let fights = t.target().is_some_and(|target| {
@@ -690,7 +692,7 @@ pub fn pick_up_item(t: &mut Tick<'_, '_>, item: EntityId) -> bool {
     let Some(stack) = t.ents.item(item).map(|d| d.stack.clone()) else {
         return false;
     };
-    let active = crate::raid::has_active_raid(t.ents, t.mob_ref());
+    let active = Game::has_active_raid(t.ents, t.mob_ref());
     let wave = st(t.mob_ref()).wave;
     let raid_id = st(t.mob_ref()).raid;
     let has_leader = raid_id
@@ -752,10 +754,10 @@ pub fn pick_up_item(t: &mut Tick<'_, '_>, item: EntityId) -> bool {
 /// `ObtainRaidLeaderBannerGoal.cannotPickUpBanner`.
 fn cannot_pick_up_banner(t: &Tick<'_, '_>) -> bool {
     let m = t.mob_ref();
-    let Some(raid) = crate::raid::current_raid(t.ents, m).filter(|r| r.is_active()) else {
+    let Some(raid) = Game::current_raid(t.ents, m).filter(|r| r.is_active()) else {
         return true;
     };
-    if raid.is_over() || !crate::raid::can_be_leader(m.kind) {
+    if raid.is_over() || !Game::can_be_leader(m.kind) {
         return true;
     }
     if is_ominous_banner(t.level.game_data(), m.equipment.get(EquipmentSlot::Head)) {
@@ -890,14 +892,14 @@ pub fn pathfind_tick(t: &mut Tick<'_, '_>, recruitment_tick: &mut i32) {
             .filter(|&id| {
                 t.ents.mob(id).is_some_and(|m| {
                     super::is_raider(m.kind)
-                        && !crate::raid::has_active_raid(t.ents, m)
-                        && crate::raid::can_join_raid(m)
+                        && !Game::has_active_raid(t.ents, m)
+                        && Game::can_join_raid(m)
                 })
             })
             .collect();
         t.cx.ids = ids;
         for id in recruits {
-            crate::raid::join_existing(t.ents, raid_id, wave, id, t.env.out);
+            Game::join_existing(t.ents, raid_id, wave, id, t.env.out);
         }
     }
     if t.nav_ref().is_done() {
@@ -1023,7 +1025,7 @@ pub fn celebration_can_use(t: &mut Tick<'_, '_>) -> bool {
     let m = t.mob_ref();
     m.is_alive()
         && t.target().is_none()
-        && crate::raid::current_raid(t.ents, m).is_some_and(crate::raid::Raid::is_loss)
+        && Game::current_raid(t.ents, m).is_some_and(crate::state::raid::Raid::is_loss)
 }
 
 /// `Raider.getCelebrateSound`.

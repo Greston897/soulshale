@@ -1,12 +1,14 @@
 //! Names of mobs and damage sources for death messages and events: custom names, type name
 //! keys and the attacker of a damage source.
 
+use crate::actions::{DecorationActions, Game};
+
 use soulshale_protocol::text::{Component, HoverEvent};
 use soulshale_world::entity::EntityId;
 
 use crate::state::Entities;
+use crate::state::context::Env;
 use crate::state::damage::DamageSource;
-use crate::state::survival::player::Env;
 use crate::survival::combat::{AttackerName, SourceNames};
 
 /// `getDisplayName` of a mob without team: its custom name, else its type's name.
@@ -34,7 +36,7 @@ pub fn own_type_name_key(ents: &Entities, id: EntityId) -> Option<String> {
 pub fn custom_name_of(ents: &Entities, id: EntityId) -> Option<Component> {
     ents.mob(id)
         .and_then(|m| m.custom_name.as_deref())
-        .or_else(|| crate::decoration::custom_name(ents, id))
+        .or_else(|| Game::custom_name(ents, id))
         .or_else(|| ents.boat(id).and_then(|b| b.custom_name.as_deref()))
         .or_else(|| ents.minecart(id).and_then(|m| m.custom_name.as_deref()))
         .and_then(nbt_name)
@@ -64,7 +66,7 @@ pub fn attacker_name(ents: &Entities, env: &Env<'_>, id: EntityId) -> Option<Att
     let custom = ents
         .mob(id)
         .and_then(|m| m.custom_name.as_deref())
-        .or_else(|| crate::decoration::custom_name(ents, id))
+        .or_else(|| Game::custom_name(ents, id))
         .and_then(nbt_name);
     // `getName`: the custom name, else the type's name.
     let name = custom.unwrap_or_else(|| {

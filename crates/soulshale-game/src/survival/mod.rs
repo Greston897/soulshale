@@ -7,12 +7,12 @@
 //!
 //! [`PlayerData`]: crate::state::PlayerData
 
-pub(crate) mod blocks;
+pub(crate) use crate::contact_blocks as blocks;
 pub(crate) mod clock;
 pub(crate) mod combat;
 pub(crate) use crate::state::damage;
 pub(crate) mod food;
-pub(crate) mod inside;
+pub(crate) use crate::contact_inside as inside;
 pub(crate) mod player;
 pub(crate) mod respawn;
 pub(crate) use crate::rules;

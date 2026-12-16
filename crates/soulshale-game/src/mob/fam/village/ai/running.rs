@@ -1,5 +1,7 @@
 //! Start and tick of the villager behaviours: farming, trading, gifts and breeding.
 
+use crate::actions::{FireworkActions, Game};
+
 use super::super::villager::{self as v, profession, vs, vs_mut};
 use super::super::{state, state_mut};
 use super::{
@@ -456,7 +458,7 @@ fn celebrate_tick(t: &mut Tick<'_, '_>) {
         let p = t.pos();
         let at = soulshale_base::Vec3::new(p.x, t.eye_y(), p.z);
         let me = t.id;
-        crate::firework::spawn_rocket(
+        Game::spawn_rocket(
             &t.level.seeds,
             t.ents,
             t.level.network_ids(),

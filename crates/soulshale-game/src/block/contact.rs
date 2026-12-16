@@ -1,12 +1,15 @@
 //! Entity–block contact that changes the world: `stepOn` of the blocks entities stand on and
 //! `FarmlandBlock.fallOn` trampling.
 
+use crate::actions::{Game, PlayerActions};
+
 use soulshale_base::{Aabb, BlockPos, Vec3};
 use soulshale_block::StateExt;
 use soulshale_data::block::{BlockId, BlockState, ids};
 use soulshale_world::entity::EntityId;
 
-use crate::level::game_event::{GameEventContext, events};
+use crate::game_events::events;
+use crate::output::GameEventContext;
 use crate::state::Level;
 
 /// Whether `stepOn` of the block changes the world (the mob tick queues a
@@ -135,10 +138,10 @@ pub fn honey_slide_effects(level: &mut Level, entity: EntityId) {
 /// event (`HoneyBlock.fallOn`: both with event 54; `maybeDoSlideEffects`: either, the
 /// particles are event 53).
 ///
-/// [`Env`]: crate::state::survival::player::Env
+/// [`Env`]: crate::state::context::Env
 pub fn honey_effect(
     ents: &crate::state::Entities,
-    env: &mut crate::state::survival::player::Env<'_>,
+    env: &mut crate::state::context::Env<'_>,
     entity: EntityId,
     pos: Vec3,
     sound: bool,
@@ -178,10 +181,10 @@ pub fn honey_effect(
 /// honey block `block`: the slide, then `maybeDoSlideEffects` from the level random. Returns
 /// whether it slid (the caller resets its fall distance).
 ///
-/// [`Env`]: crate::state::survival::player::Env
+/// [`Env`]: crate::state::context::Env
 pub fn vehicle_honey_inside(
     ents: &mut crate::state::Entities,
-    env: &mut crate::state::survival::player::Env<'_>,
+    env: &mut crate::state::context::Env<'_>,
     entity: EntityId,
     block: BlockPos,
 ) -> bool {
@@ -414,7 +417,7 @@ pub fn push_entities_up_from(level: &mut Level, gap: Aabb) {
 
 /// `ServerPlayer.teleportRelative(0, dy, 0)`.
 fn teleport_up(level: &mut Level, id: soulshale_world::entity::EntityId, dy: f64) {
-    crate::player::movement::teleport_within_world(
+    Game::teleport_within_world(
         &mut level.entities,
         id,
         soulshale_base::Vec3::new(0.0, dy, 0.0),
@@ -439,7 +442,7 @@ pub fn push_up_deferred(level: &mut Level) {
 /// at the height `snow_y`.
 pub(crate) fn snowflakes(
     r: &mut soulshale_base::random::LegacyRandom,
-    actions: &mut Vec<crate::mob::WorldAction>,
+    actions: &mut Vec<crate::state::mob::world_action::WorldAction>,
     p: Vec3,
     snow_y: i32,
 ) {
@@ -448,7 +451,9 @@ pub(crate) fn snowflakes(
         let vx = (r.next_float() * 2.0 - 1.0) * 0.083_333_336;
         let vz = (r.next_float() * 2.0 - 1.0) * 0.083_333_336;
         let packet =
-            crate::level::particles::snowflake(Vec3::new(p.x, f64::from(snow_y + 1), p.z), vx, vz);
-        actions.push(crate::mob::WorldAction::Particles(Box::new(packet)));
+            crate::particles::snowflake(Vec3::new(p.x, f64::from(snow_y + 1), p.z), vx, vz);
+        actions.push(crate::state::mob::world_action::WorldAction::Particles(
+            Box::new(packet),
+        ));
     }
 }

@@ -26,7 +26,8 @@ use soulshale_data::block::{BlockId, BlockKind, BlockState, flags, ids};
 
 use super::{block_tags, growth};
 use crate::item::ItemStack;
-use crate::level::{Level, update};
+use crate::state::level::Level;
+use crate::update;
 
 /// `BoneMealItem.growCrop`: bone meal on the block at `pos`. Takes one bone meal and returns
 /// `true` if the block is a valid target (whether or not it grew).
@@ -184,7 +185,7 @@ fn full_collision(state: BlockState) -> bool {
 
 /// The biome is in `#minecraft:produces_corals_from_bonemeal` (the warm ocean without data packs).
 fn produces_corals(level: &Level, pos: BlockPos) -> bool {
-    if let Some(b) = crate::mob::spawn::biome_at(level, pos) {
+    if let Some(b) = crate::spawn_data::biome_at(level, pos) {
         return b.is("minecraft:produces_corals_from_bonemeal");
     }
     let biome = level.biome(pos);

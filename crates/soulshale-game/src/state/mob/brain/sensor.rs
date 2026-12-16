@@ -1,4 +1,4 @@
-use crate::state::mob::Tick;
+use crate::state::callback::Tick;
 use crate::state::mob::brain::memory::MemoryType;
 use soulshale_world::entity::EntityId;
 

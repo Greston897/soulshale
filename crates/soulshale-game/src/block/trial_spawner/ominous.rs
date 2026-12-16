@@ -4,8 +4,9 @@ use super::super::sound_id;
 use super::super::spawner::center;
 use super::{find_mob, spawner_mut};
 use crate::item::ItemStack;
-use crate::level::{Level, SOUND_BLOCKS as SOUND};
-use crate::mob::physics;
+use crate::output::SOUND_BLOCKS as SOUND;
+use crate::physics;
+use crate::state::level::Level;
 use soulshale_base::random::RandomSource;
 use soulshale_base::{BlockPos, Direction, Vec3};
 use soulshale_config::GameMode;
@@ -98,11 +99,13 @@ pub(super) fn spawn_ominous_item_spawner(level: &mut Level, pos: BlockPos) {
     );
     let id = level.entities.spawn_special(
         new,
-        crate::mob::boss::special::SpecialData::OminousItemSpawner(Box::new(OminousItemSpawner {
-            item,
-            spawn_item_after_ticks: after,
-            tick_count: 0,
-        })),
+        crate::state::mob::boss::special::SpecialData::OminousItemSpawner(Box::new(
+            OminousItemSpawner {
+                item,
+                spawn_item_after_ticks: after,
+                tick_count: 0,
+            },
+        )),
     );
     if !level.spawned(id, crate::hooks::codes::spawn_reason::DEFAULT, 0) {
         return;
@@ -196,7 +199,7 @@ fn position_to_spawn_item_spawner(level: &mut Level, pos: BlockPos) -> Option<Ve
 /// warning sound 36 ticks before, then the item drops or flies down, level event 3021, the
 /// `entity_place` game event of the new entity, and the spawner dies (`entity_die`).
 pub fn tick_item_spawner(level: &mut Level, id: EntityId) {
-    use crate::mob::boss::special::SpecialData;
+    use crate::state::mob::boss::special::SpecialData;
     let Some(SpecialData::OminousItemSpawner(s)) = level.entities.special_mut(id) else {
         return;
     };
@@ -260,7 +263,7 @@ pub fn tick_item_spawner(level: &mut Level, id: EntityId) {
         level.game_event(
             events.entity_place,
             pos,
-            crate::level::game_event::GameEventContext::of(spawned),
+            crate::output::GameEventContext::of(spawned),
         );
     }
     // `kill`: removed, then `entity_die`.
@@ -268,7 +271,7 @@ pub fn tick_item_spawner(level: &mut Level, id: EntityId) {
     level.game_event(
         events.entity_die,
         pos,
-        crate::level::game_event::GameEventContext::of(Some(id)),
+        crate::output::GameEventContext::of(Some(id)),
     );
     level.entities.despawn(id);
 }
@@ -278,7 +281,7 @@ pub fn item_spawner_entity_data(out: &mut Vec<u8>, s: &OminousItemSpawner, all: 
     use soulshale_protocol::codec::Encode;
     if all {
         // `EntityDataSerializers.ITEM_STACK`.
-        crate::mob::boss::data::item(out, 8, 7, |o| s.item.encode(o));
+        crate::entity_data::item(out, 8, 7, |o| s.item.encode(o));
     }
 }
 

@@ -20,7 +20,8 @@ use soulshale_data::block::{BlockId, BlockState, ids};
 
 use super::hook_events as he;
 use super::{block_tags, fluid};
-use crate::level::{Level, update};
+use crate::state::level::Level;
+use crate::update;
 
 /// `setBlock` flags of growth that does not update neighbours' shapes: `UPDATE_INVISIBLE |
 /// UPDATE_SKIP_BLOCK_ENTITY_SIDEEFFECTS` (260).
@@ -346,7 +347,7 @@ pub(super) fn sweet_berry_random_tick(level: &mut Level, state: BlockState, pos:
             level.game_event_block(
                 crate::game_events::events().block_change,
                 pos,
-                crate::level::game_event::GameEventContext::with_state(None, grown),
+                crate::output::GameEventContext::with_state(None, grown),
             );
         }
     }
@@ -409,7 +410,7 @@ fn turn_to_dirt(level: &mut Level, pos: BlockPos) {
     level.game_event_block(
         crate::game_events::events().block_change,
         pos,
-        crate::level::game_event::GameEventContext {
+        crate::output::GameEventContext {
             source: None,
             affected: Some(dirt),
             owner: None,

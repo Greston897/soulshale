@@ -15,7 +15,7 @@ use soulshale_world::entity::EntityId;
 use crate::item::{self, ItemStack};
 use crate::state::Entities;
 use crate::state::Level;
-use crate::state::survival::player::Env;
+use crate::state::context::Env;
 use crate::stats::{Stat, StatType};
 use crate::survival::{Effect, play_sound, sound_seed};
 pub use soulshale_gamedata::instrument::Instrument;

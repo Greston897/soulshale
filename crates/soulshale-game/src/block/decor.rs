@@ -1,20 +1,20 @@
 //! Skulls and banners (`SkullBlockEntity`, `BannerBlockEntity`): what the client draws, kept
 //! as component values (`profile`, `note_block_sound`, `banner_patterns`, `custom_name`).
 
+use crate::actions::{BlockNbt, Game};
+
 use soulshale_data::block::BlockId;
 use soulshale_data::block::property::POWERED;
 use soulshale_nbt::{Compound, Tag};
 use soulshale_protocol::components::ids;
 use soulshale_protocol::text::Component;
 
-use crate::level::block_entity::{encode_name, load_component, save_component};
-
 pub use crate::state::block::decor::{Banner, Skull};
 
 impl Skull {
     /// `loadAdditional`.
     pub fn load(&mut self, nbt: &Compound) {
-        self.profile = load_component(nbt, "profile", ids::PROFILE);
+        self.profile = Game::load_component(nbt, "profile", ids::PROFILE);
         self.note_block_sound = match nbt.get("note_block_sound") {
             Some(Tag::String(s)) if valid_identifier(s) => Some(s.clone()),
             _ => None,
@@ -25,7 +25,7 @@ impl Skull {
     /// `saveAdditional` (also the update tag, `saveCustomOnly`).
     pub fn save(&self, out: &mut Compound) {
         if let Some(profile) = &self.profile {
-            save_component(out, "profile", ids::PROFILE, profile);
+            Game::save_component(out, "profile", ids::PROFILE, profile);
         }
         if let Some(sound) = &self.note_block_sound {
             out.insert("note_block_sound", Tag::String(sound.clone()));
@@ -45,7 +45,7 @@ impl Skull {
             soulshale_protocol::codec::write_str(&mut out, sound);
             Some(out.into_boxed_slice())
         } else if id == ids::CUSTOM_NAME {
-            encode_name(self.custom_name.as_ref())
+            Game::encode_name(self.custom_name.as_ref())
         } else {
             None
         }
@@ -58,7 +58,7 @@ impl Skull {
             let mut r = soulshale_protocol::codec::Reader::new(v);
             r.string(32767).ok().map(str::to_owned)
         });
-        self.custom_name = crate::level::block_entity::decode_name(stack);
+        self.custom_name = Game::decode_name(stack);
     }
 }
 
@@ -66,14 +66,14 @@ impl Banner {
     /// `loadAdditional`.
     pub fn load(&mut self, nbt: &Compound) {
         self.custom_name = nbt.get("CustomName").map(Component::from_nbt);
-        self.patterns =
-            load_component(nbt, "patterns", ids::BANNER_PATTERNS).filter(|v| !is_empty_list(v));
+        self.patterns = Game::load_component(nbt, "patterns", ids::BANNER_PATTERNS)
+            .filter(|v| !is_empty_list(v));
     }
 
     /// `saveAdditional` (also the update tag, `saveWithoutMetadata`).
     pub fn save(&self, out: &mut Compound) {
         if let Some(patterns) = &self.patterns {
-            save_component(out, "patterns", ids::BANNER_PATTERNS, patterns);
+            Game::save_component(out, "patterns", ids::BANNER_PATTERNS, patterns);
         }
         if let Some(name) = &self.custom_name {
             out.insert("CustomName", name.to_nbt());
@@ -85,7 +85,7 @@ impl Banner {
         if id == ids::BANNER_PATTERNS {
             Some(self.patterns.clone().unwrap_or_else(|| Box::new([0])))
         } else if id == ids::CUSTOM_NAME {
-            encode_name(self.custom_name.as_ref())
+            Game::encode_name(self.custom_name.as_ref())
         } else {
             None
         }
@@ -97,7 +97,7 @@ impl Banner {
             .component(ids::BANNER_PATTERNS)
             .filter(|v| !is_empty_list(v))
             .map(Box::from);
-        self.custom_name = crate::level::block_entity::decode_name(stack);
+        self.custom_name = Game::decode_name(stack);
     }
 }
 
@@ -134,11 +134,7 @@ pub(super) fn skull_neighbor_changed(
 ) {
     let signal = level.has_neighbor_signal(pos);
     if state.flag(POWERED) != signal {
-        level.set_block(
-            pos,
-            state.set(POWERED, signal),
-            crate::level::update::CLIENTS,
-        );
+        level.set_block(pos, state.set(POWERED, signal), crate::update::CLIENTS);
     }
 }
 

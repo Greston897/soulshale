@@ -1,25 +1,3 @@
-use crate::item::ItemStack;
-use crate::state::mob::MobContext;
-use crate::state::survival::player::Env;
-use crate::state::{Entities, Level};
-use soulshale_protocol::packets::play::serverbound::Hand;
-use soulshale_world::entity::EntityId;
-
-/// A player using an item on a mob (`mobInteract`).
-pub struct Interact<'a, 'e> {
-    pub level: &'a Level,
-    pub ents: &'a mut Entities,
-    pub env: &'a mut Env<'e>,
-    pub cx: &'a mut MobContext,
-    pub player: EntityId,
-    pub target: EntityId,
-    pub hand: Hand,
-    pub sneaking: bool,
-    /// The held stack (a copy; change the player's inventory through the helpers in
-    /// `animal.rs`).
-    pub stack: &'a ItemStack,
-}
-
 /// The kind state of a family mob.
 #[derive(Clone, Debug, Default)]
 pub enum Ext {

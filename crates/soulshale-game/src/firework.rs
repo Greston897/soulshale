@@ -24,15 +24,15 @@ use soulshale_protocol::packets::play::clientbound::{EntityEvent, SoundSource};
 use soulshale_protocol::packets::play::serverbound::Hand;
 use soulshale_world::entity::{EntityFlags, EntityId, NetworkIds, Rotation};
 
+use crate::entity_data::DataWriter;
 use crate::item::ItemStack;
 use crate::mob::missile::{self, MissileData, MissileKind, MissileTick};
 use crate::mob::physics::{self, Blocks};
 use crate::output::play_sound;
-use crate::player::encode::DataWriter;
-use crate::player::item_use::Used;
 use crate::state::Entities;
+use crate::state::context::Env;
 use crate::state::damage::DamageSource;
-use crate::state::survival::player::Env;
+use crate::state::using::Used;
 
 const LIFETIME: usize = 0;
 const ATTACHED: usize = 1;
@@ -335,7 +335,7 @@ fn hand_angle(ents: &Entities, player: EntityId) -> Vec3 {
         !s.is_empty() && crate::item::item_id(s).name() == "minecraft:firework_rocket"
     };
     let only_off = is_rocket(&p.inventory.offhand) && !is_rocket(p.inventory.selected_item());
-    let right = (p.client.main_hand == crate::player::MainHand::Right) != only_off;
+    let right = (p.client.main_hand == crate::state::player::MainHand::Right) != only_off;
     let y = e.rot().y_rot + if right { 80.0 } else { -80.0 };
     view_vector(0.0, y) * 0.5
 }
@@ -708,7 +708,7 @@ pub fn encode(w: &mut DataWriter<'_>, d: &MissileData) {
     let attached = d.ints[ATTACHED];
     w.raw(
         9,
-        crate::player::encode::serializer::OPTIONAL_UNSIGNED_INT,
+        crate::entity_data::serializer::OPTIONAL_UNSIGNED_INT,
         attached == 0,
         |o| soulshale_protocol::codec::write_varint(o, attached),
     );

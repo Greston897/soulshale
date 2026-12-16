@@ -8,9 +8,11 @@ use soulshale_data::block::{BlockId, BlockKind, BlockState, ids};
 use soulshale_world::entity::EntityId;
 
 use super::{BlockBehaviour, Interaction, ItemInteraction, PlayerEffect, UseContext, sound_id};
+use crate::game_events::events;
 use crate::item::{self, ItemStack};
-use crate::level::game_event::{GameEventContext, events};
-use crate::level::{Level, SOUND_BLOCKS};
+use crate::output::GameEventContext;
+use crate::output::SOUND_BLOCKS;
+use crate::state::level::Level;
 use crate::stats::{Stat, StatType};
 
 /// Fills the cake and candle behaviours.
@@ -161,11 +163,7 @@ fn candle_use_item_on(
 
 /// `AbstractCandleBlock.extinguish` (the smoke particles are client side).
 pub fn extinguish(level: &mut Level, player: Option<EntityId>, state: BlockState, pos: BlockPos) {
-    level.set_block(
-        pos,
-        state.set(LIT, false),
-        crate::level::update::ALL_IMMEDIATE,
-    );
+    level.set_block(pos, state.set(LIT, false), crate::update::ALL_IMMEDIATE);
     level.play_block_sound(
         None,
         pos,

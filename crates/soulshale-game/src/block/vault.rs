@@ -21,8 +21,10 @@ use super::sound_id;
 use super::trial_spawner::{Detected, detect_players, spawn_item_up, uuid_list, uuid_list_tag};
 use crate::inventory::{stack_from_nbt, stack_to_nbt};
 use crate::item::ItemStack;
-use crate::level::block_entity::BlockEntity;
-use crate::level::{Level, SOUND_BLOCKS, update};
+use crate::output::SOUND_BLOCKS;
+use crate::state::level::Level;
+use crate::state::level::block_entity::BlockEntity;
+use crate::update;
 
 /// The reward table of a vault without its own (`TRIAL_CHAMBERS_REWARD`).
 const DEFAULT_LOOT_TABLE: &str = "minecraft:chests/trial_chambers/reward";

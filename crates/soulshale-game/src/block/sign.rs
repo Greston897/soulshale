@@ -10,6 +10,8 @@
     reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
 )]
 
+use crate::actions::{Game, PlayerUse};
+
 use soulshale_base::{BlockPos, Direction, Vec3};
 use soulshale_data::block::property::{FACING, ROTATION};
 use soulshale_data::block::{BlockId, BlockKind, BlockState};
@@ -18,7 +20,8 @@ use soulshale_protocol::text::Component;
 
 use super::{BlockBehaviour, Interaction, ItemInteraction, UseContext, sound_id};
 use crate::item::ItemStack;
-use crate::level::{BlockEntity, Level};
+use crate::state::level::Level;
+use crate::state::level::block_entity::BlockEntity;
 use soulshale_world::entity::EntityId;
 
 /// `SoundSource.BLOCKS`.
@@ -408,7 +411,7 @@ pub(crate) fn open_allowed(
 
 /// The dye colour of a stack's `dye` component (patched or the item's default).
 pub(crate) fn dye_color(stack: &ItemStack) -> Option<&'static str> {
-    let id = crate::menu::station::dye_color(stack)?;
+    let id = soulshale_item::components::dye_color(stack)?;
     DYE_COLORS.get(usize::try_from(id).ok()?).copied()
 }
 
@@ -496,7 +499,7 @@ fn use_item_on(
     execute_click_commands(level, pos, context.player, front);
     let events = crate::game_events::events();
     let player = context.player;
-    let context = crate::level::game_event::GameEventContext::with_state(Some(player), state);
+    let context = crate::output::GameEventContext::with_state(Some(player), state);
     level.game_event_block(events.block_change, pos, context);
     let used = crate::stats::Stat::of(crate::stats::StatType::Used, id.0);
     level.award_stat(player, used, 1);
@@ -625,18 +628,15 @@ pub fn tick(level: &mut Level, pos: BlockPos, _state: BlockState) {
             let p = e.pos();
             let eye = Vec3::new(
                 p.x,
-                p.y + crate::player::player_eye_height(&level.entities, id),
+                p.y + crate::player_size::player_eye_height(&level.entities, id),
                 p.z,
             );
             let dx = (x - eye.x).max(eye.x - (x + 1.0)).max(0.0);
             let dy = (y - eye.y).max(eye.y - (y + 1.0)).max(0.0);
             let dz = (z - eye.z).max(eye.z - (z + 1.0)).max(0.0);
-            let range = crate::player::play::interaction_ranges(
-                level.game_data(),
-                &player.inventory,
-                player.game_mode,
-            )
-            .0 + 4.0;
+            let range =
+                Game::interaction_ranges(level.game_data(), &player.inventory, player.game_mode).0
+                    + 4.0;
             dx * dx + dy * dy + dz * dz < range * range
         })
     });

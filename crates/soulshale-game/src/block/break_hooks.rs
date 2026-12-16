@@ -2,6 +2,8 @@
 //! spawners and the sculk family, silverfish from infested blocks), `IceBlock.playerDestroy`
 //! (water stays) and the `playerWillDestroy` of unstable TNT and piston heads.
 
+use crate::actions::{Game, Spawn};
+
 use soulshale_base::random::RandomSource;
 use soulshale_base::{BlockPos, Vec3};
 use soulshale_block::{PosExt, StateExt};
@@ -192,7 +194,7 @@ pub fn has_enchantment_tag(
 /// `InfestedBlock.spawnInfestation`: a silverfish at the bottom centre of the block, facing
 /// south, without `finalizeSpawn`.
 fn spawn_infestation(level: &mut Level, pos: BlockPos) {
-    let kind = crate::mob::Kind::Silverfish;
+    let kind = crate::mob_kind::Kind::Silverfish;
     let mob = crate::state::MobData::new(kind, crate::seeds::new_entity_seed(&level.seeds));
     let at = Vec3::new(
         f64::from(pos.x) + 0.5,
@@ -201,13 +203,13 @@ fn spawn_infestation(level: &mut Level, pos: BlockPos) {
     );
     // `snapTo(x, y, z, 0, 0)` keeps the constructor's head yaw.
     let look = (mob.constructor_y_rot, 0.0);
-    let id = crate::mob::spawn::add_mob_looking(
+    let id = Game::add_mob_looking(
         level,
         mob,
         at,
         (0.0, look),
         Vec::new(),
-        crate::mob::fam::SpawnReason::Triggered,
+        crate::spawn_data::SpawnReason::Triggered,
     );
     // `silverfish.spawnAnim()`: entity event 20 (poof particles).
     level.spawn_anim(id);

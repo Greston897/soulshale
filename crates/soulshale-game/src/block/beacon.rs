@@ -1,6 +1,8 @@
 //! Beacons (`BeaconBlockEntity`, `BeaconMenu`) and conduits (`ConduitBlockEntity`): their
 //! ticks, the effects they give and the beacon's power selection.
 
+use crate::actions::{EffectActions, Game};
+
 use soulshale_base::random::RandomSource;
 use soulshale_base::{Aabb, BlockPos};
 use soulshale_chunk::HeightmapKind;
@@ -8,8 +10,11 @@ use soulshale_data::block::{BlockState, ids};
 use soulshale_nbt::{Compound, Tag};
 use soulshale_world::entity::EntityId;
 
-use crate::effect::{EffectInstance, MobEffect};
-use crate::level::{BlockEntity, Level, SOUND_BLOCKS};
+use crate::output::SOUND_BLOCKS;
+use crate::state::level::Level;
+use crate::state::level::block_entity::BlockEntity;
+use crate::status::EffectInstance;
+use crate::status::MobEffect;
 
 /// `BeaconBlockEntity.BEACON_EFFECTS`: the powers by the pyramid level they need.
 const BEACON_EFFECTS: [&[MobEffect]; 4] = [
@@ -362,7 +367,7 @@ fn apply_effects(
             continue;
         };
         let e = EffectInstance::with_flags(primary, duration, amplifier, true, true, true);
-        crate::effect::living::add_to_player(level_data.as_deref(), &mut level.entities, p, e);
+        Game::add_to_player(level_data.as_deref(), &mut level.entities, p, e);
     }
     if levels >= 4
         && Some(primary) != secondary
@@ -375,7 +380,7 @@ fn apply_effects(
                 continue;
             };
             let e = EffectInstance::with_flags(secondary, duration, amplifier, true, true, true);
-            crate::effect::living::add_to_player(level_data.as_deref(), &mut level.entities, p, e);
+            Game::add_to_player(level_data.as_deref(), &mut level.entities, p, e);
         }
     }
 }
@@ -588,7 +593,7 @@ fn conduit_effects(level: &mut Level, pos: BlockPos, frame: u32) {
             || level.is_raining_at(BlockPos::containing(at.x, e.aabb().max_y, at.z));
         if wet {
             let e = EffectInstance::with_flags(MobEffect::CONDUIT_POWER, 260, 0, true, true, true);
-            crate::effect::living::add_to_player(level_data.as_deref(), &mut level.entities, p, e);
+            Game::add_to_player(level_data.as_deref(), &mut level.entities, p, e);
         }
     }
 }
@@ -644,8 +649,8 @@ fn conduit_attack(level: &mut Level, pos: BlockPos, c: &mut Conduit) {
         let mut candidates = Vec::new();
         level.entities.store.for_each_in(&area, false, |id| {
             let enemy = level.entities.store.get(id).is_some_and(|e| {
-                crate::mob::spawn::Category::of(e.kind())
-                    == Some(crate::mob::spawn::Category::Monster)
+                crate::spawn_data::Category::of(e.kind())
+                    == Some(crate::spawn_data::Category::Monster)
             });
             if enemy && level.entities.mob(id).is_some() {
                 candidates.push(id);

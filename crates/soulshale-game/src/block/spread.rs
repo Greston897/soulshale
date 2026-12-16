@@ -10,7 +10,8 @@ use soulshale_data::block::{BlockId, BlockKind, BlockState, flags, ids};
 
 use super::hook_events as he;
 use super::{block_tags, drops, fluid};
-use crate::level::{Level, update};
+use crate::state::level::Level;
+use crate::update;
 
 /// `LightEngine.getLightDampeningInto(from, to, direction, to.getLightDampening())`.
 fn light_dampening_into(from: BlockState, to: BlockState, direction: Direction) -> i32 {

@@ -9,6 +9,7 @@ use soulshale_world::entity::EntityId;
 
 use super::State;
 use crate::block::sculk_vibration::{self, Listenable, Vibration, VibrationData};
+use crate::entity_data::DataWriter;
 use crate::item::{EquipmentSlot, ItemStack};
 use crate::level::game_event::{EntityListener, GameEventContext, Listener, events};
 use crate::mob::animal::{self, Interaction};
@@ -17,11 +18,10 @@ use crate::mob::fam::{Hurt, Interact};
 use crate::mob::nav::{MoveKind, NavKind};
 use crate::mob::{Kind, MobData, Tick};
 use crate::output::Effect;
-use crate::player::encode::DataWriter;
 use crate::rules::Rule;
 use crate::state::Entities;
 use crate::state::Level;
-use crate::state::survival::player::Env;
+use crate::state::context::Env;
 
 /// `VibrationUser.VIBRATION_EVENT_LISTENER_RANGE`.
 const VIBRATION_RANGE: i32 = 16;

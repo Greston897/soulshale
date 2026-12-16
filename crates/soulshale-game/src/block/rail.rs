@@ -5,6 +5,8 @@
 //! Detector rails sense minecart entities of every kind and give the fill level of a container
 //! minecart to comparators.
 
+use crate::actions::{Game, MinecartActions};
+
 use soulshale_base::{Aabb, BlockPos, Direction};
 use soulshale_block::{self as shared, PosExt, StateExt};
 use soulshale_data::block::property::{POWERED, RAIL_SHAPE};
@@ -13,7 +15,7 @@ use soulshale_data::block::{BlockId, BlockState, ids};
 use soulshale_data::entity::ids as entity_ids;
 
 use super::{BlockBehaviour, drops, is_rail};
-use crate::level::signal::powered;
+use crate::signal::powered;
 use crate::state::Level;
 
 /// `RailShape`, in the value order of the `shape` property.
@@ -722,10 +724,10 @@ fn detector_analog_output(
     ents.store
         .for_each_in(&detector_search_box(pos), false, |id| {
             if let Some(m) = ents.minecart(id) {
-                if m.kind == crate::minecart::MinecartKind::CommandBlock {
+                if m.kind == crate::state::minecart::MinecartKind::CommandBlock {
                     command_block.get_or_insert(m.command.success_count);
                 } else if container.is_none() && m.kind.container_size() > 0 {
-                    container = Some(crate::minecart::container_signal(m));
+                    container = Some(Game::container_signal(m));
                 }
             }
         });

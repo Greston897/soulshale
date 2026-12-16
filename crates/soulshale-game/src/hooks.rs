@@ -136,16 +136,6 @@ impl<'a> LentLevel<'a> {
             ..Self::of(level)
         }
     }
-
-    /// The read-only view of it (what [`GameHooks::event`] gets).
-    pub fn hook_world(&self) -> HookWorld<'_> {
-        HookWorld {
-            level: Some(self.level),
-            entities: Some(&self.level.entities),
-            player: self.player,
-            attributes: self.attributes,
-        }
-    }
 }
 
 impl std::fmt::Debug for HookWorld<'_> {

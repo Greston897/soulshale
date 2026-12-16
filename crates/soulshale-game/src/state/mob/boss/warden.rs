@@ -1,6 +1,6 @@
 use crate::output::GameEventContext;
 use crate::state::block::sculk_vibration::VibrationData;
-use crate::state::level::game_event::Listener;
+use crate::state::game_event::Listener;
 use crate::state::mob::boss::warden::anger::AngerManagement;
 use soulshale_base::Vec3;
 use soulshale_world::entity::EntityId;

@@ -30,8 +30,7 @@ use crate::state::Level;
 use crate::state::portal::Process;
 pub use crate::state::portal::{PearlArrival, PortalKind, PortalState, TravelRequest};
 
-/// `Player.getDimensionChangingDelay`: the portal cooldown after a teleport, in ticks.
-pub const PLAYER_PORTAL_COOLDOWN: i32 = 10;
+pub use crate::state::portal::PLAYER_PORTAL_COOLDOWN;
 
 /// `Entity.getDimensionChangingDelay` of every other entity.
 pub const ENTITY_PORTAL_COOLDOWN: i32 = 300;

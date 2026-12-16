@@ -8,12 +8,14 @@ use soulshale_data::block::{BlockId, BlockState};
 use soulshale_nbt::{Compound, Tag};
 
 use super::{BlockBehaviour, Interaction, ItemInteraction, UseContext};
+use crate::game_events::events;
 use crate::hooks::HookWorld;
 use crate::inventory_events;
 use crate::item::ItemStack;
-use crate::level::game_event::{GameEventContext, events};
-use crate::level::{BlockEntity, Level};
+use crate::output::GameEventContext;
 use crate::recipe::CookingKind;
+use crate::state::level::Level;
+use crate::state::level::block_entity::BlockEntity;
 
 /// `BURN_COOL_SPEED`.
 const BURN_COOL_SPEED: i32 = 2;

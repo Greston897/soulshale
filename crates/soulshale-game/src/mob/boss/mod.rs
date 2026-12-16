@@ -18,8 +18,8 @@ use soulshale_world::entity::EntityId;
 use super::{Kind, MobContext, MobData, Tick};
 use crate::state::Entities;
 use crate::state::Level;
+use crate::state::context::Env;
 use crate::state::damage::DamageSource;
-use crate::state::survival::player::Env;
 
 pub use crate::state::mob::boss::Ext;
 
@@ -338,14 +338,7 @@ pub mod data {
     pub const PARTICLES: i32 = 17;
 
     /// Appends one data item.
-    pub fn item(out: &mut Vec<u8>, id: u8, serializer: i32, value: impl FnOnce(&mut Vec<u8>)) {
-        #[cfg(test)]
-        crate::player::encode::layout_tests::record(id, serializer);
-        crate::player::data_sync::mark_item(out);
-        out.push(id);
-        write_varint(out, serializer);
-        value(out);
-    }
+    pub use crate::entity_data::item;
 
     /// An int item, sent when `all` or not `default`.
     pub fn int(out: &mut Vec<u8>, id: u8, v: i32, default: i32, all: bool) {

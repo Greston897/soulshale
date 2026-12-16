@@ -22,7 +22,8 @@ use soulshale_worldgen::template::transform::{Mirror, Rotation};
 use super::Editor;
 use super::templates::PlaceSettings;
 use crate::block::BlockBehaviour;
-use crate::level::{BlockEntity, Level};
+use crate::state::level::Level;
+use crate::state::level::block_entity::BlockEntity;
 
 /// `MAX_OFFSET_PER_AXIS`.
 const MAX_OFFSET: i32 = 48;

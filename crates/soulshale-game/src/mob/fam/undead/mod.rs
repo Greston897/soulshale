@@ -19,15 +19,15 @@ use soulshale_protocol::packets::play::clientbound::SoundSource;
 use soulshale_world::entity::{Dimensions, EntityId, Rotation};
 
 use super::{FamilyHooks, Hurt, Interact, SpawnContext, SpawnReason};
+use crate::entity_data::DataWriter;
 use crate::mob::animal::Interaction;
 use crate::mob::goals::{self, TargetState};
 use crate::mob::missile::{MissileData, MissileTick};
 use crate::mob::path::{MalusTable, PathType};
 use crate::mob::{Environment, Kind, MobData, Tick};
-use crate::player::encode::DataWriter;
 use crate::state::Level;
+use crate::state::context::Env;
 use crate::state::damage::DamageSource;
-use crate::state::survival::player::Env;
 
 pub use skeletons::skeleton_arrow;
 

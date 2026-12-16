@@ -12,11 +12,12 @@ use soulshale_protocol::packets::play::clientbound::SoundSource;
 use soulshale_world::entity::EntityId;
 
 use super::State;
+use crate::entity_data::DataWriter;
+use crate::entity_data::serializer;
 use crate::item::{EquipmentSlot, ItemStack};
 use crate::mob::animal::{self, Interaction};
 use crate::mob::fam::{Hurt, Interact};
 use crate::mob::{MobData, Tick, WorldAction};
-use crate::player::encode::{DataWriter, serializer};
 
 /// `WEATHERING_TICK_FROM` and `WEATHERING_TICK_TO`.
 const WEATHERING_TICKS: (i32, i32) = (504_000, 552_000);
@@ -373,7 +374,7 @@ pub fn interact(ix: &mut Interact<'_, '_>) -> Interaction {
 /// `CopperGolem.shear`: the sound, then the antenna item drops 1.5 blocks up.
 pub(crate) fn shear(
     ents: &mut crate::state::Entities,
-    env: &mut crate::state::survival::player::Env<'_>,
+    env: &mut crate::state::context::Env<'_>,
     target: EntityId,
     source: SoundSource,
 ) {
@@ -416,7 +417,7 @@ pub(crate) fn ready_for_shearing(data: Option<&soulshale_gamedata::GameData>, m:
 }
 
 fn drop_above(
-    env: &mut crate::state::survival::player::Env<'_>,
+    env: &mut crate::state::context::Env<'_>,
     pos: soulshale_base::Vec3,
     stack: ItemStack,
 ) {

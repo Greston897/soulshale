@@ -52,7 +52,7 @@ pub(super) fn tick_freezing(
     player: &mut PlayerData,
     env: &mut Env<'_>,
 ) {
-    use crate::effect::attribute::Attribute;
+    use crate::status::attribute::Attribute;
     let freezes = player_can_freeze(env.data, player);
     let s = &mut player.survival;
     let effect = s.effects.has(soulshale_item::effect::MobEffect::FREEZING);
@@ -69,7 +69,7 @@ pub(super) fn tick_freezing(
             .modifiers
             .remove(Attribute::MOVEMENT_SPEED, POWDER_SNOW_SPEED);
     } else {
-        let max = crate::mob::living::TICKS_TO_FREEZE;
+        let max = crate::contact_blocks::TICKS_TO_FREEZE;
         #[allow(
             clippy::cast_precision_loss,
             reason = "tick counts up to 140 are exact in f32"
@@ -79,11 +79,12 @@ pub(super) fn tick_freezing(
             Attribute::MOVEMENT_SPEED,
             POWDER_SNOW_SPEED,
             f64::from(-0.05_f32 * percent),
-            crate::effect::Operation::AddValue,
+            crate::status::Operation::AddValue,
         );
     }
     let s = &mut player.survival;
-    if s.tick_count % 40 == 0 && s.ticks_frozen >= crate::mob::living::TICKS_TO_FREEZE && freezes {
+    if s.tick_count % 40 == 0 && s.ticks_frozen >= crate::contact_blocks::TICKS_TO_FREEZE && freezes
+    {
         let source = DamageSource::of(env.types.freeze);
         hurt(entity, player, env, source, if effect { 1.5 } else { 1.0 });
     }
@@ -101,7 +102,7 @@ pub(crate) fn freeze_for_ticks(
         s.ticks_frozen = s
             .ticks_frozen
             .saturating_add(ticks)
-            .min(crate::mob::living::TICKS_TO_FREEZE);
+            .min(crate::contact_blocks::TICKS_TO_FREEZE);
     }
 }
 

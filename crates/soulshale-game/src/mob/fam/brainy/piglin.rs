@@ -4,6 +4,8 @@
 //! hunts, retreats, celebrations, riding baby hoglins, crossbows and spears, and the
 //! zombification outside the Nether.
 
+use crate::actions::{CrossbowActions, Game, RidingActions, SpearActions};
+
 use soulshale_base::random::RandomSource;
 use soulshale_base::{BlockPos, Vec3};
 use soulshale_data::block::property::LIT;
@@ -22,6 +24,7 @@ pub use behaviors::*;
 pub use brains::*;
 
 use super::{SpawnContext, SpawnReason, convert_to, make_sound, nbt_int, spec, state, state_mut};
+use crate::entity_data::DataWriter;
 use crate::item::{EquipmentSlot, ItemStack};
 use crate::loot::RollLoot as _;
 use crate::mob::animal::Interaction;
@@ -34,7 +37,6 @@ use crate::mob::fam::Interact;
 use crate::mob::path::{MalusTable, PathType};
 use crate::mob::{Kind, MobData, Tick, randompos};
 use crate::output::Effect;
-use crate::player::encode::DataWriter;
 use crate::rules::{Difficulty, Rule};
 
 /// `AbstractPiglin`'s fire maluses.
@@ -520,7 +522,7 @@ pub fn update_activity(t: &mut Tick<'_, '_>) {
         if !brain_ref(t).has(M::RideTarget) && is_baby_riding_baby(t) {
             // `stopRiding`: off at the dismount location.
             let me = t.id;
-            crate::riding::stop_riding(t.ents, t.env, me);
+            Game::stop_riding(t.ents, t.env, me);
         }
         if !brain_ref(t).has(M::CelebrateLocation) {
             brain::brain(t).erase(M::Dancing);
@@ -658,7 +660,7 @@ fn set_anger_target(t: &mut Tick<'_, '_>, target: EntityId) {
 pub fn anger_nearby_piglins(
     level: &crate::state::Level,
     ents: &mut crate::state::Entities,
-    env: &mut crate::state::survival::player::Env<'_>,
+    env: &mut crate::state::context::Env<'_>,
     cx: &mut crate::mob::MobContext,
     player: EntityId,
     only_if_seen: bool,
@@ -1227,7 +1229,7 @@ pub fn interact(ix: &mut Interact<'_, '_>) -> Interaction {
 /// the target of the brain (`AbstractPiglin.getTarget`).
 pub fn shoot_crossbow(t: &mut Tick<'_, '_>, _target: EntityId, _power: f32) {
     let target = brain_ref(t).entity(M::AttackTarget);
-    crate::crossbow::mob_shoot(t, target, crate::crossbow::MOB_ARROW_POWER);
+    Game::mob_shoot(t, target, crate::state::crossbow::MOB_ARROW_POWER);
     // `onCrossbowAttackPerformed`.
     t.mob().no_action_time = 0;
 }
@@ -1235,7 +1237,7 @@ pub fn shoot_crossbow(t: &mut Tick<'_, '_>, _target: EntityId, _power: f32) {
 /// `CrossbowItem.onUseTick` after `used` ticks of the crossbow.
 fn crossbow_use_tick(t: &mut Tick<'_, '_>, used: i32) {
     let mut flags = state(t.mob_ref()).crossbow_sounds;
-    crate::crossbow::mob_use_tick(t, &mut flags, used);
+    Game::crossbow_mob_use_tick(t, &mut flags, used);
     if t.exists() {
         state_mut(t.mob()).crossbow_sounds = flags;
     }
@@ -1249,8 +1251,8 @@ pub fn before_tick(t: &mut Tick<'_, '_>) {
         // `onUseTick` sees the ticks used before this one.
         let used = m.using_item - 1;
         // `ItemStack.onUseTick`: a kinetic weapon damages, other items tick themselves.
-        if crate::spear::mob_holds_kinetic(t.mob_ref()) {
-            crate::spear::mob_use_tick(t, used);
+        if Game::mob_holds_kinetic(t.mob_ref()) {
+            Game::spear_mob_use_tick(t, used);
         } else {
             crossbow_use_tick(t, used);
         }
@@ -1258,7 +1260,7 @@ pub fn before_tick(t: &mut Tick<'_, '_>) {
 }
 
 fn holds_spear(t: &Tick<'_, '_>) -> bool {
-    crate::spear::mob_holds_kinetic(t.mob_ref())
+    Game::mob_holds_kinetic(t.mob_ref())
 }
 
 fn spear_target(t: &Tick<'_, '_>) -> Option<EntityId> {

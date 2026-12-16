@@ -669,7 +669,7 @@ pub fn player_shear(
 }
 
 /// [`player_shear`] of a mob interaction.
-pub fn shear_ok(ix: &crate::state::mob::fam::Interact<'_, '_>) -> bool {
+pub fn shear_ok(ix: &crate::state::context::Interact<'_, '_>) -> bool {
     player_shear(
         ix.ents,
         ix.player,

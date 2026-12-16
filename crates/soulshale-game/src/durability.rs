@@ -118,7 +118,7 @@ pub fn broken_on_level(
 /// trackers and itself.
 pub fn broken_in_env(
     ents: &crate::state::Entities,
-    env: &mut crate::state::survival::player::Env<'_>,
+    env: &mut crate::state::context::Env<'_>,
     owner: soulshale_world::entity::EntityId,
     slot: EquipmentSlot,
 ) {

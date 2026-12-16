@@ -22,6 +22,8 @@ use soulshale_protocol::packets::play::clientbound::SoundSource;
 use soulshale_world::entity::{Dimensions, EntityId};
 
 use super::{FamilyHooks, Hurt, Interact, SpawnContext, SpawnReason};
+use crate::entity_data::DataWriter;
+use crate::entity_data::serializer;
 use crate::item::{self, ItemStack};
 use crate::mob::animal::Interaction;
 use crate::mob::common::CommonGoal;
@@ -30,7 +32,6 @@ use crate::mob::kinds::{DefaultSound, Kind};
 use crate::mob::missile::{MissileData, MissileTick};
 use crate::mob::path::{MalusTable, PathType};
 use crate::mob::{Environment, MobData, Tick};
-use crate::player::encode::{DataWriter, serializer};
 use crate::state::Level;
 
 /// The family's hooks.
@@ -124,7 +125,7 @@ pub fn in_tag(
 /// The `DyeColor` id of a stack's `dye` component (`DataComponents.DYE`, patched or the
 /// item's default).
 pub fn dye_color(stack: &ItemStack) -> Option<u8> {
-    crate::menu::station::dye_color(stack).and_then(|i| u8::try_from(i).ok())
+    soulshale_item::components::dye_color(stack).and_then(|i| u8::try_from(i).ok())
 }
 
 /// `DyeColor.getMixedColor`: the dye the two colours craft into, else one of them.
@@ -819,7 +820,7 @@ impl FamilyHooks for Hooks {
 
     fn rider_jump(
         ents: &mut crate::state::Entities,
-        env: &mut crate::state::survival::player::Env<'_>,
+        env: &mut crate::state::context::Env<'_>,
         vehicle: EntityId,
         _strength: i32,
     ) {

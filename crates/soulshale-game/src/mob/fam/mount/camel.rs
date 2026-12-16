@@ -1,20 +1,23 @@
 //! Camels and camel husks (`Camel`, `CamelHusk`, `AbstractHorse`): sitting and standing up,
 //! dashing with a saddle, two riders, sand spawning; their brain is in [`super::ai`].
 
+use crate::actions::{Game, RidingActions};
+
 use soulshale_base::BlockPos;
 use soulshale_base::RandomSource;
 use soulshale_nbt::Compound;
 use soulshale_world::entity::{Dimensions, EntityId, Pose};
 
 use super::{SpawnContext, State, encode_ageable, load_ageable, long, save_ageable, spawn_time};
+use crate::entity_data::DataWriter;
+use crate::entity_data::serializer;
 use crate::item::EquipmentSlot;
 use crate::mob::animal::{self, Interaction};
 use crate::mob::fam::Interact;
 use crate::mob::{Kind, MobData, Tick};
-use crate::player::encode::{DataWriter, serializer};
 use crate::state::Entities;
 use crate::state::Level;
-use crate::state::survival::player::Env;
+use crate::state::context::Env;
 
 /// `DASH_COOLDOWN_TICKS`.
 pub const DASH_COOLDOWN_TICKS: i32 = 55;
@@ -446,7 +449,7 @@ pub fn interact(ix: &mut Interact<'_, '_>) -> Interaction {
                 y_head_rot,
             });
         }
-        crate::riding::start_riding(ix.ents, ix.env, ix.player, ix.target, false);
+        Game::start_riding(ix.ents, ix.env, ix.player, ix.target, false);
         return Interaction::Consume;
     }
     if baby {

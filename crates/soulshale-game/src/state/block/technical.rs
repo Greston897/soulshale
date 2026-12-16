@@ -1,5 +1,6 @@
 pub(crate) mod command_block {
-    use crate::state::Level;
+    use crate::state::callback::{World, WorldTypes};
+
     use soulshale_base::Vec3;
     use soulshale_protocol::text::Component;
     use soulshale_world::entity::EntityId;
@@ -65,16 +66,16 @@ pub(crate) mod command_block {
 
     /// The server's command dispatcher, for command blocks and command block minecarts
     /// (`Commands.performPrefixedCommand`).
-    pub trait CommandRunner: Send + Sync {
+    pub trait CommandRunner<C: WorldTypes = World>: Send + Sync {
         /// Runs `run` on `level` (a new execution) and reports its results.
-        fn run(&self, level: &mut Level, run: &CommandRun<'_>) -> CommandOutcome;
+        fn run(&self, level: &mut C::Level, run: &CommandRun<'_>) -> CommandOutcome;
 
         /// `ComponentUtils.resolve` of `component` with a block's command source (a sign's
         /// `createCommandSourceStack(null, level, pos)`: "Sign" at `pos`, game master
         /// permissions, no entity); `None` when it fails.
         fn resolve(
             &self,
-            level: &mut Level,
+            level: &mut C::Level,
             component: &soulshale_protocol::text::Component,
             pos: Vec3,
         ) -> Option<soulshale_protocol::text::Component> {
@@ -88,7 +89,7 @@ pub(crate) mod command_block {
         /// function.
         fn run_function(
             &self,
-            level: &mut Level,
+            level: &mut C::Level,
             id: &str,
             entity: soulshale_world::entity::EntityId,
             pos: Vec3,

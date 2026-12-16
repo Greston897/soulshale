@@ -8,12 +8,13 @@ use super::{
     profession, rebuild_brain, refresh_brain, release_all_pois, reputation_event, set_profession,
     stop_sleeping, type_id, vs, vs_mut, wants_to_pick_up, work_while_trapped,
 };
+use crate::entity_data::DataWriter;
+use crate::entity_data::serializer;
 use crate::item::ItemStack;
 use crate::mob::animal::Interaction;
 use crate::mob::brain;
 use crate::mob::path::MalusTable;
 use crate::mob::{Kind, MobData, Tick};
-use crate::player::encode::{DataWriter, serializer};
 use crate::state::damage::DamageSource;
 use soulshale_base::BlockPos;
 use soulshale_base::random::RandomSource;

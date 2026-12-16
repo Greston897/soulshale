@@ -61,8 +61,8 @@ pub(super) fn die_start(
         player
             .survival
             .world_actions
-            .push(crate::mob::WorldAction::Level(
-                crate::mob::boss::warden::LevelAction::SculkDeath {
+            .push(crate::state::mob::world_action::WorldAction::Level(
+                crate::state::mob::boss::warden::LevelAction::SculkDeath {
                     pos: entity.as_ref().pos(),
                     experience: reward,
                 },

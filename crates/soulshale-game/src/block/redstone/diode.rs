@@ -1,6 +1,8 @@
 //! Repeaters and comparators (`DiodeBlock`, `RepeaterBlock`, `ComparatorBlock`), and the
 //! analog outputs a comparator reads from a block's state alone.
 
+use crate::actions::{DecorationActions, Game};
+
 use soulshale_base::jcast;
 use soulshale_base::{BlockPos, Direction};
 use soulshale_block::StateExt;
@@ -13,9 +15,14 @@ use soulshale_data::block::{BlockId, BlockState, ids};
 use soulshale_world::ticks::TickPriority;
 
 use crate::block::{AnalogFn, Interaction, UseContext, drops};
-use crate::level::block_entity::BlockEntity;
-use crate::level::signal::{DIRECTIONS, is_diode, powered, wire_power};
-use crate::level::{Level, SOUND_BLOCKS, update};
+use crate::output::SOUND_BLOCKS;
+use crate::signal::DIRECTIONS;
+use crate::signal::is_diode;
+use crate::signal::powered;
+use crate::signal::wire_power;
+use crate::state::level::Level;
+use crate::state::level::block_entity::BlockEntity;
+use crate::update;
 
 fn facing(state: BlockState) -> Direction {
     state.get(FACING).unwrap_or(Direction::North)
@@ -98,7 +105,7 @@ fn input_signal(level: &Level, pos: BlockPos, state: BlockState) -> i32 {
     } else if input < 15 && Level::is_redstone_conductor(target_state) {
         let behind = target.relative(direction);
         let behind_state = level.block(behind);
-        let frame = crate::decoration::hanging::comparator_frame(level, behind, direction);
+        let frame = Game::comparator_frame(level, behind, direction);
         let block = Level::has_analog_output(behind_state)
             .then(|| level.analog_output(behind_state, behind, direction.opposite()));
         if let Some(v) = frame.into_iter().chain(block).max() {

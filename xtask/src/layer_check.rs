@@ -3,9 +3,8 @@
 //!
 //! - **Crates:** every crate in `crates/` has a layer in [`CRATE_LAYERS`]; a normal dependency
 //!   may only point to a crate of the same layer or a lower one. A new crate names its layer here.
-//! - **Game modules:** dependencies stay within a layer or point downwards. Only the listed
-//!   live gameplay edges may be part of a cycle, including inside the existing component.
-//!   Removing a cyclic edge also removes its allowance.
+//! - **Game modules:** dependencies stay within a layer or point downwards. Neither the
+//!   top-level modules nor the domains within `state` may form a dependency cycle.
 //!
 //! The layers are described in `docs/architecture/README.md` (Layers).
 
@@ -85,6 +84,7 @@ const GAME_LAYERS: &[(&str, &[&str])] = &[
             "block_types",
             "blocking",
             "boss_bar",
+            "clipping",
             "cooldowns",
             "event",
             "game_events",
@@ -98,9 +98,11 @@ const GAME_LAYERS: &[(&str, &[&str])] = &[
             "rules",
             "scoreboard",
             "seeds",
+            "signal",
             "sink",
             "stats",
             "tags",
+            "update",
         ],
     ),
     ("world state", &["state"]),
@@ -112,20 +114,33 @@ const GAME_LAYERS: &[(&str, &[&str])] = &[
     (
         "mechanics",
         &[
+            "bed_rules",
             "book",
             "carried",
+            "contact_blocks",
+            "contact_inside",
             "durability",
+            "edge",
+            "entity_data",
             "equip",
             "gameplay_actions",
             "inventory",
             "locate",
             "map",
+            "nearby",
             "npc",
+            "particles",
+            "physics",
+            "place_area",
+            "player_size",
             "slots",
+            "spawn_data",
             "status",
             "totem",
         ],
     ),
+    ("contracts", &["actions"]),
+    ("world queries", &["entity_nbt", "level_view"]),
     (
         "simulation",
         &[
@@ -156,94 +171,10 @@ const GAME_LAYERS: &[(&str, &[&str])] = &[
             "vehicle",
         ],
     ),
-    ("integration", &["entities", "plugin_state", "presence"]),
-];
-
-/// Only these pairs may participate in a cycle. The table lists direct dependencies,
-/// not reachability: another edge inside the simulation is a new cycle too.
-const CYCLIC_EDGES: &[(&str, &str)] = &[
-    ("advancements", "lightning mob player raid spear"),
     (
-        "block",
-        "advancements decoration effect experience_orb firework item_entity level loot menu minecart mob player portal riding survival vehicle",
+        "integration",
+        &["entities", "integration", "plugin_state", "presence"],
     ),
-    ("crossbow", "firework mob"),
-    (
-        "decoration",
-        "advancements block crossbow level minecart mob player riding survival",
-    ),
-    (
-        "effect",
-        "advancements crossbow decoration enchant experience_orb level mob player spear survival",
-    ),
-    ("elytra", "advancements block firework mob player survival"),
-    (
-        "enchant",
-        "block effect elytra experience_orb level lightning mob spear survival",
-    ),
-    ("experience_orb", "block item_entity mob player survival"),
-    ("firework", "mob player survival"),
-    (
-        "fishing",
-        "advancements experience_orb level loot mob player",
-    ),
-    ("item_entity", "block level mob survival"),
-    (
-        "level",
-        "advancements block decoration effect experience_orb item_entity minecart mob raid survival vehicle",
-    ),
-    (
-        "lightning",
-        "advancements block decoration item_entity level minecart mob survival vehicle",
-    ),
-    ("loot", "mob"),
-    ("menu", "advancements block enchant level mob player"),
-    (
-        "minecart",
-        "block experience_orb level menu mob riding survival vehicle",
-    ),
-    (
-        "mob",
-        "advancements block crossbow decoration effect enchant experience_orb firework fishing item_entity level lightning loot menu minecart player portal raid riding spear survival trident vehicle",
-    ),
-    (
-        "player",
-        "advancements block crossbow decoration effect elytra enchant firework fishing item_entity level loot menu minecart mob riding spear survival trident vehicle",
-    ),
-    ("portal", "block level mob survival"),
-    ("raid", "effect level mob"),
-    (
-        "riding",
-        "advancements decoration effect experience_orb level minecart mob player vehicle",
-    ),
-    ("spear", "block decoration mob riding survival"),
-    (
-        "survival",
-        "advancements block effect elytra enchant level mob player portal raid riding trident",
-    ),
-    (
-        "trident",
-        "advancements crossbow experience_orb mob player survival",
-    ),
-    (
-        "vehicle",
-        "block decoration effect experience_orb minecart mob player riding survival",
-    ),
-];
-
-/// The state tree has its own graph. The store and callback signatures refer to one
-/// another (e.g. `Level` holds `GameHooks`, and `HookWorld` borrows `Level`). Keep independent
-/// records outside that component.
-const STATE_CYCLIC_EDGES: &[(&str, &str)] = &[
-    ("block", "level mob"),
-    ("entities", "hooks level minecart mob player survival"),
-    ("hooks", "entities level mob"),
-    ("level", "block entities hooks loot mob survival"),
-    ("loot", "entities level"),
-    ("minecart", "block"),
-    ("mob", "block entities hooks level survival"),
-    ("player", "survival"),
-    ("survival", "block entities hooks level mob player"),
 ];
 
 pub fn check(root: &Path) -> Result<()> {
@@ -251,7 +182,7 @@ pub fn check(root: &Path) -> Result<()> {
     let (graph, state) = module_graph(&root.join(GAME_SRC))?;
     problems.extend(module_problems(&graph));
     problems.extend(
-        cycle_problems(&state, STATE_CYCLIC_EDGES)
+        cycle_problems(&state)
             .into_iter()
             .map(|p| format!("state: {p}")),
     );
@@ -297,6 +228,8 @@ fn crate_problems(deps: &BTreeMap<String, BTreeSet<String>>) -> Vec<String> {
 type Graph = BTreeMap<String, BTreeMap<String, String>>;
 
 fn module_graph(src: &Path) -> Result<(Graph, Graph)> {
+    let exports = root_exports(&src.join("lib.rs"), "crate::")?;
+    let state_exports = root_exports(&src.join("state.rs"), "crate::state::")?;
     let mut game = Graph::new();
     let mut state = Graph::new();
     let mut files = Vec::new();
@@ -310,9 +243,12 @@ fn module_graph(src: &Path) -> Result<(Graph, Graph)> {
         let text = std::fs::read_to_string(&file).map_err(|e| format!("{place}: {e}"))?;
         let depth = path.components().count() - usize::from(path.ends_with("mod.rs"));
         let module = module_name(path);
-        record(&mut game, &module, &place, &text, "crate::", depth);
+        record(
+            &exports, &mut game, &module, &place, &text, "crate::", depth,
+        );
         if let Ok(child) = path.strip_prefix("state") {
             record(
+                &state_exports,
                 &mut state,
                 &module_name(child),
                 &place,
@@ -330,18 +266,90 @@ fn module_name(path: &Path) -> String {
     first.trim_end_matches(".rs").to_owned()
 }
 
-fn record(graph: &mut Graph, module: &str, place: &str, text: &str, prefix: &str, depth: usize) {
+type Exports = BTreeMap<String, String>;
+
+/// Imports at a graph root can give another name to a child or one of its items.
+/// A dependency on the alias is a dependency on that child, including through alias chains.
+fn root_exports(path: &Path, prefix: &str) -> Result<Exports> {
+    let source = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let file = syn::parse_file(&source).map_err(|e| e.to_string())?;
+    let mut exports = Exports::new();
+    for item in file.items {
+        match item {
+            syn::Item::Use(item) => import_names(&item.tree, prefix, None, &mut exports)?,
+            syn::Item::Mod(item) if item.content.is_some() => {
+                return Err(format!(
+                    "{}: put module `{}` in its own file for layer checks",
+                    path.display(),
+                    item.ident
+                ));
+            }
+            _ => {}
+        }
+    }
+    Ok(exports)
+}
+
+fn import_names(
+    tree: &syn::UseTree,
+    prefix: &str,
+    owner: Option<&str>,
+    names: &mut Exports,
+) -> Result<()> {
+    use syn::UseTree;
+    match tree {
+        UseTree::Group(group) => {
+            for child in &group.items {
+                import_names(child, prefix, owner, names)?;
+            }
+        }
+        UseTree::Path(path) => {
+            let name = path.ident.to_string();
+            let rest = prefix
+                .strip_prefix(&name)
+                .and_then(|p| p.strip_prefix("::"));
+            if owner.is_none() && (name == "self" || rest.is_some()) {
+                return import_names(&path.tree, rest.unwrap_or(""), None, names);
+            }
+            import_names(&path.tree, "", Some(owner.unwrap_or(&name)), names)?;
+        }
+        UseTree::Glob(_) => {
+            return Err(format!(
+                "use named imports at {prefix} so layer checks can follow them"
+            ));
+        }
+        UseTree::Name(name) => {
+            if let Some(target) = owner
+                && name.ident != "self"
+            {
+                names.insert(name.ident.to_string(), target.to_owned());
+            }
+        }
+        UseTree::Rename(rename) => {
+            let item = rename.ident.to_string();
+            let target = owner.unwrap_or(&item);
+            names.insert(rename.rename.to_string(), target.to_owned());
+        }
+    }
+    Ok(())
+}
+
+fn record(
+    exports: &Exports,
+    graph: &mut Graph,
+    module: &str,
+    place: &str,
+    text: &str,
+    prefix: &str,
+    depth: usize,
+) {
     let uses = graph.entry(module.to_owned()).or_default();
     for (mut used, line) in crate_refs(text, prefix, depth) {
-        if prefix == "crate::state::" {
-            // Short names exported by state.rs.
-            used = match used.as_str() {
-                "Entities" => "entities".into(),
-                "Level" => "level".into(),
-                "MobData" => "mob".into(),
-                "PlayerData" => "player".into(),
-                _ => used,
+        for _ in 0..exports.len() {
+            let Some(target) = exports.get(&used) else {
+                break;
             };
+            used.clone_from(target);
         }
         if used != module {
             uses.entry(used)
@@ -494,35 +502,22 @@ fn module_problems(graph: &Graph) -> Vec<String> {
             }
         }
     }
-    problems.extend(cycle_problems(graph, CYCLIC_EDGES));
+    problems.extend(cycle_problems(graph));
     problems
 }
 
-fn cycle_problems(graph: &Graph, allowed: &[(&str, &str)]) -> Vec<String> {
-    let mut remaining: BTreeSet<_> = allowed
-        .iter()
-        .flat_map(|&(from, targets)| {
-            targets
-                .split_whitespace()
-                .map(move |to| (from.to_owned(), to.to_owned()))
-        })
-        .collect();
+fn cycle_problems(graph: &Graph) -> Vec<String> {
     let mut problems = Vec::new();
     for component in components(graph).into_iter().filter(|c| c.len() > 1) {
         for from in &component {
             for (to, place) in &graph[from] {
-                if component.contains(to) && !remaining.remove(&(from.clone(), to.clone())) {
+                if component.contains(to) {
                     problems.push(format!(
                         "{place}: new cyclic game dependency `{from}` -> `{to}`"
                     ));
                 }
             }
         }
-    }
-    for (from, to) in remaining {
-        problems.push(format!(
-            "remove `{from}` -> `{to}` from CYCLIC_EDGES: no longer cyclic"
-        ));
     }
     problems
 }
@@ -598,6 +593,38 @@ mod tests {
     }
 
     #[test]
+    fn follows_grouped_reexports_into_a_cycle() {
+        let import: syn::ItemUse = syn::parse_quote!(
+            pub use crate::state::{
+                world::{Level as View, Data},
+                mob::Mob,
+            };
+        );
+        let mut exports = Exports::new();
+        assert!(import_names(&import.tree, "crate::state::", None, &mut exports).is_ok());
+        let mut g = Graph::new();
+        record(
+            &exports,
+            &mut g,
+            "mob",
+            "mob.rs",
+            "use super::View;",
+            "crate::state::",
+            1,
+        );
+        record(
+            &exports,
+            &mut g,
+            "world",
+            "world.rs",
+            "use crate::state::Mob;",
+            "crate::state::",
+            1,
+        );
+        assert_eq!(cycle_problems(&g).len(), 2);
+    }
+
+    #[test]
     fn finds_cycles() {
         let edge = |to: &[&str]| -> BTreeMap<String, String> {
             to.iter()
@@ -612,14 +639,12 @@ mod tests {
         let mut sizes: Vec<usize> = components(&graph).iter().map(BTreeSet::len).collect();
         sizes.sort_unstable();
         assert_eq!(sizes, [1, 2]);
-        let allowed = [("a", "b"), ("b", "a")];
-        assert_eq!(cycle_problems(&graph, &allowed), Vec::<String>::new());
-        assert_eq!(cycle_problems(&Graph::new(), &allowed).len(), 2);
+        assert_eq!(cycle_problems(&graph).len(), 2);
         let mut expanded = graph;
         expanded.insert("c".into(), edge(&["a"]));
-        assert_eq!(cycle_problems(&expanded, &allowed).len(), 2);
-        expanded.insert("a".into(), edge(&["b", "c"]));
-        assert_eq!(cycle_problems(&expanded, &allowed).len(), 3);
+        assert_eq!(cycle_problems(&expanded).len(), 4);
+        expanded.insert("a".into(), edge(&[]));
+        assert_eq!(cycle_problems(&expanded), Vec::<String>::new());
     }
 
     #[test]

@@ -7,6 +7,8 @@
     reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
 )]
 
+use crate::actions::{Game, ItemEntityActions};
+
 use std::cell::RefCell;
 
 use soulshale_base::math::floor;
@@ -233,8 +235,7 @@ thread_local! {
 /// Whether the box collides with a block (`!noCollision(box)`, in the empty collision
 /// context: scaffolding holds it like an entity above).
 fn collides(level: &Level, b: &Aabb) -> bool {
-    SCRATCH
-        .with_borrow_mut(|scratch| crate::item_entity::collides_in_context(b, None, level, scratch))
+    SCRATCH.with_borrow_mut(|scratch| Game::collides_in_context(b, None, level, scratch))
 }
 
 /// `!level.noCollision(box)`: a block or an entity that can be collided with
@@ -290,7 +291,7 @@ pub fn find_free_position(
 ) -> Option<Vec3> {
     let search = allowed.inflate(size[0], size[1], size[2]);
     let blocked: Vec<Aabb> = SCRATCH.with_borrow_mut(|scratch| {
-        crate::item_entity::collides(&search, level, scratch);
+        Game::collides(&search, level, scratch);
         scratch
             .iter()
             .map(|b| b.inflate(size[0] / 2.0, size[1] / 2.0, size[2] / 2.0))
@@ -434,7 +435,7 @@ pub fn tick_entity(level: &mut Level, id: EntityId) {
         snowflakes,
     } = walk_inside(level, id, pos, new_pos);
     if v.x != 0.0 || v.z != 0.0 {
-        crate::item_entity::snow_particles(level, new_pos, &snowflakes);
+        Game::snow_particles(level, new_pos, &snowflakes);
     }
     if stuck.is_some() {
         fall_distance = 0.0;
@@ -616,7 +617,7 @@ fn move_out_of_blocks(
         return false;
     }
     let mut r = LegacyRandom::from_state(random_state);
-    *v = crate::item_entity::move_towards_closest_space(
+    *v = Game::move_towards_closest_space(
         pos,
         (aabb.min_y + aabb.max_y) / 2.0,
         *v,
@@ -672,7 +673,7 @@ fn move_and_collide(
     }
     // `Entity.move`: the block speed factor (soul sand, honey) at the new position; orbs look
     // `0.999999F` below (`getBlockPosBelowThatAffectsMyMovement`).
-    let factor = f64::from(crate::item_entity::block_speed_factor(
+    let factor = f64::from(Game::block_speed_factor(
         &level.view(),
         new_pos,
         support.pos,
@@ -1059,7 +1060,7 @@ fn follow_nearby_player(
     let player = following.filter(|_| !cancelled)?;
     let entity = level.entities.store.get(player)?;
     let at = entity.pos();
-    let eye = crate::player::player_eye_height(&level.entities, player);
+    let eye = crate::player_size::player_eye_height(&level.entities, player);
     let delta = Vec3::new(at.x - pos.x, at.y + eye / 2.0 - pos.y, at.z - pos.z);
     let length_sqr = delta.length_sqr();
     let power = 1.0 - length_sqr.sqrt() / 8.0;
@@ -1340,7 +1341,7 @@ mod tests {
         let mut pick = ItemStack::new(items::DIAMOND_PICKAXE.0, 1);
         pick.set_component(
             soulshale_protocol::components::ids::ENCHANTMENTS,
-            crate::enchant::write(&[(0, 1)]),
+            soulshale_gamedata::enchant::write(&[(0, 1)]),
         );
         item::set_damage(&mut pick, 10);
         let mut inv = PlayerInventory::default();

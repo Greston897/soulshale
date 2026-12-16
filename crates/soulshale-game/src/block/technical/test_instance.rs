@@ -16,7 +16,9 @@ use soulshale_worldgen::template::transform::Rotation;
 use super::Editor;
 use super::templates::PlaceSettings;
 use crate::block::BlockBehaviour;
-use crate::level::{BlockEntity, Level, update};
+use crate::state::level::Level;
+use crate::state::level::block_entity::BlockEntity;
+use crate::update;
 
 /// `STRUCTURE_OFFSET`: the structure starts one block up and one block south of the block.
 const STRUCTURE_OFFSET: BlockPos = BlockPos::new(0, 1, 1);

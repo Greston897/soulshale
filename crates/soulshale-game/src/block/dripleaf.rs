@@ -10,7 +10,9 @@ use soulshale_world::entity::EntityId;
 
 use super::{BlockBehaviour, sound_id};
 use crate::game_events::events;
-use crate::level::{Level, SOUND_BLOCKS, update};
+use crate::output::SOUND_BLOCKS;
+use crate::state::level::Level;
+use crate::update;
 
 pub(super) fn fill(block: BlockId, b: &mut BlockBehaviour) {
     if block == ids::BIG_DRIPLEAF {

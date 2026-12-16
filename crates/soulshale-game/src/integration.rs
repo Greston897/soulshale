@@ -1,0 +1,23 @@
+//! Bind gameplay contracts to the concrete mechanics.
+mod block;
+mod crossbow;
+mod decoration;
+mod effect;
+mod elytra;
+mod enchant;
+mod experience_orb;
+mod firework;
+mod fishing;
+mod item_entity;
+mod level;
+mod lightning;
+mod menu;
+mod minecart;
+mod mob;
+mod player;
+mod portal;
+mod raid;
+mod riding;
+mod spear;
+mod trident;
+mod vehicle;

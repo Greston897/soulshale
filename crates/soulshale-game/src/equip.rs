@@ -241,10 +241,22 @@ pub fn mob_set_item_slot(
 /// `setItemSlot(slot, stack)` of the mob a tick runs: [`mob_on_equip`] into the tick's
 /// effects.
 pub fn tick_set_item_slot(
-    t: &mut crate::state::mob::Tick<'_, '_>,
+    t: &mut crate::state::callback::Tick<'_, '_>,
     slot: EquipmentSlot,
     stack: ItemStack,
 ) {
     let equipped = mob_set_slot(t.mob(), slot, stack);
     equipped.emit_to(t.ents, t.env.out, t.id);
 }
+
+/// The slots in `EquipmentSlot` order.
+pub const SLOTS: [EquipmentSlot; 8] = [
+    EquipmentSlot::MainHand,
+    EquipmentSlot::OffHand,
+    EquipmentSlot::Feet,
+    EquipmentSlot::Legs,
+    EquipmentSlot::Chest,
+    EquipmentSlot::Head,
+    EquipmentSlot::Body,
+    EquipmentSlot::Saddle,
+];

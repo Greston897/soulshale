@@ -19,8 +19,9 @@ use soulshale_data::item::ids as items;
 use soulshale_nbt::{Compound, Tag};
 
 use crate::item::{self, ItemStack};
-use crate::level::{BlockEntity, Level};
 use crate::recipe::{CookingKind, Recipes};
+use crate::state::level::Level;
+use crate::state::level::block_entity::BlockEntity;
 
 pub use crate::state::block::furnace::Furnace;
 

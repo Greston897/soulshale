@@ -8,6 +8,7 @@ use soulshale_world::entity::{Dimensions, EntityId};
 
 use super::{Goal, Melee, State, goal, level_event, state};
 use crate::effect as effects;
+use crate::entity_data::DataWriter;
 use crate::item::{EquipmentSlot, ItemStack};
 use crate::mob::animal::Interaction;
 use crate::mob::common::{self, CommonGoal};
@@ -15,7 +16,6 @@ use crate::mob::equipment::{self, PickupRules};
 use crate::mob::fam::{Hurt, Interact, SpawnContext, SpawnReason};
 use crate::mob::goals::{self, MeleeKind};
 use crate::mob::{Environment, Kind, MobData, Tick, kinds};
-use crate::player::encode::DataWriter;
 use crate::rules::Difficulty;
 use crate::state::Level;
 use soulshale_item::effect::EffectInstance;
@@ -440,7 +440,7 @@ pub(crate) fn ready_for_shearing(m: &MobData) -> bool {
 pub(crate) fn shear(
     level: &crate::state::Level,
     ents: &mut crate::state::Entities,
-    env: &mut crate::state::survival::player::Env<'_>,
+    env: &mut crate::state::context::Env<'_>,
     target: soulshale_world::entity::EntityId,
     source: soulshale_protocol::packets::play::clientbound::SoundSource,
     tool: &crate::item::ItemStack,

@@ -1,6 +1,7 @@
 //! What survival needs to know about blocks: tags, fluids, suffocation and the blocks an entity
 //! touches (Vanilla's `EntityFluidInteraction`, `Entity.isInWall`, `checkInsideBlocks`).
 
+pub(crate) use crate::contact_inside::fluid_height;
 use soulshale_base::{Aabb, BlockPos, Direction, Vec3};
 use soulshale_data::block::property::{AGE, EXTENDED, LIT, THICKNESS, VERTICAL_DIRECTION};
 use soulshale_data::block::values::DripstoneThickness;
@@ -222,21 +223,6 @@ impl BlockFacts {
     }
 }
 
-/// `FluidState.getHeight`: full when the same fluid is above, else its own height.
-pub(super) fn fluid_height(
-    blocks: &dyn BlockAccess,
-    facts: &BlockFacts,
-    pos: BlockPos,
-    fluid: FluidState,
-) -> f32 {
-    let above = blocks
-        .block_state(BlockPos::new(pos.x, pos.y.saturating_add(1), pos.z))
-        .map_or(FluidState::EMPTY, BlockState::fluid_state);
-    let same = (facts.is_water(fluid) && facts.is_water(above))
-        || (facts.is_lava(fluid) && facts.is_lava(above));
-    if same { 1.0 } else { fluid.info().own_height }
-}
-
 /// `FluidState.getHeightForCamera`: a source under a sturdy bottom face counts as full.
 fn fluid_height_for_camera(
     blocks: &dyn BlockAccess,
@@ -446,14 +432,14 @@ impl Inside {
     }
 }
 
-/// [`inside_blocks`] of `movements` finished at `pos` ([`super::inside::finish`]) into `out`,
-/// read-only and on any thread; [`super::inside::WalkAhead::get`] hands it to the tick.
+/// [`inside_blocks`] of `movements` finished at `pos` ([`crate::contact_inside::finish`]) into `out`,
+/// read-only and on any thread; [`crate::contact_inside::WalkAhead::get`] hands it to the tick.
 pub fn inside_blocks_ahead(
     blocks: &dyn BlockAccess,
     facts: &BlockFacts,
     dims: soulshale_world::entity::Dimensions,
     fast_fall: bool,
-    movements: &[super::inside::Movement],
+    movements: &[crate::contact_inside::Movement],
     pos: soulshale_base::Vec3,
     out: &mut InsideAhead,
 ) {
@@ -465,16 +451,16 @@ pub fn inside_blocks_ahead(
 }
 
 /// The blocks an entity of the size `dims` is inside on the movements of a tick
-/// ([`super::inside`]), each block once; `each` sees every block whose `entityInside` runs.
+/// ([`crate::contact_inside`]), each block once; `each` sees every block whose `entityInside` runs.
 pub fn inside_blocks(
     blocks: &dyn BlockAccess,
     facts: &BlockFacts,
     dims: soulshale_world::entity::Dimensions,
     fast_fall: bool,
-    movements: &[super::inside::Movement],
-    mut each: impl FnMut(&super::inside::Cell),
+    movements: &[crate::contact_inside::Movement],
+    mut each: impl FnMut(&crate::contact_inside::Cell),
 ) -> Inside {
-    let walker = super::inside::Walker {
+    let walker = crate::contact_inside::Walker {
         blocks,
         facts: Some(facts),
         dims,
@@ -526,9 +512,9 @@ pub fn inside_blocks_vetoed(
     facts: &BlockFacts,
     dims: soulshale_world::entity::Dimensions,
     fast_fall: bool,
-    movements: &[super::inside::Movement],
-    veto: &mut dyn FnMut(&super::inside::Cell) -> bool,
-    each: impl FnMut(&super::inside::Cell),
+    movements: &[crate::contact_inside::Movement],
+    veto: &mut dyn FnMut(&crate::contact_inside::Cell) -> bool,
+    each: impl FnMut(&crate::contact_inside::Cell),
 ) -> Inside {
     let mut cells = Vec::new();
     walk_cells(blocks, facts, dims, fast_fall, movements, &mut cells);
@@ -536,20 +522,20 @@ pub fn inside_blocks_vetoed(
 }
 
 /// The walk of a tick for an entity of the size `dims` and its fall (`fast_fall`): the one
-/// worked out `ahead` where it stands for this walk ([`super::inside::WalkAhead::get`]), else
+/// worked out `ahead` where it stands for this walk ([`crate::contact_inside::WalkAhead::get`]), else
 /// walked now; behind `veto` where it is set ([`inside_blocks_vetoed`]).
 pub fn inside_walk(
     blocks: &dyn BlockAccess,
     facts: &BlockFacts,
     (dims, fast_fall): (soulshale_world::entity::Dimensions, bool),
-    movements: &[super::inside::Movement],
-    ahead: Option<&(Inside, Vec<super::inside::Cell>)>,
-    mut veto: Option<impl FnMut(&super::inside::Cell) -> bool>,
-    mut each: impl FnMut(&super::inside::Cell),
+    movements: &[crate::contact_inside::Movement],
+    ahead: Option<&(Inside, Vec<crate::contact_inside::Cell>)>,
+    mut veto: Option<impl FnMut(&crate::contact_inside::Cell) -> bool>,
+    mut each: impl FnMut(&crate::contact_inside::Cell),
 ) -> Inside {
     let veto = veto
         .as_mut()
-        .map(|v| v as &mut dyn FnMut(&super::inside::Cell) -> bool);
+        .map(|v| v as &mut dyn FnMut(&crate::contact_inside::Cell) -> bool);
     match (ahead, veto) {
         (Some((inside, cells)), None) => {
             cells.iter().filter(|c| c.in_block).for_each(&mut each);
@@ -563,16 +549,16 @@ pub fn inside_walk(
     }
 }
 
-/// Every cell of the walk of `movements` ([`super::inside::Walker::walk`]) into `out`.
+/// Every cell of the walk of `movements` ([`crate::contact_inside::Walker::walk`]) into `out`.
 fn walk_cells(
     blocks: &dyn BlockAccess,
     facts: &BlockFacts,
     dims: soulshale_world::entity::Dimensions,
     fast_fall: bool,
-    movements: &[super::inside::Movement],
-    out: &mut Vec<super::inside::Cell>,
+    movements: &[crate::contact_inside::Movement],
+    out: &mut Vec<crate::contact_inside::Cell>,
 ) {
-    let walker = super::inside::Walker {
+    let walker = crate::contact_inside::Walker {
         blocks,
         facts: Some(facts),
         dims,
@@ -588,9 +574,9 @@ fn walk_cells(
 /// every block of [`acts_inside`] first ([`inside_blocks_vetoed`]).
 pub fn inside_of_cells(
     facts: &BlockFacts,
-    cells: &[super::inside::Cell],
-    veto: Option<&mut dyn FnMut(&super::inside::Cell) -> bool>,
-    mut each: impl FnMut(&super::inside::Cell),
+    cells: &[crate::contact_inside::Cell],
+    veto: Option<&mut dyn FnMut(&crate::contact_inside::Cell) -> bool>,
+    mut each: impl FnMut(&crate::contact_inside::Cell),
 ) -> Inside {
     let mut fold = Fold::default();
     match veto {
@@ -626,9 +612,9 @@ impl Fold {
     fn cell(
         &mut self,
         facts: &BlockFacts,
-        cell: &super::inside::Cell,
+        cell: &crate::contact_inside::Cell,
         block_acts: bool,
-        each: &mut impl FnMut(&super::inside::Cell),
+        each: &mut impl FnMut(&crate::contact_inside::Cell),
     ) {
         if self.last_step != Some(cell.step) {
             self.last_step = Some(cell.step);
@@ -654,7 +640,7 @@ impl Fold {
     }
 
     /// `entityInside` of the block of `cell`.
-    fn block(&mut self, facts: &BlockFacts, cell: &super::inside::Cell) {
+    fn block(&mut self, facts: &BlockFacts, cell: &crate::contact_inside::Cell) {
         let (out, step) = (&mut self.out, &mut self.step);
         let (state, pos) = (cell.state, cell.pos);
         let block = state.block();
@@ -685,7 +671,7 @@ impl Fold {
             }
             soulshale_data::block::BlockKind::WitherRoseBlock => out.wither_rose = true,
             soulshale_data::block::BlockKind::EyeblossomBlock => {
-                out.eyeblossom |= crate::mob::fam::wildlife::bee::attracts_bees(state);
+                out.eyeblossom |= crate::block_types::attracts_bees(state);
             }
             soulshale_data::block::BlockKind::PowderSnowBlock => {
                 out.powder_snow.get_or_insert(pos);
@@ -801,3 +787,6 @@ pub fn inside_portals(blocks: &dyn BlockAccess, swept: Aabb) -> InsidePortals {
     }
     out
 }
+
+/// `Entity.getTicksRequiredToFreeze`.
+pub const TICKS_TO_FREEZE: i32 = 140;

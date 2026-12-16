@@ -10,8 +10,9 @@ use soulshale_nbt::{Compound, Tag};
 
 use super::BlockBehaviour;
 use crate::item::{self, ItemStack};
-use crate::level::{BlockEntity, Level};
 use crate::recipe::CraftingInput;
+use crate::state::level::Level;
+use crate::state::level::block_entity::BlockEntity;
 
 pub use crate::state::block::crafter::Crafter;
 
@@ -194,8 +195,8 @@ fn use_without_item(
         });
         level.request_menu(crate::state::menu::container::MenuRequest {
             player: Some(ctx.player),
-            menu: crate::menu::container::MenuKind::Crafter,
-            storage: crate::menu::container::Storage::Block(pos),
+            menu: crate::state::menu::container::kind::MenuKind::Crafter,
+            storage: crate::state::menu::container::Storage::Block(pos),
             title,
             pos,
             block: ids::CRAFTER,
@@ -350,7 +351,7 @@ fn dispense_item(
         let container_max = if into_bookshelf {
             1
         } else {
-            crate::menu::CONTAINER_MAX
+            crate::state::menu::CONTAINER_MAX
         };
         if into_crafter || remaining.count > container_max.min(item::max_stack_size(&remaining)) {
             while !remaining.is_empty() {

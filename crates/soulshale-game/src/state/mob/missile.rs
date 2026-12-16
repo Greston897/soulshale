@@ -93,3 +93,12 @@ pub struct MissileData {
     /// `AbstractArrow.baseDamage` of tridents (`damage`; the hit itself deals 8).
     pub base_damage: f64,
 }
+
+/// What a projectile is about to hit, for [`hit_event`].
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum HitWhat {
+    /// An entity.
+    Entity(EntityId),
+    /// A block, at a point on it.
+    Block(soulshale_base::BlockPos, Vec3),
+}

@@ -31,14 +31,7 @@ const ROD_RADIUS: i32 = 128;
 
 pub use crate::state::lightning::LightningData;
 
-/// What a strike needs to know about the world besides the level.
-#[derive(Clone, Copy, Debug)]
-pub struct StrikeInput {
-    /// The `spawn_mobs` game rule: strikes may be skeleton traps.
-    pub spawn_mobs: bool,
-    /// `getOverworldClockTime`: the overworld clock's ticks (local difficulty, moon phase).
-    pub clock_time: i64,
-}
+pub use crate::state::lightning::StrikeInput;
 
 /// `ServerLevel.tickThunder(chunk)` of one spawning chunk in entity ticking range.
 pub fn tick_thunder(level: &mut Level, chunk: ChunkPos, input: StrikeInput) -> Option<EntityId> {

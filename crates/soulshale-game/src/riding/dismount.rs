@@ -7,6 +7,8 @@
     reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
 )]
 
+use crate::actions::{Game, PlayerActions};
+
 use soulshale_base::math::floor;
 use soulshale_base::{Aabb, BlockPos, Vec3};
 use soulshale_world::entity::{EntityFlags, EntityId};
@@ -14,7 +16,7 @@ use soulshale_world::entity::{EntityFlags, EntityId};
 use super::is_animal;
 use crate::mob::{Kind, physics};
 use crate::state::Entities;
-use crate::state::survival::player::Env;
+use crate::state::context::Env;
 
 /// `dismountTo`: players are teleported (a plugin may cancel or move it: Bukkit's
 /// `PlayerTeleportEvent` with `DISMOUNT`, which Bukkit's `connection.teleport` leaves out for a
@@ -43,7 +45,7 @@ pub(super) fn dismount_to(
             player: None,
             attributes: None,
         };
-        let Some(place) = crate::player::movement::teleport_event(
+        let Some(place) = Game::teleport_event(
             Some(hooks),
             world,
             passenger,
@@ -62,7 +64,7 @@ pub(super) fn dismount_to(
     };
     let velocity = e.velocity();
     let on_ground = e.flags().contains(EntityFlags::ON_GROUND);
-    let mut body = crate::player::Body {
+    let mut body = crate::state::player::movement::Body {
         pos: e.pos(),
         velocity,
         y_rot: rot.y_rot,
@@ -375,7 +377,7 @@ fn horse_dismount(
     let v = ents.store.get(vehicle)?;
     let p = ents.store.get(passenger)?;
     let right = match ents.player(passenger) {
-        Some(pd) => pd.client.main_hand == crate::player::MainHand::Right,
+        Some(pd) => pd.client.main_hand == crate::state::player::MainHand::Right,
         None => !ents.mob(passenger).is_some_and(|m| m.left_handed),
     };
     let (vw, pw) = (f64::from(v.dims().width), f64::from(p.dims().width));

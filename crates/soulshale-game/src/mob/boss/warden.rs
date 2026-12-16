@@ -14,6 +14,8 @@
 pub mod ai;
 pub mod anger;
 
+use crate::actions::{Game, LightningActions};
+
 use soulshale_base::random::RandomSource;
 use soulshale_base::{Aabb, BlockPos, Vec3};
 use soulshale_data::entity::ids as entity_ids;
@@ -32,8 +34,8 @@ use crate::state::Level;
 /// The warden's memories: its brain.
 type Memories = Brain;
 use crate::mob::{Kind, MobContext, MobData, Tick, WorldAction};
+use crate::state::context::Env;
 use crate::state::damage::{DamageSource, tag};
-use crate::state::survival::player::Env;
 
 /// `Warden.VibrationUser.GAME_EVENT_LISTENER_RANGE`.
 const LISTENER_RANGE: i32 = 16;
@@ -96,7 +98,7 @@ impl LevelAction {
                 crate::block::sculk_catalyst::on_mob_death(level, pos, experience);
             }
             LevelAction::Lightning { pos, cause } => {
-                let bolt = crate::lightning::spawn(level, pos, false);
+                let bolt = Game::lightning_spawn(level, pos, false);
                 if let Some(b) = level.entities.bolt_mut(bolt) {
                     b.cause = cause;
                 }

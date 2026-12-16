@@ -12,8 +12,11 @@ use soulshale_data::block::{BlockId, BlockState, ids};
 use soulshale_world::entity::EntityId;
 
 use super::{BlockBehaviour, Interaction, UseContext};
-use crate::level::signal::{power, with_power};
-use crate::level::{BlockEntity, Level, update};
+use crate::signal::power;
+use crate::signal::with_power;
+use crate::state::level::Level;
+use crate::state::level::block_entity::BlockEntity;
+use crate::update;
 
 /// Fills the target and daylight detector behaviours of `block`.
 pub(super) fn fill(block: BlockId, b: &mut BlockBehaviour) {
@@ -142,7 +145,7 @@ pub fn sky_darken(level: &Level) -> i32 {
 pub fn sun_angle(level: &Level, pos: BlockPos) -> f32 {
     level.float_attribute_at(
         soulshale_gamedata::environment::attr::SUN_ANGLE,
-        crate::level::attributes::center(pos),
+        crate::game_events::center(pos),
         level.spawner_env.env.sun_angle,
     )
 }
@@ -182,8 +185,7 @@ fn daylight_use(
     }
     let new_state = state.set(INVERTED, !state.flag(INVERTED));
     level.set_block(pos, new_state, update::CLIENTS);
-    let context =
-        crate::level::game_event::GameEventContext::with_state(Some(context.player), new_state);
+    let context = crate::output::GameEventContext::with_state(Some(context.player), new_state);
     level.game_event_block(crate::game_events::events().block_change, pos, context);
     update_signal_strength(level, new_state, pos);
     Interaction::Success

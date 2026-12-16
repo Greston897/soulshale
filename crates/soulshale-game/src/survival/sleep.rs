@@ -14,6 +14,8 @@
     reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
 )]
 
+use crate::actions::{Game, MobActions, MobVillage, RidingActions};
+
 use soulshale_data::block::property::{EXTENDED, OCCUPIED, PART};
 use soulshale_data::block::values::BedPart;
 use std::sync::Arc;
@@ -191,7 +193,7 @@ fn kick_villager_out_of_bed(level: &mut Level, pos: BlockPos) -> bool {
             && level
                 .entities
                 .mob(id)
-                .is_some_and(crate::mob::fam::village::villager::is_villager_sleeping)
+                .is_some_and(Game::is_villager_sleeping)
         {
             found = Some(id);
         }
@@ -200,7 +202,7 @@ fn kick_villager_out_of_bed(level: &mut Level, pos: BlockPos) -> bool {
         return false;
     };
     if let Some(m) = level.entities.mob_mut(villager) {
-        crate::mob::fam::village::villager::kick_out(m);
+        Game::kick_out(m);
     }
     true
 }
@@ -280,7 +282,7 @@ fn monsters_near(level: &Level, player: EntityId, pos: BlockPos) -> bool {
             || level.entities.mob(id).is_some_and(|m| {
                 (m.anger_target.is_some() && m.anger_target == uuid)
                     || (level.settings.universal_anger
-                        && crate::mob::common::is_angry(m, game_time)
+                        && Game::is_angry(m, game_time)
                         && m.anger_target.is_none())
             });
     });
@@ -432,7 +434,7 @@ fn start_sleeping(level: &mut Level, player: EntityId, pos: BlockPos) -> bool {
         return false;
     };
     if level.entities.vehicle_of(player).is_some() {
-        crate::riding::stop_riding_in_level(level, player);
+        Game::stop_riding_in_level(level, player);
     }
     level.set_block_and_update(pos, state.set(OCCUPIED, true));
     if let Some(mut e) = level.entities.store.get_mut(player) {
@@ -442,7 +444,7 @@ fn start_sleeping(level: &mut Level, player: EntityId, pos: BlockPos) -> bool {
             f64::from(pos.z) + 0.5,
         ));
         e.set_pose(Pose::Sleeping);
-        e.set_dims(crate::player::dimensions(Pose::Sleeping));
+        e.set_dims(crate::player_size::dimensions(Pose::Sleeping));
         e.set_velocity(Vec3::ZERO);
         e.mark_data_dirty();
     }
@@ -460,7 +462,7 @@ fn sync_position(level: &mut Level, player: EntityId) {
         return;
     };
     let flags = e.flags();
-    let mut body = crate::player::Body {
+    let mut body = crate::state::player::movement::Body {
         pos: e.pos(),
         velocity: e.velocity(),
         y_rot: e.rot().y_rot,
@@ -532,9 +534,8 @@ pub fn stop_sleep_in_bed(
             f64::from(bed_pos.z) + 0.5 - stand.z,
         )
         .normalize();
-        let yaw = soulshale_base::math::wrap_degrees_f(
-            (crate::mob::atan2_deg(look.z, look.x) - 90.0) as f32,
-        );
+        let yaw =
+            soulshale_base::math::wrap_degrees_f((Game::atan2_deg(look.z, look.x) - 90.0) as f32);
         if let Some(mut e) = level.entities.store.get_mut(player) {
             e.set_pos(stand);
             let mut rot = e.as_ref().rot();
@@ -552,7 +553,7 @@ pub fn stop_sleep_in_bed(
     if let Some(mut e) = level.entities.store.get_mut(player) {
         if !dead {
             e.set_pose(Pose::Standing);
-            e.set_dims(crate::player::dimensions(Pose::Standing));
+            e.set_dims(crate::player_size::dimensions(Pose::Standing));
         }
         e.mark_data_dirty();
     }

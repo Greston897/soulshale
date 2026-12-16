@@ -1,6 +1,8 @@
 //! Decorated pots (`DecoratedPotBlock`, `DecoratedPotBlockEntity`): sherds on four sides and
 //! one stack of items inside (`ContainerSingleItem`), wobbling when used.
 
+use crate::actions::{BlockNbt, Game};
+
 use soulshale_base::BlockPos;
 use soulshale_base::jcast;
 use soulshale_data::block::{BlockId, BlockState, ids};
@@ -9,9 +11,12 @@ use soulshale_protocol::components::ids as components;
 
 use super::{BlockBehaviour, Interaction, ItemInteraction, UseContext, sound_id};
 use crate::item::{self, ItemStack};
-use crate::level::block_entity::{load_component, save_component};
-use crate::level::game_event::{GameEventContext, events};
-use crate::level::{BlockEntity, Level, SOUND_BLOCKS};
+
+use crate::game_events::events;
+use crate::output::GameEventContext;
+use crate::output::SOUND_BLOCKS;
+use crate::state::level::Level;
+use crate::state::level::block_entity::BlockEntity;
 pub use soulshale_item::components::sherds_of;
 
 /// `DecoratedPotBlockEntity.EVENT_POT_WOBBLES`.
@@ -25,7 +30,7 @@ pub use crate::state::block::pot::DecoratedPot;
 impl DecoratedPot {
     /// `loadAdditional`.
     pub fn load(&mut self, nbt: &Compound) {
-        self.sherds = load_component(nbt, "sherds", components::POT_DECORATIONS)
+        self.sherds = Game::load_component(nbt, "sherds", components::POT_DECORATIONS)
             .filter(|v| !is_empty_decorations(v));
         self.loot_table = match nbt.get("LootTable") {
             Some(Tag::String(t)) => Some(t.clone()),
@@ -41,7 +46,7 @@ impl DecoratedPot {
     /// `saveAdditional` (the update tag is `saveCustomOnly`, the same).
     pub fn save(&self, out: &mut Compound) {
         if let Some(sherds) = &self.sherds {
-            save_component(out, "sherds", components::POT_DECORATIONS, sherds);
+            Game::save_component(out, "sherds", components::POT_DECORATIONS, sherds);
         }
         if let Some(table) = &self.loot_table {
             out.insert("LootTable", Tag::String(table.clone()));
@@ -176,7 +181,7 @@ fn use_item_on(
         0.7 + 0.5 * pitch_bend,
     );
     level.send_particles(
-        crate::level::particles::simple("minecraft:dust_plume"),
+        crate::particles::simple("minecraft:dust_plume"),
         soulshale_base::Vec3::new(
             f64::from(pos.x) + 0.5,
             f64::from(pos.y) + 1.2,

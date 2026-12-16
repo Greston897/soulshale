@@ -7,6 +7,8 @@
     reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
 )]
 
+use crate::actions::{Game, MobActions};
+
 use crate::hook_events::Combuster;
 use soulshale_base::random::{LegacyRandom, RandomSource};
 use soulshale_base::{BlockPos, Vec3};
@@ -51,8 +53,8 @@ const KEEP_INVENTORY_TAG: &str = "soulshale:keep_inventory";
 const SAFE_FALL_DISTANCE: f64 = 3.0;
 /// `getEyeHeight()` of the player in `pose` with its `minecraft:scale`.
 fn player_eye(pose: Pose, player: &PlayerData) -> f64 {
-    let scale = crate::effect::attribute_map::scale_of(&player.survival.effects.modifiers);
-    crate::player::eye_height(pose, scale)
+    let scale = crate::player_size::scale_of(&player.survival.effects.modifiers);
+    crate::player_size::eye_height(pose, scale)
 }
 
 /// Entity event ids (`EntityEvent`).
@@ -113,8 +115,9 @@ pub mod entity_event {
     pub const HONEY_SLIDE: i8 = 54;
 }
 
+pub use crate::state::context::Env;
 pub use crate::state::survival::player::{
-    Abilities, Env, Experience, MoveCollision, MoveRecord, PlayerTime, RespawnConfig, Survival,
+    Abilities, Experience, MoveCollision, MoveRecord, PlayerTime, RespawnConfig, Survival,
 };
 use crate::state::survival::player::{Recorded, Sent};
 
@@ -451,7 +454,7 @@ impl Survival {
             return MAX_HEALTH;
         }
         self.effects.attribute(
-            crate::effect::attribute::Attribute::MAX_HEALTH,
+            crate::status::attribute::Attribute::MAX_HEALTH,
             f64::from(MAX_HEALTH),
         ) as f32
     }
@@ -459,7 +462,7 @@ impl Survival {
     /// `getMaxAbsorption`.
     pub fn max_absorption(&self) -> f32 {
         self.effects
-            .attribute(crate::effect::attribute::Attribute::MAX_ABSORPTION, 0.0) as f32
+            .attribute(crate::status::attribute::Attribute::MAX_ABSORPTION, 0.0) as f32
     }
 
     /// Reads the survival fields of a player data file.
@@ -503,7 +506,7 @@ impl Survival {
         s.warden_spawn_tracker = crate::block::sculk_shrieker::WardenSpawnTracker::load(
             data.get("warden_spawn_tracker"),
         );
-        s.portal = crate::portal::PortalState::load(data);
+        s.portal = crate::state::portal::PortalState::load(data);
         if let Some(Tag::IntArray(v)) = data.get("raid_omen_position")
             && let [x, y, z] = v.as_slice()
         {
@@ -697,7 +700,7 @@ impl Survival {
 
     /// `getAttribute(MOVEMENT_SPEED).setBaseValue(speed)` of a loaded player.
     fn set_movement_speed_base(&mut self, speed: f32) {
-        use crate::effect::attribute::Attribute;
+        use crate::status::attribute::Attribute;
         use soulshale_data::entity::ids;
         let a = Attribute::MOVEMENT_SPEED;
         let base = a.sanitize(f64::from(speed));
@@ -718,7 +721,7 @@ impl Survival {
     /// modifiers, kept for the save.
     fn load_attributes(&mut self, tag: Option<&Tag>) {
         use soulshale_data::entity::ids;
-        for a in crate::mob::entity_nbt::read_attributes(ids::PLAYER, tag) {
+        for a in Game::entity_nbt_read_attributes(ids::PLAYER, tag) {
             let base = a.attribute.sanitize(a.base);
             if base.to_bits() != a.attribute.base_of(ids::PLAYER).to_bits() {
                 self.effects.modifiers.set_base(a.attribute, base);
@@ -779,7 +782,7 @@ impl Survival {
     /// before in `LivingEntity.tick`).
     pub fn changed_criteria(
         &mut self,
-        equipment: Option<&crate::effect::attribute::Modifiers>,
+        equipment: Option<&crate::status::attribute::Modifiers>,
     ) -> Vec<(CriteriaKind, i32)> {
         let mut out = Vec::new();
         let r = &mut self.recorded;
@@ -791,13 +794,13 @@ impl Survival {
         }
         // `getArmorValue`: `Mth.floor` of the armour attribute with the equipment's modifiers.
         let base =
-            crate::effect::attribute::Attribute::ARMOR.base_of(soulshale_data::entity::ids::PLAYER);
+            crate::status::attribute::Attribute::ARMOR.base_of(soulshale_data::entity::ids::PLAYER);
         let armor = self
             .effects
             .modifiers
             .value_with(
                 equipment.unwrap_or(&self.equipment_modifiers),
-                crate::effect::attribute::Attribute::ARMOR,
+                crate::status::attribute::Attribute::ARMOR,
                 base,
             )
             .floor() as i32;

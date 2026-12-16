@@ -1,13 +1,8 @@
-use crate::output::Effect;
-use crate::rules::{Difficulty, GameRules};
-use crate::state::survival::blocks::{BlockAccess, BlockFacts, FluidContact};
+use crate::state::survival::blocks::FluidContact;
 use crate::state::survival::combat::{CombatTracker, FallLocation};
 use crate::state::survival::food::FoodData;
-use crate::state::survival::player::ahead::PlayerAhead;
-use crate::state::survival::player::lend::PlayerLend;
 use soulshale_base::random::LegacyRandom;
 use soulshale_base::{BlockPos, Vec3};
-use soulshale_item::damage::DamageTypes;
 use soulshale_protocol::text::Component;
 use soulshale_world::entity::EntityId;
 
@@ -201,7 +196,7 @@ pub struct Survival {
     /// death message).
     pub last_hurt_by_names: (Option<Component>, Option<Component>),
     /// The item in use (`useItem`): its hand and the ticks it has been used.
-    pub using_item: Option<crate::state::player::using::UsingItem>,
+    pub using_item: Option<crate::state::using::UsingItem>,
     /// `recentKineticEnemies`: the entities the spear in use hit, with the game time.
     pub stabbed: Vec<(soulshale_world::entity::EntityId, i64)>,
     /// A hit blocked by the item in use whose attacker reacts itself
@@ -300,52 +295,6 @@ pub struct RespawnConfig {
     pub forced: bool,
 }
 
-/// What the survival logic reads and writes besides the player.
-pub struct Env<'a> {
-    /// The server's game data (loot tables, recipes, tags); `None` without data packs.
-    pub data: Option<&'a soulshale_gamedata::GameData>,
-    /// The level's seeds of new entities and sounds.
-    pub seeds: &'a crate::seeds::Seeds,
-    pub types: &'a DamageTypes,
-    pub facts: &'a BlockFacts,
-    pub blocks: &'a dyn BlockAccess,
-    pub rules: &'a GameRules,
-    pub difficulty: Difficulty,
-    pub game_time: i64,
-    /// The world's lowest block.
-    pub min_y: i32,
-    /// The world's void damage (Paper's settings).
-    pub void_damage: crate::state::level::settings::VoidDamage,
-    /// `logicalHeight` of the world's dimension type.
-    pub logical_height: i32,
-    /// The world's dimension, e.g. `minecraft:overworld`.
-    pub dimension: &'a str,
-    /// `Level.isRainingAt`.
-    pub raining_at: &'a dyn Fn(BlockPos) -> bool,
-    /// The world border, where players take `outsideBorder` damage.
-    pub border: Option<&'a crate::state::level::border::WorldBorder>,
-    /// An End gateway at the position takes a player: `false` while it cools down, else it
-    /// starts its cooldown (`TheEndGatewayBlockEntity.triggerCooldown`).
-    pub enter_gateway: &'a mut dyn FnMut(BlockPos) -> bool,
-    pub random: &'a mut LegacyRandom,
-    pub out: &'a mut Vec<Effect>,
-    /// Plugin hooks (damage).
-    pub hooks: &'a dyn crate::state::hooks::GameHooks,
-    /// What plugins may read during these hooks.
-    pub hook_world: crate::state::hooks::HookWorld<'a>,
-    /// The world lent to the players' ticks ([`with_player`]): the plugins' damage and death
-    /// events of the ticking player borrow it back. `None`: they see [`Self::hook_world`].
-    pub lend: Option<&'a mut PlayerLend<'a>>,
-    /// `Player.getDisplayName` by name and UUID: the name in its team's format.
-    pub display_name: &'a dyn Fn(&str, u128) -> Component,
-    /// `Entity.getTeam` by score holder (a player's name, another entity's UUID string): its
-    /// scoreboard team.
-    pub entity_team: &'a dyn Fn(&str) -> Option<crate::scoreboard::TeamFacts>,
-    /// What the players' ticks ask of the blocks, worked out ahead by player row
-    /// ([`PlayerAhead::work_out`]); empty: none.
-    pub ahead: &'a [PlayerAhead],
-}
-
 /// One accepted client move (`handlePlayerPositionChange`).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct MoveRecord {
@@ -425,34 +374,5 @@ pub(crate) mod ahead {
         pub(crate) fits: Option<([u64; 6], bool)>,
         /// The walk's movements (kept for its capacity).
         pub(crate) way: Vec<crate::state::motion::Movement>,
-    }
-}
-
-pub(crate) mod lend {
-    use crate::state::PlayerData;
-
-    /// What holds a player's place while its tick has its entity store and data out
-    /// ([`PlayerLend`]); kept from tick to tick.
-    #[derive(Debug)]
-    pub struct LendSpares {
-        pub(crate) player: Box<PlayerData>,
-        pub(crate) store: Box<soulshale_world::entity::EntityStore>,
-    }
-
-    /// A world whose players tick one at a time with their entity and data borrowed
-    /// ([`with_player`]). While a plugin listens to the damage, resurrect, death, drops, regain
-    /// health, exhaustion or level change events,
-    /// the ticking player's entity store and data are out of the entities during its tick and go
-    /// back in while such an event fires, so the plugins see the whole world (the victim's
-    /// vehicle, passengers and position, the killer). Without such a plugin nothing moves.
-    #[derive(Debug)]
-    pub struct PlayerLend<'a> {
-        /// The level of the entities (blocks); `None`: plugins read only the entities.
-        pub(crate) level: Option<&'a crate::state::Level>,
-        pub(crate) entities: &'a mut crate::state::Entities,
-        /// The places of the store and data that are out; `None` when nothing is lent.
-        pub(crate) spares: &'a mut Option<LendSpares>,
-        /// The place of the player whose store and data are out.
-        pub(crate) out: Option<u32>,
     }
 }

@@ -6,6 +6,8 @@
     reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
 )]
 
+use crate::actions::{Game, MobActions, MobMount, MobWildlife, Spawn};
+
 use soulshale_base::random::RandomSource;
 use soulshale_base::{BlockPos, Vec3};
 use soulshale_block::{PosExt, StateExt};
@@ -14,9 +16,13 @@ use soulshale_data::block::{BlockId, BlockState, ids};
 use soulshale_world::entity::{EntityId, Rotation};
 
 use super::{BlockBehaviour, block_tags, sound_id};
-use crate::level::game_event::{GameEventContext, events};
-use crate::level::{Level, SOUND_BLOCKS, update};
-use crate::mob::{Kind, MobData};
+use crate::game_events::events;
+use crate::mob_kind::Kind;
+use crate::output::GameEventContext;
+use crate::output::SOUND_BLOCKS;
+use crate::state::level::Level;
+use crate::state::mob::MobData;
+use crate::update;
 
 /// `levelEvent` of breaking a block (particles and sound).
 const BREAK_PARTICLES: i32 = 2001;
@@ -83,8 +89,7 @@ fn dried_ghast_tick(level: &mut Level, state: BlockState, pos: BlockPos) {
     }
     // `spawnGhastling`.
     level.remove_block(pos, false);
-    let ghastling =
-        crate::mob::fam::mount::ghast::new_ghastling(crate::seeds::new_entity_seed(&level.seeds));
+    let ghastling = Game::new_ghastling(crate::seeds::new_entity_seed(&level.seeds));
     let facing = state
         .get(FACING)
         .unwrap_or(soulshale_base::Direction::North);
@@ -101,7 +106,7 @@ fn dried_ghast_tick(level: &mut Level, state: BlockState, pos: BlockPos) {
     };
     let network_ids = std::sync::Arc::clone(level.network_ids_arc());
     let uuid = crate::seeds::new_uuid(&level.seeds);
-    let id = crate::mob::spawn(&mut level.entities, &network_ids, uuid, at, rot, ghastling);
+    let id = Game::spawn_mob(&mut level.entities, &network_ids, uuid, at, rot, ghastling);
     if !level.spawned(id, crate::hooks::codes::spawn_reason::BREEDING, 0) {
         return;
     }
@@ -142,7 +147,7 @@ fn add_hatchling(level: &mut Level, mob: MobData, pos: Vec3, y_rot: f32) -> Enti
     };
     let network_ids = std::sync::Arc::clone(level.network_ids_arc());
     let uuid = crate::seeds::new_uuid(&level.seeds);
-    let id = crate::mob::spawn(&mut level.entities, &network_ids, uuid, pos, rot, mob);
+    let id = Game::spawn_mob(&mut level.entities, &network_ids, uuid, pos, rot, mob);
     level.spawned(id, crate::hooks::codes::spawn_reason::BREEDING, 0);
     id
 }
@@ -172,7 +177,7 @@ fn turtle_random_tick(level: &mut Level, state: BlockState, pos: BlockPos) {
     // `shouldUpdateHatchLevel`: the environment's hatch chance (all night long near dawn).
     let chance = level.float_attribute_at(
         soulshale_gamedata::environment::attr::TURTLE_EGG_HATCH_CHANCE,
-        crate::level::attributes::center(pos),
+        crate::game_events::center(pos),
         level.spawner_env.env.turtle_egg_hatch_chance,
     );
     if !(chance > 0.0 && level.random().next_float() < chance) || !on_sand(level, pos) {
@@ -197,9 +202,9 @@ fn turtle_random_tick(level: &mut Level, state: BlockState, pos: BlockPos) {
     for i in 0..eggs {
         level.level_event(None, BREAK_PARTICLES, pos, i32::from(state.0));
         let mut turtle = MobData::new(Kind::Turtle, crate::seeds::new_entity_seed(&level.seeds));
-        turtle.age = crate::mob::age_lock::baby_start_age(turtle.kind);
+        turtle.age = Game::baby_start_age(turtle.kind);
         turtle.baby = true;
-        crate::mob::fam::wildlife::st_mut(&mut turtle).home_pos = pos;
+        Game::wildlife_st_mut(&mut turtle).home_pos = pos;
         let at = Vec3::new(
             f64::from(pos.x) + 0.3 + f64::from(i) * 0.2,
             f64::from(pos.y),
@@ -283,7 +288,7 @@ fn sniffer_tick(level: &mut Level, state: BlockState, pos: BlockPos) {
     level.play_block_sound(None, pos, sound, SOUND_BLOCKS, 0.7, pitch);
     level.destroy_block(pos, false, None);
     let mut sniffer = MobData::new(Kind::Sniffer, crate::seeds::new_entity_seed(&level.seeds));
-    sniffer.age = crate::mob::age_lock::baby_start_age(sniffer.kind);
+    sniffer.age = Game::baby_start_age(sniffer.kind);
     sniffer.baby = true;
     let at = Vec3::new(
         f64::from(pos.x) + 0.5,

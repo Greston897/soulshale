@@ -8,6 +8,8 @@
     reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
 )]
 
+use crate::actions::{Game, RidingActions};
+
 use soulshale_base::random::RandomSource;
 use soulshale_base::{BlockPos, Vec3};
 use soulshale_world::entity::{Dimensions, EntityFlags, EntityId, Pose};
@@ -273,7 +275,7 @@ pub fn behavior_start(t: &mut Tick<'_, '_>, b: &mut Behavior, now: i64) {
     match b {
         Behavior::ForceUnmount => {
             // `ForceUnmount.start`: `unRide`.
-            crate::riding::stop_riding(t.ents, t.env, id);
+            Game::stop_riding(t.ents, t.env, id);
         }
         Behavior::Emerging => {
             set_pose(t, Pose::Emerging);

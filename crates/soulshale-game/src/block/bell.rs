@@ -2,6 +2,8 @@
 //! right side. Living entities within 32 blocks hear the ring (`HEARD_BELL_TIME`); raiders near
 //! a ringing bell make it resonate and then glow.
 
+use crate::actions::{EffectActions, Game};
+
 use soulshale_base::{BlockPos, Direction};
 use soulshale_data::block::property::{ATTACHMENT, FACING, POWERED};
 use soulshale_data::block::values::BellAttachType;
@@ -10,7 +12,9 @@ use soulshale_world::entity::EntityId;
 
 use super::{BlockBehaviour, Interaction, UseContext, sound_id};
 use crate::game_events::events;
-use crate::level::{BlockEntity, Level, SOUND_BLOCKS};
+use crate::output::SOUND_BLOCKS;
+use crate::state::level::Level;
+use crate::state::level::block_entity::BlockEntity;
 
 /// `BellBlock.EVENT_BELL_RING`.
 const EVENT_BELL_RING: i32 = 1;
@@ -296,7 +300,7 @@ fn make_raiders_glow(level: &mut Level, pos: BlockPos, nearby: &[EntityId]) {
             .as_ref()
             .is_none_or(|r| r.contains(&crate::block::hook_events::uuid(level, Some(id))));
         if allowed && is_raider_near(level, pos, id, 48.0) {
-            crate::effect::living::add_detached(
+            Game::add_detached(
                 level_data.as_deref(),
                 &mut level.entities,
                 id,
@@ -350,11 +354,11 @@ fn update_entities(level: &mut Level, pos: BlockPos) {
             && m.is_alive()
             && !m.removed
             && let Some(brain) = m.brain.as_deref_mut()
-            && brain.is_registered(crate::mob::brain::MemoryType::HeardBellTime)
+            && brain.is_registered(crate::state::mob::brain::memory::MemoryType::HeardBellTime)
         {
             brain.set(
-                crate::mob::brain::MemoryType::HeardBellTime,
-                crate::mob::brain::MemValue::Long(now),
+                crate::state::mob::brain::memory::MemoryType::HeardBellTime,
+                crate::state::mob::brain::memory::MemValue::Long(now),
             );
         }
     }

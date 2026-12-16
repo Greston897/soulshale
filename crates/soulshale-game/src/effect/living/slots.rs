@@ -12,7 +12,7 @@ pub(super) fn touched_attributes(
     changed: &mut Vec<Attribute>,
 ) {
     let mut list = Vec::new();
-    for slot in crate::player::encode::EQUIPMENT_SLOTS {
+    for slot in crate::entity_data::EQUIPMENT_SLOTS {
         let stack = player.inventory.equipment(slot);
         if !slots.contains(&slot.ordinal()) || stack.is_empty() {
             continue;

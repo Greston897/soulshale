@@ -1,5 +1,5 @@
 use crate::state::Entities;
-use crate::state::level::game_event::Listener;
+use crate::state::game_event::Listener;
 use soulshale_base::hash::FxHashMap;
 use soulshale_protocol::SharedPacket;
 use soulshale_world::entity::EntityId;

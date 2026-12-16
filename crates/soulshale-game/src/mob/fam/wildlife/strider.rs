@@ -4,6 +4,8 @@
 //! They stand on lava (`canStandOnFluid`): lava sources collide with their lower half in the
 //! strider's movement ([`crate::mob::physics::collide_for`]).
 
+use crate::actions::{Game, RidingActions};
+
 use soulshale_base::random::RandomSource;
 use soulshale_base::{BlockPos, Vec3};
 use soulshale_world::entity::EntityFlags;
@@ -206,7 +208,7 @@ pub(super) fn interact(ix: &mut Interact<'_, '_>) -> Interaction {
     let saddled = !m.equipment.get(EquipmentSlot::Saddle).is_empty();
     let ridden = !ix.ents.passengers_of(ix.target).is_empty();
     if !food && saddled && !ridden && !ix.sneaking {
-        crate::riding::start_riding(ix.ents, ix.env, ix.player, ix.target, false);
+        Game::start_riding(ix.ents, ix.env, ix.player, ix.target, false);
         return Interaction::Success;
     }
     let r = animal_interact(ix.ents, ix.env, ix.player, ix.target, ix.hand, ix.stack);

@@ -3,7 +3,7 @@
 
 use soulshale_base::{Aabb, Vec3};
 
-use crate::mob::physics::{self, Blocks};
+use crate::physics::{self, Blocks};
 
 /// What `maybeBackOffFromEdge` reads of the player besides the blocks.
 #[derive(Clone, Copy, Debug, PartialEq)]

@@ -69,7 +69,7 @@ pub fn new_charge(kind: MissileKind) -> MissileData {
 /// with power 1.5), the throw sound, the use statistic and one item less.
 pub fn player_throw(
     ents: &mut crate::state::Entities,
-    env: &mut crate::state::survival::player::Env<'_>,
+    env: &mut crate::state::context::Env<'_>,
     network_ids: &soulshale_world::entity::NetworkIds,
     player: EntityId,
     stack: &mut crate::item::ItemStack,
@@ -361,7 +361,7 @@ fn on_hit_entity(t: &mut MissileTick<'_, '_>, target: EntityId, owner: Option<En
 pub fn explode_now(
     level: &crate::state::Level,
     ents: &mut crate::state::Entities,
-    env: &mut crate::state::survival::player::Env<'_>,
+    env: &mut crate::state::context::Env<'_>,
     cx: &mut crate::mob::MobContext,
     id: EntityId,
 ) -> bool {

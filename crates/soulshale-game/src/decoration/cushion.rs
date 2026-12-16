@@ -6,6 +6,8 @@
     reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
 )]
 
+use crate::actions::{Game, RidingActions};
+
 use soulshale_base::random::RandomSource;
 use soulshale_base::{Aabb, BlockPos, Direction, Vec3};
 use soulshale_data::entity::ids;
@@ -16,15 +18,16 @@ use soulshale_world::entity::{Dimensions, EntityId, Rotation};
 
 use super::hanging::{Attached, Placed};
 use super::{Decor, DecorData};
+use crate::entity_data::DataWriter;
+use crate::entity_data::serializer;
 use crate::item::ItemStack;
 use crate::mob::MobContext;
 use crate::mob::animal::Interaction;
 use crate::output::Effect;
-use crate::player::encode::{DataWriter, serializer};
 use crate::state::Entities;
 use crate::state::Level;
+use crate::state::context::Env;
 use crate::state::damage::DamageSource;
-use crate::state::survival::player::Env;
 
 /// `Cushion.DEFAULT_COLOR`: white.
 const DEFAULT_COLOR: u8 = 0;
@@ -413,7 +416,7 @@ pub fn interact(
     if sneaking || !ents.passengers_of(id).is_empty() {
         return Interaction::Pass;
     }
-    if crate::riding::start_riding(ents, env, player, id, false) {
+    if Game::start_riding(ents, env, player, id, false) {
         super::play_sound(ents, env, id, "minecraft:entity.cushion.sit", 1.0, 1.0);
         return Interaction::Success;
     }

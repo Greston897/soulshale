@@ -91,3 +91,6 @@ pub struct PlayerOmen {
     /// The Raid Omen amplifier the raid absorbs (the effect is gone by then).
     pub start_amplifier: i32,
 }
+
+/// `Raid.VALID_RAID_RADIUS_SQR`.
+pub const VALID_RAID_RADIUS_SQR: i32 = 9216;

@@ -6,6 +6,7 @@ use soulshale_base::{BlockPos, Vec3};
 use soulshale_world::entity::EntityId;
 
 use super::{spec, state, state_mut};
+use crate::entity_data::DataWriter;
 use crate::mob::animal::Interaction;
 use crate::mob::brain::behavior::{self as bh, Shape, Spec};
 use crate::mob::brain::memory::MemoryStatus as S;
@@ -16,7 +17,6 @@ use crate::mob::brain::{
 use crate::mob::fam::Interact;
 use crate::mob::path::{MalusTable, PathType};
 use crate::mob::{MobData, Tick, nav, randompos};
-use crate::player::encode::DataWriter;
 
 /// Water, powder snow and damaging blocks are off limits.
 pub const MALUS: &MalusTable = &[
@@ -439,7 +439,7 @@ pub fn encode(w: &mut DataWriter<'_>, m: &MobData) {
     crate::mob::fam::companion::encode_ageable(w, m);
     w.varint(
         18,
-        crate::player::encode::serializer::SNIFFER_STATE,
+        crate::entity_data::serializer::SNIFFER_STATE,
         i32::from(sniffer_state(m)),
         0,
     );

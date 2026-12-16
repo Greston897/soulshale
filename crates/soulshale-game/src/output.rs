@@ -277,3 +277,5 @@ pub struct LootVehicleDrop {
     /// The `entity_drops` game rule.
     pub entity_drops: bool,
 }
+
+pub const SPAWN_POOF: i8 = 20;

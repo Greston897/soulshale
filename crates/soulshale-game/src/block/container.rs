@@ -9,6 +9,8 @@
 //! ([`start_open`], [`stop_open`]): lid block events, sounds, the barrel's `open` state and the
 //! trapped chest's signal follow the viewer count like Vanilla's `ContainerOpenersCounter`.
 
+use crate::actions::{BlockNbt, Game, MobMount};
+
 use soulshale_base::random::RandomSource;
 use soulshale_base::{Aabb, BlockPos, Direction, Vec3};
 use soulshale_block::PosExt;
@@ -21,9 +23,12 @@ use soulshale_world::entity::EntityId;
 
 use super::{BlockBehaviour, Interaction, UseContext, sound_id};
 use crate::item::ItemStack;
-use crate::level::{BlockEntity, Level};
-use crate::menu::container::{MenuKind, MenuRequest, Storage};
 use crate::recipe::CookingKind;
+use crate::state::level::Level;
+use crate::state::level::block_entity::BlockEntity;
+use crate::state::menu::container::MenuRequest;
+use crate::state::menu::container::Storage;
+use crate::state::menu::container::kind::MenuKind;
 
 mod shulker;
 
@@ -624,7 +629,7 @@ fn cat_sitting_on(ents: &crate::state::Entities, pos: BlockPos) -> bool {
     ents.store.for_each_in(&above, false, |id| {
         sitting |= ents
             .mob(id)
-            .is_some_and(|m| m.kind == crate::mob::Kind::Cat && m.in_sitting_pose);
+            .is_some_and(|m| m.kind == crate::mob_kind::Kind::Cat && m.in_sitting_pose);
     });
     sitting
 }
@@ -912,10 +917,10 @@ fn recheck_open(level: &mut Level, state: BlockState, pos: BlockPos) {
         }
     }
     for (id, m) in level.entities.all_mobs() {
-        if m.kind != crate::mob::Kind::CopperGolem || !near(level, id) {
+        if m.kind != crate::mob_kind::Kind::CopperGolem || !near(level, id) {
             continue;
         }
-        let golem = crate::mob::fam::mount::copper_golem::golem(m);
+        let golem = Game::golem(m);
         let open = golem.opened_chest.is_some_and(|(opened, c)| {
             opened == pos || matches!(c, ContainerRef::Double(a, b) if a == pos || b == pos)
         });
@@ -1264,7 +1269,7 @@ pub fn creative_shulker_drop(
         }
     }
     for id in [ids::CUSTOM_NAME, ids::LOCK, ids::CONTAINER] {
-        if let Some(value) = crate::level::block_entity::collect_component(entity, id) {
+        if let Some(value) = Game::collect_component(entity, id) {
             stack.set_component(id, value);
         }
     }

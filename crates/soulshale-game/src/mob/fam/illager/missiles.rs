@@ -11,6 +11,8 @@
     reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
 )]
 
+use crate::actions::{ExperienceOrbActions, Game};
+
 use soulshale_base::random::{LegacyRandom, RandomSource};
 use soulshale_base::{Aabb, BlockPos, Vec3};
 use soulshale_data::block::ids;
@@ -24,7 +26,7 @@ use super::super::super::{ExplosionRequest, WorldAction, atan2_deg, combat};
 use super::potion::{self, Potion};
 use crate::effect as effects;
 use crate::effect::{EffectInstance, MobEffect};
-use crate::player::encode::DataWriter;
+use crate::entity_data::DataWriter;
 use crate::rules::{Difficulty, Rule};
 use crate::state::Entities;
 use crate::state::Level;
@@ -257,7 +259,7 @@ fn fireball_tick(t: &mut MissileTick<'_, '_>) {
     let (pos, mut v, aabb) = (e.pos(), e.velocity(), e.aabb());
     // `applyInertia`; `isInWater()`: water reaches into the box (where the last tick's
     // `baseTick` saw it).
-    let in_water = crate::experience_orb::touching_water(t.level, &aabb);
+    let in_water = Game::touching_water(t.level, &aabb);
     v = fireball_inertia(v, d.acceleration, in_water);
     // `(owner == null || !owner.isRemoved()) && hasChunkAt`: `getOwner` never returns a
     // removed entity, so only an unloaded chunk discards it.
@@ -646,7 +648,7 @@ fn bullet_hit(t: &mut MissileTick<'_, '_>, d: &MissileData, hit: Hit) {
 /// (`destroy`: gone, with the `ENTITY_DAMAGE` game event).
 pub fn hurt_bullet(
     ents: &mut Entities,
-    env: &mut crate::state::survival::player::Env<'_>,
+    env: &mut crate::state::context::Env<'_>,
     cx: &mut super::super::super::MobContext,
     id: EntityId,
 ) -> bool {
@@ -811,7 +813,7 @@ fn potion_tick(t: &mut MissileTick<'_, '_>) {
     let mut v = e.velocity();
     v = v + Vec3::new(0.0, -0.05, 0.0);
     // `isInWater()`: water reaches into the box (where the last tick's `baseTick` saw it).
-    let in_water = crate::experience_orb::touching_water(t.level, &aabb);
+    let in_water = Game::touching_water(t.level, &aabb);
     v = v * f64::from(if in_water { 0.8_f32 } else { 0.99_f32 });
     let hit = hit_on_move(t.level, t.ents, me, &d, pos, v);
     let new_pos = hit.location().unwrap_or(pos + v);

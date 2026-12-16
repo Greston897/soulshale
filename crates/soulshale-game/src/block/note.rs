@@ -14,7 +14,8 @@ use soulshale_world::entity::EntityId;
 use super::{BlockBehaviour, Interaction, ItemInteraction, UseContext, sound_id};
 use crate::game_events::events;
 use crate::item::ItemStack;
-use crate::level::{Level, SOUND_RECORDS};
+use crate::output::SOUND_RECORDS;
+use crate::state::level::Level;
 
 /// Fills the note block behaviours.
 pub(super) fn fill(block: BlockId, b: &mut BlockBehaviour) {
@@ -142,7 +143,9 @@ fn trigger_event(level: &mut Level, state: BlockState, pos: BlockPos, _: i32, pa
         // variable range sound event of that name (also one only a resource pack knows).
         "custom_head" => {
             let custom = match level.block_entity(pos.above()) {
-                Some(crate::level::BlockEntity::Skull(s)) => s.note_block_sound.clone(),
+                Some(crate::state::level::block_entity::BlockEntity::Skull(s)) => {
+                    s.note_block_sound.clone()
+                }
                 _ => None,
             };
             let Some(custom) = custom else {

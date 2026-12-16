@@ -229,7 +229,7 @@ impl Tick<'_, '_> {
                 soulshale_world::entity::Pose::Sleeping => 0.2,
                 _ => 1.62,
             };
-            let unscaled = crate::player::dimensions(pose).height;
+            let unscaled = crate::player_size::dimensions(pose).height;
             let scale = if unscaled > 0.0 {
                 e.dims().height / unscaled
             } else {

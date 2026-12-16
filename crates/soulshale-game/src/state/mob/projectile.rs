@@ -66,3 +66,12 @@ pub struct StuckArrows {
     pub stingers: u16,
     pub remove_stinger_time: i16,
 }
+
+/// How a projectile takes a bubble column's drag.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BubbleDrag {
+    /// `Projectile.onAbove/InsideBubbleColumn`: the drag adds to the motion, uncapped.
+    Projectile,
+    /// `Entity.handleOnAbove/InsideBubbleColumn` (ender pearls): capped like any entity's.
+    Entity,
+}

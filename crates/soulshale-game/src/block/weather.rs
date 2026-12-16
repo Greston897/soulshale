@@ -16,7 +16,8 @@ use soulshale_data::block::{BLOCK_COUNT, BlockId, BlockState, ids};
 
 use super::hook_events as he;
 use super::{drops, fluid, is_liquid};
-use crate::level::{Level, update};
+use crate::state::level::Level;
+use crate::update;
 
 pub use crate::state::block::weather::Climate;
 
@@ -153,7 +154,7 @@ fn handle_precipitation(
             level.game_event_block(
                 block_change,
                 pos,
-                crate::level::game_event::GameEventContext::with_state(None, new),
+                crate::output::GameEventContext::with_state(None, new),
             );
         }
     }
@@ -211,7 +212,7 @@ fn melt(level: &mut Level, state: BlockState, pos: BlockPos) -> bool {
     level.game_event_block(
         crate::game_events::events().block_destroy,
         pos,
-        crate::level::game_event::GameEventContext::with_state(None, state),
+        crate::output::GameEventContext::with_state(None, state),
     );
     if level.settings.water_evaporates {
         level.remove_block(pos, false);
@@ -300,7 +301,7 @@ fn slightly_melt(level: &mut Level, state: BlockState, pos: BlockPos) -> bool {
         level.game_event_block(
             crate::game_events::events().block_change,
             pos,
-            crate::level::game_event::GameEventContext::with_state(None, state),
+            crate::output::GameEventContext::with_state(None, state),
         );
         false
     } else {
@@ -386,7 +387,7 @@ pub(super) fn snow_random_tick(level: &mut Level, state: BlockState, pos: BlockP
         level.game_event_block(
             crate::game_events::events().block_destroy,
             pos,
-            crate::level::game_event::GameEventContext::with_state(None, state),
+            crate::output::GameEventContext::with_state(None, state),
         );
     }
 }
@@ -575,7 +576,7 @@ pub(super) fn copper_random_tick(level: &mut Level, state: BlockState, pos: Bloc
         && (state.get(CHEST_TYPE) == Some(ChestType::Right)
             || !matches!(
                 level.block_entity(pos),
-                Some(crate::level::block_entity::BlockEntity::Container(c)) if c.openers == 0
+                Some(crate::state::level::block_entity::BlockEntity::Container(c)) if c.openers == 0
             ))
     {
         return;

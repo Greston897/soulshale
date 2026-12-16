@@ -77,20 +77,24 @@ A module can use its own layer and the layers below it.
 | Hooks | World views and plugin hook access |
 | Events | Building and firing gameplay, inventory and entity events |
 | Mechanics | Shared operations such as slot transfers, inventory, status effects, equipment and maps |
+| Contracts | `actions` declares the synchronous operations mechanics need from higher layers |
+| World queries | Read entity NBT and expose the level for collision checks |
 | Simulation | Live block, mob, player, level and other interacting behaviours |
-| Integration | Entity dispatch and lifecycle, plugin state access and cross-world presence |
+| Integration | `integration` binds the contracts. Entity dispatch, plugin state access and cross-world presence also live at this layer |
 
 Use `crate::state::{Level, Entities, MobData, PlayerData}` for shared types. The state modules
-are grouped by domain. They keep mutually recursive types together (for example a level owns
-hooks that take a view of that level). The simulation implements the operations on those types.
-Ownership, tick order and the static calls between behaviours stay with the same world thread.
+are grouped by domain. Stored callbacks borrow the types in `state::callback::WorldTypes`.
+The parent module binds those types to the world's stores and live tick contexts.
 
-The module check follows explicit paths in production code. At the top level, only live
-simulation modules may form a cycle. For example, blocks can spawn mobs and mobs can change blocks. `CYCLIC_EDGES`
-lists the direct edges still in cycles. Even a new edge between two members of an existing
-cycle fails the check. Removing a dependency also requires deleting its allowance once it
-stops participating in a cycle. The same check applies separately inside `state` with
-`STATE_CYCLIC_EDGES` for the store and callback types.
+Share data and queries below their callers. When an operation needs a higher layer, import
+the relevant trait and call it on `actions::Game`. For example, a spawner calls
+`Game::add_mob_with` through `Spawn`. The implementation delegates to mob spawning and
+returns the result immediately, so cancellation still precedes any success effects.
+These calls use static dispatch on the owning world thread.
+
+The layer check rejects cycles both between top-level game modules and between domains in
+`state`. It follows explicit production paths and named imports at each graph root.
+Keep those modules in separate files so dependencies have an unambiguous owner.
 
 The other crates use `soulshale-game` through its facade: the top-level modules. A top-level
 module keeps its child modules `pub(crate)` and re-exports by name what the other crates use, so

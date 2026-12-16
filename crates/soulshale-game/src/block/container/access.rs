@@ -1,8 +1,11 @@
 //! Uniform slot access to every kind of block container (`ContainerRef`).
 
+use crate::actions::{Game, MenuActions};
+
 use super::{Kind, composter_level, double_chest_partner, items, items_mut, kind_of, set_changed};
 use crate::item::ItemStack;
-use crate::level::{BlockEntity, Level};
+use crate::state::level::Level;
+use crate::state::level::block_entity::BlockEntity;
 use soulshale_base::random::RandomSource;
 use soulshale_base::{BlockPos, Direction, Vec3};
 use soulshale_data::block::property::CHEST_TYPE;
@@ -420,7 +423,7 @@ impl ContainerRef {
             Some(BlockEntity::Container(_))
                 if kind_of(level.block(p).block()) == Some(Kind::ShulkerBox) =>
             {
-                !crate::menu::container::is_shulker_box(stack)
+                !Game::is_shulker_box(stack)
             }
             _ => true,
         }

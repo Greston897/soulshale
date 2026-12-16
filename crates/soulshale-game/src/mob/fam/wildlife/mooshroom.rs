@@ -200,7 +200,7 @@ pub(super) fn interact(ix: &mut Interact<'_, '_>) -> Interaction {
 pub(crate) fn shear(
     level: &crate::state::Level,
     ents: &mut crate::state::Entities,
-    env: &mut crate::state::survival::player::Env<'_>,
+    env: &mut crate::state::context::Env<'_>,
     cx: &mut crate::mob::MobContext,
     target: soulshale_world::entity::EntityId,
     source: SoundSource,

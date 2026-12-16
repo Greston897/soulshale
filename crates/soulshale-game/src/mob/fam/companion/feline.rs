@@ -12,6 +12,8 @@ use super::{
     Cond, G, Goal as FamGoal, Interact, SpawnContext, TemptItems, common, consume, dirty, event,
     fam, guard, in_tag, owned_by, st, st_mut,
 };
+use crate::entity_data::DataWriter;
+use crate::entity_data::serializer;
 use crate::mob::animal::Interaction;
 use crate::mob::common::{CommonGoal, MoveToBlock, TargetFilter};
 use crate::mob::fam::{Hurt, SpawnReason};
@@ -19,7 +21,6 @@ use crate::mob::goals::{flag, reduced};
 use crate::mob::kinds::Kind;
 use crate::mob::variants;
 use crate::mob::{MobData, Tick, nav};
-use crate::player::encode::{DataWriter, serializer};
 use crate::state::Level;
 
 /// `cat_variant` ids (alphabetical): `all_black`, black, `british_shorthair`, calico, jellie,

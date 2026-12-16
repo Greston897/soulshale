@@ -14,6 +14,8 @@ pub(crate) mod hooks;
 mod improved;
 mod movement;
 
+use crate::actions::{Game, VehicleActions};
+
 use soulshale_base::random::{LegacyRandom, RandomSource};
 use soulshale_base::{BlockPos, Direction, Vec3};
 use soulshale_block::PosExt;
@@ -34,8 +36,8 @@ use crate::output::Effect;
 use crate::rules::Rule;
 use crate::state::Entities;
 use crate::state::Level;
+use crate::state::context::Env;
 use crate::state::damage::{DamageSource, tag};
-use crate::state::survival::player::Env;
 
 pub use movement::{exits, max_speed, push_by};
 
@@ -919,7 +921,9 @@ pub fn menu_request(
     id: EntityId,
     player: EntityId,
 ) -> Option<crate::state::menu::container::MenuRequest> {
-    use crate::menu::container::{MenuKind, MenuRequest, Storage};
+    use crate::state::menu::container::MenuRequest;
+    use crate::state::menu::container::Storage;
+    use crate::state::menu::container::kind::MenuKind;
     let e = ents.store.get(id)?;
     let (menu, name) = if let Some(m) = ents.minecart(id) {
         let menu = match m.kind {
@@ -1077,7 +1081,7 @@ pub fn use_item_on(
         Rotation::default(),
         data,
     );
-    crate::vehicle::apply_stack_entity_data(ents, id, stack, op);
+    Game::apply_stack_entity_data(ents, id, stack, op);
     if ents.minecart_improvements {
         // `createMinecart` snaps it onto the rail; it is not placed into another minecart.
         improved::place(level, ents, id);
@@ -1150,7 +1154,7 @@ pub fn dispense(
         Rotation::default(),
         data,
     );
-    crate::vehicle::apply_stack_entity_data(&mut level.entities, id, stack, false);
+    Game::apply_stack_entity_data(&mut level.entities, id, stack, false);
     if level.entities.minecart_improvements {
         let mut ents = std::mem::take(&mut level.entities);
         improved::place(level, &mut ents, id);
@@ -1173,7 +1177,7 @@ pub fn passenger_height(ents: &Entities, passenger: EntityId) -> f64 {
 
 /// `getRedstoneSignalFromContainer` of a container minecart (detector rail comparators).
 pub fn container_signal(m: &MinecartData) -> i32 {
-    crate::menu::redstone_signal(&m.items, crate::menu::CONTAINER_MAX)
+    crate::slots::redstone_signal(&m.items, crate::state::menu::CONTAINER_MAX)
 }
 
 /// A hopper minecart takes in one item (`MinecartHopper.tryConsumeItems`, queued after each

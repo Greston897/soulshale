@@ -16,6 +16,7 @@ use soulshale_nbt::{Compound, List, Tag};
 use soulshale_world::entity::{EntityFlags, EntityId};
 
 use super::{G, Goal as FamGoal, MeleeKind, SpawnContext, common, fam, st, st_mut};
+use crate::entity_data::DataWriter;
 use crate::item::{EquipmentSlot, ItemStack};
 use crate::mob::common::{CommonGoal, MoveToBlock, TargetFilter};
 use crate::mob::equipment;
@@ -23,7 +24,6 @@ use crate::mob::fam::{GroupData, Hurt, SpawnReason};
 use crate::mob::goals::{Goal as BaseGoal, TargetState, flag, reduced};
 use crate::mob::kinds::Kind;
 use crate::mob::{MobData, Tick, nav};
-use crate::player::encode::DataWriter;
 use crate::rules::Rule;
 use crate::state::Level;
 

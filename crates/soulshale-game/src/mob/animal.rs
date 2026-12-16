@@ -9,6 +9,8 @@
     reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
 )]
 
+use crate::actions::{ExperienceOrbActions, Game, MinecartActions, PlayerActions, RidingActions};
+
 use crate::hooks::codes::spawn_reason;
 use soulshale_base::{Vec3, random::RandomSource};
 use soulshale_config::GameMode;
@@ -24,7 +26,7 @@ use crate::item::{self, ItemStack};
 use crate::rules::Rule;
 use crate::state::Entities;
 use crate::state::Level;
-use crate::state::survival::player::Env;
+use crate::state::context::Env;
 use crate::survival::{Effect, play_sound};
 mod held_wear;
 pub use held_wear::hurt_held;
@@ -299,7 +301,7 @@ pub fn breed(
             breeder,
         );
         ents.with_orb_cause(cause, |ents| {
-            crate::experience_orb::spawn(
+            Game::experience_orb_spawn(
                 env.seeds,
                 ents,
                 Some(level),
@@ -610,7 +612,7 @@ pub fn interact_on(
     {
         // A spectator opens a container vehicle's menu (`entity instanceof MenuProvider`).
         if ents.player(player).is_some() {
-            crate::minecart::open_container(ents, env, cx, player, target);
+            Game::open_container(ents, env, cx, player, target);
         }
         return Interaction::Pass;
     }
@@ -623,19 +625,16 @@ pub fn interact_on(
         let out_of_control = ents
             .boat(target)
             .is_some_and(|b| b.out_of_control_ticks >= 60.0);
-        if !sneaking
-            && !out_of_control
-            && crate::riding::start_riding(ents, env, player, target, false)
-        {
+        if !sneaking && !out_of_control && Game::start_riding(ents, env, player, target, false) {
             return Interaction::Success;
         }
         // `AbstractChestBoat.interact`: sneaking, or a boat that takes nobody more (full, or
         // with its eyes in water), opens the chest.
         if ents.boat(target).is_some_and(|b| b.kind.chest) {
-            if crate::riding::can_add_passenger(ents, target) && !sneaking {
+            if Game::can_add_passenger(ents, target) && !sneaking {
                 return Interaction::Pass;
             }
-            crate::minecart::open_container(ents, env, cx, player, target);
+            Game::open_container(ents, env, cx, player, target);
             // `PiglinAi.angerNearbyPiglins(player, true)`.
             super::fam::brainy::piglin::anger_nearby_piglins(level, ents, env, cx, player, true);
             return Interaction::Success;
@@ -643,9 +642,9 @@ pub fn interact_on(
         return Interaction::Pass;
     }
     if let Some(kind) = ents.minecart(target).map(|m| m.kind) {
-        let r = crate::minecart::interact(ents, env, cx, player, target, hand, sneaking);
+        let r = Game::minecart_interact(ents, env, cx, player, target, hand, sneaking);
         // `MinecartChest.interact`: `PiglinAi.angerNearbyPiglins(player, true)`.
-        if kind == crate::minecart::MinecartKind::Chest && r.consumes() {
+        if kind == crate::state::minecart::MinecartKind::Chest && r.consumes() {
             super::fam::brainy::piglin::anger_nearby_piglins(level, ents, env, cx, player, true);
         }
         return r;
@@ -884,7 +883,7 @@ fn own_interact(
                 .mob(target)
                 .is_some_and(crate::mob::equipment::is_saddled);
             if !food && saddled && !ridden && !sneaking {
-                crate::riding::start_riding(ents, env, player, target, false);
+                Game::start_riding(ents, env, player, target, false);
                 return Interaction::Success;
             }
             let r = animal_interact(ents, env, player, target, hand, stack);
@@ -973,7 +972,7 @@ fn use_item_with_remainder(ents: &mut Entities, env: &mut Env<'_>, player: Entit
         }
     }
     if let Some(rest) = extra.filter(|r| !r.is_empty()) {
-        crate::player::items::drop_from_player(ents, env, player, rest, false);
+        Game::drop_from_player(ents, env, player, rest, false);
     }
 }
 

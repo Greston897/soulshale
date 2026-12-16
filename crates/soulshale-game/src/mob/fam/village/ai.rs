@@ -198,7 +198,7 @@ fn raid_victory(t: &mut Tick<'_, '_>) -> bool {
     t.ents
         .raids
         .raid_at(pos)
-        .is_some_and(crate::raid::Raid::is_victory)
+        .is_some_and(crate::state::raid::Raid::is_victory)
 }
 
 /// `VillagerGoalPackages.getPlayPackage`.

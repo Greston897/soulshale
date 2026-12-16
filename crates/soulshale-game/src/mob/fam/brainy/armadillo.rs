@@ -7,6 +7,7 @@ use soulshale_nbt::{Compound, Tag};
 use soulshale_world::entity::EntityId;
 
 use super::{make_sound, nbt_int, spec, state, state_mut};
+use crate::entity_data::DataWriter;
 use crate::mob::animal::Interaction;
 use crate::mob::brain::behavior::{self as bh, Shape, Spec};
 use crate::mob::brain::memory::MemoryStatus as S;
@@ -16,7 +17,6 @@ use crate::mob::brain::{
 };
 use crate::mob::fam::Interact;
 use crate::mob::{Environment, MobData, Tick};
-use crate::player::encode::DataWriter;
 use crate::state::Level;
 use crate::state::damage::tag;
 
@@ -401,7 +401,7 @@ pub fn encode(w: &mut DataWriter<'_>, m: &MobData) {
     crate::mob::fam::companion::encode_ageable(w, m);
     w.varint(
         18,
-        crate::player::encode::serializer::ARMADILLO_STATE,
+        crate::entity_data::serializer::ARMADILLO_STATE,
         i32::from(armadillo_state(m)),
         0,
     );

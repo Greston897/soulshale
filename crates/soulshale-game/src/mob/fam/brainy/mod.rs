@@ -19,13 +19,13 @@ use soulshale_nbt::Compound;
 use soulshale_world::entity::{Dimensions, EntityId};
 
 use super::{FamilyHooks, Hurt, Interact, SpawnContext, SpawnReason};
+use crate::entity_data::DataWriter;
 use crate::item::ItemStack;
 use crate::mob::animal::Interaction;
 use crate::mob::brain::behavior::Shape;
 use crate::mob::brain::{self, MemoryStatus, MemoryType};
 use crate::mob::kinds::DefaultSound;
 use crate::mob::{Environment, Kind, MobData, Tick};
-use crate::player::encode::DataWriter;
 use crate::state::Level;
 use crate::state::damage::DamageSource;
 

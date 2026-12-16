@@ -10,7 +10,7 @@ use soulshale_worldgen::feature::kinds::end::EndSpike;
 
 use super::crystal::{Crystal, spawn_crystal};
 use crate::state::Level;
-use crate::state::survival::player::Env;
+use crate::state::context::Env;
 
 /// The horizontal directions in Vanilla's order (`Direction.Plane.HORIZONTAL`).
 pub const HORIZONTAL: [Direction; 4] = [

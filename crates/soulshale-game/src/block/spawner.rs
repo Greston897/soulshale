@@ -12,6 +12,8 @@
     reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
 )]
 
+use crate::actions::{Game, MobKinds, MobNbt, MobUndead, Spawn};
+
 use soulshale_base::random::{LegacyRandom, RandomSource};
 use soulshale_base::{Aabb, BlockPos, Vec3};
 use soulshale_data::block::{BlockId, BlockState, ids};
@@ -20,13 +22,17 @@ use soulshale_nbt::{Compound, List, Tag};
 use soulshale_world::entity::{Dimensions, EntityId};
 
 use super::BlockBehaviour;
+use crate::game_events::events;
 use crate::item::EquipmentSlot;
-use crate::level::block_entity::BlockEntity;
-use crate::level::game_event::{GameEventContext, events};
-use crate::mob::spawn::{self, Category};
-use crate::mob::{Environment, Kind, MobData, kinds, physics};
+use crate::mob_kind::Kind;
+use crate::output::GameEventContext;
+use crate::physics;
 use crate::rules::Difficulty;
+use crate::spawn_data::Category;
 use crate::state::Level;
+use crate::state::environment::Environment;
+use crate::state::level::block_entity::BlockEntity;
+use crate::state::mob::MobData;
 pub use soulshale_gamedata::spawn_data::{CustomSpawnRules, SpawnData, SpawnPotentials};
 
 pub use crate::state::block::spawner::{MobSpawner, SpawnerEnv};
@@ -194,22 +200,22 @@ pub fn no_collision_at(level: &Level, type_id: EntityTypeId, pos: Vec3) -> bool 
 pub fn spawner_spawn_rules(level: &mut Level, kind: Kind, pos: BlockPos, trial: bool) -> bool {
     let name = kind.type_id().info().name;
     if level.spawner_env.difficulty == Difficulty::Peaceful
-        && !spawn::allowed_in_peaceful(name.trim_start_matches("minecraft:"))
+        && !Game::allowed_in_peaceful(name.trim_start_matches("minecraft:"))
     {
         return false;
     }
     let env = level.spawner_env.env;
     let mut random = level.random().clone();
-    let ok = spawn::check_spawn_rules(
+    let ok = Game::check_spawn_rules(
         level,
         &env,
         kind,
         pos,
         &mut random,
         if trial {
-            crate::mob::fam::SpawnReason::TrialSpawner
+            crate::spawn_data::SpawnReason::TrialSpawner
         } else {
-            crate::mob::fam::SpawnReason::Spawner
+            crate::spawn_data::SpawnReason::Spawner
         },
     );
     *level.random() = random;
@@ -238,7 +244,7 @@ pub fn create_mob(level: &mut Level, data: &SpawnData, pos: Vec3) -> Option<(Mob
             ]),
         );
     }
-    let loaded = crate::mob::nbt::load_mob(&tag, seed)?;
+    let loaded = Game::load_mob(&tag, seed)?;
     Some((loaded.data, loaded.pos))
 }
 
@@ -304,11 +310,11 @@ pub fn mob_spawn_checks(
     check_rules: bool,
 ) -> bool {
     let block = BlockPos::containing(pos.x, pos.y, pos.z);
-    if check_rules && kinds::walk_target_value(mob.kind, level, &level.spawner_env.env, block) < 0.0
+    if check_rules && Game::walk_target_value(mob.kind, level, &level.spawner_env.env, block) < 0.0
     {
         return false;
     }
-    spawn::check_spawn_obstruction(level, &level.spawner_env.env, mob, pos)
+    Game::check_spawn_obstruction(level, &level.spawner_env.env, mob, pos)
 }
 
 /// `level.gameEvent(entity, GameEvent.ENTITY_PLACE, pos)`.
@@ -640,7 +646,7 @@ fn server_tick(level: &mut Level, holder: Holder, pos: BlockPos) {
         }
         let mut mob = mob;
         let extra = if data.has_no_configuration() {
-            finalize_spawner_mob(level, &mut mob, at, crate::mob::fam::SpawnReason::Spawner)
+            finalize_spawner_mob(level, &mut mob, at, crate::spawn_data::SpawnReason::Spawner)
         } else {
             Vec::new()
         };
@@ -652,14 +658,14 @@ fn server_tick(level: &mut Level, holder: Holder, pos: BlockPos) {
         // `AbstractCubeMob.onSyncedDataUpdated(ID_SIZE)`: a cube whose spawn size changed
         // turns to its head yaw (the loaded 0).
         let cube_turned = matches!(mob.kind, Kind::Slime | Kind::MagmaCube | Kind::SulfurCube)
-            && crate::mob::fam::undead::cubes::size(&mob) != 1;
-        let id = spawn::add_mob_with(
+            && Game::size(&mob) != 1;
+        let id = Game::add_mob_with(
             level,
             mob,
             at,
             y_rot,
             extra,
-            crate::mob::fam::SpawnReason::Spawner,
+            crate::spawn_data::SpawnReason::Spawner,
         );
         if !level.entities.store.contains(id) {
             // `tryAddFreshEntityWithPassengers` failed (a plugin cancelled the spawn).
@@ -745,12 +751,12 @@ pub(crate) fn finalize_spawner_mob(
     level: &mut Level,
     mob: &mut crate::state::MobData,
     at: soulshale_base::Vec3,
-    reason: crate::mob::fam::SpawnReason,
-) -> Vec<crate::mob::fam::ExtraMob> {
+    reason: crate::spawn_data::SpawnReason,
+) -> Vec<crate::spawn_data::ExtraMob> {
     let env = level.spawner_env.env;
     let difficulty = level.spawner_env.difficulty;
     let block = BlockPos::containing(at.x, at.y, at.z);
-    spawn::with_level_random(level, |level, random| {
-        spawn::finalize(level, None, &env, mob, block, difficulty, 0, reason, random)
+    Game::with_level_random(level, |level, random| {
+        Game::mob_finalize(level, None, &env, mob, block, difficulty, 0, reason, random)
     })
 }

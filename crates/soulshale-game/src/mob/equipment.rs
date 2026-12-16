@@ -10,6 +10,8 @@
     reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
 )]
 
+use crate::actions::{Game, LocationEffects};
+
 use soulshale_base::random::RandomSource;
 use soulshale_base::{Aabb, Vec3};
 use soulshale_nbt::{Compound, Tag};
@@ -27,17 +29,7 @@ pub const DEFAULT_DROP_CHANCE: f32 = 0.085;
 /// A drop chance above 1: always drops, undamaged (`DropChances.isPreserved`).
 pub const PRESERVED: f32 = 2.0;
 
-/// The slots in `EquipmentSlot` order.
-pub const SLOTS: [EquipmentSlot; 8] = [
-    EquipmentSlot::MainHand,
-    EquipmentSlot::OffHand,
-    EquipmentSlot::Feet,
-    EquipmentSlot::Legs,
-    EquipmentSlot::Chest,
-    EquipmentSlot::Head,
-    EquipmentSlot::Body,
-    EquipmentSlot::Saddle,
-];
+pub use crate::equip::SLOTS;
 
 /// The NBT name of each slot (`EquipmentSlot.getSerializedName`).
 const NAMES: [&str; 8] = [
@@ -444,7 +436,7 @@ pub fn tracking_update(ents: &crate::state::Entities, id: EntityId) -> Option<Ef
 /// `detectEquipmentUpdates` of a mob: the location-based enchantments' changes, then
 /// Paper's `EntityEquipmentChangedEvent`.
 pub fn detect_updates(t: &mut Tick<'_, '_>) {
-    crate::enchant::location::mob_equipment_changes(t);
+    Game::mob_equipment_changes(t);
     if t.exists() {
         changed_event(t);
     }

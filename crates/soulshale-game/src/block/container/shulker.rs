@@ -1,12 +1,15 @@
 //! The shulker box lid (`ShulkerBoxBlockEntity.tick`): its progress, its shape while it opens
 //! and the entities it pushes.
 
+use crate::actions::{ArmorStand, DecorationActions, Game};
+
 use soulshale_base::{Aabb, BlockPos, Direction, Vec3};
 use soulshale_data::block::property::FACING;
 use soulshale_data::block::{BlockKind, BlockState};
 
 use super::{LidStatus, ShulkerLid};
-use crate::level::{BlockEntity, Level};
+use crate::state::level::Level;
+use crate::state::level::block_entity::BlockEntity;
 
 /// `ShulkerBoxBlockEntity.tick` → `updateAnimation`: the lid moves a tenth per tick; when it
 /// starts and stops moving the box updates its neighbours (`doNeighborUpdates`), which is what
@@ -54,12 +57,7 @@ pub(crate) fn shulker_tick(level: &mut Level, pos: BlockPos, state: BlockState) 
     }
     for _ in 0..updates {
         // `doNeighborUpdates`.
-        level.update_neighbour_shapes(
-            state,
-            pos,
-            crate::level::update::ALL,
-            crate::level::UPDATE_LIMIT,
-        );
+        level.update_neighbour_shapes(state, pos, crate::update::ALL, crate::update::UPDATE_LIMIT);
         level.update_neighbors_at(pos, state.block());
     }
     // `moveCollidedEntities` while opening (also on the tick the lid finishes opening).
@@ -154,11 +152,8 @@ fn move_collided_entities(level: &mut Level, pos: BlockPos, state: BlockState, o
             || kind == entity_ids::INTERACTION
             || kind == entity_ids::AREA_EFFECT_CLOUD
             || kind == entity_ids::OMINOUS_ITEM_SPAWNER
-            || crate::decoration::display::is_display_kind(kind)
-            || level
-                .entities
-                .mob(id)
-                .is_some_and(crate::decoration::stand::is_marker);
+            || Game::is_display_kind(kind)
+            || level.entities.mob(id).is_some_and(Game::is_marker);
         if !ignores {
             crate::block::piston::move_entity_by_shulker_box(level, id, size + 0.01, facing);
         }

@@ -9,7 +9,7 @@ use crate::item::ItemStack;
 use crate::mob::{Kind, MobContext, MobData};
 use crate::state::Entities;
 use crate::state::Level;
-use crate::state::survival::player::Env;
+use crate::state::context::Env;
 
 /// `Shearable.readyForShearing` of a living mob; false for one that is no `Shearable`.
 pub fn ready(data: Option<&soulshale_gamedata::GameData>, m: &MobData) -> bool {

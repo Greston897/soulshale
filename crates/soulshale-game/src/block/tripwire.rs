@@ -15,8 +15,10 @@ use soulshale_world::entity::EntityId;
 
 use super::plate::ignores_block_triggers;
 use super::{BlockBehaviour, sound_id};
-use crate::level::signal::powered;
-use crate::level::{Level, SOUND_BLOCKS, update};
+use crate::output::SOUND_BLOCKS;
+use crate::signal::powered;
+use crate::state::level::Level;
+use crate::update;
 
 /// `WIRE_DIST_MAX`.
 const WIRE_DIST_MAX: i32 = 42;

@@ -1,11 +1,10 @@
 use crate::mob_kind::Kind;
-use crate::state::mob::world_action::WorldAction;
+
+use crate::state::motion::FluidContact;
 use crate::state::motion::LeashRef;
-use crate::state::survival::blocks::FluidContact;
-use crate::state::survival::player::Env;
-use crate::state::{Entities, Level};
+
 use soulshale_base::random::LegacyRandom;
-use soulshale_base::{Aabb, BlockPos, Vec3};
+use soulshale_base::{BlockPos, Vec3};
 use soulshale_item::damage::DamageKind;
 use soulshale_world::entity::EntityId;
 
@@ -215,67 +214,6 @@ pub struct MobData {
     pub follow_water_free: bool,
 }
 
-/// The parts of the time of day and the weather mobs react to, for one world tick.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Environment {
-    /// `Level.getSkyDarken()`.
-    pub sky_darken: i32,
-    /// `EnvironmentAttributes.MONSTERS_BURN`.
-    pub monsters_burn: bool,
-    /// `isThundering`.
-    pub thundering: bool,
-    /// `isRaining`.
-    pub raining: bool,
-    /// The dimension has sky light.
-    pub has_sky_light: bool,
-    /// `DimensionType.hasFixedTime`.
-    pub has_fixed_time: bool,
-    /// `monster_spawn_block_light_limit` of the dimension type.
-    pub monster_block_light_limit: i32,
-    /// `monster_spawn_light_level` of the dimension type as an inclusive range.
-    pub monster_light_test: (i32, i32),
-    /// `DimensionType.ambientLight`.
-    pub ambient_light: f32,
-    /// `DimensionType.hasCeiling`.
-    pub has_ceiling: bool,
-    /// `EnvironmentAttributes.SURFACE_SLIME_SPAWN_CHANCE` (the moon's brightness / 2 in the
-    /// overworld).
-    pub surface_slime_chance: f32,
-    /// The world seed (slime chunks).
-    pub world_seed: i64,
-    /// The days of the overworld clock (`Timelines.OVERWORLD_DAY` period count).
-    pub day_count: i64,
-    /// `getSeaLevel`.
-    pub sea_level: i32,
-    /// The time of the overworld day (ticks into the `minecraft:overworld` clock's day): the
-    /// universal timelines (the villager schedules) follow it in every dimension.
-    pub day_time: i64,
-    /// `EnvironmentAttributes.BEES_STAY_IN_HIVE`.
-    pub bees_stay_in_hive: bool,
-    /// `EnvironmentAttributes.CREAKING_ACTIVE`.
-    pub creaking_active: bool,
-    /// `EnvironmentAttributes.TURTLE_EGG_HATCH_CHANCE`.
-    pub turtle_egg_hatch_chance: f32,
-    /// `EnvironmentAttributes.CAT_WAKING_UP_GIFT_CHANCE`.
-    pub cat_waking_up_gift_chance: f32,
-    /// `EnvironmentAttributes.SUN_ANGLE` in degrees (the `day` timeline in the overworld, 0
-    /// elsewhere).
-    pub sun_angle: f32,
-    /// `EnvironmentAttributes.EYEBLOSSOM_OPEN`: `None` where no timeline sets it (eyeblossoms
-    /// keep their state).
-    pub eyeblossom_open: Option<bool>,
-    /// `EnvironmentAttributes.NETHER_PORTAL_SPAWNS_PIGLINS` (the overworld's dimension type).
-    pub nether_portal_spawns_piglins: bool,
-    /// `EnvironmentAttributes.CAN_PILLAGER_PATROL_SPAWN` (false in the `early_game`).
-    pub can_pillager_patrol_spawn: bool,
-    /// The attributes a biome changes ([`soulshale_gamedata::environment::EnvironmentAttributes::positional`]):
-    /// the others have the dimension values above at every position.
-    pub positional_attributes: u64,
-    /// The attributes a biome, a timeline or the weather changes: the others have the
-    /// dimension type's constant value everywhere.
-    pub varying_attributes: u64,
-}
-
 /// Performance knobs of the entity tick (rules of `performance.*`). The default is Vanilla.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct MobSettings {
@@ -304,73 +242,6 @@ pub struct MobSettings {
     pub villager_lobotomy: Option<u16>,
 }
 
-/// The mob state of a world besides the entities: search buffers, queued world changes and
-/// this tick's environment.
-#[derive(Debug, Default)]
-pub struct MobContext {
-    /// The places of a hurt player's entity store and data while its hurt lends the world
-    /// to the plugins' events ([`crate::survival::player::lend_player`]), kept between hurts.
-    pub lend_spares: Option<crate::state::survival::player::lend::LendSpares>,
-    /// This tick's team collision rules (`pushEntities`); `None` while no team has one.
-    pub team_push: Option<crate::scoreboard::TeamPush>,
-    pub finder: path::PathFinder,
-    /// The path searches queued for the parallel path phase.
-    pub paths: nav::PathQueue,
-    pub boxes: Vec<Aabb>,
-    /// The shapes of `Entity.collide`, reused between moves.
-    pub colliders: Vec<crate::state::motion::Collider>,
-    /// `movementThisTick` of the mob that ticks: the moves of `Entity.move`, for the blocks
-    /// on their way (`applyEffectsFromBlocks`).
-    pub movements: Vec<crate::state::motion::Movement>,
-    pub actions: Vec<WorldAction>,
-    /// Mobs whose first `aiStep` created their movement speed instance: the tracking sends it.
-    pub speed_instances: Vec<EntityId>,
-    pub env: Environment,
-    pub settings: MobSettings,
-    /// Path nodes left this tick (`u64::MAX` = unlimited).
-    pub path_budget: u64,
-    pub ids: Vec<EntityId>,
-    /// The world has at least one player.
-    pub has_players: bool,
-    /// Entities to remove after the tick (`discard` of other entities).
-    pub discarded: Vec<EntityId>,
-    /// Why entities of `discarded` go, where it is not `DISCARD` (`remove_cause`, as plugins
-    /// see it).
-    pub discard_causes: soulshale_base::hash::FxHashMap<EntityId, u32>,
-    /// The boss bars of entities (the wither's), by entity; see
-    /// [`boss::wither::sweep_boss_bars`].
-    pub boss_bars: soulshale_base::hash::FxHashMap<EntityId, crate::boss_bar::BossBar>,
-    /// The End fight as the dragon and the crystals see it; `None` outside the End.
-    pub dragon_fight: Option<boss::dragon::FightView>,
-    /// What the dragon and the crystals report to the fight, handled after each tick.
-    pub dragon_events: Vec<boss::dragon::DragonEvent>,
-    /// Menus players opened at entities (chest boats, container minecarts), opened once the
-    /// entities are back in the level.
-    pub menus: Vec<crate::state::menu::container::MenuRequest>,
-    /// End gateways that took an entity this tick: they start their cooldown after the
-    /// entities' tick ([`crate::block::portal::trigger_gateway_cooldown`]).
-    pub gateways: Vec<BlockPos>,
-    /// What the entities' tick asks of the world: chunk tickets, gateway exits to load, ender
-    /// pearl owners to bring over.
-    pub travel: Vec<crate::state::portal::TravelRequest>,
-    /// The ticking mob skips its goal and target selectors and its brain this tick (dynamic
-    /// activation, [`activation::Decision::Throttled`]).
-    pub ai_throttled: bool,
-    /// The range of `Sensor`'s targeting conditions: static in Vanilla, set to the follow
-    /// range of the last mob whose sensor ticked (`updateTargetingConditionRanges`), so a
-    /// brain tests visibility with that mob's range until its own sensors tick. Kept per
-    /// world: Vanilla also carries it from one dimension's tick into the next. `None` = 16.
-    pub sensor_range: Option<f64>,
-}
-
-/// What one mob tick works on.
-pub struct Tick<'a, 'e> {
-    pub level: &'a Level,
-    pub ents: &'a mut Entities,
-    pub env: &'a mut Env<'e>,
-    pub cx: &'a mut MobContext,
-    pub id: EntityId,
-}
 pub(crate) mod activation;
 pub(crate) mod animal;
 pub(crate) mod boss;

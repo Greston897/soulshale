@@ -21,3 +21,12 @@ pub struct LightningData {
     /// `cause`: the player whose Channeling summoned the bolt.
     pub cause: Option<EntityId>,
 }
+
+/// What a strike needs to know about the world besides the level.
+#[derive(Clone, Copy, Debug)]
+pub struct StrikeInput {
+    /// The `spawn_mobs` game rule: strikes may be skeleton traps.
+    pub spawn_mobs: bool,
+    /// `getOverworldClockTime`: the overworld clock's ticks (local difficulty, moon phase).
+    pub clock_time: i64,
+}

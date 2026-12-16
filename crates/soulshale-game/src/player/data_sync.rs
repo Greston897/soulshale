@@ -6,7 +6,8 @@
 //! each item); an entity gets an entry only once its data changed, and entries of entities
 //! that are gone are dropped when the table has grown to twice the live entities.
 
-use std::cell::RefCell;
+use crate::entity_data::STARTS;
+
 use std::sync::Arc;
 
 use soulshale_base::hash::FxHashMap;
@@ -17,21 +18,6 @@ use soulshale_world::entity::EntityId;
 
 use super::encode::entity_data;
 use crate::state::Entities;
-
-thread_local! {
-    /// The start of each item while [`all_items`] encodes on this thread.
-    static STARTS: RefCell<Option<Vec<u32>>> = const { RefCell::new(None) };
-}
-
-/// Notes the start of an item at the end of `out` while [`all_items`] collects them.
-#[inline]
-pub(crate) fn mark_item(out: &[u8]) {
-    STARTS.with_borrow_mut(|starts| {
-        if let Some(starts) = starts {
-            starts.push(u32::try_from(out.len()).unwrap_or(u32::MAX));
-        }
-    });
-}
 
 /// The values of an entity as last sent: every item's encoding and where each one starts.
 #[derive(Debug)]

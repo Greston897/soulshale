@@ -42,7 +42,12 @@ pub(super) fn protection_preview(
         return 0.0;
     }
     with_damage_context(entity, player, env, source, |enchants, equipment, cx, _| {
-        enchants.damage_protection(data, equipment, cx, &mut crate::enchant::MetChances)
+        enchants.damage_protection(
+            data,
+            equipment,
+            cx,
+            &mut soulshale_gamedata::enchant::MetChances,
+        )
     })
     .unwrap_or(0.0)
 }
@@ -75,13 +80,13 @@ fn with_damage_context<R>(
     f: impl FnOnce(
         &soulshale_gamedata::enchant::Enchantments,
         &[(crate::item::EquipmentSlot, &crate::item::ItemStack)],
-        &crate::enchant::EnchantContext<'_>,
+        &soulshale_gamedata::enchant::EnchantContext<'_>,
         &mut dyn soulshale_gamedata::enchant::FloatRandom,
     ) -> R,
 ) -> Option<R> {
     let data = env.data?;
     let equipment: Vec<(crate::item::EquipmentSlot, &crate::item::ItemStack)> =
-        crate::player::encode::EQUIPMENT_SLOTS
+        crate::entity_data::EQUIPMENT_SLOTS
             .iter()
             .map(|&s| (s, player.inventory.equipment(s)))
             .filter(|(_, s)| !s.is_empty())
@@ -104,7 +109,7 @@ fn with_damage_context<R>(
         villager_variant: None,
         ..Default::default()
     };
-    let cx = crate::enchant::EnchantContext {
+    let cx = soulshale_gamedata::enchant::EnchantContext {
         types: env.types,
         tags: data,
         this: Some(this),

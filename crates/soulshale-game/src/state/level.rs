@@ -312,10 +312,10 @@ pub(crate) mod border;
 pub(crate) mod explosion;
 pub(crate) mod fluid_shapes;
 pub(crate) mod forced;
-pub(crate) mod game_event;
+
 pub(crate) mod generation;
 pub(crate) mod live;
-pub(crate) mod locate;
+
 pub(crate) mod neighbors;
 pub(crate) mod redstone_memo;
 pub(crate) mod settings;

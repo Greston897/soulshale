@@ -5,7 +5,7 @@ use super::super::physics::{self, Blocks};
 use super::super::{MobContext, Tick, WorldAction, nav};
 use crate::state::Entities;
 use crate::state::Level;
-use crate::state::survival::player::Env;
+use crate::state::context::Env;
 use soulshale_base::random::RandomSource;
 use soulshale_base::{BlockPos, Vec3};
 use soulshale_data::block::{BlockState, ids};
@@ -51,7 +51,7 @@ fn stared_at_by(t: &Tick<'_, '_>, player: EntityId) -> bool {
     };
     let rot = e.rot();
     // `getEyeY` of the player's pose (sneaking, swimming, …).
-    let eye = e.pos().y + crate::player::player_eye_height(t.ents, player);
+    let eye = e.pos().y + crate::player_size::player_eye_height(t.ents, player);
     // `getViewVector`.
     let view = super::super::view_vector(rot.x_rot, rot.y_rot).normalize();
     let p = t.pos();

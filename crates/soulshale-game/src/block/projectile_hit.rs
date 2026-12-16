@@ -3,6 +3,8 @@
 //! big dripleaves). `Projectile.onHitBlock` queues the hit as a world action; it runs after the
 //! entities' tick.
 
+use crate::actions::{Game, MobProjectile, PlayerUse};
+
 use soulshale_base::random::RandomSource;
 use soulshale_base::{BlockPos, Direction, Vec3};
 use soulshale_block::{Class, class_of_block};
@@ -11,7 +13,9 @@ use soulshale_data::block::{BlockId, BlockState, ids};
 use soulshale_world::entity::{EntityFlags, EntityId};
 
 use super::{BlockBehaviour, block_tags, sound_id};
-use crate::level::{Level, SOUND_BLOCKS, update};
+use crate::output::SOUND_BLOCKS;
+use crate::state::level::Level;
+use crate::update;
 
 pub use crate::state::block::projectile_hit::{ProjectileHit, ProjectileHitFn};
 
@@ -123,7 +127,7 @@ pub fn owner(level: &Level, projectile: EntityId) -> Option<EntityId> {
         .and_then(|a| a.owner)
         .or_else(|| ents.missile(projectile).and_then(|m| m.owner))
         .or_else(|| match ents.special(projectile) {
-            Some(crate::mob::boss::special::SpecialData::ThrownPotion(p)) => p.owner,
+            Some(crate::state::mob::boss::special::SpecialData::ThrownPotion(p)) => p.owner,
             _ => None,
         })
         .filter(|&o| ents.store.contains(o))
@@ -192,9 +196,9 @@ fn can_break_in_adventure_mode(level: &Level, projectile: EntityId, pos: BlockPo
     else {
         return false;
     };
-    level.game_data().is_some_and(|data| {
-        crate::player::play::adventure_allows(data, Some(level), Some(component), pos)
-    })
+    level
+        .game_data()
+        .is_some_and(|data| Game::adventure_allows(data, Some(level), Some(component), pos))
 }
 
 /// `TargetBlock.onProjectileHit`.
@@ -203,8 +207,7 @@ fn target(level: &mut Level, _: BlockState, pos: BlockPos, hit: &ProjectileHit) 
         return;
     };
     // `projectile instanceof AbstractArrow`: arrows, spectral arrows and tridents.
-    let arrow =
-        crate::mob::projectile::is_arrow_kind(kind) || kind == soulshale_data::entity::ids::TRIDENT;
+    let arrow = Game::is_arrow_kind(kind) || kind == soulshale_data::entity::ids::TRIDENT;
     let owner = owner(level, hit.projectile);
     super::sensor::target_projectile_hit(
         level,
@@ -251,7 +254,7 @@ fn tnt(level: &mut Level, _: BlockState, pos: BlockPos, hit: &ProjectileHit) {
             .map(|a| a.item.clone())
             .unwrap_or_default();
         let allowed = level.game_data().is_some_and(|data| {
-            crate::player::play::adventure_allows(
+            Game::adventure_allows(
                 data,
                 Some(level),
                 arrow.component(soulshale_protocol::components::ids::CAN_BREAK),
