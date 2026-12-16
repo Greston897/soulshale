@@ -439,7 +439,10 @@ pub fn player_attack(
     // `ItemStack.getDamageSource`: the stack's `damage_type`, else `getItemDamageSource` (a
     // smash attack is `mace` damage), else `player_attack`.
     let smash = can_smash_attack(ents, attacker, &weapon);
-    let kind = if let Some(kind) = item::damage_type(&weapon).and_then(|t| env.types.kind(t)) {
+    let kind = if let Some(kind) = item::damage_type(&weapon)
+        .as_deref()
+        .and_then(|t| env.types.kind(t))
+    {
         kind
     } else if smash {
         env.types.named("minecraft:mace")

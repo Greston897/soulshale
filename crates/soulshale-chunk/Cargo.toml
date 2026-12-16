@@ -25,3 +25,6 @@ microbench.workspace = true
 [[bench]]
 name = "chunk"
 harness = false
+
+[features]
+embedding = ["soulshale-base/embedding"]

@@ -1064,7 +1064,7 @@ pub fn save_painting(p: &Painting, out: &mut Compound) {
     if let Some(name) = soulshale_protocol::item::InstalledRegistries
         .entry_name("minecraft:painting_variant", p.variant as usize)
     {
-        out.insert("variant", name.to_owned());
+        out.insert("variant", name.into_owned());
     }
 }
 

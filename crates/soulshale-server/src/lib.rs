@@ -94,3 +94,19 @@ pub use world_format::{convert_world, export_world, upgrade_world};
 #[cfg(feature = "test-support")]
 pub use world_setup::apply_simulation_rules;
 pub use world_setup::spawn_table;
+
+#[cfg(feature = "embedding")]
+pub mod embedding;
+
+#[cfg(feature = "embedding")]
+use embedding::{embedded, embedded_config, vanilla_cache};
+#[cfg(not(feature = "embedding"))]
+const fn embedded() -> bool {
+    false
+}
+#[cfg(not(feature = "embedding"))]
+const fn embedded_config(_: &mut soulshale_config::Config) {}
+#[cfg(not(feature = "embedding"))]
+fn vanilla_cache(dir: &std::path::Path) -> std::path::PathBuf {
+    dir.join("cache")
+}

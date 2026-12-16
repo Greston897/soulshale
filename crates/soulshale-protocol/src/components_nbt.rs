@@ -59,7 +59,7 @@ fn snbt_or_compound(tag: &Tag) -> Result<Compound> {
 /// in [`soulshale_data::registry`] first.
 pub trait RegistryNames: Registries {
     /// The name of entry `id` of `registry`.
-    fn entry_name(&self, registry: &str, id: usize) -> Option<&str>;
+    fn entry_name(&self, registry: &str, id: usize) -> Option<std::borrow::Cow<'_, str>>;
     /// The id of entry `name` (a full identifier) of `registry`.
     fn entry_id(&self, registry: &str, name: &str) -> Option<usize>;
 }
@@ -1083,10 +1083,13 @@ impl<'n> Conv<'n> {
 
     fn entry_name(&self, registry: &str, id: usize) -> Result<String> {
         let name = match Registry::by_name(registry) {
-            Some(r) => u16::try_from(id).ok().and_then(|id| r.name(id)),
+            Some(r) => u16::try_from(id)
+                .ok()
+                .and_then(|id| r.name(id))
+                .map(Into::into),
             None => self.names.entry_name(registry, id),
         };
-        name.map(str::to_owned)
+        name.map(std::borrow::Cow::into_owned)
             .ok_or(Error::Invalid("unknown registry entry id"))
     }
 

@@ -1391,3 +1391,6 @@ mod size_tests {
 
     const LIMIT: usize = 1856;
 }
+
+#[cfg(feature = "embedding")]
+pub use spawn::retire;

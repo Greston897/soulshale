@@ -9,10 +9,15 @@
     reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
 )]
 
+#[cfg(feature = "embedding")]
+use soulshale_base::session;
+#[cfg(not(feature = "embedding"))]
+use soulshale_base::session::fixed as session;
+
 use soulshale_base::hash::FxHashMap;
 use soulshale_base::random::{LegacyRandom, RandomSource};
 use soulshale_base::{BlockPos, ChunkPos, Vec3};
-use std::sync::{Arc, OnceLock};
+use std::sync::Arc;
 
 use soulshale_chunk::HeightmapKind;
 use soulshale_data::entity::EntityTypeId;
@@ -337,7 +342,7 @@ impl SpawnTable {
 
 /// The spawn table of the loaded data packs for code without a world's table at hand (spawn
 /// rules that check the biome); data packs are frozen for the process.
-pub(crate) static INSTALLED: OnceLock<Arc<SpawnTable>> = OnceLock::new();
+pub(crate) static INSTALLED: session::Table<Arc<SpawnTable>> = session::Table::new();
 
 /// Installs the process' spawn table (later calls are ignored).
 pub fn install_table(table: std::sync::Arc<SpawnTable>) {
@@ -345,8 +350,21 @@ pub fn install_table(table: std::sync::Arc<SpawnTable>) {
 }
 
 /// The spawn settings of the biome at `pos`, `None` without data packs.
-pub fn biome_at(level: &Level, pos: BlockPos) -> Option<&'static BiomeSpawns> {
-    INSTALLED.get()?.biome(level.biome(pos))
+pub fn biome_at(
+    level: &Level,
+    pos: BlockPos,
+) -> Option<impl std::ops::Deref<Target = BiomeSpawns>> {
+    struct Biome(session::Snapshot<Arc<SpawnTable>>, usize);
+    impl std::ops::Deref for Biome {
+        type Target = BiomeSpawns;
+        fn deref(&self) -> &Self::Target {
+            &self.0.biomes[self.1]
+        }
+    }
+    let table = INSTALLED.get()?;
+    let id = level.biome(pos);
+    table.biome(id)?;
+    Some(Biome(table, usize::from(id)))
 }
 
 /// `WeightedList.getRandom`.
@@ -1226,3 +1244,9 @@ fn spawn_cat(
 
 #[cfg(test)]
 mod tests;
+
+/// Retire the loaded packs after the server and its workers have stopped.
+#[cfg(feature = "embedding")]
+pub fn retire() {
+    INSTALLED.clear();
+}

@@ -198,7 +198,7 @@ pub fn env_override(path: &KeyPath) -> Option<(String, String)> {
             info.value.ty == ValueType::Bool || !info.value.choices.is_empty(),
         ),
     };
-    let value = soulshale_platform::env::var(&name).ok()?;
+    let value = crate::variable(&name)?;
     // Like `EnvOverrides`: empty is ignored, so is `default` for a fixed set of values.
     (!(value.is_empty() || fixed && value == "default")).then_some((name, value))
 }

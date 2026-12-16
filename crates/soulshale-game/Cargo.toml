@@ -11,6 +11,7 @@ homepage.workspace = true
 publish = false
 
 [features]
+embedding = ["soulshale-base/embedding", "soulshale-block/embedding"]
 test-support = []
 
 [dependencies]

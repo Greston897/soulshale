@@ -9,6 +9,8 @@
 # 61: embedding entry, root functions and three callbacks.
 "crates/soulshale-abi" = 61
 "crates/soulshale-base" = 17
+# Embedding FFI entry, shims, validated buffer access and callbacks.
+"crates/soulshale-embed" = 14
 # 4: the levels a world lends to its command blocks while they run (`LentLevels`),
 # moved from soulshale-server with command execution.
 "crates/soulshale-command-exec" = 4

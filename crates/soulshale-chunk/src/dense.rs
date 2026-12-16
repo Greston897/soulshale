@@ -382,7 +382,7 @@ impl DenseSection<'_> {
 pub struct DenseSectionMut<'a> {
     states: &'a mut SectionArray,
     non_air: &'a mut u16,
-    flags: &'static [u8],
+    flags: facts::Flags,
 }
 
 impl DenseSectionMut<'_> {

@@ -86,8 +86,7 @@ pub(crate) fn property_vars(var: impl Fn(&str) -> Option<String>) -> Vec<(&'stat
 /// replaces the file's value (see [`property_vars`]).
 pub fn property_override(key: &str) -> Option<String> {
     let env = env_name(key);
-    soulshale_platform::env::var(&env)
-        .ok()
+    crate::variable(&env)
         .and_then(|value| property_vars(|name| (name == env).then(|| value.clone())).pop())
         .map(|(_, value)| value)
 }

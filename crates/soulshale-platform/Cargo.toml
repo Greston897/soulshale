@@ -61,6 +61,7 @@ windows-sys = { workspace = true, features = [
 ] }
 
 [features]
+embedding = []
 # The browser's host on WASI (the web shell): streams, name lookups and HTTP through its
 # imports. Ignored on other targets.
 browser = []

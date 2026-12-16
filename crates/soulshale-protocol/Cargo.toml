@@ -78,3 +78,6 @@ expect_used = "deny"
 indexing_slicing = "deny"
 arithmetic_side_effects = "deny"
 as_conversions = "deny"
+
+[features]
+embedding = ["soulshale-base/embedding"]

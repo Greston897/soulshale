@@ -128,7 +128,7 @@ struct SoulEmbedRoot {
      */
     const void * (*interface)(SoulStr name, uint16_t major, uint16_t min_minor);
     /**
-     * Last failed call on this thread. Retry with len bytes on BUFFER_TOO_SMALL.
+     * Last failed call on this thread. Retry with len bytes on `BUFFER_TOO_SMALL`.
      */
     SoulStatus (*last_error)(SoulStrBuf *out);
 };
@@ -158,7 +158,7 @@ struct SoulStartOptions {
      */
     SoulStr server_dir;
     /**
-     * Empty selects server_dir/cache.
+     * Empty selects `server_dir/cache`.
      */
     SoulStr cache_dir;
     /**
@@ -240,7 +240,7 @@ struct SoulEmbedServer {
      */
     SoulStatus (*wait_ready)(SoulInstance instance, uint32_t timeout_ms);
     /**
-     * Query SOUL_EMBED_STATE_*.
+     * Query `SOUL_EMBED_STATE_*`.
      */
     SoulStatus (*state)(SoulInstance instance, uint32_t *out);
     /**
@@ -256,7 +256,7 @@ struct SoulEmbedServer {
      */
     SoulStatus (*release)(SoulInstance instance);
     /**
-     * Bound TCP port. NOT_FOUND when disabled.
+     * Bound TCP port. `NOT_FOUND` when disabled.
      */
     SoulStatus (*local_port)(SoulInstance instance, uint16_t *out);
 };
@@ -276,12 +276,12 @@ struct SoulEmbedConnections {
      */
     SoulStatus (*open)(SoulInstance instance, const SoulConnOptions *options, SoulConn *out);
     /**
-     * Complete frames only. Retry the unconsumed suffix. WOULD_BLOCK consumes zero.
+     * Complete frames only. Retry the unconsumed suffix. `WOULD_BLOCK` consumes zero.
      */
     SoulStatus (*write)(SoulConn conn, const uint8_t *data, size_t len, size_t *taken);
     /**
-     * Drain whole frames. BUFFER_TOO_SMALL returns the first required size without consuming.
-     * WOULD_BLOCK means empty, CLOSED means end of stream.
+     * Drain whole frames. `BUFFER_TOO_SMALL` returns the first required size without consuming.
+     * `WOULD_BLOCK` means empty, CLOSED means end of stream.
      */
     SoulStatus (*read)(SoulConn conn, uint8_t *buf, size_t cap, size_t *len);
     /**

@@ -554,6 +554,7 @@ fn weapon_source(
     let player = ents.player(attacker).is_some();
     // `getItemDamageSource`: the stack's `damage_type`.
     let kind = item::damage_type(weapon)
+        .as_deref()
         .and_then(|t| env.types.kind(t))
         .unwrap_or(if player {
             env.types.player_attack

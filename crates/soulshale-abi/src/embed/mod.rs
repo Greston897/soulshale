@@ -52,7 +52,7 @@ decl! {
             pub protocol: u32,
             /// Null for unknown names, incompatible majors or insufficient minor versions.
             pub interface: unsafe extern "C" fn(name: Str, major: u16, min_minor: u16) -> *const c_void,
-            /// Last failed call on this thread. Retry with len bytes on BUFFER_TOO_SMALL.
+            /// Last failed call on this thread. Retry with len bytes on `BUFFER_TOO_SMALL`.
             pub last_error: unsafe extern "C" fn(out: *mut StrBuf) -> Status,
         }
         /// Array element. Advance by size bytes, including any unknown trailing fields.
@@ -70,7 +70,7 @@ decl! {
             pub size: u32,
             /// Required UTF-8 path. Use a dedicated directory for each world.
             pub server_dir: Str,
-            /// Empty selects server_dir/cache.
+            /// Empty selects `server_dir/cache`.
             pub cache_dir: Str,
             /// Must be 1. The host obtains acceptance before calling start.
             pub eula_accepted: Bool,
@@ -116,7 +116,7 @@ interface! {
         fn start(options: In<StartOptions>, out: InOut<Instance>) [host];
         /// Wait for world loading. TIMEOUT leaves the instance running.
         fn wait_ready(instance: Instance, timeout_ms: u32) [host];
-        /// Query SOUL_EMBED_STATE_*.
+        /// Query `SOUL_EMBED_STATE_*`.
         fn state(instance: Instance, out: InOut<u32>) [host];
         /// Enqueue a console command.
         fn command(instance: Instance, line: Str) [host];
@@ -124,7 +124,7 @@ interface! {
         fn stop(instance: Instance, timeout_ms: u32) [host];
         /// Release a finished instance, including after failed startup.
         fn release(instance: Instance) [host];
-        /// Bound TCP port. NOT_FOUND when disabled.
+        /// Bound TCP port. `NOT_FOUND` when disabled.
         fn local_port(instance: Instance, out: InOut<u16>) [host];
     }
 }
@@ -133,10 +133,10 @@ interface! {
     pub interface EmbedConnections = "soulshale.embed.connections" (1, 0), export soulshale_embed_connections {
         /// Open with a trusted profile. Options are copied during this call.
         fn open(instance: Instance, options: In<ConnOptions>, out: InOut<Conn>) [host];
-        /// Complete frames only. Retry the unconsumed suffix. WOULD_BLOCK consumes zero.
+        /// Complete frames only. Retry the unconsumed suffix. `WOULD_BLOCK` consumes zero.
         fn write(conn: Conn, data: In<u8>, len: usize, taken: InOut<usize>) [host];
-        /// Drain whole frames. BUFFER_TOO_SMALL returns the first required size without consuming.
-        /// WOULD_BLOCK means empty, CLOSED means end of stream.
+        /// Drain whole frames. `BUFFER_TOO_SMALL` returns the first required size without consuming.
+        /// `WOULD_BLOCK` means empty, CLOSED means end of stream.
         fn read(conn: Conn, buf: InOut<u8>, cap: usize, len: InOut<usize>) [host];
         /// Notify once until read. Null disables. Keep user data alive until release.
         fn set_wakeup(conn: Conn, wake: WakeFn, user: UserData) [host];
@@ -149,3 +149,14 @@ interface! {
 pub(crate) mod generate;
 #[cfg(test)]
 pub(crate) const SNAPSHOTS: [&str; 3] = ["embed-core", "embed-server", "embed-connections"];
+
+/// Embedding-specific records, before inclusion of the shared primitives.
+pub const CORE: crate::layout::Abi = crate::layout::Abi {
+    major: embed_abi::MAJOR,
+    minor: embed_abi::MINOR,
+    types: declared::TYPES,
+    groups: declared::GROUPS,
+    consts: declared::CONSTS,
+    structs: declared::STRUCTS,
+    interfaces: &[],
+};

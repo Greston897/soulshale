@@ -192,13 +192,24 @@ impl std::fmt::Debug for VirtualOpener {
 impl VirtualOpener {
     /// Opens a virtual connection for a vouched-for in-process client (all chunks at once).
     pub fn open(&self, profile: GameProfile, address: SocketAddr) -> VirtualConnection {
-        self.open_with(profile, address, true)
+        self.open_with(profile, address, true, usize::MAX)
     }
 
     /// Opens a virtual connection for a vouched-for remote client (a Bedrock player): chunks
     /// are paced by `chunk_batch_received` like for a TCP client.
     pub fn open_remote(&self, profile: GameProfile, address: SocketAddr) -> VirtualConnection {
-        self.open_with(profile, address, false)
+        self.open_with(profile, address, false, usize::MAX)
+    }
+
+    /// The embedding boundary accepts frames up to two MiB. Keep at most four
+    /// incoming bodies and one outgoing body outside the byte-accounted queues.
+    pub fn open_embedded(
+        &self,
+        profile: GameProfile,
+        address: SocketAddr,
+        paced: bool,
+    ) -> VirtualConnection {
+        self.open_with(profile, address, !paced, 4)
     }
 
     fn open_with(
@@ -206,9 +217,16 @@ impl VirtualOpener {
         profile: GameProfile,
         address: SocketAddr,
         memory: bool,
+        bound: usize,
     ) -> VirtualConnection {
-        let (to_server, server_rx) = mpsc::channel(self.shared.config.max_inbound_packets.max(1));
-        let (client_tx, from_server) = mpsc::channel(self.shared.config.max_inbound_packets.max(1));
+        let (to_server, server_rx) =
+            mpsc::channel(self.shared.config.max_inbound_packets.max(1).min(bound));
+        let capacity = if bound == usize::MAX {
+            self.shared.config.max_inbound_packets.max(1)
+        } else {
+            1
+        };
+        let (client_tx, from_server) = mpsc::channel(capacity);
         let tap = Arc::clone(&self.shared.config.tap);
         let connection = tap.next_connection();
         let (out, out_rx, queued) = Outbound::new(

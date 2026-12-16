@@ -47,7 +47,9 @@ pub use props::{
 };
 pub use set::BlockSet;
 pub use survive::{redstone_wire_can_survive_on, scaffolding_distance};
-pub use tables::{BlockTags, FluidTags, Tags, can_burn, init, tags};
+#[cfg(feature = "embedding")]
+pub use tables::retire;
+pub use tables::{BlockTags, FluidTags, LoadedTags, Tags, can_burn, init, tags};
 pub use update::{
     concrete_of, fire_state_with_age, should_wire_connect_to, touches_liquid, wire_connecting_side,
     wire_connection_state,

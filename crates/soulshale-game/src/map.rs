@@ -11,6 +11,11 @@
 //! wear map-invisibility equipment), refreshed by each player's own inventory tick: the
 //! players may live on other world threads.
 
+#[cfg(feature = "embedding")]
+use soulshale_base::session;
+#[cfg(not(feature = "embedding"))]
+use soulshale_base::session::fixed as session;
+
 use soulshale_base::jcast;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -865,7 +870,7 @@ pub trait Explorer: Send + Sync {
     ) -> Box<dyn FnMut(BlockPos) -> bool + 'a>;
 }
 
-static EXPLORER: std::sync::OnceLock<Box<dyn Explorer>> = std::sync::OnceLock::new();
+static EXPLORER: session::Table<Box<dyn Explorer>> = session::Table::new();
 
 /// Installs the structure search of exploration maps; later calls are ignored.
 pub fn install_explorer(explorer: Box<dyn Explorer>) {
@@ -943,3 +948,9 @@ pub fn exploration_map(
 
 #[cfg(test)]
 mod tests;
+
+/// Retire the loaded packs after the server and its workers have stopped.
+#[cfg(feature = "embedding")]
+pub fn retire() {
+    EXPLORER.clear();
+}

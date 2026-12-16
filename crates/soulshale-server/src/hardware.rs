@@ -90,9 +90,11 @@ impl Hardware {
         if hardware.slow_core() {
             budget.keep_rebuildable();
         }
-        budget
-            .huge_pages()
-            .setup(config.server.memory.huge_pages, budget.limits().memory);
+        if !crate::embedded() {
+            budget
+                .huge_pages()
+                .setup(config.server.memory.huge_pages, budget.limits().memory);
+        }
         (Arc::new(budget), hardware)
     }
 

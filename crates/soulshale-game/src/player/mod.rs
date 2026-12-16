@@ -616,3 +616,6 @@ mod eye_tests {
         assert_eq!(eye_height(Pose::Dying, 0.5), f64::from(1.62f32));
     }
 }
+
+#[cfg(feature = "embedding")]
+pub use language::retire;

@@ -2,7 +2,7 @@ extern crate std;
 use super::{EmbedConnections, EmbedServer, SNAPSHOTS, declared, embed_abi};
 use crate::layout::Abi;
 use std::fmt::Write as _;
-use std::{format, string::String, vec::Vec};
+use std::{string::String, vec::Vec};
 
 pub(crate) fn check(snapshot: fn(&str, &Abi)) {
     let empty = Abi {
@@ -110,8 +110,7 @@ pub(crate) fn check(snapshot: fn(&str, &Abi)) {
         }
         assert!(
             std::fs::read_to_string(path).unwrap_or_default() == contents,
-            "{}",
-            format!("{file} is stale")
+            "{file} is stale"
         );
     }
 }
