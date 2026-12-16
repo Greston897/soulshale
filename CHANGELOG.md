@@ -3,6 +3,20 @@
 The changes of each Soulshale release for players and server owners; the GitHub release of a
 version shows its section.
 
+## 0.1.0-beta.34
+
+### Fixes
+
+- `/summon` now uses `fresh_seed` for every entity type, not only arrows.
+- Players hit by indirect magic receive knockback and damage tilt relative to the direct entity,
+  including splash potions and area-effect clouds.
+
+### Performance
+
+- Reduce tick overhead in entity and chunk tracking, mob AI and pathfinding, POI scans, natural
+  spawning, random ticks and block-entity work; reuse bounded caches and buffers and skip idle
+  server and world work while preserving Vanilla parity.
+
 ## 0.1.0-beta.33
 
 ### Important
