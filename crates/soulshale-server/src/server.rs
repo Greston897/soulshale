@@ -969,6 +969,9 @@ impl Server {
         };
         let mut outboxes: Vec<Vec<(WorldId, WorldTask)>> =
             std::iter::repeat_with(Vec::new).take(slots).collect();
+        if crate::world::shared_input(&self.global) {
+            lent::LentWorlds::new(self).input(&mut outboxes);
+        }
         match &mut self.worlds {
             Worlds::Sequential(worlds) => {
                 for (index, outbox) in outboxes.iter_mut().enumerate() {
@@ -1011,7 +1014,11 @@ impl Server {
                     match msg {
                         ServerMsg::WorldTicked(id, outbox) => {
                             if let Some(slot) = outboxes.get_mut(id.index()) {
-                                *slot = outbox;
+                                if slot.is_empty() {
+                                    *slot = outbox;
+                                } else {
+                                    slot.extend(outbox);
+                                }
                             }
                             remaining -= 1;
                         }

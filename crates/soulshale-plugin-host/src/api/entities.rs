@@ -20,3 +20,27 @@ use soulshale_abi::{
 soulshale_abi::soulshale_entities!(crate::api::generate::host_interface {
     global EntitiesGlobal, read EntitiesRead, write EntitiesWrite, host EntitiesHost;
 });
+
+pub(crate) fn set_property(raw: Ctx, entity: Uuid, prop: u32, value: &Value) -> super::Result<()> {
+    let subject = super::Subject::Entity(entity);
+    if prop != prop::PLAYER_GAME_MODE {
+        return super::write(raw, subject, |world| {
+            EntitiesWrite::set(world, entity, prop, value)
+        });
+    }
+    super::with_context(raw, |ctx| {
+        ctx.plugin
+            .writes
+            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        if let Some(result) = ctx
+            .worlds
+            .as_deref_mut()
+            .and_then(|w| w.change_mode(entity.to_u128(), value))
+        {
+            return result.map_err(super::Error::from);
+        }
+        super::on_owner(ctx, &subject, |world| {
+            EntitiesWrite::set(world, entity, prop, value)
+        })
+    })
+}

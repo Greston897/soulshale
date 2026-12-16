@@ -23,6 +23,7 @@ mod children;
 mod commands;
 mod console;
 mod context;
+pub use context::{PlayerWorlds, with_player_worlds};
 pub mod crash;
 mod entry;
 mod events;
@@ -179,6 +180,15 @@ pub trait GlobalWorlds {
         _save: bool,
     ) -> Result<(), Status> {
         Err(soulshale_abi::status::UNSUPPORTED)
+    }
+
+    /// Fire a mode change before borrowing the player's world for the write.
+    fn change_mode(
+        &mut self,
+        _player: u128,
+        _value: &soulshale_abi::Value,
+    ) -> Option<Result<(), Status>> {
+        None
     }
 
     /// Transfer a player between two lent worlds before returning.

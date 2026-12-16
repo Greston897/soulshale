@@ -153,7 +153,18 @@ impl WorldPlayers {
                 uuid,
                 *reason,
             ) {
-                self.leave(level, global, frame, id, Some(Box::new(reason)));
+                if global
+                    .plugin
+                    .plugins
+                    .wants(soulshale_abi::events::event::PLAYER_LEAVE)
+                {
+                    // Disconnect now. The shared input phase processes the closed connection.
+                    if let Some(player) = level.entities.player(id) {
+                        player.connection.sink.kick(reason);
+                    }
+                } else {
+                    self.leave(level, global, frame, id, Some(Box::new(reason)));
+                }
             }
         }
     }

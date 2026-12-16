@@ -363,17 +363,17 @@ pub(crate) fn host_ctx(
     changes: bool,
     f: impl FnOnce(&HostCall<'_>, &mut CallCtx<'_, '_>) -> Result<()>,
 ) -> Result<()> {
-    // SAFETY: checked against the contexts of this thread's running callbacks.
-    let mut ctx = unsafe { ctx(raw) }.ok_or_else(Error::wrong_phase)?;
-    let (inner, plugin) = resolve(ctx.plugin.abi_id)?;
-    note_change(&plugin, changes);
-    f(
-        &HostCall {
-            inner: &inner,
-            plugin: &plugin,
-        },
-        &mut ctx,
-    )
+    with_context(raw, |ctx| {
+        let (inner, plugin) = resolve(ctx.plugin.abi_id)?;
+        note_change(&plugin, changes);
+        f(
+            &HostCall {
+                inner: &inner,
+                plugin: &plugin,
+            },
+            ctx,
+        )
+    })
 }
 
 /// Runs a `[read]` function on the world that owns `subject`.
@@ -402,14 +402,20 @@ fn on_world(
     write: bool,
     f: impl FnOnce(&mut dyn World) -> Result<()>,
 ) -> Result<()> {
+    with_context(raw, |ctx| {
+        if write {
+            ctx.plugin
+                .writes
+                .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        }
+        on_owner(ctx, &subject, f)
+    })
+}
+
+fn with_context(raw: abi::Ctx, f: impl FnOnce(&mut CallCtx<'_, '_>) -> Result<()>) -> Result<()> {
     // SAFETY: checked against the contexts of this thread's running callbacks.
     let mut ctx = unsafe { ctx(raw) }.ok_or_else(Error::wrong_phase)?;
-    if write {
-        ctx.plugin
-            .writes
-            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    }
-    on_owner(&mut ctx, &subject, f)
+    f(&mut ctx)
 }
 
 /// Runs `f` on the world of a context that owns `subject`.
@@ -419,11 +425,22 @@ pub(crate) fn on_owner<R>(
     f: impl FnOnce(&mut dyn World) -> Result<R>,
 ) -> Result<R> {
     if let Some(world) = ctx.world.as_deref_mut() {
-        return if world.owns(subject) {
-            f(world)
-        } else {
-            Err(Error::wrong_owner())
+        if world.owns(subject) {
+            return f(world);
+        }
+        let Subject::Entity(id) = subject else {
+            return Err(Error::wrong_owner());
         };
+        let mut call = Some(f);
+        let mut result = Err(Error::wrong_owner());
+        crate::context::visit_player(id.to_u128(), &mut |other| {
+            if other.owns(subject)
+                && let Some(call) = call.take()
+            {
+                result = call(other);
+            }
+        });
+        return result;
     }
     let worlds = ctx.worlds.as_deref_mut().ok_or_else(Error::wrong_owner)?;
     let index = match *subject {

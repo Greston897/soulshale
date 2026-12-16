@@ -14,6 +14,7 @@ pub(crate) struct CallCtx<'w, 'p> {
     /// Every loaded world, for a callback of the global owner.
     pub(crate) worlds: Option<&'w mut dyn GlobalWorlds>,
     exclusive: bool,
+    pub(crate) allow_transfer: bool,
     /// The plugin called.
     pub(crate) plugin: &'p Plugin,
 }
@@ -24,6 +25,7 @@ impl<'w, 'p> CallCtx<'w, 'p> {
             world,
             worlds: None,
             exclusive: false,
+            allow_transfer: false,
             plugin,
         }
     }
@@ -34,6 +36,7 @@ impl<'w, 'p> CallCtx<'w, 'p> {
             world: None,
             worlds: Some(worlds),
             exclusive: true,
+            allow_transfer: false,
             plugin,
         }
     }
@@ -48,6 +51,7 @@ impl<'w, 'p> CallCtx<'w, 'p> {
                 world: None,
                 worlds: None,
                 exclusive: false,
+                allow_transfer: false,
                 plugin,
             }
         }
@@ -162,4 +166,42 @@ pub(crate) fn reborrow<'s>(
         Some(w) => Some(&mut **w),
         None => None,
     }
+}
+
+/// Access to the other, idle worlds during the server's input phase.
+pub trait PlayerWorlds {
+    /// Calls the visitor only for an online player held by one of the lent worlds.
+    fn visit(&mut self, player: u128, visitor: &mut dyn FnMut(&mut dyn crate::api::World));
+}
+
+thread_local! {
+    static PEERS: RefCell<*mut ()> = const { RefCell::new(std::ptr::null_mut()) };
+}
+
+/// Lends only the other worlds for the duration of a synchronous call. The game
+/// hooks run deep inside packet handling and cannot carry the server's borrows.
+pub fn with_player_worlds<R>(mut peers: &mut dyn PlayerWorlds, f: impl FnOnce() -> R) -> R {
+    struct Restore(*mut ());
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            PEERS.replace(self.0);
+        }
+    }
+    let _restore = Restore(PEERS.replace(std::ptr::from_mut(&mut peers).cast()));
+    f()
+}
+
+pub(crate) fn visit_player(player: u128, visitor: &mut dyn FnMut(&mut dyn crate::api::World)) {
+    PEERS.with(|cell| {
+        let Ok(slot) = cell.try_borrow_mut() else {
+            return;
+        };
+        if !slot.is_null() {
+            // SAFETY: with_player_worlds installs the address of its live local
+            // reference on this thread only and restores it even on unwind.
+            // The mutable borrow of the slot excludes reentrant access.
+            let peers = unsafe { &mut *slot.cast::<&mut dyn PlayerWorlds>() };
+            peers.visit(player, visitor);
+        }
+    });
 }

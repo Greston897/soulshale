@@ -451,6 +451,7 @@ impl WorldPlayers {
                 .iter()
                 .map(|(id, p)| (id, std::sync::Arc::clone(&p.connection.sink))),
         );
+        let peers = players.len() > 1 && crate::world::shared_input(global);
         for row in 0..players.len() {
             let Some(&id) = players.rows().0.get(row) else {
                 continue;
@@ -458,7 +459,7 @@ impl WorldPlayers {
             let Ok(index) = u32::try_from(row) else {
                 continue;
             };
-            soulshale_game::menu::with_menu_owner(level, &mut players, index, |player, level| {
+            with_packet_player(level, &mut players, index, id, peers, |player, level| {
                 if !resume || player.connection.waiting() {
                     self.handle_player(&mut tick, level, row, id, player);
                     self.waiting |= player.connection.waiting();
@@ -821,6 +822,40 @@ impl WorldPlayers {
             collide_players(compute, store, level, ctx, ids, rows, moves);
         }
         true
+    }
+}
+
+/// Keep the acting player out of the level, preserving the row order used by collision
+/// jobs. A menu backed by another player's slots needs the exclusive menu loan.
+fn with_packet_player(
+    level: &mut Level,
+    players: &mut soulshale_world::entity::Dense<PlayerData>,
+    row: u32,
+    id: EntityId,
+    peers: bool,
+    f: impl FnOnce(&mut PlayerData, &mut Level),
+) {
+    if !peers || players.get(row).and_then(|p| p.inventory.container.as_ref()).is_some_and(|menu| {
+        matches!(menu.storage, soulshale_game::menu::Storage::Player(owner, _) if owner != id)
+    }) {
+        soulshale_game::menu::with_menu_owner(level, players, row, f);
+        return;
+    }
+    let Some((mut actor, moved)) = players.swap_remove(row) else {
+        return;
+    };
+    let last = u32::try_from(players.len()).unwrap_or(u32::MAX);
+    if let Some(other) = moved {
+        level.entities.store.set_kind_row(other, row);
+        level.entities.store.set_kind_row(id, last);
+    }
+    level.entities.restore_players(std::mem::take(players));
+    f(&mut actor, level);
+    *players = level.entities.lend_players();
+    players.restore_row(row, id, actor);
+    if let Some(other) = moved {
+        level.entities.store.set_kind_row(other, last);
+        level.entities.store.set_kind_row(id, row);
     }
 }
 

@@ -231,6 +231,9 @@ impl LevelView<'_> {
     }
 
     fn event_level(&mut self) -> Result<&mut soulshale_game::level::Level> {
+        if let Some(level) = self.peers.as_deref_mut() {
+            return Ok(level);
+        }
         if let Some(DamageWorld::Level(level)) = &mut self.damage {
             return Ok(level);
         }
@@ -241,6 +244,9 @@ impl LevelView<'_> {
     }
 
     pub(super) fn event_entities(&mut self) -> Result<&mut Entities> {
+        if let Some(level) = self.peers.as_deref_mut() {
+            return Ok(&mut level.entities);
+        }
         match &mut self.damage {
             Some(DamageWorld::Split(_, entities)) => Ok(entities),
             Some(DamageWorld::Level(level)) => Ok(&mut level.entities),
@@ -1090,13 +1096,8 @@ impl EntitiesWrite for LevelView<'_> {
             let entities = self.event_entities()?;
             let id = player_props::any_entity(entities, uuid).map_err(err)?;
             let value = number(value)?;
-            if let Some(player) = entities.player_mut(id) {
-                if player_props::set_survival(&mut player.survival, p, value).map_err(err)?
-                    && let Some(mut entity) = entities.store.get_mut(id)
-                {
-                    entity.mark_data_dirty();
-                }
-                return Ok(());
+            if entities.player(id).is_some() {
+                return player_props::set_live_player(entities, id, p, value).map_err(err);
             }
             if entities.mob(id).is_none() || (p == prop::HEALTH && value == 0.0) {
                 return Err(Error::wrong_owner());
@@ -1149,7 +1150,24 @@ impl EntitiesWrite for LevelView<'_> {
         if to.world.index != self.id || to.world.generation != self.generation {
             return Err(Error::wrong_owner());
         }
-        self.acting_player(entity.to_u128())?
+        let uuid = entity.to_u128();
+        if self.lent_play(uuid).is_none() {
+            let level = self.event_level()?;
+            let id = level
+                .entities
+                .player_by_uuid(uuid)
+                .ok_or_else(Error::wrong_owner)?;
+            return soulshale_command_exec::exec::teleport_local_player(
+                level,
+                id,
+                soulshale_base::Vec3::new(pos[0], pos[1], pos[2]),
+                to.yaw,
+                to.pitch,
+            )
+            .then_some(())
+            .ok_or_else(|| err(soulshale_abi::status::ERROR));
+        }
+        self.acting_player(uuid)?
             .teleport(soulshale_game::hooks::Place {
                 world: None,
                 pos,

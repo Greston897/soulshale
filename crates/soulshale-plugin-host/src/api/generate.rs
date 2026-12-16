@@ -462,6 +462,9 @@ macro_rules! shim {
             $crate::api::generate::shim!(@call [<dyn $crate::api::WorldRead as $r>::$f] (world) $out $args $ret)
         })
     };
+    (@owner [$g:ident $r:ident EntitiesWrite $h:ident] [write ($s:ident)] $first:ident $out:ident set ($entity:ident,$prop:ident,$value:ident) []) => {
+        $crate::api::entities::set_property($first, $entity, $prop, $value)
+    };
     (@owner [$g:ident $r:ident $w:ident $h:ident] [write ($($s:ident),+)] $first:ident $out:ident $f:ident $args:tt $ret:tt) => {
         $crate::api::write($first, $crate::api::Subject::from(($($s),+)), |world| {
             $crate::api::generate::shim!(@call [<dyn $crate::api::World as $w>::$f] (world) $out $args $ret)

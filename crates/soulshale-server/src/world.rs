@@ -221,6 +221,8 @@ pub struct ServerWorld {
     pub(crate) pregen: Option<Box<crate::operator::pregen::Run>>,
     /// The tick phase for the watchdog's hang report.
     pub(crate) phase: Arc<crate::watchdog::WorldPhase>,
+    /// Time spent on input already handled while all worlds were idle.
+    input_time: Option<Duration>,
     /// A `/soulshale profile` runs this tick.
     profiling: bool,
     /// What this world measured for the running or last profile, until the server takes it.
@@ -241,6 +243,27 @@ macro_rules! lap {
 }
 
 mod tick_phases;
+
+pub(crate) fn shared_input(global: &Global) -> bool {
+    use soulshale_abi::events::event;
+    [
+        event::PLAYER_JOIN,
+        event::PLAYER_LEAVE,
+        event::PLAYER_INTERACT,
+        event::PLAYER_INTERACT_ENTITY,
+        event::PLAYER_ATTACK_ENTITY,
+        event::BLOCK_BREAK,
+        event::PLAYER_TOGGLE_SNEAK,
+        event::PLAYER_TOGGLE_SPRINT,
+        event::PLAYER_TOGGLE_FLIGHT,
+        event::PLAYER_ITEM_HELD,
+        event::PLAYER_SWAP_HANDS,
+        event::PLAYER_DROP_ITEM,
+        event::ENTITY_DAMAGE,
+    ]
+    .into_iter()
+    .any(|kind| global.plugin.plugins.wants(kind))
+}
 
 impl fmt::Debug for ServerWorld {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -399,6 +422,7 @@ impl ServerWorld {
             plugin_tickets: crate::plugins::PluginTickets::default(),
             pregen: None,
             phase: Arc::default(),
+            input_time: None,
             profiling: false,
             profile: None,
         }
@@ -631,7 +655,13 @@ impl ServerWorld {
         };
         self.spawn_waiting.push((ticket, chunk, arrival));
         self.update_urgent_spawns();
-        self.place_ready_spawns(global, frame);
+        if !global
+            .plugin
+            .plugins
+            .wants(soulshale_abi::events::event::PLAYER_JOIN)
+        {
+            self.place_ready_spawns(global, frame);
+        }
     }
 
     /// This world's id.
@@ -762,8 +792,22 @@ impl ServerWorld {
     /// clients see: light and block changes, events, chunk sending, entity tracking and the
     /// connection tick.
     pub(crate) fn tick(&mut self, ctx: &mut TickContext<'_>) {
-        self.phase.start();
-        let started = self.tick_network_in(ctx);
+        let (started, input) = match self.input_time.take() {
+            Some(elapsed) => {
+                if self.profiling
+                    && let Some(profile) = self.profile.as_deref_mut()
+                {
+                    profile.resume();
+                }
+                (soulshale_platform::time::now(), elapsed)
+            }
+            None => {
+                self.phase.start();
+                let started = self.tick_network_in(ctx);
+                self.tick_actions(ctx);
+                (started, Duration::ZERO)
+            }
+        };
         self.tick_level_state(ctx);
         self.tick_chunk_source(ctx);
         // The packets of chunks that just became ready are encoded on the workers meanwhile.
@@ -830,13 +874,20 @@ impl ServerWorld {
         self.check_tracked();
         // Joins whose spawn chunks became full this tick are placed now (Vanilla: between ticks).
         self.expire_prepared_spawns(ctx.tick);
-        self.place_ready_spawns(ctx.global, ctx.frame);
+        if !ctx
+            .global
+            .plugin
+            .plugins
+            .wants(soulshale_abi::events::event::PLAYER_JOIN)
+        {
+            self.place_ready_spawns(ctx.global, ctx.frame);
+        }
         // One write per connection and tick.
         for (_, player) in self.level.entities.all_players() {
             player.connection.sink.flush();
         }
         lap!(self, NetworkOut);
-        let tick_millis = started.elapsed().as_secs_f64() * 1000.0;
+        let tick_millis = (input + started.elapsed()).as_secs_f64() * 1000.0;
         self.overload
             .update(tick_millis, &self.rules.tracking, &self.dimension);
         if let Some(change) = self.regulator.update(

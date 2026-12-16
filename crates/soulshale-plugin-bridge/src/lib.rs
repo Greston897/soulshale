@@ -529,6 +529,7 @@ pub struct LevelView<'a> {
     stacks: &'a Stacks,
     /// The live entities split from the level while damage is applied.
     damage: Option<soulshale_game::hooks::DamageWorld<'a>>,
+    peers: Option<&'a mut Level>,
     /// The entity's plugin data lent exclusively for its spawn or quit event.
     entity_data: Option<(u128, &'a mut soulshale_nbt::Compound)>,
     /// The mob whose plugin goal runs, lent to the goal's call: its world reads through it,
@@ -556,6 +557,7 @@ impl<'a> LevelView<'a> {
             generation,
             stacks,
             damage: None,
+            peers: None,
             entity_data: None,
             tick: None,
             lent: None,
@@ -642,6 +644,7 @@ impl<'a> LevelView<'a> {
     fn lent_level(&self) -> Option<&Level> {
         self.level_mut
             .as_deref()
+            .or(self.peers.as_deref())
             .or_else(|| self.damage.as_ref()?.read().level)
             .or_else(|| self.play.as_ref()?.world().level)
             .or_else(|| self.lent.as_ref().and_then(|(_, lent)| lent.level()))
@@ -778,6 +781,13 @@ impl<'a> Hooks<'a> {
     pub fn with_frame(mut self, frame: &'a dyn PluginFrame) -> Self {
         self.packet_frame = Some(frame);
         self
+    }
+
+    /// Lends players without granting access to their menus or block writes.
+    pub fn player_view<'v>(&'v self, level: &'v mut Level) -> LevelView<'v> {
+        let mut view = self.view(HookWorld::default());
+        view.peers = Some(level);
+        view
     }
 
     fn play_view<'v>(&'v self, play: &'v mut dyn LentPlay) -> LevelView<'v> {

@@ -180,13 +180,22 @@ impl ServerWorld {
         }
     }
 
-    /// The players' moves and actions, functions, the time sync, then (running normally)
-    /// weather, game time, scheduled ticks and raids.
-    #[inline]
-    pub(super) fn tick_level_state(&mut self, ctx: &mut TickContext<'_>) {
-        // The other worlds tick after the overworld advanced the time, like Vanilla's.
+    pub(crate) fn shared_input(&mut self, ctx: &mut TickContext<'_>) {
+        self.phase.start();
+        let started = self.tick_network_in(ctx);
+        self.tick_actions(ctx);
+        lap!(self, Players);
+        self.input_time = Some(started.elapsed());
+    }
+
+    pub(super) fn tick_actions(&mut self, ctx: &mut TickContext<'_>) {
         self.survival.tick_time = (ctx.runs_normally && self.id.0 != 0).then(|| ctx.level_time());
         self.apply_player_actions(ctx);
+    }
+
+    /// Travel, functions, time sync, weather, scheduled ticks and raids.
+    #[inline]
+    pub(super) fn tick_level_state(&mut self, ctx: &mut TickContext<'_>) {
         self.tick_travel(ctx.global);
         lap!(self, Players);
         if self.id.0 == 0 && ctx.runs_normally {

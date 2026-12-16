@@ -67,6 +67,13 @@ impl<T> Dense<T> {
         Some((value, self.ids.get(row).copied()))
     }
 
+    /// Restore a temporarily removed row and the original order of all other rows.
+    pub fn restore_row(&mut self, row: u32, id: EntityId, value: T) {
+        let last = self.push(id, value);
+        self.ids.swap(row as usize, last as usize);
+        self.values.swap(row as usize, last as usize);
+    }
+
     /// The rows as (entity, value), taking them out.
     pub fn into_entries(self) -> impl Iterator<Item = (EntityId, T)> {
         self.ids.into_iter().zip(self.values)
