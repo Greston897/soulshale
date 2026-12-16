@@ -522,6 +522,7 @@ pub fn scenario_from(
         std::fs::read_dir(level.join("datapacks")).is_ok_and(|mut d| d.next().is_some());
     let settings = Settings::of(&meta, state, packs_copied);
     let mut actions = settings.actions.clone();
+    let mut encounters = Vec::new();
     let mut last = 0u32;
     let mut ways = Ways::default();
     // The dimension each player is in.
@@ -583,6 +584,11 @@ pub fn scenario_from(
             mark_left(&mut entities, name, tick);
         } else if entry["player"].as_str().is_some_and(left_out) {
             // A left-out player's actions are dropped.
+        } else if entry["damage"].is_array() {
+            let mut observed = entry;
+            observed["tick"] = json!(tick);
+            encounters.push(observed);
+            last = last.max(tick);
         } else if let (Some(player), Some(dimension)) =
             (entry["player"].as_str(), entry["dimension"].as_str())
         {
@@ -593,6 +599,10 @@ pub fn scenario_from(
                 break;
             }
             dimension_of.insert(player.to_owned(), dimension.to_owned());
+            if entry["cause"] == "respawn" {
+                encounters.push(json!({"tick": tick, "player": player, "pos": pos}));
+                last = last.max(tick);
+            }
         } else if let (Some(player), Some(command)) =
             (entry["player"].as_str(), entry["command"].as_str())
         {
@@ -660,9 +670,28 @@ pub fn scenario_from(
         "actions": actions,
         "bedrock_players": bedrock,
     });
+    let boundary = start.state.as_ref().unwrap_or(&meta);
+    recording_state(&mut scenario, boundary, encounters, ticks);
     on_server(&mut scenario, &settings, packs_copied.then_some(&level));
     across_dimensions(&mut scenario, start, &main.0, views)?;
     Ok(scenario)
+}
+
+fn recording_state(scenario: &mut Value, boundary: &Value, mut encounters: Vec<Value>, ticks: u32) {
+    let recorded_settings = &boundary["settings"];
+    if let Some(time) = boundary["game_time"].as_i64() {
+        scenario["world"]["game_time"] = json!(time);
+    }
+    if let Some(random) = recorded_settings["overworld_random_state"].as_i64() {
+        scenario["world"]["overworld_random_state"] = json!(random);
+    }
+    if let Some(seed) = recorded_settings["entity_seed"].as_i64() {
+        scenario["entity_seed"] = json!(seed);
+    }
+    if !encounters.is_empty() {
+        encounters.retain(|e| e["tick"].as_u64().is_some_and(|t| t <= u64::from(ticks)));
+        scenario["encounters"] = Value::Array(encounters);
+    }
 }
 
 /// A session in more dimensions than the overworld (#1124): the region lies in `main`, the
@@ -926,6 +955,9 @@ fn client_player(name: &str, v: &Value) -> Value {
         "inventory": v["inventory"],
         "op": v["op"].as_bool().unwrap_or(false),
     });
+    if let Some(random) = v["random_state"].as_i64() {
+        player["random_state"] = json!(random);
+    }
     if let Some(dimension) = v["dimension"].as_str().filter(|d| *d != OVERWORLD) {
         player["dimension"] = json!(dimension);
     }
@@ -1207,7 +1239,7 @@ pub fn region_volume(scenario: &Value) -> i64 {
     (0..3).map(|j| c(1, j) - c(0, j) + 1).product()
 }
 
-fn vec3(v: &Value) -> Option<[f64; 3]> {
+pub(crate) fn vec3(v: &Value) -> Option<[f64; 3]> {
     Some([v[0].as_f64()?, v[1].as_f64()?, v[2].as_f64()?])
 }
 

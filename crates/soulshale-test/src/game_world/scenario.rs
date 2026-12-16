@@ -293,7 +293,10 @@ impl ScenarioWorld for GameWorld {
                 self.add_player(spec, i)?;
             }
         }
-        *self.level.random() = LegacyRandom::new(self.seed);
+        *self.level.random() = self
+            .spec
+            .overworld_random_state
+            .map_or_else(|| LegacyRandom::new(self.seed), LegacyRandom::from_state);
         self.level.set_rand_value(self.seed as i32);
         for (i, spec) in entities.iter().enumerate() {
             if !spec.is_player() {

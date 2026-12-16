@@ -54,7 +54,7 @@ impl Connection {
                 break;
             }
             if let Some(recorded) = &mut self.recorded {
-                recorded.push(inbound.packet.clone());
+                recorded.packets.push(inbound.packet.clone());
             }
             play.actor.pos = state.body.pos;
             play.level.actor_moved(state.body.pos);
@@ -131,7 +131,7 @@ impl Connection {
                 continue;
             }
             if let Some(recorded) = &mut self.recorded {
-                recorded.push(inbound.packet.clone());
+                recorded.packets.push(inbound.packet.clone());
             }
             // `resetLastActionTime` of `tryHandleChat`, as in [`Connection::handle`].
             let acts = match inbound.packet {

@@ -90,22 +90,53 @@ pub fn stray(scenario: &Value, trace: &Trace) -> Option<Stray> {
         .min_by_key(|s| s.tick)
 }
 
+/// Recorded outcomes are assertions against Vanilla, never inputs that force a hit or teleport.
+pub fn encounter_mismatch(scenario: &Value, trace: &Trace) -> Option<(u32, String)> {
+    for entry in scenario["encounters"].as_array()? {
+        let tick = u32::try_from(entry["tick"].as_u64()?).ok()?;
+        let player = entry["player"].as_str()?;
+        let entity = player_at(trace, tick, player);
+        if let Some(pos) = crate::session::vec3(&entry["pos"]) {
+            let at = entity.map(|e| e.pos);
+            if !at.is_some_and(|p| (0..3).all(|i| (p[i] - pos[i]).abs() <= TOLERANCE)) {
+                return Some((
+                    tick,
+                    format!("{player} respawn at tick {tick}: {at:?}, recorded {pos:?}"),
+                ));
+            }
+        } else if let Some(health) = entry["health"].as_f64() {
+            let hp = entity
+                .and_then(|e| e.detail.as_ref()?.get("hp"))
+                .and_then(crate::trace::EntityObs::float_bits)
+                .map(f64::from);
+            if hp != Some(health) {
+                return Some((
+                    tick,
+                    format!(
+                        "{player} after {} at tick {tick}: health {hp:?}, recorded {health}",
+                        entry["damage"]
+                    ),
+                ));
+            }
+        }
+    }
+    None
+}
+
+fn player_at<'a>(trace: &'a Trace, tick: u32, player: &str) -> Option<&'a crate::trace::EntityObs> {
+    let i = trace.frames.binary_search_by_key(&tick, |f| f.tick).ok()?;
+    trace.frames[i]
+        .entities
+        .iter()
+        .find(|e| e.name() == Some(player))
+}
+
 /// The first stray of `player` with the recorded `moves` in `trace`.
 fn player_stray(player: &str, moves: &BTreeMap<u32, [f64; 3]>, trace: &Trace) -> Option<Stray> {
     let mut run: Option<Stray> = None;
     let mut count = 0;
     for (&tick, &recorded) in moves {
-        let at = trace
-            .frames
-            .binary_search_by_key(&tick, |f| f.tick)
-            .ok()
-            .and_then(|i| {
-                trace.frames[i]
-                    .entities
-                    .iter()
-                    .find(|e| e.name() == Some(player))
-            })
-            .map(|e| e.pos);
+        let at = player_at(trace, tick, player).map(|e| e.pos);
         let off = at.map_or(0.0, |at| {
             (0..3).fold(0.0_f64, |m, i| m.max((at[i] - recorded[i]).abs()))
         });
@@ -198,6 +229,25 @@ mod tests {
         }
         let absent = super::stray(&scenario, &missing).expect("missing player");
         assert_eq!((absent.tick, absent.at), (41, None));
+    }
+
+    #[test]
+    fn damage_and_respawn_must_match_even_without_another_move() {
+        let (mut scenario, mut trace) = replay(2, 2);
+        scenario["encounters"] = json!([
+            {"tick": 1, "player": "p0", "health": 0.0, "damage": [["minecraft:mob_attack", 3.0]]},
+            {"tick": 2, "player": "p0", "pos": [2.0, 64.0, 0.5]}
+        ]);
+        trace.frames[1].entities[0]
+            .detail
+            .as_mut()
+            .expect("player")
+            .insert("hp".into(), json!(0));
+        assert_eq!(encounter_mismatch(&scenario, &trace), None);
+        trace.frames[2].entities[0].pos[0] += 1.0;
+        assert_eq!(encounter_mismatch(&scenario, &trace).map(|m| m.0), Some(2));
+        trace.frames[1].entities.clear();
+        assert_eq!(encounter_mismatch(&scenario, &trace).map(|m| m.0), Some(1));
     }
 
     #[test]
