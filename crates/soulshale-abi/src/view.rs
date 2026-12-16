@@ -7,29 +7,30 @@
 
 use crate::{Bytes, Items, ItemsMut, Str};
 
-macro_rules! byte_view {
-    ($record:ty, $method:ident) => {
-        impl $record {
-            /// The bytes.
-            ///
-            /// # Safety
-            /// `ptr` points to `len` readable bytes that stay valid and unchanged for `'a`, or
-            /// `len` is 0 or `ptr` null.
-            pub unsafe fn $method<'a>(self) -> &'a [u8] {
-                if self.len == 0 || self.ptr.is_null() {
-                    return &[];
-                }
-                // SAFETY: guaranteed by the caller.
-                unsafe { core::slice::from_raw_parts(self.ptr, self.len) }
+macro_rules! slice_view {
+    ($method:ident, $element:ty) => {
+        /// The elements.
+        ///
+        /// # Safety
+        /// `ptr` points to `len` initialised elements that stay valid and unchanged for `'a`, or
+        /// `len` is 0 or `ptr` null.
+        pub unsafe fn $method<'a>(self) -> &'a [$element] {
+            if self.len == 0 || self.ptr.is_null() {
+                return &[];
             }
+            // SAFETY: guaranteed by the caller.
+            unsafe { core::slice::from_raw_parts(self.ptr, self.len) }
         }
     };
 }
 
-byte_view!(Str, as_bytes);
-byte_view!(Bytes, as_slice);
+impl Bytes {
+    slice_view!(as_slice, u8);
+}
 
 impl Str {
+    slice_view!(as_bytes, u8);
+
     /// The string, or `None` when it is not UTF-8.
     ///
     /// # Safety
@@ -41,18 +42,7 @@ impl Str {
 }
 
 impl<T> Items<T> {
-    /// The elements.
-    ///
-    /// # Safety
-    /// `ptr` points to `len` initialised elements that stay valid and unchanged for `'a`, or
-    /// `len` is 0 or `ptr` null.
-    pub unsafe fn as_slice<'a>(self) -> &'a [T] {
-        if self.len == 0 || self.ptr.is_null() {
-            return &[];
-        }
-        // SAFETY: guaranteed by the caller.
-        unsafe { core::slice::from_raw_parts(self.ptr, self.len) }
-    }
+    slice_view!(as_slice, T);
 }
 
 impl<T> ItemsMut<T> {
