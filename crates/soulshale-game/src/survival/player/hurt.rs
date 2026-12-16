@@ -661,6 +661,11 @@ fn actually_hurt(
         combat_packets(env, entity.as_ref().id(), change);
         let health = s.health - remaining;
         set_health(entity, s, health);
+        if let Some(recorded) = &mut player.connection.recorded {
+            recorded
+                .damage
+                .push((types.get(kind).id.clone(), remaining));
+        }
         if let Some(v) = damage_stat(remaining) {
             player.stats.award(custom::DAMAGE_TAKEN, v);
             fire_stats(entity, player, env);

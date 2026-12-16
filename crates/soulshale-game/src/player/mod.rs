@@ -63,7 +63,7 @@ pub use world::{PlayLevel, SoundSource};
 pub use chunks::{ChunkSource, PlayerChunks};
 pub use connection::{
     AdminRequest, AttackPose, ChatContext, ChatRequest, Connection, EntityAction, Handled, HeldAt,
-    PlayerChatState, PlayerState, SignedCommand, VehicleInput, client_options,
+    PlayerChatState, PlayerState, RecordedPlay, SignedCommand, VehicleInput, client_options,
     client_options_event, effective_view_distance,
 };
 pub use movement::{Body, Kick, MoveContext, MoveRequest, Movement};

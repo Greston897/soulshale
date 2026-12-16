@@ -54,6 +54,9 @@ impl WorldPlayers {
         let (store, kinds) = entities.split_kinds();
         let mut floating = Vec::new();
         for (id, player) in kinds.players.iter_mut() {
+            if player.connection.recorded.is_some() {
+                global.diagnostics.session.damage(player);
+            }
             if let Some(entity) = store.get(id) {
                 let body = Body {
                     pos: entity.pos(),

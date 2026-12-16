@@ -79,8 +79,8 @@ pub(super) fn verdict(
         return (
             missing,
             format!(
-                "FAILED: {} replay(s) do not follow their recorded moves: the server rejected \
-                 them, the replay lost what the session had there (see the messages above)",
+                "FAILED: {} replay(s) do not follow their recorded moves or encounters: \
+                 the replay lost what the session had there (see the messages above)",
                 tally.strays
             ),
         );

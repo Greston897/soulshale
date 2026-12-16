@@ -573,13 +573,12 @@ public final class ScenarioRecorder {
       // goldens keep the warm-up they were recorded with, which Soulshale's scenario world
       // matches (its first ticks have no draws of the custom spawners).
       boolean warmUp = dimensions || stream == null;
+      long gameTime = world.has("game_time") ? world.get("game_time").getAsLong() : 0;
       if (snapshot != null) {
-        // Without game ticks: the snapshot's scheduled ticks keep their delays from game time
-        // 0, like in Soulshale's new level (a warm-up would move them later).
+        // Load scheduled ticks relative to the same clock that AI cooldowns will read.
+        server.getWorldData().overworldData().setGameTime(gameTime);
         Area loading = new Area(min, max);
         if (snapshotEntities) {
-          // The entities load at game time 0, like in Soulshale's new level.
-          server.getWorldData().overworldData().setGameTime(0);
           ParityHooks.seedLoads();
         }
         // `setChunkForced` loads the chunk at once (`getChunk`), which already promotes chunks
@@ -646,9 +645,8 @@ public final class ScenarioRecorder {
           views.add(w);
         }
       }
-      // The warm-up takes as many ticks as the chunks need to load: the scenario starts at game
-      // time 0 instead, like Soulshale's new level (camels count their pose time from it).
-      server.getWorldData().overworldData().setGameTime(0);
+      // Discard warm-up time before the scenario starts.
+      server.getWorldData().overworldData().setGameTime(gameTime);
       if (dimensions) {
         freshDragonFights(server);
       }
@@ -713,6 +711,9 @@ public final class ScenarioRecorder {
       // The LCG of random tick positions starts from the seed too (Vanilla seeds it from a
       // thread-local random).
       seedLevels(server, level, seed, dimensions, true);
+      if (world.has("overworld_random_state")) {
+        server.overworld().getRandom().setSeed(world.get("overworld_random_state").getAsLong() ^ 0x5DEECE66DL);
+      }
       for (int i = 0; i < specs.size(); i++) {
         JsonObject spec = specs.get(i).getAsJsonObject();
         if (!spec.get("type").getAsString().equals("minecraft:player")) {

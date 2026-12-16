@@ -91,14 +91,17 @@ impl Recorder {
             }
             session.players.push(Recorded {
                 uuid,
-                name: anonymous,
+                name: anonymous.clone(),
                 world: Some(world),
                 entity: id,
                 network_id: entity.network_id().0,
                 dimension: dimension.to_owned(),
                 counts: counts(player),
             });
-            player.connection.recorded = Some(Vec::new());
+            player.connection.recorded = Some(Box::new(soulshale_game::player::RecordedPlay {
+                name: anonymous,
+                ..Default::default()
+            }));
         }
     }
 
@@ -157,6 +160,25 @@ impl Recorder {
         }
     }
 
+    /// Record the damage and final health of the tick, never as commands to replay.
+    pub(crate) fn damage(&self, player: &mut PlayerData) {
+        let Some(recorded) = player.connection.recorded.as_mut() else {
+            return;
+        };
+        if recorded.damage.is_empty() {
+            return;
+        }
+        let mut state = self.state();
+        if let Some(session) = &mut state.session {
+            let line = serde_json::json!({
+                "tick": session.tick, "player": recorded.name, "damage": recorded.damage,
+                "health": player.survival.health,
+            });
+            session.write(&line.to_string());
+        }
+        recorded.damage.clear();
+    }
+
     /// The packets `player` (the entity `id`) handled this tick.
     pub(crate) fn packets(
         &self,
@@ -174,33 +196,26 @@ impl Recorder {
             player.connection.recorded = None;
             return;
         };
-        let Some(packets) = player.connection.recorded.as_mut() else {
+        let Some(recorded) = player.connection.recorded.as_mut() else {
             return;
         };
-        let Some(anonymous) = session
-            .players
-            .iter()
-            .find(|p| p.entity == id && p.world.is_some())
-            .map(|p| p.name.clone())
-        else {
-            return;
-        };
+        let anonymous = &recorded.name;
         // What Bedrock players do does not make a session worth replaying against Java.
-        let java = !session.bedrock.contains(&anonymous);
-        for packet in packets.drain(..) {
+        let java = !session.bedrock.contains(anonymous);
+        for packet in recorded.packets.drain(..) {
             let command = match &packet {
                 ServerboundPlay::ChatCommand(p) => Some(p.command.as_str()),
                 ServerboundPlay::ChatCommandSigned(p) => Some(p.command.as_str()),
                 _ => None,
             };
             if let Some(command) = command {
-                session.command(id, &anonymous, command, java, entities, global);
+                session.command(id, anonymous, command, java, entities, global);
                 continue;
             }
             let name = packet.name();
             let name = name.strip_prefix("minecraft:").unwrap_or(name);
             if !LEFT_OUT.contains(&name) {
-                session.packet(&anonymous, name, &packet.encode_body(), java, entities);
+                session.packet(anonymous, name, &packet.encode_body(), java, entities);
             }
         }
     }

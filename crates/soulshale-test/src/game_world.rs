@@ -482,6 +482,7 @@ impl GameWorld {
             spawn_monsters: rules.bool(Rule::SPAWN_MONSTERS),
             ..Default::default()
         };
+        level.set_game_time(spec.game_time);
         level.entities.day_time = env.day_time;
         let mut world = Self {
             level,
@@ -700,6 +701,9 @@ impl GameWorld {
         // `Entity` constructor; the `LivingEntity` constructor then draws the yaw.
         data.survival.random = LegacyRandom::new(spec.seed);
         data.survival.random.next_float();
+        if let Some(state) = spec.random_state {
+            data.survival.random = LegacyRandom::from_state(state);
+        }
         let id =
             self.level
                 .entities

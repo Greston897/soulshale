@@ -123,6 +123,8 @@ impl ServerWorld {
         let border = &self.level.border;
         let packs = global.systems.packs.repository().selected().to_vec();
         serde_json::json!({
+            "overworld_random_state": self.level.random_ref().state(),
+            "entity_seed": self.level.seeds.parity().and_then(|_| self.level.seeds.parity_mut().resume_seed()),
             "view_distance": view,
             "simulation_distance": simulation,
             "spawn": spawn,

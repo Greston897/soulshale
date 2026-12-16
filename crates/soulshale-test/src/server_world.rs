@@ -281,6 +281,7 @@ impl ServerWorld {
             client_players: Vec::new(),
             queued: false,
         };
+        world.server.set_game_time(spec.game_time);
         world.apply_rules(spec);
         // The recorder's difficulty (`ScenarioRecorder.timeAndDifficulty`); the time of day
         // is set after the warm-up, whose ticks would advance the clock.
@@ -328,8 +329,8 @@ impl ServerWorld {
                 world.server.world(id).fresh_dragon_fight();
             }
         }
-        // The scenario starts at game time 0 like the recorder's.
-        world.server.set_game_time(0);
+        // Discard warm-up time, preserving the recorded origin of AI cooldowns.
+        world.server.set_game_time(spec.game_time);
         // The recorder's weather (`ScenarioRecorder.timeAndDifficulty`), after the warm-up.
         world.server.set_weather(rain, thunder);
         world.seed_levels(false);
@@ -657,6 +658,9 @@ impl ServerWorld {
             // `Entity` constructor; the `LivingEntity` constructor then draws the yaw.
             p.survival.random = soulshale_base::random::LegacyRandom::new(spec.seed);
             soulshale_base::random::RandomSource::next_float(&mut p.survival.random);
+            if let Some(state) = spec.random_state {
+                p.survival.random = LegacyRandom::from_state(state);
+            }
         }
         // `getChunkSource().move(player)` after the recorder's `snapTo`: the view and the
         // tickets follow the player before the settle of the first tick.
@@ -979,6 +983,10 @@ impl ScenarioWorld for ServerWorld {
             }
         }
         self.seed_levels(true);
+        if let Some(state) = self.spec.overworld_random_state {
+            let id = world_id(&self.server, OVERWORLD)?;
+            *self.server.world(id).level_mut().random() = LegacyRandom::from_state(state);
+        }
         let inputs = soulshale_game::level::LevelEnvironment {
             dimension_type: "minecraft:overworld".to_owned(),
             clock_ticks: vec![self.spec.time.unwrap_or(0); 8],

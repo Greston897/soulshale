@@ -238,6 +238,16 @@ pub enum Handled {
     Reconfigure,
 }
 
+/// Inputs and observed damage of a recorded player, drained by the session recorder.
+#[derive(Debug, Default)]
+pub struct RecordedPlay {
+    /// Anonymous session name, retained across travel and respawns.
+    pub name: String,
+    pub packets: Vec<ServerboundPlay>,
+    /// Damage type and health lost before clamping to zero.
+    pub damage: Vec<(String, f32)>,
+}
+
 /// A player's connection: packet queues and per-connection protocol state.
 pub struct Connection {
     /// Clientbound packets.
@@ -283,7 +293,7 @@ pub struct Connection {
     pub last_action: soulshale_platform::time::Instant,
     /// The packets handled since the session recording (`debug.session-recording`) last took
     /// them; `None` while the player is not recorded.
-    pub recorded: Option<Vec<ServerboundPlay>>,
+    pub recorded: Option<Box<RecordedPlay>>,
     /// Where the other worlds see the player (shared through the player list).
     pub presence: Arc<crate::presence::Presence>,
     pub paper: crate::plugin_state::extra::PaperPlayer,

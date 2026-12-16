@@ -302,6 +302,10 @@ pub enum Tier {
 /// The flat world a scenario runs in.
 #[derive(Clone, Debug)]
 pub struct WorldSpec {
+    /// Absolute time before loading a recorded snapshot's scheduled ticks and mobs.
+    pub game_time: i64,
+    /// Overworld random at a recorded session boundary.
+    pub overworld_random_state: Option<i64>,
     pub seed: i64,
     /// A recorded world (`world.snapshot`) instead of the flat layers.
     pub snapshot: Option<std::path::PathBuf>,
@@ -625,6 +629,8 @@ pub struct Divergence {
 /// A scenario entity.
 #[derive(Clone, Debug, PartialEq)]
 pub struct EntitySpec {
+    /// Player random at a recorded join or checkpoint.
+    pub random_state: Option<i64>,
     /// Name in the trace.
     pub name: String,
     /// Entity type, e.g. `minecraft:zombie`.
@@ -813,6 +819,7 @@ impl Scenario {
             t => return Err(format!("unknown tier `{t}`")),
         };
         let world = v.get("world");
+        let world_number = |key: &str| world.and_then(|w| w.get(key)).and_then(Value::as_i64);
         let layers = layers(world)?;
         let rules = rules(&v);
         let random_ticks = rules
@@ -884,10 +891,9 @@ impl Scenario {
             description: text_or(&v, "description", ""),
             tier,
             world: WorldSpec {
-                seed: world
-                    .and_then(|w| w.get("seed"))
-                    .and_then(Value::as_i64)
-                    .unwrap_or(0),
+                game_time: world_number("game_time").unwrap_or(0),
+                overworld_random_state: world_number("overworld_random_state"),
+                seed: world_number("seed").unwrap_or(0),
                 snapshot: snapshot(world),
                 snapshot_entities: world_flag(world, "entities"),
                 snapshot_dimensions,
@@ -951,7 +957,7 @@ impl Scenario {
             entity_seed: v
                 .get("entity_seed")
                 .and_then(Value::as_i64)
-                .or_else(|| world.and_then(|w| w.get("seed")).and_then(Value::as_i64))
+                .or_else(|| world_number("seed"))
                 .unwrap_or(0),
         })
     }
@@ -1066,6 +1072,7 @@ fn entity(v: &Value) -> Result<EntitySpec, String> {
         )
     };
     Ok(EntitySpec {
+        random_state: v.get("random_state").and_then(Value::as_i64),
         name: s("name").ok_or("an entity needs a name")?,
         pos: vec3(v.get("pos"))?,
         rot: [rot(0), rot(1)],
