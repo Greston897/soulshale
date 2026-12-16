@@ -221,17 +221,25 @@ impl Entities {
         if e.kind() == ids::PLAYER {
             return true;
         }
+        let mut ev = Self::spawn_notification(&e, reason, parent);
+        hooks.event_spawn(world, &mut ev, data);
+        !ev.cancelled
+    }
+
+    pub(crate) fn spawn_notification(
+        e: &soulshale_world::entity::EntityRef<'_>,
+        reason: u32,
+        parent: u128,
+    ) -> crate::hooks::Event {
         let r = e.rot();
-        let mut ev = crate::hooks::Event {
+        crate::hooks::Event {
             entity: e.uuid(),
             entity_type: e.kind().name().to_owned(),
             cause: reason,
             other: parent,
             to: crate::hooks::Place::looking(e.pos(), r.y_rot, r.x_rot),
             ..crate::hooks::Event::new(crate::hooks::EventKind::EntitySpawn)
-        };
-        hooks.event_spawn(world, &mut ev, data);
-        !ev.cancelled
+        }
     }
 
     /// A projectile just added by `shooter` (`Projectile.spawnProjectile`): the spawn event

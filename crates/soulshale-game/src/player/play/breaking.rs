@@ -688,7 +688,7 @@ fn finish_drops(
             value: i64::from(xp),
             ..Event::new(EventKind::BlockDrop)
         };
-        ctx.hooks.event(ctx.hook_world(), &mut event);
+        ctx.lend_event(&mut event);
         if event.cancelled {
             xp = 0;
         } else {

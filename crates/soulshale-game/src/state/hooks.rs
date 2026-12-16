@@ -176,6 +176,8 @@ pub trait LentPlay<C: WorldTypes = World> {
 /// What the handlers of an event may change through a [`LentLevel`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LentWrites {
+    /// The caller has released the whole level, including the entities and players.
+    WorldAndEntities,
     /// Blocks, block entities, block containers and the plugin data of loaded chunks. The
     /// site re-validates its running action when [`crate::state::Level::plugin_writes`] moved.
     World,
@@ -326,7 +328,7 @@ pub trait GameHooks<C: WorldTypes = World>: Sync {
     /// A player is about to place `state` at `pos` as `placed` says. `false` cancels it.
     fn block_place(
         &self,
-        _world: HookWorld<'_, C>,
+        _play: &mut dyn LentPlay<C>,
         _player: u128,
         _pos: BlockPos,
         _state: BlockState,

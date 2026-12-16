@@ -292,7 +292,28 @@ impl Level {
     /// ([`crate::state::Entities::spawned`]); plugins read the whole level. A cancelled spawn
     /// removes the entity again. Returns whether it stays. Without listeners one branch.
     pub fn spawned(&mut self, id: EntityId, reason: u32, parent: u128) -> bool {
-        if self.entities.has_hooks() {
+        if reason == crate::hooks::codes::spawn_reason::PLUGIN
+            && self.entities.mob(id).is_some()
+            && let Some(hooks) = self
+                .entities
+                .hooks_for(crate::hooks::EventKind::EntitySpawn)
+        {
+            let Some(entity) = self.entities.store.get(id) else {
+                return false;
+            };
+            let mut event = crate::state::Entities::spawn_notification(&entity, reason, parent);
+            hooks.event_level(
+                &mut crate::hooks::LentLevel::with_entities(self),
+                &mut event,
+            );
+            if self.entities.store.get(id).is_none() {
+                return false;
+            }
+            if event.cancelled {
+                self.entities.despawn_unspawned(id);
+                return false;
+            }
+        } else if self.entities.has_hooks() {
             let mut data = self.entities.take_spawn_data(id);
             let keep = self.entities.spawn_event(
                 crate::hooks::HookWorld::of(self),

@@ -27,6 +27,11 @@ pub(super) struct BareHost<'a> {
 pub(super) enum Holder<'a, T> {
     Data(&'a mut T),
     Lent(&'a mut T, &'a Entities),
+    Level {
+        level: &'a mut crate::state::Level,
+        id: EntityId,
+        gone: ActiveEffects,
+    },
     Entities {
         ents: &'a mut Entities,
         id: EntityId,
@@ -84,6 +89,7 @@ impl<'a, T: Lookup> Holder<'a, T> {
         match self {
             Holder::Data(data) | Holder::Lent(data, _) => Some(data),
             Holder::Entities { ents, id, .. } => T::get(ents, *id),
+            Holder::Level { level, id, .. } => T::get(&level.entities, *id),
         }
     }
 
@@ -91,12 +97,16 @@ impl<'a, T: Lookup> Holder<'a, T> {
         match self {
             Holder::Data(data) | Holder::Lent(data, _) => Some(data),
             Holder::Entities { ents, id, .. } => T::get_mut(ents, *id),
+            Holder::Level { level, id, .. } => T::get_mut(&mut level.entities, *id),
         }
     }
 
     fn effects(&mut self) -> &mut ActiveEffects {
         match self {
             Holder::Data(data) | Holder::Lent(data, _) => data.effects(),
+            Holder::Level { level, id, gone } => {
+                T::get_mut(&mut level.entities, *id).map_or(gone, Lookup::effects)
+            }
             Holder::Entities { ents, id, gone } => match T::get_mut(ents, *id) {
                 Some(data) => data.effects(),
                 None => gone,
@@ -105,8 +115,22 @@ impl<'a, T: Lookup> Holder<'a, T> {
     }
 
     /// Fires the effect's event of `gate` with the entities (`None` for the data itself).
-    fn fire(&self, gate: Option<&Gate>, change: EffectChange<'_>) -> EffectVerdict {
+    fn fire(&mut self, gate: Option<&Gate>, change: EffectChange<'_>) -> EffectVerdict {
         let world = match self {
+            Holder::Level { level, .. } => {
+                let Some(gate) = gate else {
+                    return EffectVerdict::Go { replace: true };
+                };
+                return crate::gameplay_actions::effect_change_in(
+                    gate.uuid,
+                    gate.kind,
+                    change,
+                    |event| {
+                        gate.hooks
+                            .event_level(&mut crate::hooks::LentLevel::with_entities(level), event);
+                    },
+                );
+            }
             Holder::Data(_) => crate::hooks::HookWorld::NONE,
             Holder::Lent(_, ents) => crate::hooks::HookWorld::entities(ents),
             Holder::Entities { ents, .. } => crate::hooks::HookWorld::entities(ents),

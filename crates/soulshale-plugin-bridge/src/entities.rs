@@ -889,13 +889,17 @@ impl EntitiesWrite for PluginWorld<'_> {
     fn add_effect(&mut self, entity: Uuid, effect: &EffectSpec) -> Result<()> {
         let instance = effect_instance(effect)?;
         let data = crate::game_data_of(self);
-        entity_ops::add_effect(
-            self.0.entities_mut(),
+        let level = self.0.level_mut();
+        let id = entity_ops::effect_target(
+            &level.entities,
             data.as_deref(),
             entity.to_u128(),
-            instance,
+            &instance,
         )
-        .map_err(err)
+        .map_err(err)?;
+        soulshale_game::effect::add_in_level(data.as_deref(), level, id, instance)
+            .then_some(())
+            .ok_or_else(|| err(soulshale_abi::status::ERROR))
     }
 
     fn remove_effect(&mut self, entity: Uuid, effect: Key) -> Result<()> {
@@ -1165,8 +1169,17 @@ impl EntitiesWrite for LevelView<'_> {
         let data = crate::game_data_of(self);
         let uuid = entity.to_u128();
         if self.lent_play(uuid).is_none() {
-            return entity_ops::add_effect(self.event_entities()?, data.as_deref(), uuid, instance)
-                .map_err(err);
+            let entities = self.event_entities()?;
+            let id = entity_ops::effect_target(entities, data.as_deref(), uuid, &instance)
+                .map_err(err)?;
+            return soulshale_game::effect::add_queued_by_plugin(
+                data.as_deref(),
+                entities,
+                id,
+                instance,
+            )
+            .then_some(())
+            .ok_or_else(|| err(soulshale_abi::status::ERROR));
         }
         let (entities, survival) = self
             .acting_player(uuid)?

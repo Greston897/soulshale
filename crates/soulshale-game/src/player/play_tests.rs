@@ -704,6 +704,52 @@ fn cancelled_left_click_keeps_the_block() {
     }
 }
 
+#[test]
+fn placement_does_not_consume_a_replaced_hand() {
+    use crate::hooks::{BlockPlaced, Event, EventKind, GameHooks, LentPlay};
+    use soulshale_data::item::ids::{DIAMOND, STONE};
+
+    struct Swap(EventKind);
+    impl GameHooks for Swap {
+        fn wants(&self, kind: EventKind) -> bool {
+            kind == self.0
+        }
+
+        fn event_play(&self, play: &mut dyn LentPlay, event: &mut Event) {
+            assert_eq!(event.kind, EventKind::BlockCanBuild);
+            play.inventory_mut().items[0] = ItemStack::new(DIAMOND.0, 3);
+        }
+
+        fn block_place(
+            &self,
+            play: &mut dyn LentPlay,
+            _: u128,
+            _: BlockPos,
+            _: BlockState,
+            _: &BlockPlaced<'_>,
+        ) -> bool {
+            play.inventory_mut().items[0] = ItemStack::new(DIAMOND.0, 3);
+            true
+        }
+    }
+
+    for kind in [EventKind::BlockCanBuild, EventKind::BlockPlace] {
+        let mut level = TestLevel::default();
+        let inventory = with_hooks(
+            None,
+            &mut level,
+            GameMode::Survival,
+            ItemStack::new(STONE.0, 2),
+            &Swap(kind),
+            |ctx| {
+                Digging::new().use_item_on(ctx, &use_on(FLOOR, 1.0), &Sink::default());
+            },
+        );
+        assert!(level.block(BlockPos::new(1, 0, 0)).is_air());
+        assert_eq!(inventory.items[0], ItemStack::new(DIAMOND.0, 3));
+    }
+}
+
 /// Plugin hooks that cancel every block placement or every interaction.
 struct Deny {
     place: bool,
@@ -712,12 +758,13 @@ struct Deny {
 
 impl crate::hooks::GameHooks for Deny {
     fn wants(&self, kind: crate::hooks::EventKind) -> bool {
-        self.interact && kind == crate::hooks::EventKind::PlayerInteract
+        (self.interact && kind == crate::hooks::EventKind::PlayerInteract)
+            || (self.place && kind == crate::hooks::EventKind::BlockPlace)
     }
 
     fn block_place(
         &self,
-        _: crate::hooks::HookWorld<'_>,
+        _: &mut dyn crate::hooks::LentPlay,
         _: u128,
         _: BlockPos,
         _: BlockState,

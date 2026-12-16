@@ -424,12 +424,12 @@ pub(super) fn effect_instance(
 
 /// `/effect give`: `INVALID_ARGUMENT` for an entity that cannot have the effect. A weaker
 /// effect than the one it has changes nothing, as in Vanilla.
-pub(super) fn add_effect(
-    entities: &mut soulshale_game::entities::Entities,
+pub(super) fn effect_target(
+    entities: &soulshale_game::entities::Entities,
     data: Option<&soulshale_gamedata::GameData>,
     entity: u128,
-    instance: EffectInstance,
-) -> Result<()> {
+    instance: &EffectInstance,
+) -> Result<soulshale_world::entity::EntityId> {
     let id = any_entity(entities, entity)?;
     let kind = entities.store.get(id).ok_or(status::NOT_FOUND)?.kind();
     if entities.effects(id).is_none()
@@ -438,9 +438,7 @@ pub(super) fn add_effect(
     {
         return Err(status::INVALID_ARGUMENT);
     }
-    soulshale_game::effect::add_queued_by_plugin(data, entities, id, instance)
-        .then_some(())
-        .ok_or(status::ERROR)
+    Ok(id)
 }
 
 /// `/effect clear`: one effect or all of them; removing what the entity does not have is no
