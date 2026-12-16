@@ -82,6 +82,8 @@ pub enum Effect {
     /// team allows, the death count and the kill scores of the killer (`getKillCredit`).
     Died {
         victim: EntityId,
+        /// Identity for kill credit if a death listener already discarded the mob.
+        removed_victim: Option<(u128, soulshale_data::entity::EntityTypeId)>,
         killer: Option<EntityId>,
         /// The killer's type when the killer may be gone before the effect is delivered (a
         /// creeper that exploded): `ENTITY_KILLED_BY`.

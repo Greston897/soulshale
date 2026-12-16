@@ -201,6 +201,8 @@ pub(super) fn die(
     };
     let pos = e.pos();
     let network_id = e.network_id().0;
+    let victim_uuid = e.uuid();
+    let victim_kind = e.kind();
     // `getKillCredit().awardKillScore(this, source)`: the player that hurt it last, else the
     // last attacking mob.
     let credit = ents.mob(target).and_then(|m| {
@@ -248,6 +250,10 @@ pub(super) fn die(
         } else {
             0
         };
+    let killer = credit.or(source.cause);
+    let killer_uuid = killer
+        .and_then(|id| ents.store.get(id))
+        .map_or(0, |e| e.uuid());
     if let Some(hooks) = ents.hooks_for(crate::hooks::EventKind::EntityDrops)
         && let Some(e) = ents.store.get(target)
     {
@@ -264,28 +270,30 @@ pub(super) fn die(
             to: crate::hooks::Place::at(pos),
             ..crate::hooks::Event::new(crate::hooks::EventKind::EntityDrops)
         };
-        hooks.event(crate::hooks::HookWorld::split(level, ents), &mut ev);
+        hooks.event_entities(Some(level), ents, &mut ev);
         if let Some(new) = crate::hooks::drops_out(&ev) {
             drops = new;
         }
         experience = crate::hooks::experience_value(ev.value);
     }
-    spawn_death_drops(
-        ents,
-        env,
-        target,
-        credit.or(source.cause),
-        pos,
-        drops,
-        experience,
-    );
+    spawn_death_drops(env, victim_uuid, killer_uuid, pos, drops, experience);
     create_wither_rose(level, ents, env, cx, pos, credit);
+    let victim = if ents.store.detached(target) {
+        None
+    } else {
+        ents.store.get_mut(target)
+    };
     env.out.push(Effect::Died {
         victim: target,
-        killer: credit.or(source.cause),
+        removed_victim: victim.is_none().then_some((victim_uuid, victim_kind)),
+        killer,
         killer_kind: None,
         message: None,
     });
+    let Some(mut victim) = victim else {
+        return;
+    };
+    victim.set_pose(Pose::Dying);
     env.out.push(Effect::Tracking {
         entity: target,
         with_self: false,
@@ -294,9 +302,6 @@ pub(super) fn die(
             event: event::DEATH,
         }),
     });
-    if let Some(mut e) = ents.store.get_mut(target) {
-        e.set_pose(Pose::Dying);
-    }
     env.out.push(Effect::DyingPose(target));
 }
 
@@ -519,10 +524,9 @@ fn player_killed_entity(
 
 /// `dropAllDeathLoot` of a mob: the item entities of the drops, then the experience orbs.
 fn spawn_death_drops(
-    ents: &Entities,
     env: &mut Env<'_>,
-    target: EntityId,
-    killer: Option<EntityId>,
+    target: u128,
+    killer: u128,
     pos: Vec3,
     drops: Vec<crate::item::ItemStack>,
     experience: i32,
@@ -542,12 +546,10 @@ fn spawn_death_drops(
         });
     }
     if experience > 0 {
-        let uuid =
-            |id: Option<EntityId>| id.and_then(|i| ents.store.get(i)).map_or(0, |e| e.uuid());
         let cause = crate::output::orb_cause(
             crate::hooks::codes::xp_orb_reason::ENTITY_DEATH,
-            uuid(Some(target)),
-            uuid(killer),
+            target,
+            killer,
         );
         env.out.push(Effect::Experience {
             pos,

@@ -111,6 +111,7 @@ pub struct Entities {
     pub day_time: i64,
     /// Core columns, tick order and section index.
     pub store: EntityStore,
+    pub(crate) ticking_mob: Option<EntityId>,
     /// The kind data and side state.
     pub(crate) kinds: KindData,
     /// Network id → entity of mobs (attack and interaction packets name their target by it).

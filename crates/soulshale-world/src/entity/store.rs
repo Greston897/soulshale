@@ -43,6 +43,8 @@ pub struct EntityStore {
     pub(super) by_uuid: FxHashMap<u128, EntityId>,
     /// Entities whose UUID another live entity had when they were added (not in `by_uuid`).
     pub(super) duplicate_uuids: usize,
+    /// The removed mob still holding its row until its tick returns.
+    detached: Option<EntityId>,
     /// The next `tick_seq`.
     pub(super) next_seq: u64,
     /// The tick order.
@@ -128,6 +130,22 @@ impl EntityStore {
     #[inline]
     pub fn by_uuid(&self, uuid: u128) -> Option<EntityId> {
         self.by_uuid.get(&uuid).copied()
+    }
+
+    /// Retire the ticking mob's UUID immediately while its tick still needs the columns.
+    pub fn detach_ticking_mob(&mut self, id: EntityId) {
+        if self.detached.is_none()
+            && let Some(e) = self.get(id)
+        {
+            let uuid = e.uuid();
+            self.detached = Some(id);
+            self.unindex_uuid(id, uuid);
+        }
+    }
+
+    /// Whether only the current tick may still use this row.
+    pub fn detached(&self, id: EntityId) -> bool {
+        self.detached == Some(id)
     }
 
     /// The section index.
@@ -248,7 +266,7 @@ impl EntityStore {
         let Some(old) = self.get(id).map(|e| e.uuid()) else {
             return;
         };
-        if old == uuid {
+        if old == uuid || self.detached(id) {
             return;
         }
         self.unindex_uuid(id, old);
@@ -264,7 +282,11 @@ impl EntityStore {
         self.rows.remove(id)?;
         let row = loc.row as usize;
         let uuid = self.core.uuid[row];
-        self.unindex_uuid(id, uuid);
+        if self.detached(id) {
+            self.detached = None;
+        } else {
+            self.unindex_uuid(id, uuid);
+        }
         let core = &mut self.core;
         let removed = Removed {
             id,
@@ -301,9 +323,9 @@ impl EntityStore {
     /// Indexes another live entity with `uuid` than `id`, if there is one (rare: duplicates).
     #[cold]
     fn index_duplicate(&mut self, id: EntityId, uuid: u128) {
-        let other = self
-            .ids()
-            .find(|&o| o != id && self.get(o).is_some_and(|e| e.uuid() == uuid));
+        let other = self.ids().find(|&o| {
+            o != id && !self.detached(o) && self.get(o).is_some_and(|e| e.uuid() == uuid)
+        });
         if let Some(other) = other {
             self.by_uuid.insert(uuid, other);
             self.duplicate_uuids -= 1;

@@ -368,3 +368,52 @@ fn trader_drinks_and_piglin_items_round_trip() {
             .set_piglin_items(trader, PiglinItems::Barter, vec![diamond])
     );
 }
+
+#[test]
+fn death_listener_can_remove_the_falling_mob_during_its_tick() {
+    use crate::hooks::{Event, EventKind, GameHooks};
+    use crate::output::Effect;
+    use crate::state::Entities;
+
+    struct Listener;
+    impl GameHooks for Listener {
+        fn wants(&self, kind: EventKind) -> bool {
+            kind == EventKind::EntityDrops
+        }
+
+        fn event_entities(&self, _: Option<&Level>, entities: &mut Entities, event: &mut Event) {
+            let id = entities.store.by_uuid(event.entity).expect("dying mob");
+            assert!(entities.remove_by_plugin(id));
+            assert!(entities.store.by_uuid(event.entity).is_none());
+            assert!(!entities.remove_by_plugin(id));
+            event.value = 7;
+        }
+    }
+
+    let mut level = flat_level();
+    let id = load(&mut level, r#"{id:"minecraft:pig",Pos:[4.5d,0d,4.5d]}"#);
+    let uuid = level.entities.store.get(id).expect("pig").uuid();
+    level.set_hooks(std::sync::Arc::new(Listener));
+    let mut xp = 0;
+    for time in 0..100 {
+        with_tick(&mut level, id, time, |t| {
+            crate::mob::tick(t.level, t.ents, t.env, t.cx, t.id);
+            for effect in t.env.out.iter() {
+                match effect {
+                    Effect::Experience { amount, cause, .. } => {
+                        assert_eq!(cause.source, uuid);
+                        xp += amount;
+                    }
+                    Effect::DyingPose(_) => panic!("removed mob received a dying pose"),
+                    _ => {}
+                }
+            }
+        });
+        if !level.entities.store.contains(id) {
+            break;
+        }
+    }
+    assert_eq!(xp, 7);
+    assert!(!level.entities.store.contains(id));
+    assert_eq!(level.entities.take_destroyed(), vec![uuid]);
+}

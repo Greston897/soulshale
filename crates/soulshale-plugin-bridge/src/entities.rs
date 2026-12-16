@@ -746,7 +746,7 @@ impl EntitiesWrite for PluginWorld<'_> {
     }
 
     fn remove(&mut self, entity: Uuid) -> Result<()> {
-        entity_ops::remove_entity(self, entity.to_u128()).map_err(err)
+        entity_ops::remove_entity(self.0.entities_mut(), entity.to_u128()).map_err(err)
     }
 
     fn set(&mut self, entity: Uuid, p: u32, value: &Value) -> Result<()> {
@@ -964,6 +964,14 @@ fn modifier_change(
 }
 
 impl EntitiesWrite for LevelView<'_> {
+    fn remove(&mut self, entity: Uuid) -> Result<()> {
+        let entities = self
+            .death_entities
+            .as_deref_mut()
+            .ok_or_else(Error::wrong_owner)?;
+        entity_ops::remove_entity(entities, entity.to_u128()).map_err(err)
+    }
+
     fn set_attribute_base(&mut self, entity: Uuid, attribute: Key, base: f64) -> Result<()> {
         entity_props::write_lent_attribute(
             self,

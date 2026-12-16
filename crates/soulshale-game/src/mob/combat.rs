@@ -676,13 +676,15 @@ fn apply_hit(
             mob_sound(ents, env, target, sound);
         }
     }
-    if let Some(m) = ents.mob_mut(target) {
+    let removed = dying && (ents.store.detached(target) || !ents.store.contains(target));
+    if !removed && let Some(m) = ents.mob_mut(target) {
         m.last_damage = Some((kind, env.game_time));
         m.last_damage_cause = source.cause;
     }
     // `onMobHurt` of the effects (Infested).
     let view = ents.store.get(target).map(|e| (e.rot(), e.dims().height));
-    if let Some((rot, height)) = view
+    if !removed
+        && let Some((rot, height)) = view
         && let Some(m) = ents.mob_mut(target).filter(|m| !m.effects.is_empty())
     {
         let look = crate::effect::living::view_vector(rot.x_rot, rot.y_head_rot);
@@ -700,7 +702,7 @@ fn apply_hit(
         m.effects = fx;
     }
     // What the kinds' `hurtServer` overrides do after `super.hurtServer` (even when it died).
-    if mob_kind.family() == super::Family::Classic {
+    if !removed && mob_kind.family() == super::Family::Classic {
         if mob_kind == Kind::Zombie {
             // `Zombie.hurtServer`: reinforcements on Hard.
             let mut h = super::fam::Hurt {
@@ -713,7 +715,7 @@ fn apply_hit(
             };
             super::fam::undead::zombies::reinforcements(&mut h);
         }
-    } else {
+    } else if !removed {
         let mut h = super::fam::Hurt {
             level,
             ents,

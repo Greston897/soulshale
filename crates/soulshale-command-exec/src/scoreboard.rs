@@ -444,14 +444,31 @@ pub fn died(
     log_system: &dyn Fn(&Component),
     entities: &mut Entities,
     victim: EntityId,
-    killer: Option<EntityId>,
-    killer_kind: Option<soulshale_data::entity::EntityTypeId>,
+    removed_victim: Option<(u128, soulshale_data::entity::EntityTypeId)>,
+    (killer, killer_kind): (
+        Option<EntityId>,
+        Option<soulshale_data::entity::EntityTypeId>,
+    ),
     message: Option<&Component>,
 ) {
-    let Some((name, uuid, victim_player)) = holder_name(entities, victim) else {
-        return;
+    let (name, uuid, victim_player, victim_kind) = if let Some((uuid, kind)) = removed_victim {
+        (
+            soulshale_protocol::types::Uuid(uuid).to_string(),
+            uuid,
+            false,
+            Some(kind),
+        )
+    } else {
+        let Some((name, uuid, player)) = holder_name(entities, victim) else {
+            return;
+        };
+        (
+            name,
+            uuid,
+            player,
+            entities.store.get(victim).map(|e| e.kind()),
+        )
     };
-    let victim_kind = entities.store.get(victim).map(|e| e.kind());
     let team = global.systems.game.scoreboard().team_of(&name).cloned();
     if victim_player && let Some(message) = message {
         // `broadcastSystemMessage` logs the message (`MinecraftServer.sendSystemMessage`).

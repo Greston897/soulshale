@@ -771,7 +771,7 @@ pub fn hurt(
 
 /// Paper's `EntityDeathEvent` of an armor stand's kill (`ENTITY_DROPS`): its drops are
 /// already in the world, so it reports none and what a plugin changes is not used.
-fn death_event(ents: &Entities, env: &Env<'_>, id: EntityId, source: &DamageSource) {
+fn death_event(ents: &mut Entities, env: &Env<'_>, id: EntityId, source: &DamageSource) {
     let Some(hooks) = ents.hooks_for(crate::hooks::EventKind::EntityDrops) else {
         return;
     };
@@ -790,13 +790,7 @@ fn death_event(ents: &Entities, env: &Env<'_>, id: EntityId, source: &DamageSour
         to: crate::hooks::Place::at(e.pos()),
         ..crate::hooks::Event::new(crate::hooks::EventKind::EntityDrops)
     };
-    let world = crate::hooks::HookWorld {
-        level: env.hook_world.level,
-        entities: Some(ents),
-        player: None,
-        attributes: None,
-    };
-    hooks.event(world, &mut ev);
+    hooks.event_entities(env.hook_world.level, ents, &mut ev);
 }
 
 fn game_event(
@@ -835,6 +829,9 @@ fn kill(
         m.killed = true;
     }
     death_event(ents, env, id, source);
+    if !ents.store.contains(id) || ents.store.detached(id) {
+        return;
+    }
     Game::eject_passengers_of_removed(ents, env, id);
     cx.discard_causes
         .insert(id, crate::gameplay_actions::remove_cause::DEATH);

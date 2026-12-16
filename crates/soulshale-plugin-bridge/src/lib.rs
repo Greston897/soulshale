@@ -532,6 +532,8 @@ pub struct LevelView<'a> {
     damage: Option<soulshale_game::hooks::DamageWorld<'a>>,
     /// The entity's plugin data lent exclusively for its spawn or quit event.
     entity_data: Option<(u128, &'a mut soulshale_nbt::Compound)>,
+    /// The death event permits removal without lending other damage-event writes.
+    death_entities: Option<&'a mut Entities>,
     /// The mob whose plugin goal runs, lent to the goal's call: its world reads through it,
     /// and the AI functions on the mob itself write through it ([`goals::MobTick`]).
     tick: Option<&'a mut (dyn goals::MobTick + 'a)>,
@@ -559,6 +561,7 @@ impl<'a> LevelView<'a> {
             stacks,
             damage: None,
             entity_data: None,
+            death_entities: None,
             tick: None,
             lent: None,
             play: None,
@@ -662,51 +665,6 @@ impl<'a> LevelView<'a> {
     pub fn with_entity_data(mut self, entity: u128, data: &'a mut soulshale_nbt::Compound) -> Self {
         self.entity_data = Some((entity, data));
         self
-    }
-}
-
-impl ReadWorld for LevelView<'_> {
-    fn lent_play(&self, player: u128) -> Option<&dyn LentPlay> {
-        self.play
-            .as_deref()
-            .filter(|p| p.world().player.is_some_and(|(id, _)| id == player))
-    }
-
-    fn world_id(&self) -> u32 {
-        self.id
-    }
-
-    fn lent_attributes(&self, player: u128) -> Option<soulshale_game::hooks::LentAttributes<'_>> {
-        self.play
-            .as_ref()
-            .map_or(self.world, |p| p.world())
-            .attributes
-            .filter(|a| a.uuid == player)
-    }
-
-    fn entities(&self) -> Result<&Entities, i32> {
-        let world = self
-            .tick
-            .as_deref()
-            .map_or(self.world, goals::MobTick::world);
-        self.damage
-            .as_ref()
-            .and_then(|d| d.read().entities)
-            .or(world.entities)
-            .or(world.level.map(|l| &l.entities))
-            .or(self.lent_level().map(|l| &l.entities))
-            .ok_or(soulshale_abi::status::WRONG_OWNER)
-    }
-
-    fn level(&self) -> Result<&Level, i32> {
-        let world = self
-            .tick
-            .as_deref()
-            .map_or(self.world, goals::MobTick::world);
-        world
-            .level
-            .or(self.lent_level())
-            .ok_or(soulshale_abi::status::WRONG_OWNER)
     }
 }
 
@@ -843,6 +801,15 @@ impl GameHooks for WorldHooks {
 
     fn event(&self, world: HookWorld<'_>, event: &mut soulshale_game::hooks::Event) {
         GameHooks::event(&self.hooks(), world, event);
+    }
+
+    fn event_entities(
+        &self,
+        level: Option<&Level>,
+        entities: &mut Entities,
+        event: &mut soulshale_game::hooks::Event,
+    ) {
+        self.hooks().event_entities(level, entities, event);
     }
 
     fn event_spawn(
@@ -1098,6 +1065,20 @@ impl GameHooks for Hooks<'_> {
             return;
         }
         let mut view = self.view(world);
+        self.event_in(Some(&mut view), event);
+    }
+
+    fn event_entities(
+        &self,
+        level: Option<&Level>,
+        entities: &mut Entities,
+        event: &mut soulshale_game::hooks::Event,
+    ) {
+        let mut view = self.view(HookWorld {
+            level,
+            ..HookWorld::default()
+        });
+        view.death_entities = Some(entities);
         self.event_in(Some(&mut view), event);
     }
 

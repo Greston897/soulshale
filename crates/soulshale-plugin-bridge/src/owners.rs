@@ -3,8 +3,11 @@
 use soulshale_abi::WorldHandle;
 use soulshale_plugin_host::api::{Owned, Subject};
 
-use super::{LevelView, PluginWorld, ReadWorld};
+use super::{LevelView, PluginWorld, ReadWorld, goals};
 use crate::PluginFrame;
+use soulshale_game::entities::Entities;
+use soulshale_game::hooks::LentPlay;
+use soulshale_game::level::Level;
 
 /// Whether a world (its handle, its entities) owns `subject`: today a world owns its blocks
 /// and entities; a handle of an earlier load of the world is not its own.
@@ -48,6 +51,52 @@ impl Owned for PluginWorld<'_> {
 
     fn owns(&self, subject: &Subject) -> bool {
         owns(self, self.handle(), subject)
+    }
+}
+
+impl ReadWorld for LevelView<'_> {
+    fn lent_play(&self, player: u128) -> Option<&dyn LentPlay> {
+        self.play
+            .as_deref()
+            .filter(|p| p.world().player.is_some_and(|(id, _)| id == player))
+    }
+
+    fn world_id(&self) -> u32 {
+        self.id
+    }
+
+    fn lent_attributes(&self, player: u128) -> Option<soulshale_game::hooks::LentAttributes<'_>> {
+        self.play
+            .as_ref()
+            .map_or(self.world, |p| p.world())
+            .attributes
+            .filter(|a| a.uuid == player)
+    }
+
+    fn entities(&self) -> Result<&Entities, i32> {
+        let world = self
+            .tick
+            .as_deref()
+            .map_or(self.world, goals::MobTick::world);
+        self.damage
+            .as_ref()
+            .and_then(|d| d.read().entities)
+            .or(self.death_entities.as_deref())
+            .or(world.entities)
+            .or(world.level.map(|l| &l.entities))
+            .or(self.lent_level().map(|l| &l.entities))
+            .ok_or(soulshale_abi::status::WRONG_OWNER)
+    }
+
+    fn level(&self) -> Result<&Level, i32> {
+        let world = self
+            .tick
+            .as_deref()
+            .map_or(self.world, goals::MobTick::world);
+        world
+            .level
+            .or(self.lent_level())
+            .ok_or(soulshale_abi::status::WRONG_OWNER)
     }
 }
 

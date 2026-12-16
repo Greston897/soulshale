@@ -208,7 +208,7 @@ fn shoulder(w: &mut PluginWorld<'_>, entity: u128, spec: &ActionSpec) -> Result<
                 )
                 .ok_or(status::INVALID_ARGUMENT)?;
                 tag.insert("id", soulshale_nbt::Tag::String(kind.name().into()));
-                super::entity_ops::remove_entity(w, spec.target.to_u128())?;
+                super::entity_ops::remove_entity(w.0.entities_mut(), spec.target.to_u128())?;
                 tag
             };
             let changed = !(tag.is_empty() && side.is_empty());
