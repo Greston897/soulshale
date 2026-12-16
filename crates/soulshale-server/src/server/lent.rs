@@ -213,6 +213,98 @@ impl GlobalWorlds for LentWorlds<'_> {
         }
     }
 
+    fn close_remote(&mut self, player: u128, session: u64) -> bool {
+        let Some(i) = self
+            .server
+            .remote_menus
+            .iter()
+            .position(|m| m.binding.matches(player, session))
+        else {
+            return false;
+        };
+        let entry = self.server.remote_menus.swap_remove(i);
+        let a = self
+            .handle(entry.home.index)
+            .is_some_and(|h| h.generation == entry.home.generation);
+        let b = self
+            .handle(entry.target.index)
+            .is_some_and(|h| h.generation == entry.target.generation);
+        let (home, target) = self.pair(entry.home.index as usize, entry.target.index as usize);
+        if let Some(home) = home.filter(|_| a) {
+            entry.binding.end(home.level_mut());
+        }
+        if let Some(target) = target.filter(|_| b) {
+            entry.binding.release(target.level_mut());
+        }
+        true
+    }
+
+    fn open_remote(
+        &mut self,
+        player: u128,
+        spec: &soulshale_abi::menu_targets::MenuTarget,
+        name: &str,
+        title: soulshale_plugin_host::Text<'_>,
+    ) -> Result<u32, Status> {
+        use soulshale_abi::menu_targets::menu_owner;
+        use soulshale_game::menu::remote::{Owner, open};
+        if spec.reachable != 0 {
+            return Err(status::DENIED);
+        }
+        if self
+            .server
+            .remote_menus
+            .iter()
+            .any(|m| m.binding.matches(player, spec.session))
+        {
+            return Err(status::INVALID_ARGUMENT);
+        }
+        let index = self.entity_world(player).ok_or(status::NOT_FOUND)?;
+        let home = self.handle(index).ok_or(status::NOT_FOUND)?;
+        let target = spec.world;
+        if index == target.index
+            || self
+                .handle(target.index)
+                .is_none_or(|h| h.generation != target.generation)
+        {
+            return Err(status::WRONG_OWNER);
+        }
+        let at = |p: soulshale_abi::BlockPos| soulshale_base::BlockPos::new(p.x, p.y, p.z);
+        let owner = match spec.kind {
+            menu_owner::PLAYER | menu_owner::ENDER => {
+                Owner::Player(spec.entity.to_u128(), spec.kind == menu_owner::ENDER)
+            }
+            menu_owner::TRADER => Owner::Trader(spec.entity.to_u128()),
+            menu_owner::BLOCK => Owner::Block(at(spec.pos), None, [Some(spec.first), None]),
+            menu_owner::DOUBLE => Owner::Block(
+                at(spec.pos),
+                Some(at(spec.other)),
+                [Some(spec.first), Some(spec.second)],
+            ),
+            menu_owner::STATION => Owner::Station(at(spec.pos)),
+            _ => return Err(status::INVALID_ARGUMENT),
+        };
+        let (Some(a), Some(b)) = self.pair(index as usize, target.index as usize) else {
+            return Err(status::NOT_FOUND);
+        };
+        let (id, binding) = open(
+            a.level_mut(),
+            b.level_mut(),
+            player,
+            owner,
+            spec.session,
+            name,
+            crate::plugins::component(title),
+        )
+        .ok_or(status::DENIED)?;
+        self.server.remote_menus.push(RemoteMenu {
+            home,
+            target,
+            binding,
+        });
+        u32::try_from(id).map_err(|_| status::ERROR)
+    }
+
     fn open_world(&mut self, creator: &WorldCreator<'_>, create: bool) -> Result<u32, Status> {
         self.open_now(creator, create)
     }
@@ -229,5 +321,74 @@ impl GlobalWorlds for LentWorlds<'_> {
             });
             found.then_some(world)
         })
+    }
+}
+
+/// Only the owner identities outlive the joint borrow. No world reference escapes.
+pub(super) struct RemoteMenu {
+    home: soulshale_abi::WorldHandle,
+    target: soulshale_abi::WorldHandle,
+    binding: soulshale_game::menu::remote::Binding,
+}
+
+impl LentWorlds<'_> {
+    fn handle(&mut self, index: u32) -> Option<soulshale_abi::WorldHandle> {
+        let mut handle = None;
+        self.with_world(index, &mut |w| {
+            handle = Some(w.handle());
+            status::OK
+        });
+        handle
+    }
+
+    fn pair(
+        &mut self,
+        home: usize,
+        target: usize,
+    ) -> (Option<&mut ServerWorld>, Option<&mut ServerWorld>) {
+        match &mut self.server.worlds {
+            Worlds::Sequential(worlds) => {
+                let Ok([a, b]) = worlds.get_disjoint_mut([home, target]) else {
+                    return (None, None);
+                };
+                (a.as_mut(), b.as_mut())
+            }
+            Worlds::Parallel(_) => {
+                let Ok([a, b]) = self.lent.get_disjoint_mut([home, target]) else {
+                    return (None, None);
+                };
+                (
+                    a.as_mut().and_then(LentWorld::world),
+                    b.as_mut().and_then(LentWorld::world),
+                )
+            }
+        }
+    }
+
+    pub(super) fn tick_menus(&mut self) {
+        self.lend();
+        let mut menus = std::mem::take(&mut self.server.remote_menus);
+        menus.retain(|entry| {
+            let a = self
+                .handle(entry.home.index)
+                .is_some_and(|h| h.generation == entry.home.generation);
+            let b = self
+                .handle(entry.target.index)
+                .is_some_and(|h| h.generation == entry.target.generation);
+            let (home, target) = self.pair(entry.home.index as usize, entry.target.index as usize);
+            match (home.filter(|_| a), target.filter(|_| b)) {
+                (Some(home), Some(target)) => {
+                    if entry.binding.tick(home.level_mut(), target.level_mut()) {
+                        return true;
+                    }
+                    entry.binding.release(target.level_mut());
+                }
+                (Some(home), None) => entry.binding.end(home.level_mut()),
+                (None, Some(target)) => entry.binding.release(target.level_mut()),
+                (None, None) => {}
+            }
+            false
+        });
+        self.server.remote_menus = menus;
     }
 }

@@ -17,6 +17,8 @@ pub enum Storage {
     Double(BlockPos, BlockPos),
     /// The player's ender chest, opened at an ender chest block.
     Ender(BlockPos),
+    /// Live player storage. The flag selects the ender chest.
+    Player(EntityId, bool),
     /// The menu's own slots (crafting grid and result).
     Local,
     /// A container entity: a chest or hopper minecart, a chest boat or raft.
@@ -106,6 +108,15 @@ pub struct ContainerMenu {
     pub shared: Option<std::sync::Arc<SharedContainer>>,
     /// The version of the plugin container's slots `local` holds.
     pub shared_version: u64,
+    /// Optional caller session. Range checks are independent of owner validity.
+    pub session: u64,
+    /// Whether a live binding checks the distance to its owner.
+    pub reachable: bool,
+    /// A virtual crafter has nine local inputs and a separate display.
+    pub preview: ItemStack,
+    /// Window actions awaiting the joint owner phase. While parked, no world-local
+    /// code may follow the target's entity ids or block coordinates.
+    pub remote: Option<Vec<soulshale_protocol::sets::ServerboundPlay>>,
 }
 pub(crate) mod data {
     /// The anvil fields of a menu (`AnvilView`).

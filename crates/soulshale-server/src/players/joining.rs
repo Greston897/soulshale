@@ -451,11 +451,19 @@ impl WorldPlayers {
                 .iter()
                 .map(|(id, p)| (id, std::sync::Arc::clone(&p.connection.sink))),
         );
-        for (row, (id, player)) in players.iter_mut().enumerate() {
-            if !resume || player.connection.waiting() {
-                self.handle_player(&mut tick, level, row, id, player);
-                self.waiting |= player.connection.waiting();
-            }
+        for row in 0..players.len() {
+            let Some(&id) = players.rows().0.get(row) else {
+                continue;
+            };
+            let Ok(index) = u32::try_from(row) else {
+                continue;
+            };
+            soulshale_game::menu::with_menu_owner(level, &mut players, index, |player, level| {
+                if !resume || player.connection.waiting() {
+                    self.handle_player(&mut tick, level, row, id, player);
+                    self.waiting |= player.connection.waiting();
+                }
+            });
         }
         level.output().live.end();
         let swings = tick.swings;

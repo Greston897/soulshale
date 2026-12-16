@@ -453,7 +453,7 @@ pub fn offers_packet(level: &mut Level, id: EntityId, container_id: i32) -> Opti
 
 /// `Villager.updateSpecialPrices(player)` with the trading player's reputation and Hero of the
 /// Village amplifier; whether the trading player must get the offers again.
-fn update_special_prices(m: &mut MobData) -> bool {
+pub(crate) fn update_special_prices(m: &mut MobData) -> bool {
     if m.kind != Kind::Villager {
         return false;
     }
@@ -484,7 +484,7 @@ fn update_special_prices(m: &mut MobData) -> bool {
 }
 
 /// The UUID and Hero of the Village amplifier of a player.
-fn player_facts(ents: &Entities, player: EntityId) -> Option<(u128, Option<i32>)> {
+pub(crate) fn player_facts(ents: &Entities, player: EntityId) -> Option<(u128, Option<i32>)> {
     let uuid = ents.store.get(player)?.uuid();
     let hero = ents.player(player).and_then(|p| {
         p.survival
@@ -634,7 +634,9 @@ pub fn update_trades(t: &mut Tick<'_, '_>) {
 
 /// `AbstractVillager.stopTrading` (also when the villager dies or teleports).
 pub fn stop_trading(t: &mut Tick<'_, '_>) {
-    state_mut(t.mob()).merchant.trading_player = None;
+    let trade = &mut state_mut(t.mob()).merchant;
+    trade.trading_player = None;
+    trade.remote_trade = None;
 }
 
 /// `stopTrading` from the merchant menu (`MerchantMenu.removed`).
@@ -862,7 +864,8 @@ pub fn interact(ix: &mut Interact<'_, '_>) -> Interaction {
         .store
         .get(target)
         .is_some_and(|e| e.pose() == Pose::Sleeping);
-    let trading = state(m).merchant.trading_player.is_some();
+    let trading =
+        state(m).merchant.trading_player.is_some() || state(m).merchant.remote_trade.is_some();
     if spawn_egg || !m.is_alive() || trading || (kind == Kind::Villager && sleeping) {
         return Interaction::Pass;
     }
@@ -949,11 +952,28 @@ pub fn open_for_plugin(
     player: EntityId,
     force: bool,
 ) -> Result<(), OpenTradeError> {
+    open_named_trade(level, target, player, force, None)
+}
+
+/// Opens a merchant session using a caller-supplied title.
+///
+/// # Errors
+/// Returns the same ownership failures as [`open_for_plugin`].
+pub fn open_named_trade(
+    level: &mut Level,
+    target: EntityId,
+    player: EntityId,
+    force: bool,
+    custom: Option<soulshale_protocol::text::Component>,
+) -> Result<(), OpenTradeError> {
     let m = level
         .entities
         .mob(target)
-        .filter(|m| matches!(m.kind, Kind::Villager | Kind::WanderingTrader))
+        .filter(|m| m.is_alive() && matches!(m.kind, Kind::Villager | Kind::WanderingTrader))
         .ok_or(OpenTradeError::NotMerchant)?;
+    if state(m).merchant.remote_trade.is_some() {
+        return Err(OpenTradeError::Trading);
+    }
     if let Some(trader) = state(m).merchant.trading_player {
         if !force {
             return Err(OpenTradeError::Trading);
@@ -972,7 +992,8 @@ pub fn open_for_plugin(
         s.merchant.trading_hero = hero;
     }
     s.merchant.trading_player = Some(player);
-    let title = title(m);
+    update_special_prices(m);
+    let title = custom.unwrap_or_else(|| title(m));
     let pos = level
         .entities
         .store
@@ -992,7 +1013,8 @@ pub fn open_for_plugin(
 
 /// The sound of the merchant's ambient sound while trading (`getAmbientSound`).
 pub fn ambient_sound(m: &MobData) -> &'static str {
-    let trading = state(m).merchant.trading_player.is_some();
+    let trading =
+        state(m).merchant.trading_player.is_some() || state(m).merchant.remote_trade.is_some();
     match (m.kind, trading) {
         (Kind::WanderingTrader, true) => "minecraft:entity.wandering_trader.trade",
         (Kind::WanderingTrader, false) => "minecraft:entity.wandering_trader.ambient",

@@ -267,6 +267,7 @@ static void conf_fill_MapCursor(ConfCall *c, SoulMapCursor *r);
 static void conf_fill_MapInfo(ConfCall *c, SoulMapInfo *r);
 static void conf_fill_MapUpdate(ConfCall *c, SoulMapUpdate *r);
 static void conf_fill_MenuSpec(ConfCall *c, SoulMenuSpec *r);
+static void conf_fill_MenuTarget(ConfCall *c, SoulMenuTarget *r);
 static void conf_fill_MerchantOffer(ConfCall *c, SoulMerchantOffer *r);
 static void conf_fill_MoveQuery(ConfCall *c, SoulMoveQuery *r);
 static void conf_fill_NpcSpec(ConfCall *c, SoulNpcSpec *r);
@@ -705,6 +706,19 @@ static void conf_fill_MenuSpec(ConfCall *c, SoulMenuSpec *r) {
     r->bound = conf_bool(c);
     r->block = conf_pos(c);
     r->offers = conf_str(c);
+}
+static void conf_fill_MenuTarget(ConfCall *c, SoulMenuTarget *r) {
+    memset(r, 0, sizeof *r);
+    r->size = (uint32_t)sizeof *r;
+    r->kind = (uint32_t)conf_uint(c, sizeof(uint32_t));
+    r->world = conf_world(c);
+    r->entity = conf_uuid(c);
+    r->pos = conf_pos(c);
+    r->other = conf_pos(c);
+    r->first = (uint32_t)conf_uint(c, sizeof(uint32_t));
+    r->second = (uint32_t)conf_uint(c, sizeof(uint32_t));
+    r->reachable = conf_bool(c);
+    r->session = (uint64_t)conf_uint(c, sizeof(uint64_t));
 }
 static void conf_fill_MerchantOffer(ConfCall *c, SoulMerchantOffer *r) {
     memset(r, 0, sizeof *r);
@@ -5162,6 +5176,78 @@ static SoulStatus conf_call_Inventories_set_offers(ConfCall *c, const void *tabl
     return conf_done(c, t->set_offers(conf_ctx(c), a1, a2));
 }
 
+static SoulStatus conf_call_MenuTargets_identity(ConfCall *c, const void *table) {
+    const SoulMenuTargets *t = (const SoulMenuTargets *)table;
+    SoulWorldHandle a1;
+    a1 = conf_world(c);
+    SoulBlockPos a2;
+    a2 = conf_pos(c);
+    struct { uint32_t v; uint8_t canary[CONF_CANARY]; } o;
+    uint32_t *out = &o.v;
+    conf_out(c, out, sizeof o.v, o.canary, CONF_OUT_VALUE);
+    return conf_done(c, t->identity(conf_ctx(c), a1, a2, out));
+}
+
+static SoulStatus conf_call_MenuTargets_open_target(ConfCall *c, const void *table) {
+    const SoulMenuTargets *t = (const SoulMenuTargets *)table;
+    SoulUuid a1;
+    a1 = conf_uuid(c);
+    const SoulMenuTarget *a2;
+    { SoulMenuTarget *p3 = (SoulMenuTarget *)conf_alloc(c, sizeof *p3);
+    conf_fill_MenuTarget(c, &(*p3));
+    a2 = p3; }
+    SoulStr a3;
+    a3 = conf_str(c);
+    SoulText a4;
+    a4 = conf_text(c);
+    struct { uint32_t v; uint8_t canary[CONF_CANARY]; } o;
+    uint32_t *out = &o.v;
+    conf_out(c, out, sizeof o.v, o.canary, CONF_OUT_VALUE);
+    return conf_done(c, t->open_target(conf_ctx(c), a1, a2, a3, a4, out));
+}
+
+static SoulStatus conf_call_MenuTargets_close_target(ConfCall *c, const void *table) {
+    const SoulMenuTargets *t = (const SoulMenuTargets *)table;
+    SoulUuid a1;
+    a1 = conf_uuid(c);
+    uint64_t a2;
+    a2 = (uint64_t)conf_uint(c, sizeof(uint64_t));
+    struct { SoulBool v; uint8_t canary[CONF_CANARY]; } o;
+    SoulBool *out = &o.v;
+    conf_out(c, out, sizeof o.v, o.canary, CONF_OUT_VALUE);
+    return conf_done(c, t->close_target(conf_ctx(c), a1, a2, out));
+}
+
+static SoulStatus conf_call_MenuTargets_open_remote(ConfCall *c, const void *table) {
+    const SoulMenuTargets *t = (const SoulMenuTargets *)table;
+    SoulUuid a1;
+    a1 = conf_uuid(c);
+    const SoulMenuTarget *a2;
+    { SoulMenuTarget *p3 = (SoulMenuTarget *)conf_alloc(c, sizeof *p3);
+    conf_fill_MenuTarget(c, &(*p3));
+    a2 = p3; }
+    SoulStr a3;
+    a3 = conf_str(c);
+    SoulText a4;
+    a4 = conf_text(c);
+    struct { uint32_t v; uint8_t canary[CONF_CANARY]; } o;
+    uint32_t *out = &o.v;
+    conf_out(c, out, sizeof o.v, o.canary, CONF_OUT_VALUE);
+    return conf_done(c, t->open_remote(conf_ctx(c), a1, a2, a3, a4, out));
+}
+
+static SoulStatus conf_call_MenuTargets_close_remote(ConfCall *c, const void *table) {
+    const SoulMenuTargets *t = (const SoulMenuTargets *)table;
+    SoulUuid a1;
+    a1 = conf_uuid(c);
+    uint64_t a2;
+    a2 = (uint64_t)conf_uint(c, sizeof(uint64_t));
+    struct { SoulBool v; uint8_t canary[CONF_CANARY]; } o;
+    SoulBool *out = &o.v;
+    conf_out(c, out, sizeof o.v, o.canary, CONF_OUT_VALUE);
+    return conf_done(c, t->close_remote(conf_ctx(c), a1, a2, out));
+}
+
 static SoulStatus conf_call_Recipes_list(ConfCall *c, const void *table) {
     const SoulRecipes *t = (const SoulRecipes *)table;
     SoulListSink_Str sink = {(uint32_t)sizeof sink, c, conf_push_Str};
@@ -6563,7 +6649,7 @@ static SoulStatus conf_call_Trim_busy(ConfCall *c, const void *table) {
     return conf_done(c, t->busy(c->plugin, out));
 }
 
-#define CONF_INTERFACES 29
+#define CONF_INTERFACES 30
 static const ConfInterface conf_interfaces[CONF_INTERFACES] = {
     {"soulshale.lifecycle", SOUL_LIFECYCLE_MAJOR, SOUL_LIFECYCLE_MINOR, sizeof(SoulLifecycle), CONF_TIER_CORE},
     {"soulshale.data", SOUL_DATA_MAJOR, SOUL_DATA_MINOR, sizeof(SoulData), CONF_TIER_CORE},
@@ -6580,6 +6666,7 @@ static const ConfInterface conf_interfaces[CONF_INTERFACES] = {
     {"soulshale.chunks", SOUL_CHUNKS_MAJOR, SOUL_CHUNKS_MINOR, sizeof(SoulChunks), CONF_TIER_COMMON},
     {"soulshale.items", SOUL_ITEMS_MAJOR, SOUL_ITEMS_MINOR, sizeof(SoulItems), CONF_TIER_COMMON},
     {"soulshale.inventories", SOUL_INVENTORIES_MAJOR, SOUL_INVENTORIES_MINOR, sizeof(SoulInventories), CONF_TIER_COMMON},
+    {"soulshale.menu_targets", SOUL_MENU_TARGETS_MAJOR, SOUL_MENU_TARGETS_MINOR, sizeof(SoulMenuTargets), CONF_TIER_COMMON},
     {"soulshale.recipes", SOUL_RECIPES_MAJOR, SOUL_RECIPES_MINOR, sizeof(SoulRecipes), CONF_TIER_COMMON},
     {"soulshale.advancements", SOUL_ADVANCEMENTS_MAJOR, SOUL_ADVANCEMENTS_MINOR, sizeof(SoulAdvancements), CONF_TIER_COMMON},
     {"soulshale.scheduler", SOUL_SCHEDULER_MAJOR, SOUL_SCHEDULER_MINOR, sizeof(SoulScheduler), CONF_TIER_CORE},
@@ -6596,7 +6683,7 @@ static const ConfInterface conf_interfaces[CONF_INTERFACES] = {
     {"soulshale.trim", SOUL_TRIM_MAJOR, SOUL_TRIM_MINOR, sizeof(SoulTrim), CONF_TIER_EXTENSION},
 };
 
-#define CONF_FUNCTIONS 524
+#define CONF_FUNCTIONS 529
 static const ConfFunction conf_functions[CONF_FUNCTIONS] = {
     {0, "data_dir", offsetof(SoulLifecycle, data_dir), CONF_TIER_CORE, CONF_OWNER_HOST, CONF_F_STR_OUT, conf_call_Lifecycle_data_dir},
     {0, "plugins", offsetof(SoulLifecycle, plugins), CONF_TIER_CORE, CONF_OWNER_HOST, CONF_F_LIST_OUT, conf_call_Lifecycle_plugins},
@@ -6990,136 +7077,141 @@ static const ConfFunction conf_functions[CONF_FUNCTIONS] = {
     {14, "set_slots", offsetof(SoulInventories, set_slots), CONF_TIER_COMMON, CONF_OWNER_WRITE, CONF_F_CTX, conf_call_Inventories_set_slots},
     {14, "offers", offsetof(SoulInventories, offers), CONF_TIER_COMMON, CONF_OWNER_READ, CONF_F_CTX | CONF_F_LIST_OUT, conf_call_Inventories_offers},
     {14, "set_offers", offsetof(SoulInventories, set_offers), CONF_TIER_COMMON, CONF_OWNER_WRITE, CONF_F_CTX, conf_call_Inventories_set_offers},
-    {15, "list", offsetof(SoulRecipes, list), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, CONF_F_LIST_OUT, conf_call_Recipes_list},
-    {15, "info", offsetof(SoulRecipes, info), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, CONF_F_STR_IN | CONF_F_LIST_OUT, conf_call_Recipes_info},
-    {15, "add", offsetof(SoulRecipes, add), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, 0, conf_call_Recipes_add},
-    {15, "remove", offsetof(SoulRecipes, remove), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, CONF_F_STR_IN, conf_call_Recipes_remove},
-    {15, "discover", offsetof(SoulRecipes, discover), CONF_TIER_COMMON, CONF_OWNER_WRITE, CONF_F_CTX | CONF_F_STR_IN, conf_call_Recipes_discover},
-    {15, "discovered", offsetof(SoulRecipes, discovered), CONF_TIER_COMMON, CONF_OWNER_READ, CONF_F_CTX | CONF_F_LIST_OUT, conf_call_Recipes_discovered},
-    {15, "clear", offsetof(SoulRecipes, clear), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, 0, conf_call_Recipes_clear},
-    {15, "craft", offsetof(SoulRecipes, craft), CONF_TIER_COMMON, CONF_OWNER_READ, CONF_F_CTX | CONF_F_WORLD_IN | CONF_F_LIST_OUT | CONF_F_SUBJECT_WORLD, conf_call_Recipes_craft},
-    {15, "craft_recipe", offsetof(SoulRecipes, craft_recipe), CONF_TIER_COMMON, CONF_OWNER_READ, CONF_F_CTX | CONF_F_WORLD_IN | CONF_F_STR_OUT | CONF_F_SUBJECT_WORLD, conf_call_Recipes_craft_recipe},
-    {16, "list", offsetof(SoulAdvancements, list), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, CONF_F_LIST_OUT, conf_call_Advancements_list},
-    {16, "info", offsetof(SoulAdvancements, info), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, CONF_F_STR_IN | CONF_F_LIST_OUT, conf_call_Advancements_info},
-    {16, "progress", offsetof(SoulAdvancements, progress), CONF_TIER_COMMON, CONF_OWNER_READ, CONF_F_CTX | CONF_F_STR_IN | CONF_F_LIST_OUT, conf_call_Advancements_progress},
-    {16, "load", offsetof(SoulAdvancements, load), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, CONF_F_STR_IN, conf_call_Advancements_load},
-    {16, "remove", offsetof(SoulAdvancements, remove), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, CONF_F_STR_IN, conf_call_Advancements_remove},
-    {16, "toast", offsetof(SoulAdvancements, toast), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, 0, conf_call_Advancements_toast},
-    {17, "schedule", offsetof(SoulScheduler, schedule), CONF_TIER_CORE, CONF_OWNER_HOST, 0, conf_call_Scheduler_schedule},
-    {17, "cancel", offsetof(SoulScheduler, cancel), CONF_TIER_CORE, CONF_OWNER_HOST, 0, conf_call_Scheduler_cancel},
-    {17, "current", offsetof(SoulScheduler, current), CONF_TIER_CORE, CONF_OWNER_HOST, CONF_F_CTX, conf_call_Scheduler_current},
-    {17, "of_entity", offsetof(SoulScheduler, of_entity), CONF_TIER_CORE, CONF_OWNER_GLOBAL, 0, conf_call_Scheduler_of_entity},
-    {18, "subscribe", offsetof(SoulNetwork, subscribe), CONF_TIER_COMMON, CONF_OWNER_HOST, 0, conf_call_Network_subscribe},
-    {18, "unsubscribe", offsetof(SoulNetwork, unsubscribe), CONF_TIER_COMMON, CONF_OWNER_HOST, 0, conf_call_Network_unsubscribe},
-    {18, "packet_id", offsetof(SoulNetwork, packet_id), CONF_TIER_COMMON, CONF_OWNER_HOST, CONF_F_STR_IN, conf_call_Network_packet_id},
-    {18, "packet_name", offsetof(SoulNetwork, packet_name), CONF_TIER_COMMON, CONF_OWNER_HOST, CONF_F_STR_OUT, conf_call_Network_packet_name},
-    {18, "protocol_version", offsetof(SoulNetwork, protocol_version), CONF_TIER_COMMON, CONF_OWNER_HOST, 0, conf_call_Network_protocol_version},
-    {18, "send", offsetof(SoulNetwork, send), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, 0, conf_call_Network_send},
-    {18, "receive", offsetof(SoulNetwork, receive), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, 0, conf_call_Network_receive},
-    {18, "register_channel", offsetof(SoulNetwork, register_channel), CONF_TIER_COMMON, CONF_OWNER_HOST, CONF_F_STR_IN, conf_call_Network_register_channel},
-    {18, "send_plugin_message", offsetof(SoulNetwork, send_plugin_message), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, CONF_F_STR_IN, conf_call_Network_send_plugin_message},
-    {18, "subscribe_transactions", offsetof(SoulNetwork, subscribe_transactions), CONF_TIER_COMMON, CONF_OWNER_HOST, 0, conf_call_Network_subscribe_transactions},
-    {18, "unsubscribe_transactions", offsetof(SoulNetwork, unsubscribe_transactions), CONF_TIER_COMMON, CONF_OWNER_HOST, 0, conf_call_Network_unsubscribe_transactions},
-    {18, "send_transaction", offsetof(SoulNetwork, send_transaction), CONF_TIER_COMMON, CONF_OWNER_HOST, 0, conf_call_Network_send_transaction},
-    {18, "send_connection", offsetof(SoulNetwork, send_connection), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, 0, conf_call_Network_send_connection},
-    {18, "receive_connection", offsetof(SoulNetwork, receive_connection), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, 0, conf_call_Network_receive_connection},
-    {18, "hold_configuration", offsetof(SoulNetwork, hold_configuration), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, 0, conf_call_Network_hold_configuration},
-    {18, "release_configuration", offsetof(SoulNetwork, release_configuration), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, 0, conf_call_Network_release_configuration},
-    {18, "reconfigure", offsetof(SoulNetwork, reconfigure), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, 0, conf_call_Network_reconfigure},
-    {18, "set_login_profile", offsetof(SoulNetwork, set_login_profile), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, CONF_F_STR_IN, conf_call_Network_set_login_profile},
-    {19, "generator", offsetof(SoulSlots, generator), CONF_TIER_COMMON, CONF_OWNER_HOST, 0, conf_call_Slots_generator},
-    {19, "populator", offsetof(SoulSlots, populator), CONF_TIER_COMMON, CONF_OWNER_HOST, 0, conf_call_Slots_populator},
-    {19, "permissions", offsetof(SoulSlots, permissions), CONF_TIER_COMMON, CONF_OWNER_HOST, 0, conf_call_Slots_permissions},
-    {19, "player_data", offsetof(SoulSlots, player_data), CONF_TIER_COMMON, CONF_OWNER_HOST, 0, conf_call_Slots_player_data},
-    {20, "set_hosted", offsetof(SoulHosting, set_hosted), CONF_TIER_EXTENSION, CONF_OWNER_HOST, 0, conf_call_Hosting_set_hosted},
-    {20, "vanilla_server_jar", offsetof(SoulHosting, vanilla_server_jar), CONF_TIER_EXTENSION, CONF_OWNER_HOST, CONF_F_STR_OUT, conf_call_Hosting_vanilla_server_jar},
-    {20, "reserve_entity_ids", offsetof(SoulHosting, reserve_entity_ids), CONF_TIER_EXTENSION, CONF_OWNER_GLOBAL, 0, conf_call_Hosting_reserve_entity_ids},
-    {20, "add_child", offsetof(SoulHosting, add_child), CONF_TIER_EXTENSION, CONF_OWNER_HOST, 0, conf_call_Hosting_add_child},
-    {20, "remove_child", offsetof(SoulHosting, remove_child), CONF_TIER_EXTENSION, CONF_OWNER_HOST, 0, conf_call_Hosting_remove_child},
-    {20, "set_child_state", offsetof(SoulHosting, set_child_state), CONF_TIER_EXTENSION, CONF_OWNER_HOST, 0, conf_call_Hosting_set_child_state},
-    {20, "set_hang_report", offsetof(SoulHosting, set_hang_report), CONF_TIER_EXTENSION, CONF_OWNER_HOST, 0, conf_call_Hosting_set_hang_report},
-    {21, "player", offsetof(SoulBedrock, player), CONF_TIER_EXTENSION, CONF_OWNER_GLOBAL, CONF_F_LIST_OUT, conf_call_Bedrock_player},
-    {21, "send_form", offsetof(SoulBedrock, send_form), CONF_TIER_EXTENSION, CONF_OWNER_GLOBAL, CONF_F_STR_IN, conf_call_Bedrock_send_form},
-    {22, "roll", offsetof(SoulLoot, roll), CONF_TIER_COMMON, CONF_OWNER_READ, CONF_F_CTX | CONF_F_WORLD_IN | CONF_F_LIST_OUT | CONF_F_SUBJECT_WORLD, conf_call_Loot_roll},
-    {23, "list", offsetof(SoulRaids, list), CONF_TIER_COMMON, CONF_OWNER_READ, CONF_F_CTX | CONF_F_WORLD_IN | CONF_F_LIST_OUT | CONF_F_SUBJECT_WORLD, conf_call_Raids_list},
-    {23, "raiders", offsetof(SoulRaids, raiders), CONF_TIER_COMMON, CONF_OWNER_READ, CONF_F_CTX | CONF_F_WORLD_IN | CONF_F_LIST_OUT | CONF_F_SUBJECT_WORLD, conf_call_Raids_raiders},
-    {23, "heroes", offsetof(SoulRaids, heroes), CONF_TIER_COMMON, CONF_OWNER_READ, CONF_F_CTX | CONF_F_WORLD_IN | CONF_F_LIST_OUT | CONF_F_SUBJECT_WORLD, conf_call_Raids_heroes},
-    {23, "set_bad_omen", offsetof(SoulRaids, set_bad_omen), CONF_TIER_COMMON, CONF_OWNER_WRITE, CONF_F_CTX | CONF_F_WORLD_IN | CONF_F_SUBJECT_WORLD, conf_call_Raids_set_bad_omen},
-    {24, "info", offsetof(SoulMaps, info), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, 0, conf_call_Maps_info},
-    {24, "set_info", offsetof(SoulMaps, set_info), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, 0, conf_call_Maps_set_info},
-    {24, "create", offsetof(SoulMaps, create), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, 0, conf_call_Maps_create},
-    {24, "colors", offsetof(SoulMaps, colors), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, 0, conf_call_Maps_colors},
-    {24, "holders", offsetof(SoulMaps, holders), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, CONF_F_LIST_OUT, conf_call_Maps_holders},
-    {24, "set_plugin_drawn", offsetof(SoulMaps, set_plugin_drawn), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, 0, conf_call_Maps_set_plugin_drawn},
-    {25, "transform", offsetof(SoulWorldgen, transform), CONF_TIER_COMMON, CONF_OWNER_HOST, 0, conf_call_Worldgen_transform},
-    {26, "bar_create", offsetof(SoulClient, bar_create), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, 0, conf_call_Client_bar_create},
-    {26, "bar_set", offsetof(SoulClient, bar_set), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, 0, conf_call_Client_bar_set},
-    {26, "bar_show", offsetof(SoulClient, bar_show), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, 0, conf_call_Client_bar_show},
-    {26, "bar_release", offsetof(SoulClient, bar_release), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, 0, conf_call_Client_bar_release},
-    {26, "board_create", offsetof(SoulClient, board_create), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, 0, conf_call_Client_board_create},
-    {26, "board_objective", offsetof(SoulClient, board_objective), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, 0, conf_call_Client_board_objective},
-    {26, "board_objective_remove", offsetof(SoulClient, board_objective_remove), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, CONF_F_STR_IN, conf_call_Client_board_objective_remove},
-    {26, "board_display", offsetof(SoulClient, board_display), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, CONF_F_STR_IN, conf_call_Client_board_display},
-    {26, "board_score", offsetof(SoulClient, board_score), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, CONF_F_STR_IN, conf_call_Client_board_score},
-    {26, "board_score_reset", offsetof(SoulClient, board_score_reset), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, CONF_F_STR_IN, conf_call_Client_board_score_reset},
-    {26, "board_team", offsetof(SoulClient, board_team), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, 0, conf_call_Client_board_team},
-    {26, "board_team_remove", offsetof(SoulClient, board_team_remove), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, CONF_F_STR_IN, conf_call_Client_board_team_remove},
-    {26, "board_team_members", offsetof(SoulClient, board_team_members), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, CONF_F_STR_IN, conf_call_Client_board_team_members},
-    {26, "board_show", offsetof(SoulClient, board_show), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, 0, conf_call_Client_board_show},
-    {26, "board_release", offsetof(SoulClient, board_release), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, 0, conf_call_Client_board_release},
-    {26, "set_border", offsetof(SoulClient, set_border), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, 0, conf_call_Client_set_border},
-    {26, "animate", offsetof(SoulClient, animate), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, 0, conf_call_Client_animate},
-    {26, "block_damage", offsetof(SoulClient, block_damage), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, CONF_F_WORLD_IN, conf_call_Client_block_damage},
-    {26, "level_event", offsetof(SoulClient, level_event), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, CONF_F_WORLD_IN, conf_call_Client_level_event},
-    {26, "show_health", offsetof(SoulClient, show_health), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, 0, conf_call_Client_show_health},
-    {26, "show_experience", offsetof(SoulClient, show_experience), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, 0, conf_call_Client_show_experience},
-    {26, "show_effect", offsetof(SoulClient, show_effect), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, 0, conf_call_Client_show_effect},
-    {26, "hide_effect", offsetof(SoulClient, hide_effect), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, 0, conf_call_Client_hide_effect},
-    {26, "camera", offsetof(SoulClient, camera), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, 0, conf_call_Client_camera},
-    {26, "clear_title", offsetof(SoulClient, clear_title), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, 0, conf_call_Client_clear_title},
-    {26, "show_screen", offsetof(SoulClient, show_screen), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, 0, conf_call_Client_show_screen},
-    {26, "look_at", offsetof(SoulClient, look_at), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, 0, conf_call_Client_look_at},
-    {26, "show_op_level", offsetof(SoulClient, show_op_level), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, 0, conf_call_Client_show_op_level},
-    {26, "show_block_entity", offsetof(SoulClient, show_block_entity), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, 0, conf_call_Client_show_block_entity},
-    {26, "fake_spawn", offsetof(SoulClient, fake_spawn), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, 0, conf_call_Client_fake_spawn},
-    {26, "fake_move", offsetof(SoulClient, fake_move), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, 0, conf_call_Client_fake_move},
-    {26, "fake_data", offsetof(SoulClient, fake_data), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, 0, conf_call_Client_fake_data},
-    {26, "fake_equipment", offsetof(SoulClient, fake_equipment), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, 0, conf_call_Client_fake_equipment},
-    {26, "fake_show", offsetof(SoulClient, fake_show), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, 0, conf_call_Client_fake_show},
-    {26, "fake_remove", offsetof(SoulClient, fake_remove), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, 0, conf_call_Client_fake_remove},
-    {26, "tab_entry", offsetof(SoulClient, tab_entry), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, 0, conf_call_Client_tab_entry},
-    {26, "tab_remove", offsetof(SoulClient, tab_remove), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, 0, conf_call_Client_tab_remove},
-    {26, "tab_listed", offsetof(SoulClient, tab_listed), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, 0, conf_call_Client_tab_listed},
-    {26, "map_update", offsetof(SoulClient, map_update), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, 0, conf_call_Client_map_update},
-    {26, "store_cookie", offsetof(SoulClient, store_cookie), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, CONF_F_STR_IN, conf_call_Client_store_cookie},
-    {26, "server_links", offsetof(SoulClient, server_links), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, 0, conf_call_Client_server_links},
-    {26, "chat_completions", offsetof(SoulClient, chat_completions), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, 0, conf_call_Client_chat_completions},
-    {26, "request_cookie", offsetof(SoulClient, request_cookie), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, CONF_F_STR_IN, conf_call_Client_request_cookie},
-    {27, "load", offsetof(SoulStructures, load), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, 0, conf_call_Structures_load},
-    {27, "save", offsetof(SoulStructures, save), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, CONF_F_BYTES_OUT, conf_call_Structures_save},
-    {27, "find", offsetof(SoulStructures, find), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, CONF_F_STR_IN, conf_call_Structures_find},
-    {27, "capture", offsetof(SoulStructures, capture), CONF_TIER_COMMON, CONF_OWNER_READ, CONF_F_CTX | CONF_F_WORLD_IN | CONF_F_SUBJECT_WORLD, conf_call_Structures_capture},
-    {27, "place", offsetof(SoulStructures, place), CONF_TIER_COMMON, CONF_OWNER_WRITE, CONF_F_CTX | CONF_F_WORLD_IN | CONF_F_SUBJECT_WORLD, conf_call_Structures_place},
-    {27, "info", offsetof(SoulStructures, info), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, 0, conf_call_Structures_info},
-    {27, "release", offsetof(SoulStructures, release), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, 0, conf_call_Structures_release},
-    {27, "store", offsetof(SoulStructures, store), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, CONF_F_STR_IN, conf_call_Structures_store},
-    {27, "forget", offsetof(SoulStructures, forget), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, CONF_F_STR_IN, conf_call_Structures_forget},
-    {28, "world", offsetof(SoulTrim, world), CONF_TIER_EXTENSION, CONF_OWNER_GLOBAL, CONF_F_WORLD_IN, conf_call_Trim_world},
-    {28, "generator", offsetof(SoulTrim, generator), CONF_TIER_EXTENSION, CONF_OWNER_GLOBAL, CONF_F_WORLD_IN | CONF_F_STR_OUT, conf_call_Trim_generator},
-    {28, "dimension", offsetof(SoulTrim, dimension), CONF_TIER_EXTENSION, CONF_OWNER_GLOBAL, CONF_F_WORLD_IN | CONF_F_STR_OUT, conf_call_Trim_dimension},
-    {28, "regions", offsetof(SoulTrim, regions), CONF_TIER_EXTENSION, CONF_OWNER_GLOBAL, CONF_F_WORLD_IN | CONF_F_LIST_OUT, conf_call_Trim_regions},
-    {28, "scan_region", offsetof(SoulTrim, scan_region), CONF_TIER_EXTENSION, CONF_OWNER_GLOBAL, CONF_F_WORLD_IN | CONF_F_LIST_OUT, conf_call_Trim_scan_region},
-    {28, "places", offsetof(SoulTrim, places), CONF_TIER_EXTENSION, CONF_OWNER_GLOBAL, CONF_F_WORLD_IN | CONF_F_LIST_OUT, conf_call_Trim_places},
-    {28, "poi_places", offsetof(SoulTrim, poi_places), CONF_TIER_EXTENSION, CONF_OWNER_GLOBAL, CONF_F_WORLD_IN | CONF_F_LIST_OUT, conf_call_Trim_poi_places},
-    {28, "run_create", offsetof(SoulTrim, run_create), CONF_TIER_EXTENSION, CONF_OWNER_GLOBAL, CONF_F_WORLD_IN | CONF_F_STR_OUT, conf_call_Trim_run_create},
-    {28, "runs", offsetof(SoulTrim, runs), CONF_TIER_EXTENSION, CONF_OWNER_GLOBAL, CONF_F_WORLD_IN | CONF_F_STR_OUT, conf_call_Trim_runs},
-    {28, "run_info", offsetof(SoulTrim, run_info), CONF_TIER_EXTENSION, CONF_OWNER_GLOBAL, CONF_F_STR_IN | CONF_F_WORLD_IN, conf_call_Trim_run_info},
-    {28, "run_read", offsetof(SoulTrim, run_read), CONF_TIER_EXTENSION, CONF_OWNER_GLOBAL, CONF_F_STR_IN | CONF_F_WORLD_IN | CONF_F_BYTES_OUT, conf_call_Trim_run_read},
-    {28, "run_write", offsetof(SoulTrim, run_write), CONF_TIER_EXTENSION, CONF_OWNER_GLOBAL, CONF_F_STR_IN | CONF_F_WORLD_IN, conf_call_Trim_run_write},
-    {28, "run_remove", offsetof(SoulTrim, run_remove), CONF_TIER_EXTENSION, CONF_OWNER_GLOBAL, CONF_F_STR_IN | CONF_F_WORLD_IN, conf_call_Trim_run_remove},
-    {28, "remove", offsetof(SoulTrim, remove), CONF_TIER_EXTENSION, CONF_OWNER_GLOBAL, CONF_F_STR_IN | CONF_F_WORLD_IN, conf_call_Trim_remove},
-    {28, "undo_files", offsetof(SoulTrim, undo_files), CONF_TIER_EXTENSION, CONF_OWNER_GLOBAL, CONF_F_STR_IN | CONF_F_WORLD_IN, conf_call_Trim_undo_files},
-    {28, "restore", offsetof(SoulTrim, restore), CONF_TIER_EXTENSION, CONF_OWNER_GLOBAL, CONF_F_STR_IN | CONF_F_WORLD_IN, conf_call_Trim_restore},
-    {28, "backup", offsetof(SoulTrim, backup), CONF_TIER_EXTENSION, CONF_OWNER_GLOBAL, CONF_F_STR_IN, conf_call_Trim_backup},
-    {28, "busy", offsetof(SoulTrim, busy), CONF_TIER_EXTENSION, CONF_OWNER_GLOBAL, 0, conf_call_Trim_busy},
+    {15, "identity", offsetof(SoulMenuTargets, identity), CONF_TIER_COMMON, CONF_OWNER_READ, CONF_F_CTX | CONF_F_WORLD_IN | CONF_F_SUBJECT_WORLD, conf_call_MenuTargets_identity},
+    {15, "open_target", offsetof(SoulMenuTargets, open_target), CONF_TIER_COMMON, CONF_OWNER_WRITE, CONF_F_CTX | CONF_F_STR_IN, conf_call_MenuTargets_open_target},
+    {15, "close_target", offsetof(SoulMenuTargets, close_target), CONF_TIER_COMMON, CONF_OWNER_WRITE, CONF_F_CTX, conf_call_MenuTargets_close_target},
+    {15, "open_remote", offsetof(SoulMenuTargets, open_remote), CONF_TIER_COMMON, CONF_OWNER_HOST, CONF_F_CTX | CONF_F_STR_IN, conf_call_MenuTargets_open_remote},
+    {15, "close_remote", offsetof(SoulMenuTargets, close_remote), CONF_TIER_COMMON, CONF_OWNER_HOST, CONF_F_CTX, conf_call_MenuTargets_close_remote},
+    {16, "list", offsetof(SoulRecipes, list), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, CONF_F_LIST_OUT, conf_call_Recipes_list},
+    {16, "info", offsetof(SoulRecipes, info), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, CONF_F_STR_IN | CONF_F_LIST_OUT, conf_call_Recipes_info},
+    {16, "add", offsetof(SoulRecipes, add), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, 0, conf_call_Recipes_add},
+    {16, "remove", offsetof(SoulRecipes, remove), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, CONF_F_STR_IN, conf_call_Recipes_remove},
+    {16, "discover", offsetof(SoulRecipes, discover), CONF_TIER_COMMON, CONF_OWNER_WRITE, CONF_F_CTX | CONF_F_STR_IN, conf_call_Recipes_discover},
+    {16, "discovered", offsetof(SoulRecipes, discovered), CONF_TIER_COMMON, CONF_OWNER_READ, CONF_F_CTX | CONF_F_LIST_OUT, conf_call_Recipes_discovered},
+    {16, "clear", offsetof(SoulRecipes, clear), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, 0, conf_call_Recipes_clear},
+    {16, "craft", offsetof(SoulRecipes, craft), CONF_TIER_COMMON, CONF_OWNER_READ, CONF_F_CTX | CONF_F_WORLD_IN | CONF_F_LIST_OUT | CONF_F_SUBJECT_WORLD, conf_call_Recipes_craft},
+    {16, "craft_recipe", offsetof(SoulRecipes, craft_recipe), CONF_TIER_COMMON, CONF_OWNER_READ, CONF_F_CTX | CONF_F_WORLD_IN | CONF_F_STR_OUT | CONF_F_SUBJECT_WORLD, conf_call_Recipes_craft_recipe},
+    {17, "list", offsetof(SoulAdvancements, list), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, CONF_F_LIST_OUT, conf_call_Advancements_list},
+    {17, "info", offsetof(SoulAdvancements, info), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, CONF_F_STR_IN | CONF_F_LIST_OUT, conf_call_Advancements_info},
+    {17, "progress", offsetof(SoulAdvancements, progress), CONF_TIER_COMMON, CONF_OWNER_READ, CONF_F_CTX | CONF_F_STR_IN | CONF_F_LIST_OUT, conf_call_Advancements_progress},
+    {17, "load", offsetof(SoulAdvancements, load), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, CONF_F_STR_IN, conf_call_Advancements_load},
+    {17, "remove", offsetof(SoulAdvancements, remove), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, CONF_F_STR_IN, conf_call_Advancements_remove},
+    {17, "toast", offsetof(SoulAdvancements, toast), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, 0, conf_call_Advancements_toast},
+    {18, "schedule", offsetof(SoulScheduler, schedule), CONF_TIER_CORE, CONF_OWNER_HOST, 0, conf_call_Scheduler_schedule},
+    {18, "cancel", offsetof(SoulScheduler, cancel), CONF_TIER_CORE, CONF_OWNER_HOST, 0, conf_call_Scheduler_cancel},
+    {18, "current", offsetof(SoulScheduler, current), CONF_TIER_CORE, CONF_OWNER_HOST, CONF_F_CTX, conf_call_Scheduler_current},
+    {18, "of_entity", offsetof(SoulScheduler, of_entity), CONF_TIER_CORE, CONF_OWNER_GLOBAL, 0, conf_call_Scheduler_of_entity},
+    {19, "subscribe", offsetof(SoulNetwork, subscribe), CONF_TIER_COMMON, CONF_OWNER_HOST, 0, conf_call_Network_subscribe},
+    {19, "unsubscribe", offsetof(SoulNetwork, unsubscribe), CONF_TIER_COMMON, CONF_OWNER_HOST, 0, conf_call_Network_unsubscribe},
+    {19, "packet_id", offsetof(SoulNetwork, packet_id), CONF_TIER_COMMON, CONF_OWNER_HOST, CONF_F_STR_IN, conf_call_Network_packet_id},
+    {19, "packet_name", offsetof(SoulNetwork, packet_name), CONF_TIER_COMMON, CONF_OWNER_HOST, CONF_F_STR_OUT, conf_call_Network_packet_name},
+    {19, "protocol_version", offsetof(SoulNetwork, protocol_version), CONF_TIER_COMMON, CONF_OWNER_HOST, 0, conf_call_Network_protocol_version},
+    {19, "send", offsetof(SoulNetwork, send), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, 0, conf_call_Network_send},
+    {19, "receive", offsetof(SoulNetwork, receive), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, 0, conf_call_Network_receive},
+    {19, "register_channel", offsetof(SoulNetwork, register_channel), CONF_TIER_COMMON, CONF_OWNER_HOST, CONF_F_STR_IN, conf_call_Network_register_channel},
+    {19, "send_plugin_message", offsetof(SoulNetwork, send_plugin_message), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, CONF_F_STR_IN, conf_call_Network_send_plugin_message},
+    {19, "subscribe_transactions", offsetof(SoulNetwork, subscribe_transactions), CONF_TIER_COMMON, CONF_OWNER_HOST, 0, conf_call_Network_subscribe_transactions},
+    {19, "unsubscribe_transactions", offsetof(SoulNetwork, unsubscribe_transactions), CONF_TIER_COMMON, CONF_OWNER_HOST, 0, conf_call_Network_unsubscribe_transactions},
+    {19, "send_transaction", offsetof(SoulNetwork, send_transaction), CONF_TIER_COMMON, CONF_OWNER_HOST, 0, conf_call_Network_send_transaction},
+    {19, "send_connection", offsetof(SoulNetwork, send_connection), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, 0, conf_call_Network_send_connection},
+    {19, "receive_connection", offsetof(SoulNetwork, receive_connection), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, 0, conf_call_Network_receive_connection},
+    {19, "hold_configuration", offsetof(SoulNetwork, hold_configuration), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, 0, conf_call_Network_hold_configuration},
+    {19, "release_configuration", offsetof(SoulNetwork, release_configuration), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, 0, conf_call_Network_release_configuration},
+    {19, "reconfigure", offsetof(SoulNetwork, reconfigure), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, 0, conf_call_Network_reconfigure},
+    {19, "set_login_profile", offsetof(SoulNetwork, set_login_profile), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, CONF_F_STR_IN, conf_call_Network_set_login_profile},
+    {20, "generator", offsetof(SoulSlots, generator), CONF_TIER_COMMON, CONF_OWNER_HOST, 0, conf_call_Slots_generator},
+    {20, "populator", offsetof(SoulSlots, populator), CONF_TIER_COMMON, CONF_OWNER_HOST, 0, conf_call_Slots_populator},
+    {20, "permissions", offsetof(SoulSlots, permissions), CONF_TIER_COMMON, CONF_OWNER_HOST, 0, conf_call_Slots_permissions},
+    {20, "player_data", offsetof(SoulSlots, player_data), CONF_TIER_COMMON, CONF_OWNER_HOST, 0, conf_call_Slots_player_data},
+    {21, "set_hosted", offsetof(SoulHosting, set_hosted), CONF_TIER_EXTENSION, CONF_OWNER_HOST, 0, conf_call_Hosting_set_hosted},
+    {21, "vanilla_server_jar", offsetof(SoulHosting, vanilla_server_jar), CONF_TIER_EXTENSION, CONF_OWNER_HOST, CONF_F_STR_OUT, conf_call_Hosting_vanilla_server_jar},
+    {21, "reserve_entity_ids", offsetof(SoulHosting, reserve_entity_ids), CONF_TIER_EXTENSION, CONF_OWNER_GLOBAL, 0, conf_call_Hosting_reserve_entity_ids},
+    {21, "add_child", offsetof(SoulHosting, add_child), CONF_TIER_EXTENSION, CONF_OWNER_HOST, 0, conf_call_Hosting_add_child},
+    {21, "remove_child", offsetof(SoulHosting, remove_child), CONF_TIER_EXTENSION, CONF_OWNER_HOST, 0, conf_call_Hosting_remove_child},
+    {21, "set_child_state", offsetof(SoulHosting, set_child_state), CONF_TIER_EXTENSION, CONF_OWNER_HOST, 0, conf_call_Hosting_set_child_state},
+    {21, "set_hang_report", offsetof(SoulHosting, set_hang_report), CONF_TIER_EXTENSION, CONF_OWNER_HOST, 0, conf_call_Hosting_set_hang_report},
+    {22, "player", offsetof(SoulBedrock, player), CONF_TIER_EXTENSION, CONF_OWNER_GLOBAL, CONF_F_LIST_OUT, conf_call_Bedrock_player},
+    {22, "send_form", offsetof(SoulBedrock, send_form), CONF_TIER_EXTENSION, CONF_OWNER_GLOBAL, CONF_F_STR_IN, conf_call_Bedrock_send_form},
+    {23, "roll", offsetof(SoulLoot, roll), CONF_TIER_COMMON, CONF_OWNER_READ, CONF_F_CTX | CONF_F_WORLD_IN | CONF_F_LIST_OUT | CONF_F_SUBJECT_WORLD, conf_call_Loot_roll},
+    {24, "list", offsetof(SoulRaids, list), CONF_TIER_COMMON, CONF_OWNER_READ, CONF_F_CTX | CONF_F_WORLD_IN | CONF_F_LIST_OUT | CONF_F_SUBJECT_WORLD, conf_call_Raids_list},
+    {24, "raiders", offsetof(SoulRaids, raiders), CONF_TIER_COMMON, CONF_OWNER_READ, CONF_F_CTX | CONF_F_WORLD_IN | CONF_F_LIST_OUT | CONF_F_SUBJECT_WORLD, conf_call_Raids_raiders},
+    {24, "heroes", offsetof(SoulRaids, heroes), CONF_TIER_COMMON, CONF_OWNER_READ, CONF_F_CTX | CONF_F_WORLD_IN | CONF_F_LIST_OUT | CONF_F_SUBJECT_WORLD, conf_call_Raids_heroes},
+    {24, "set_bad_omen", offsetof(SoulRaids, set_bad_omen), CONF_TIER_COMMON, CONF_OWNER_WRITE, CONF_F_CTX | CONF_F_WORLD_IN | CONF_F_SUBJECT_WORLD, conf_call_Raids_set_bad_omen},
+    {25, "info", offsetof(SoulMaps, info), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, 0, conf_call_Maps_info},
+    {25, "set_info", offsetof(SoulMaps, set_info), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, 0, conf_call_Maps_set_info},
+    {25, "create", offsetof(SoulMaps, create), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, 0, conf_call_Maps_create},
+    {25, "colors", offsetof(SoulMaps, colors), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, 0, conf_call_Maps_colors},
+    {25, "holders", offsetof(SoulMaps, holders), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, CONF_F_LIST_OUT, conf_call_Maps_holders},
+    {25, "set_plugin_drawn", offsetof(SoulMaps, set_plugin_drawn), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, 0, conf_call_Maps_set_plugin_drawn},
+    {26, "transform", offsetof(SoulWorldgen, transform), CONF_TIER_COMMON, CONF_OWNER_HOST, 0, conf_call_Worldgen_transform},
+    {27, "bar_create", offsetof(SoulClient, bar_create), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, 0, conf_call_Client_bar_create},
+    {27, "bar_set", offsetof(SoulClient, bar_set), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, 0, conf_call_Client_bar_set},
+    {27, "bar_show", offsetof(SoulClient, bar_show), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, 0, conf_call_Client_bar_show},
+    {27, "bar_release", offsetof(SoulClient, bar_release), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, 0, conf_call_Client_bar_release},
+    {27, "board_create", offsetof(SoulClient, board_create), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, 0, conf_call_Client_board_create},
+    {27, "board_objective", offsetof(SoulClient, board_objective), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, 0, conf_call_Client_board_objective},
+    {27, "board_objective_remove", offsetof(SoulClient, board_objective_remove), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, CONF_F_STR_IN, conf_call_Client_board_objective_remove},
+    {27, "board_display", offsetof(SoulClient, board_display), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, CONF_F_STR_IN, conf_call_Client_board_display},
+    {27, "board_score", offsetof(SoulClient, board_score), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, CONF_F_STR_IN, conf_call_Client_board_score},
+    {27, "board_score_reset", offsetof(SoulClient, board_score_reset), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, CONF_F_STR_IN, conf_call_Client_board_score_reset},
+    {27, "board_team", offsetof(SoulClient, board_team), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, 0, conf_call_Client_board_team},
+    {27, "board_team_remove", offsetof(SoulClient, board_team_remove), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, CONF_F_STR_IN, conf_call_Client_board_team_remove},
+    {27, "board_team_members", offsetof(SoulClient, board_team_members), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, CONF_F_STR_IN, conf_call_Client_board_team_members},
+    {27, "board_show", offsetof(SoulClient, board_show), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, 0, conf_call_Client_board_show},
+    {27, "board_release", offsetof(SoulClient, board_release), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, 0, conf_call_Client_board_release},
+    {27, "set_border", offsetof(SoulClient, set_border), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, 0, conf_call_Client_set_border},
+    {27, "animate", offsetof(SoulClient, animate), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, 0, conf_call_Client_animate},
+    {27, "block_damage", offsetof(SoulClient, block_damage), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, CONF_F_WORLD_IN, conf_call_Client_block_damage},
+    {27, "level_event", offsetof(SoulClient, level_event), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, CONF_F_WORLD_IN, conf_call_Client_level_event},
+    {27, "show_health", offsetof(SoulClient, show_health), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, 0, conf_call_Client_show_health},
+    {27, "show_experience", offsetof(SoulClient, show_experience), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, 0, conf_call_Client_show_experience},
+    {27, "show_effect", offsetof(SoulClient, show_effect), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, 0, conf_call_Client_show_effect},
+    {27, "hide_effect", offsetof(SoulClient, hide_effect), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, 0, conf_call_Client_hide_effect},
+    {27, "camera", offsetof(SoulClient, camera), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, 0, conf_call_Client_camera},
+    {27, "clear_title", offsetof(SoulClient, clear_title), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, 0, conf_call_Client_clear_title},
+    {27, "show_screen", offsetof(SoulClient, show_screen), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, 0, conf_call_Client_show_screen},
+    {27, "look_at", offsetof(SoulClient, look_at), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, 0, conf_call_Client_look_at},
+    {27, "show_op_level", offsetof(SoulClient, show_op_level), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, 0, conf_call_Client_show_op_level},
+    {27, "show_block_entity", offsetof(SoulClient, show_block_entity), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, 0, conf_call_Client_show_block_entity},
+    {27, "fake_spawn", offsetof(SoulClient, fake_spawn), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, 0, conf_call_Client_fake_spawn},
+    {27, "fake_move", offsetof(SoulClient, fake_move), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, 0, conf_call_Client_fake_move},
+    {27, "fake_data", offsetof(SoulClient, fake_data), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, 0, conf_call_Client_fake_data},
+    {27, "fake_equipment", offsetof(SoulClient, fake_equipment), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, 0, conf_call_Client_fake_equipment},
+    {27, "fake_show", offsetof(SoulClient, fake_show), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, 0, conf_call_Client_fake_show},
+    {27, "fake_remove", offsetof(SoulClient, fake_remove), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, 0, conf_call_Client_fake_remove},
+    {27, "tab_entry", offsetof(SoulClient, tab_entry), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, 0, conf_call_Client_tab_entry},
+    {27, "tab_remove", offsetof(SoulClient, tab_remove), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, 0, conf_call_Client_tab_remove},
+    {27, "tab_listed", offsetof(SoulClient, tab_listed), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, 0, conf_call_Client_tab_listed},
+    {27, "map_update", offsetof(SoulClient, map_update), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, 0, conf_call_Client_map_update},
+    {27, "store_cookie", offsetof(SoulClient, store_cookie), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, CONF_F_STR_IN, conf_call_Client_store_cookie},
+    {27, "server_links", offsetof(SoulClient, server_links), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, 0, conf_call_Client_server_links},
+    {27, "chat_completions", offsetof(SoulClient, chat_completions), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, 0, conf_call_Client_chat_completions},
+    {27, "request_cookie", offsetof(SoulClient, request_cookie), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, CONF_F_STR_IN, conf_call_Client_request_cookie},
+    {28, "load", offsetof(SoulStructures, load), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, 0, conf_call_Structures_load},
+    {28, "save", offsetof(SoulStructures, save), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, CONF_F_BYTES_OUT, conf_call_Structures_save},
+    {28, "find", offsetof(SoulStructures, find), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, CONF_F_STR_IN, conf_call_Structures_find},
+    {28, "capture", offsetof(SoulStructures, capture), CONF_TIER_COMMON, CONF_OWNER_READ, CONF_F_CTX | CONF_F_WORLD_IN | CONF_F_SUBJECT_WORLD, conf_call_Structures_capture},
+    {28, "place", offsetof(SoulStructures, place), CONF_TIER_COMMON, CONF_OWNER_WRITE, CONF_F_CTX | CONF_F_WORLD_IN | CONF_F_SUBJECT_WORLD, conf_call_Structures_place},
+    {28, "info", offsetof(SoulStructures, info), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, 0, conf_call_Structures_info},
+    {28, "release", offsetof(SoulStructures, release), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, 0, conf_call_Structures_release},
+    {28, "store", offsetof(SoulStructures, store), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, CONF_F_STR_IN, conf_call_Structures_store},
+    {28, "forget", offsetof(SoulStructures, forget), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, CONF_F_STR_IN, conf_call_Structures_forget},
+    {29, "world", offsetof(SoulTrim, world), CONF_TIER_EXTENSION, CONF_OWNER_GLOBAL, CONF_F_WORLD_IN, conf_call_Trim_world},
+    {29, "generator", offsetof(SoulTrim, generator), CONF_TIER_EXTENSION, CONF_OWNER_GLOBAL, CONF_F_WORLD_IN | CONF_F_STR_OUT, conf_call_Trim_generator},
+    {29, "dimension", offsetof(SoulTrim, dimension), CONF_TIER_EXTENSION, CONF_OWNER_GLOBAL, CONF_F_WORLD_IN | CONF_F_STR_OUT, conf_call_Trim_dimension},
+    {29, "regions", offsetof(SoulTrim, regions), CONF_TIER_EXTENSION, CONF_OWNER_GLOBAL, CONF_F_WORLD_IN | CONF_F_LIST_OUT, conf_call_Trim_regions},
+    {29, "scan_region", offsetof(SoulTrim, scan_region), CONF_TIER_EXTENSION, CONF_OWNER_GLOBAL, CONF_F_WORLD_IN | CONF_F_LIST_OUT, conf_call_Trim_scan_region},
+    {29, "places", offsetof(SoulTrim, places), CONF_TIER_EXTENSION, CONF_OWNER_GLOBAL, CONF_F_WORLD_IN | CONF_F_LIST_OUT, conf_call_Trim_places},
+    {29, "poi_places", offsetof(SoulTrim, poi_places), CONF_TIER_EXTENSION, CONF_OWNER_GLOBAL, CONF_F_WORLD_IN | CONF_F_LIST_OUT, conf_call_Trim_poi_places},
+    {29, "run_create", offsetof(SoulTrim, run_create), CONF_TIER_EXTENSION, CONF_OWNER_GLOBAL, CONF_F_WORLD_IN | CONF_F_STR_OUT, conf_call_Trim_run_create},
+    {29, "runs", offsetof(SoulTrim, runs), CONF_TIER_EXTENSION, CONF_OWNER_GLOBAL, CONF_F_WORLD_IN | CONF_F_STR_OUT, conf_call_Trim_runs},
+    {29, "run_info", offsetof(SoulTrim, run_info), CONF_TIER_EXTENSION, CONF_OWNER_GLOBAL, CONF_F_STR_IN | CONF_F_WORLD_IN, conf_call_Trim_run_info},
+    {29, "run_read", offsetof(SoulTrim, run_read), CONF_TIER_EXTENSION, CONF_OWNER_GLOBAL, CONF_F_STR_IN | CONF_F_WORLD_IN | CONF_F_BYTES_OUT, conf_call_Trim_run_read},
+    {29, "run_write", offsetof(SoulTrim, run_write), CONF_TIER_EXTENSION, CONF_OWNER_GLOBAL, CONF_F_STR_IN | CONF_F_WORLD_IN, conf_call_Trim_run_write},
+    {29, "run_remove", offsetof(SoulTrim, run_remove), CONF_TIER_EXTENSION, CONF_OWNER_GLOBAL, CONF_F_STR_IN | CONF_F_WORLD_IN, conf_call_Trim_run_remove},
+    {29, "remove", offsetof(SoulTrim, remove), CONF_TIER_EXTENSION, CONF_OWNER_GLOBAL, CONF_F_STR_IN | CONF_F_WORLD_IN, conf_call_Trim_remove},
+    {29, "undo_files", offsetof(SoulTrim, undo_files), CONF_TIER_EXTENSION, CONF_OWNER_GLOBAL, CONF_F_STR_IN | CONF_F_WORLD_IN, conf_call_Trim_undo_files},
+    {29, "restore", offsetof(SoulTrim, restore), CONF_TIER_EXTENSION, CONF_OWNER_GLOBAL, CONF_F_STR_IN | CONF_F_WORLD_IN, conf_call_Trim_restore},
+    {29, "backup", offsetof(SoulTrim, backup), CONF_TIER_EXTENSION, CONF_OWNER_GLOBAL, CONF_F_STR_IN, conf_call_Trim_backup},
+    {29, "busy", offsetof(SoulTrim, busy), CONF_TIER_EXTENSION, CONF_OWNER_GLOBAL, 0, conf_call_Trim_busy},
 };

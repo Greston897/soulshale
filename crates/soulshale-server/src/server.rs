@@ -240,6 +240,7 @@ pub struct Server {
     receiver: Receiver<ServerMsg>,
     /// Console commands and global tasks waiting for the next global pre-phase.
     global_queue: VecDeque<ServerMsg>,
+    remote_menus: Vec<lent::RemoteMenu>,
     tick_count: u64,
     next_tick: u64,
     empty_ticks: u64,
@@ -669,6 +670,9 @@ impl Server {
 
     /// G1: console commands and global tasks, with `&mut` to everything (no world is ticking).
     fn global_pre_phase(&mut self) {
+        if !self.remote_menus.is_empty() {
+            lent::LentWorlds::new(self).tick_menus();
+        }
         while let Some(msg) = self.global_queue.pop_front() {
             match msg {
                 ServerMsg::Console(line) => self.run_console_command(&line),

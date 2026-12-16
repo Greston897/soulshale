@@ -1403,6 +1403,7 @@ impl Server {
             sender,
             receiver: parts.receiver,
             global_queue: VecDeque::new(),
+            remote_menus: Vec::new(),
             tick_count: 0,
             next_tick: 0,
             empty_ticks: 0,

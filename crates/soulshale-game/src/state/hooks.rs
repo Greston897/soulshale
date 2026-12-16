@@ -87,6 +87,11 @@ pub trait LentMenu<C: WorldTypes = World> {
     fn slots(&self) -> &dyn crate::state::inventory::MenuSlots;
     /// The slots of the open menu, to change.
     fn slots_mut(&mut self) -> &mut dyn crate::state::inventory::MenuSlots;
+    /// The owner and pane of a second player's storage shown by the menu.
+    fn storage_owner(&self) -> Option<(u128, bool)> {
+        None
+    }
+
     /// The player's level, when the lent menu holds it (an open container's view): what the
     /// handlers read of the world besides [`HookWorld`].
     fn level(&self) -> Option<&C::Level> {

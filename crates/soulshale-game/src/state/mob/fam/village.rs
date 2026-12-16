@@ -9,6 +9,8 @@ pub struct Merchant {
     pub offers: Option<MerchantOffers>,
     /// `tradingPlayer`.
     pub trading_player: Option<EntityId>,
+    /// Session of a trading player owned by another world. Its entity id is not local.
+    pub remote_trade: Option<u64>,
     /// `DATA_UNHAPPY_COUNTER`.
     pub unhappy_counter: i32,
     /// The `SimpleContainer(8)` inventory.

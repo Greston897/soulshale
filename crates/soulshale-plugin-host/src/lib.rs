@@ -143,6 +143,21 @@ pub trait GlobalWorlds {
     /// that may use them and outside of every plugin call, so an owner that is in a plugin call
     /// finishes it first. The server gets the worlds back when it drops this value.
     fn lend(&mut self);
+    /// End exactly one cross-world session and release its owner.
+    fn close_remote(&mut self, _player: u128, _session: u64) -> bool {
+        false
+    }
+
+    /// Open a menu with a viewer and slot owner in distinct lent worlds.
+    fn open_remote(
+        &mut self,
+        _player: u128,
+        _target: &soulshale_abi::menu_targets::MenuTarget,
+        _name: &str,
+        _title: Text<'_>,
+    ) -> Result<u32, Status> {
+        Err(soulshale_abi::status::UNSUPPORTED)
+    }
 
     /// Runs `f` with a loaded world (after [`GlobalWorlds::lend`]);
     /// [`soulshale_abi::status::NOT_FOUND`] when there is none with that index.

@@ -96,6 +96,8 @@ pub struct EntityExtra {
 /// [`KindData`]. What is not one entity's (indexes, queues, the POI and raids) is the world's.
 #[derive(Debug, Default)]
 pub struct Entities {
+    /// A foreign inventory lent for the duration of a viewer's packet handling.
+    pub(crate) menu_slots: (Option<(EntityId, bool)>, Vec<crate::item::ItemStack>),
     /// Whether the world has the `minecart_improvements` experiment
     /// (`AbstractMinecart.useExperimentalMovement`): minecarts move with `NewMinecartBehavior`.
     pub minecart_improvements: bool,

@@ -36,6 +36,7 @@ pub mod keys;
 pub mod lifecycle;
 pub mod loot;
 pub mod maps;
+pub mod menu_targets;
 pub mod network;
 pub mod persistent;
 pub mod players;
@@ -65,6 +66,7 @@ pub use inventories::{InventoriesGlobal, InventoriesRead, InventoriesWrite};
 pub use items::ItemsGlobal;
 pub use loot::LootRead;
 pub use maps::MapsGlobal;
+pub use menu_targets::{MenuTargetsRead, MenuTargetsWrite};
 pub use network::NetworkGlobal;
 pub use players::{PlayersGlobal, PlayersRead, PlayersWrite};
 pub use raids::{RaidsRead, RaidsWrite};
@@ -271,13 +273,13 @@ super_traits! {
 super_traits! {
     /// The `[read]` functions of every interface, answered by a world (or a read-only view of
     /// it while it ticks).
-    WorldRead: Owned, AdvancementsRead, AiRead, BlocksRead, BossBarsRead, ChunksRead, EntitiesRead, InventoriesRead,
+    WorldRead: Owned, AdvancementsRead, AiRead, BlocksRead, BossBarsRead, ChunksRead, EntitiesRead, InventoriesRead, MenuTargetsRead,
         LootRead, PlayersRead, RaidsRead, RecipesRead, StructuresRead, WorldsRead
 }
 
 super_traits! {
     /// Every owner-bound function, answered by a world its owner lends for a callback.
-    World: WorldRead, AiWrite, BlocksWrite, BossBarsWrite, ChunksWrite, EntitiesWrite, InventoriesWrite,
+    World: WorldRead, AiWrite, BlocksWrite, BossBarsWrite, ChunksWrite, EntitiesWrite, InventoriesWrite, MenuTargetsWrite,
         CommandsWrite, PlayersWrite, RaidsWrite, RecipesWrite, StructuresWrite, WorldsWrite
 }
 

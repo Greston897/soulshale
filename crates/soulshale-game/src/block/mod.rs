@@ -90,7 +90,7 @@ pub use campfire::STOPPED_KEY;
 pub use composter::load_providers;
 pub use contact::push_up_deferred;
 pub use container::{
-    ContainerRef, chest_blocked, items as container_items, plugin_open,
+    ContainerRef, chest_blocked, double_chest_partner, items as container_items, plugin_open,
     set_changed as container_set_changed, set_plugin_open,
 };
 pub use creaking_heart::{creaking_of, plugin_spread_resin, set_creaking, spawn_creaking};

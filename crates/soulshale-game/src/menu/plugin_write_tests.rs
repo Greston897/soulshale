@@ -197,3 +197,175 @@ fn cursor_is_the_open_menus_carried_stack() {
     inv.container = None;
     assert_eq!(inv.carried().count, 1);
 }
+
+#[test]
+fn live_player_and_transferable_storage_conserve_items() {
+    use crate::block::spawner_tests::add_player;
+    use soulshale_config::GameMode;
+    use soulshale_protocol::text::Component;
+    let (mut level, _) = open_chest(&[]);
+    let one = add_player(&mut level, Vec3::default(), GameMode::Survival);
+    let (_, p) = level.entities.despawn_player(one).expect("player");
+    let ids = level.network_ids_arc().clone();
+    let owner = level.entities.spawn_player(
+        &ids,
+        123,
+        Vec3::default(),
+        soulshale_world::entity::Rotation::default(),
+        p,
+    );
+    let viewer = add_player(&mut level, Vec3::default(), GameMode::Survival);
+    for ender in [false, true] {
+        let inv = &mut level.entities.player_mut(owner).expect("owner").inventory;
+        if ender {
+            inv.ender_chest[0] = stack("diamond", 2);
+        } else {
+            inv.items[0] = stack("diamond", 2);
+        }
+        assert!(
+            super::open_player_storage(
+                &mut level,
+                viewer,
+                owner,
+                ender,
+                Component::text("storage")
+            )
+            .is_some()
+        );
+        assert_eq!(
+            super::open_menu_item(&level, viewer, 0),
+            Some(stack("diamond", 2))
+        );
+        super::with_open_menu(&mut level, viewer, |slots, _| {
+            slots.set_item(None, 0, stack("stone", 1));
+        });
+        assert!(super::close_for(&mut level, viewer));
+        let inv = &level.entities.player(owner).expect("owner").inventory;
+        assert_eq!(
+            if ender {
+                &inv.ender_chest[0]
+            } else {
+                &inv.items[0]
+            },
+            &stack("stone", 1)
+        );
+    }
+    for name in [
+        "furnace",
+        "blast_furnace",
+        "smoker",
+        "brewing_stand",
+        "lectern",
+        "crafter_3x3",
+    ] {
+        let kind = super::plugin_kind(&format!("minecraft:{name}")).expect("machine");
+        let copy = super::SharedContainer::new(kind.container_slots());
+        copy.set(0, stack("diamond", 1));
+        for id in [viewer, owner] {
+            assert!(
+                super::open_shared(&mut level, id, kind, Component::text("copy"), &copy).is_some()
+            );
+            assert_eq!(
+                super::open_menu_item(&level, id, 0),
+                Some(stack("diamond", 1))
+            );
+            assert!(super::close_for(&mut level, id));
+        }
+    }
+    shared_take(&mut level, viewer, owner);
+    let (mut second, _) = open_chest(&[("emerald", 7)]);
+    let identity = second.block_entity_identity(CHEST);
+    let target = super::remote::Owner::Block(CHEST, None, [identity, None]);
+    let (id, remote) = super::remote::open(
+        &mut level,
+        &mut second,
+        0xABCD,
+        target,
+        17,
+        "minecraft:generic_9x3",
+        Component::text("remote"),
+    )
+    .expect("two lent worlds");
+    let inv = &mut level.entities.player_mut(viewer).expect("viewer").inventory;
+    let queue = inv
+        .container
+        .as_mut()
+        .and_then(|menu| menu.remote.as_mut())
+        .expect("pending window");
+    queue.push(soulshale_protocol::sets::ServerboundPlay::ContainerClick(
+        soulshale_protocol::packets::play::serverbound::ContainerClick {
+            container_id: id,
+            state_id: 0,
+            slot: 0,
+            button: 0,
+            input: ContainerInput::Pickup,
+            changed: Vec::new(),
+            carried: soulshale_protocol::packets::play::serverbound::HashedStack { item: None },
+        },
+    ));
+    assert!(remote.tick(&mut level, &mut second));
+    assert_eq!(super::cursor(&level, viewer), Some(stack("emerald", 7)));
+    assert!(items_mut(&mut second, CHEST).is_some_and(|s| s[0].is_empty()));
+    second.set_block(CHEST, blocks::AIR.default_state(), update::ALL);
+    second.set_block(CHEST, blocks::CHEST.default_state(), update::ALL);
+    assert!(!remote.tick(&mut level, &mut second));
+    remote.release(&mut second);
+    assert!(super::open_container(&level, viewer).is_none());
+    assert_eq!(
+        level
+            .entities
+            .player(viewer)
+            .expect("viewer")
+            .inventory
+            .items
+            .iter()
+            .map(|s| s.count)
+            .sum::<i32>(),
+        7
+    );
+}
+
+fn shared_take(
+    level: &mut Level,
+    viewer: soulshale_world::entity::EntityId,
+    owner: soulshale_world::entity::EntityId,
+) {
+    use soulshale_protocol::text::Component;
+    let copy = super::SharedContainer::new(27);
+    copy.set(0, stack("diamond", 3));
+    let kind = MenuKind::Generic { rows: 3 };
+    for id in [viewer, owner] {
+        assert!(super::open_shared(level, id, kind, Component::text("copy"), &copy).is_some());
+    }
+    let mut players = level.entities.lend_players();
+    let row = level.entities.player_row(owner).expect("owner");
+    super::with_menu_owner(level, &mut players, row, |p, level| {
+        let inv = &mut p.inventory;
+        let pos = Vec3::default();
+        let drops = &mut Vec::new();
+        super::container::with_view(inv, level, pos, None, None, |view| {
+            let click = |view: &mut super::container::ContainerView<'_>, drops: &mut Vec<_>| {
+                super::container::click(
+                    None,
+                    view,
+                    0,
+                    0,
+                    ContainerInput::Pickup,
+                    ClickContext { infinite: false },
+                    drops,
+                );
+            };
+            copy.set(0, stack("gold_ingot", 2));
+            click(view, drops);
+            assert!(view.menu.state.carried.is_empty());
+            click(view, drops);
+            assert_eq!(view.menu.state.carried, stack("gold_ingot", 2));
+        });
+    });
+    level.entities.restore_players(players);
+    assert!(super::open_menu_item(level, viewer, 0).is_some_and(|s| s.is_empty()));
+    for id in [viewer, owner] {
+        assert!(super::close_for(level, id));
+    }
+    assert!(copy.get(0).is_some_and(|s| s.is_empty()));
+}

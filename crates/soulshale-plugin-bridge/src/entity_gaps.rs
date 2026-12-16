@@ -329,7 +329,12 @@ fn read_kind(w: &impl ReadWorld, ents: &Entities, id: EntityId, p: u32) -> Resul
             if !matches!(m.kind, Kind::Villager | Kind::WanderingTrader) {
                 return Err(status::INVALID_ARGUMENT);
             }
-            uuid_of(ents, mob::village_state(m).merchant.trading_player)
+            let trade = &mob::village_state(m).merchant;
+            if trade.remote_trade.is_some() {
+                uuid(trade.trading_uuid)
+            } else {
+                uuid_of(ents, trade.trading_player)
+            }
         }
         prop::CAN_EXPLODE => {
             let m = mob(ents, id)?;
