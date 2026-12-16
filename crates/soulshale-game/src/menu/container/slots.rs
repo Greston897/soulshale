@@ -27,6 +27,10 @@ impl crate::hooks::LentMenu for ContainerView<'_> {
         self
     }
 
+    fn own_offers(&self) -> Option<&soulshale_gamedata::trading::MerchantOffers> {
+        self.menu.merchant.own.as_deref()
+    }
+
     fn storage_owner(&self) -> Option<(u128, bool)> {
         let Storage::Player(id, ender) = self.menu.storage else {
             return None;

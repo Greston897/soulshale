@@ -184,3 +184,86 @@ fn the_inventory_stacks_like_a_simple_container() {
     assert!(m.inventory.iter().all(|s| s.count == 64));
     assert!(!merchant::can_add_item(&m, &ItemStack::new(1, 1)));
 }
+
+#[test]
+fn closing_a_plugin_trade_lends_final_uses_and_returns_only_unspent_items() {
+    use crate::hooks::{Event, EventKind, GameHooks, HookWorld, LentMenu};
+    use std::sync::{Arc, OnceLock};
+
+    #[derive(Default)]
+    struct Capture(OnceLock<i32>);
+
+    impl GameHooks for Capture {
+        fn wants(&self, kind: EventKind) -> bool {
+            kind == EventKind::InventoryClose
+        }
+
+        fn event_lent(&self, _: HookWorld<'_>, _: &mut Event, _: u128, menu: &mut dyn LentMenu) {
+            assert!(menu.inventory().container.is_none());
+            let offers = menu.own_offers().expect("closing merchant");
+            self.0.set(offers.0[0].uses).expect("one close");
+        }
+    }
+
+    let data = install_data();
+    let mut level = crate::level::tests::flat_level();
+    let mut inv = PlayerInventory::default();
+    let emeralds = stack("emerald", 4);
+    let diamond = stack("diamond", 1);
+    let offer = MerchantOffer::new(
+        ItemCost::new(emeralds.item, 2),
+        None,
+        diamond.clone(),
+        0,
+        3,
+        0,
+        0.0,
+        0,
+    );
+    inv.items[9] = emeralds;
+    open(
+        &mut inv,
+        &mut level,
+        request(
+            MenuKind::Merchant,
+            Storage::Local,
+            BlockPos::new(0, 1, 0),
+            soulshale_data::block::ids::AIR,
+        ),
+    );
+    let mut drops = Vec::new();
+    super::with_view(&mut inv, &mut level, Vec3::default(), None, None, |view| {
+        view.menu.merchant.own = Some(Box::new(MerchantOffers(vec![offer])));
+        view.merchant_select(Some(&data), 0);
+        super::click(
+            Some(&data),
+            view,
+            2,
+            0,
+            ContainerInput::Pickup,
+            super::tests::SURVIVAL,
+            &mut drops,
+        );
+        assert_eq!(view.menu.state.carried, diamond);
+        assert_eq!(view.menu.local[2], diamond);
+    });
+    let capture = Arc::new(Capture::default());
+    level.set_hooks(capture.clone());
+    let who = super::Opener {
+        spectator: false,
+        infinite: false,
+        disconnected: false,
+    };
+    super::close(&mut inv, &mut level, who, &mut drops, None);
+    assert_eq!(capture.0.get(), Some(&1));
+    assert!(drops.is_empty() && inv.menu.carried.is_empty());
+    let items: Vec<_> = inv
+        .items
+        .iter()
+        .filter(|s| !s.is_empty())
+        .cloned()
+        .collect();
+    assert_eq!(items.len(), 2);
+    assert!(items.contains(&diamond));
+    assert!(items.contains(&stack("emerald", 2)));
+}
