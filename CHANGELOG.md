@@ -26,6 +26,8 @@ version shows its section.
   for the same region.
 - Unreadable chunks no longer stall startup. They and any neighbouring chunks that depend on
   them stay unloaded.
+- If the server cannot read a chunk needed for a player to join, it now disconnects the
+  player with a clear error and leaves the affected world and player data intact.
 - When resuming an interrupted world conversion, the server checks file contents before
   removing the originals.
 - Fixed lighting gaps in newly generated chunks, including chunks saved and reloaded before
