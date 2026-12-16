@@ -2994,6 +2994,26 @@ static SoulStatus conf_call_Entities_merge_nbt_bytes(ConfCall *c, const void *ta
     return conf_done(c, t->merge_nbt_bytes(conf_ctx(c), a1, a2));
 }
 
+static SoulStatus conf_call_Entities_drop_slot(ConfCall *c, const void *table) {
+    const SoulEntities *t = (const SoulEntities *)table;
+    SoulUuid a1;
+    a1 = conf_uuid(c);
+    uint32_t a2;
+    a2 = (uint32_t)conf_uint(c, sizeof(uint32_t));
+    SoulItemStack a3;
+    a3 = conf_stack(c);
+    uint32_t a4;
+    a4 = (uint32_t)conf_uint(c, sizeof(uint32_t));
+    const SoulSpawnSpec *a5;
+    { SoulSpawnSpec *p9 = (SoulSpawnSpec *)conf_alloc(c, sizeof *p9);
+    conf_fill_SpawnSpec(c, &(*p9));
+    a5 = p9; }
+    struct { SoulUuid v; uint8_t canary[CONF_CANARY]; } o;
+    SoulUuid *out = &o.v;
+    conf_out(c, out, sizeof o.v, o.canary, CONF_OUT_VALUE);
+    return conf_done(c, t->drop_slot(conf_ctx(c), a1, a2, a3, a4, a5, out));
+}
+
 static SoulStatus conf_call_Ai_target(ConfCall *c, const void *table) {
     const SoulAi *t = (const SoulAi *)table;
     SoulUuid a1;
@@ -6738,7 +6758,7 @@ static const ConfInterface conf_interfaces[CONF_INTERFACES] = {
     {"soulshale.trim", SOUL_TRIM_MAJOR, SOUL_TRIM_MINOR, sizeof(SoulTrim), CONF_TIER_EXTENSION},
 };
 
-#define CONF_FUNCTIONS 534
+#define CONF_FUNCTIONS 535
 static const ConfFunction conf_functions[CONF_FUNCTIONS] = {
     {0, "data_dir", offsetof(SoulLifecycle, data_dir), CONF_TIER_CORE, CONF_OWNER_HOST, CONF_F_STR_OUT, conf_call_Lifecycle_data_dir},
     {0, "plugins", offsetof(SoulLifecycle, plugins), CONF_TIER_CORE, CONF_OWNER_HOST, CONF_F_LIST_OUT, conf_call_Lifecycle_plugins},
@@ -6945,6 +6965,7 @@ static const ConfFunction conf_functions[CONF_FUNCTIONS] = {
     {8, "get_many", offsetof(SoulEntities, get_many), CONF_TIER_COMMON, CONF_OWNER_READ, CONF_F_CTX, conf_call_Entities_get_many},
     {8, "nbt_bytes", offsetof(SoulEntities, nbt_bytes), CONF_TIER_COMMON, CONF_OWNER_READ, CONF_F_CTX | CONF_F_BYTES_OUT, conf_call_Entities_nbt_bytes},
     {8, "merge_nbt_bytes", offsetof(SoulEntities, merge_nbt_bytes), CONF_TIER_COMMON, CONF_OWNER_WRITE, CONF_F_CTX, conf_call_Entities_merge_nbt_bytes},
+    {8, "drop_slot", offsetof(SoulEntities, drop_slot), CONF_TIER_COMMON, CONF_OWNER_WRITE, CONF_F_CTX | CONF_F_STACK_IN, conf_call_Entities_drop_slot},
     {9, "target", offsetof(SoulAi, target), CONF_TIER_COMMON, CONF_OWNER_READ, CONF_F_CTX, conf_call_Ai_target},
     {9, "set_target", offsetof(SoulAi, set_target), CONF_TIER_COMMON, CONF_OWNER_WRITE, CONF_F_CTX, conf_call_Ai_set_target},
     {9, "navigate", offsetof(SoulAi, navigate), CONF_TIER_COMMON, CONF_OWNER_WRITE, CONF_F_CTX, conf_call_Ai_navigate},

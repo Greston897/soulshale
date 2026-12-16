@@ -1040,7 +1040,7 @@ output_by_pointer!(AttributeValue);
 
 interface! {
     /// Entities on their owner.
-    pub interface Entities = "soulshale.entities" (1, 18), export soulshale_entities {
+    pub interface Entities = "soulshale.entities" (1, 19), export soulshale_entities {
         /// Where the entity is.
         fn location(ctx: Ctx, entity: Uuid) -> Location [read(entity)];
         /// Its type.
@@ -1143,6 +1143,10 @@ interface! {
         /// Since 1.17. `merge_nbt` from binary NBT (an uncompressed compound with an empty
         /// name).
         fn merge_nbt_bytes(ctx: Ctx, entity: Uuid, nbt: Bytes) [write(entity)];
+        /// Since 1.19. Drops count items from a player's inventory slot (0 through 42) as
+        /// one item entity. The slot must still match expected and the item in the spawn
+        /// data must match the requested part. A refused spawn leaves the slot unchanged.
+        fn drop_slot(ctx: Ctx, player: Uuid, slot: u32, expected: ItemStack, count: u32, spec: In<SpawnSpec>) -> Uuid [write(player)];
     }
 }
 

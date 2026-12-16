@@ -700,6 +700,7 @@ fn summon_one(
         let mut applied = Ok(());
         let load = |level: &mut soulshale_game::level::Level, id| {
             let data = level.game_data_arc().cloned();
+            plugin_data(&mut level.entities, id, reason, nbt);
             applied = load_summoned(
                 &level.seeds,
                 data.as_deref(),
@@ -737,7 +738,7 @@ fn summon_one(
             return cancelled(made(env, kind, uuid), reason);
         }
         let id = soulshale_game::lightning::spawn(env.level, pos, false);
-        return spawned(env, id, reason);
+        return spawned(env, id, reason, nbt);
     }
     if kind == ids::LEASH_KNOT {
         // `snapTo` after the load (`LeashFenceKnotEntity.setPos`): on the block that holds the
@@ -746,7 +747,7 @@ fn summon_one(
         let network_ids = Arc::clone(env.level.network_ids_arc());
         let entities = &mut env.level.entities;
         let id = soulshale_game::mob::new_knot(entities, &network_ids, block, uuid);
-        return spawned(env, id, reason);
+        return spawned(env, id, reason, nbt);
     }
     if kind != ids::ITEM
         && kind != ids::FALLING_BLOCK
@@ -843,7 +844,7 @@ fn summon_decor(
     }
     env.level.entities.set_tags(id, tags);
     soulshale_game::mob::load_base(&mut env.level.entities, id, &full, true);
-    spawned(env, id, reason)
+    spawned(env, id, reason, nbt)
 }
 
 /// [`summon_one`] of the other kinds with data of their own.
@@ -886,7 +887,7 @@ fn summon_with_data(
     if let (Some(seed), Some(orb)) = (fresh_seed, entities.experience_orb_mut(id)) {
         orb.random_state = soulshale_base::random::LegacyRandom::new(seed).state();
     }
-    spawned(env, id, reason)
+    spawned(env, id, reason, nbt)
 }
 
 /// [`summon_one`] of items, falling blocks, TNT and the kinds without data.
@@ -1006,7 +1007,20 @@ fn summon_plain(
     let mut loaded = nbt.clone();
     loaded.remove("Pos");
     data::apply_entity_nbt(&seeds, level_data.as_deref(), entities, id, &loaded)?;
-    spawned(env, id, reason)
+    spawned(env, id, reason, nbt)
+}
+
+fn plugin_data(
+    entities: &mut soulshale_game::entities::Entities,
+    id: soulshale_world::entity::EntityId,
+    reason: u32,
+    nbt: &soulshale_nbt::Compound,
+) {
+    if reason == soulshale_abi::events::spawn_reason::PLUGIN
+        && let Some(Tag::Compound(data)) = nbt.get(soulshale_game::entities::PERSISTENT_DATA)
+    {
+        entities.set_persistent_data(id, Some(data.clone()));
+    }
 }
 
 /// The spawn event of a summoned entity (`tryAddFreshEntityWithPassengers`) and the entity.
@@ -1014,7 +1028,9 @@ fn spawned(
     env: &mut Env<'_>,
     id: soulshale_world::entity::EntityId,
     reason: u32,
+    nbt: &soulshale_nbt::Compound,
 ) -> Result<Target, CommandError> {
+    plugin_data(&mut env.level.entities, id, reason, nbt);
     let failed = || CommandError::new("commands.summon.failed", vec![]);
     let made = select::local(&env.level.entities, env.world, id).ok_or_else(failed)?;
     if env.level.spawned(id, reason, 0) {
