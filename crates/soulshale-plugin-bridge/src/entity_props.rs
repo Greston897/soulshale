@@ -14,9 +14,9 @@ use super::ReadWorld;
 use soulshale_abi::entities::prop as p;
 use soulshale_abi::entities::{attribute_op, item_use_end};
 use soulshale_abi::{hand, status};
-use soulshale_data::entity::ATTRIBUTES;
+use soulshale_data::entity::{ATTRIBUTES, ids};
 use soulshale_data::registry::qualify;
-use soulshale_game::effect::{Operation, attribute::Attribute};
+use soulshale_game::effect::{MobEffect, Operation, attribute::Attribute};
 use soulshale_game::entities::Entities;
 use soulshale_game::player::using;
 use soulshale_plugin_host::Text;
@@ -159,7 +159,7 @@ pub(super) fn entity_get(w: &impl ReadWorld, entity: u128, prop: u32) -> Result<
     match prop {
         p::NO_GRAVITY => return Ok(flag(flags.contains(EntityFlags::NO_GRAVITY))),
         p::INVISIBLE => return Ok(flag(flags.contains(EntityFlags::INVISIBLE))),
-        p::GLOWING => return Ok(flag(flags.contains(EntityFlags::GLOWING))),
+        p::GLOWING => return Ok(flag(flags.contains(EntityFlags::GLOWING_TAG))),
         _ => {}
     }
     if let Some(s) = entities
@@ -229,12 +229,78 @@ pub(super) fn entity_get(w: &impl ReadWorld, entity: u128, prop: u32) -> Result<
 }
 
 pub(super) fn set_glowing(entities: &mut Entities, id: EntityId, on: bool) -> Result<()> {
+    let glowing_effect = if let Some(mob) = entities.mob_mut(id) {
+        if soulshale_game::decoration::is_stand(mob.kind) {
+            soulshale_game::decoration::stand_state_mut(mob).glowing = on;
+        }
+        mob.effects.has(MobEffect::GLOWING)
+    } else if entities.store.get(id).ok_or(status::NOT_FOUND)?.kind() == ids::PLAYER {
+        let player = entities.player(id).ok_or(status::WRONG_OWNER)?;
+        player.survival.effects.has(MobEffect::GLOWING)
+    } else {
+        false
+    };
+    set_lent_glowing(entities, id, on, glowing_effect)
+}
+
+pub(super) fn set_lent_glowing(
+    entities: &mut Entities,
+    id: EntityId,
+    on: bool,
+    glowing_effect: bool,
+) -> Result<()> {
+    let decor = entities.decor(id).is_some();
     let mut e = entities.store.get_mut(id).ok_or(status::NOT_FOUND)?;
-    if e.as_ref().flags().contains(EntityFlags::GLOWING) != on {
-        e.set_flags(EntityFlags::GLOWING, on);
-        e.mark_data_dirty();
+    if !decor {
+        e.set_flags(EntityFlags::GLOWING_TAG, on);
     }
+    e.set_flags(EntityFlags::GLOWING, on || glowing_effect);
     Ok(())
+}
+
+#[test]
+fn glowing_tag_and_effect_control_the_client_outline() {
+    use soulshale_game::effect::EffectInstance;
+    use soulshale_game::hooks::HookWorld;
+    use soulshale_game::player::all_entity_data;
+    use soulshale_nbt::Tag;
+
+    let stacks = crate::items::Stacks::default();
+    let mut level = crate::test_level::flat_level();
+    for (uuid, kind) in [(1, "cow"), (2, "armor_stand"), (3, "item_display")] {
+        let tag = crate::entities::parse_snbt(&format!(
+            r#"{{id:"minecraft:{kind}",Pos:[0.5d,-59.0d,0.5d]}}"#
+        ))
+        .expect("entity")
+        .with("UUID", Tag::uuid(uuid));
+        assert!(level.load_entity(tag), "{kind}");
+        let id = level.entities.store.by_uuid(uuid).expect("spawned");
+        for (on, effect) in [(true, false), (false, false), (true, false), (false, true)] {
+            if effect {
+                if kind == "item_display" {
+                    break;
+                }
+                let fx = level.entities.effects_mut(id).expect("living entity");
+                fx.force_add(EffectInstance::new(MobEffect::GLOWING, 100, 0));
+            }
+            level.entities.store.clear_sync_flags();
+            set_glowing(&mut level.entities, id, on).expect("set glowing");
+            let view = crate::LevelView::new(HookWorld::of(&level), 0, 0, &stacks);
+            assert_eq!(entity_get(&view, uuid, p::GLOWING), Ok(flag(on)));
+            assert_eq!(
+                level
+                    .save_entity(id)
+                    .expect("saved")
+                    .get_bool_or("Glowing", false),
+                on
+            );
+            let flags = level.entities.store.get(id).expect("live").flags();
+            assert_eq!(flags.contains(EntityFlags::DATA_DIRTY), !effect);
+            let data = all_entity_data(&level.entities, id).expect("metadata");
+            assert!(data.starts_with(&[0, 0]));
+            assert_eq!(data[2] & 0x40 != 0, on || effect, "{kind}");
+        }
+    }
 }
 
 /// Sets a property. Health 0 kills as `/kill` does (as `player_set`); flags take 0 or 1;
@@ -302,6 +368,9 @@ pub(super) fn entity_set(
             | p::INVISIBLE
     );
     let on = is_flag && whole(value, 0..=1)? == 1;
+    if prop == p::GLOWING {
+        return set_glowing(w.0.entities_mut(), id, on);
+    }
     if let Some(key) = decor_key(prop)
         && decor_like(w.0.entities(), id)
     {
@@ -344,9 +413,6 @@ pub(super) fn entity_set(
             }
             return Ok(());
         }
-        // Players and mobs keep no glowing tag apart from the effect's flag.
-        p::GLOWING if is_player || is_mob => return Err(status::UNSUPPORTED),
-        p::GLOWING => return set_glowing(w.0.entities_mut(), id, on),
         p::PORTAL_COOLDOWN => {
             // Vanilla's field is any int: a negative cooldown counts as none
             let cooldown = whole(value, i32::MIN..=i32::MAX)?;
