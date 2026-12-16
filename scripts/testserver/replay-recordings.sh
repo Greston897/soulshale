@@ -139,16 +139,22 @@ replay_one() {
     cargo xtask parity replay "$local_dir" --ticks "$max_ticks" --segments --resyncs "$resyncs" \
         --shrink-rounds "$shrink_rounds" --jobs "$jobs" --report-divergences \
         --progress "$partial/progress.jsonl" --vanilla-cache "$partial/vanilla" || status=1
-    if [ -d target/parity-fuzz ]; then
-        if [ -f target/parity-fuzz/summary.md ]; then
-            cp target/parity-fuzz/summary.md "$out/session-replay/$name.md"
-            { echo "## $recording"; sed '1d' target/parity-fuzz/summary.md; echo; } >> "$summary.parts"
-        fi
-        python3 "$here/replay-results.py" "$state" $((SECONDS - started)) "$max_ticks" \
-            "$(pwd)/target/parity-fuzz" "$local_dir" >> "$summary.verdicts" \
-            || echo "cannot write the results of $recording" >&2
-        rm -rf target/parity-fuzz/worlds
+    # A killed driver leaves its output directory behind. Only a completed replay
+    # may replace the previous findings or mark a new recording as replayed.
+    if [ ! -f target/parity-fuzz/summary.md ] || [ ! -s target/parity-fuzz/sessions.jsonl ]; then
+        echo "| $name | incomplete replay, no final results |" >> "$summary.verdicts"
+        status=1
+        return 1
     fi
+    cp target/parity-fuzz/summary.md "$out/session-replay/$name.md"
+    { echo "## $recording"; sed '1d' target/parity-fuzz/summary.md; echo; } >> "$summary.parts"
+    if ! python3 "$here/replay-results.py" "$state" $((SECONDS - started)) "$max_ticks" \
+        "$(pwd)/target/parity-fuzz" "$local_dir" >> "$summary.verdicts"; then
+        echo "cannot write the results of $recording" >&2
+        status=1
+        return 1
+    fi
+    rm -rf target/parity-fuzz/worlds
 }
 for recording in "${picked[@]}"; do
     if [ "$done" -ge "$max_recordings" ] || [ "$SECONDS" -ge $((max_minutes * 60)) ]; then
@@ -171,7 +177,10 @@ for recording in "${picked[@]}"; do
     echo "replaying $recording in segments, at most $max_ticks ticks each, $resyncs resyncs" \
         "($(cat "$partial/lines") scenario(s) done by aborted runs)"
     echo "$recording" >> "$state/state/attempts"
-    replay_one "$recording" "$local_dir" "$partial"
+    if ! replay_one "$recording" "$local_dir" "$partial"; then
+        rm -rf "$local_dir"
+        continue
+    fi
     # Marked even when the replay failed: the summary says so, and a recording that breaks the
     # replay must not block the next ones.
     echo "$recording" >> "$state/replayed"

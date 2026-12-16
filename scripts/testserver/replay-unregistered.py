@@ -18,6 +18,9 @@ try:
     result = json.load(open(path))
 except (OSError, ValueError):
     sys.exit(1)
+# Older workers wrote this placeholder over the result of an interrupted recheck.
+if result.get("verdict") == "not replayed (see the summary)":
+    sys.exit(0)
 names = {"session_" + slug(x.get("signature") or "") for x in result.get("results", [])
          if x.get("result") in ("diverges", "soulshale-error") and x.get("resyncs") == 0}
 sys.exit(0 if any(not os.path.isfile(os.path.join(registry, n + ".toml")) for n in names) else 1)

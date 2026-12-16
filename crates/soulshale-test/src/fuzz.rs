@@ -969,6 +969,17 @@ pub fn generate_biased(seed: u64, bias: Option<&Bias>) -> Value {
 /// steps and entities. `first` is the tick of the first divergence.
 pub fn shrink_candidates(scenario: &Value, first: u32, granularity: usize) -> Vec<Value> {
     let mut out = Vec::new();
+    visit_shrink_candidates(scenario, first, granularity, |s| out.push(s));
+    out
+}
+
+/// Emit candidates in order without holding every copy of a large recording at once.
+pub fn visit_shrink_candidates(
+    scenario: &Value,
+    first: u32,
+    granularity: usize,
+    mut emit: impl FnMut(Value),
+) {
     let ticks = scenario["ticks"].as_u64().unwrap_or(0) as u32;
     if first < ticks {
         let mut s = scenario.clone();
@@ -980,8 +991,8 @@ pub fn shrink_candidates(scenario: &Value, first: u32, granularity: usize) -> Ve
                     .is_some_and(|t| t <= u64::from(first.max(1)))
             });
         }
-        out.push(s);
-        return out;
+        emit(s);
+        return;
     }
     for key in ["actions", "setup", "entities"] {
         let Some(list) = scenario[key].as_array() else {
@@ -1020,7 +1031,7 @@ pub fn shrink_candidates(scenario: &Value, first: u32, granularity: usize) -> Ve
                 }
             }
             s[key] = Value::Array(kept);
-            out.push(s);
+            emit(s);
         }
     }
     // Drop the player's start inventory stack by stack.
@@ -1034,11 +1045,10 @@ pub fn shrink_candidates(scenario: &Value, first: u32, granularity: usize) -> Ve
                 if let Some(list) = s["entities"][i]["inventory"].as_array_mut() {
                     list.remove(j);
                 }
-                out.push(s);
+                emit(s);
             }
         }
     }
-    out
 }
 
 /// A short signature of a divergence (what differs, without the values), so shrinking keeps
