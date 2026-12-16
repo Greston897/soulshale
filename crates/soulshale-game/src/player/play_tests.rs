@@ -557,7 +557,7 @@ fn creative_slot_reads_live_inventory_before_cancellation() {
             assert!(digging.set_creative_slot(ctx, 36, ItemStack::new(DIAMOND.0, 3)));
             assert!(!digging.set_creative_slot(ctx, 36, ItemStack::new(STONE.0, 7)));
             assert!(!digging.set_creative_slot(ctx, -1, ItemStack::new(STONE.0, 7)));
-            assert!(ctx.drops.is_empty());
+            assert_eq!(ctx.drops.as_slice(), []);
         },
     );
     assert_eq!(inventory.items[0], ItemStack::new(DIAMOND.0, 3));
