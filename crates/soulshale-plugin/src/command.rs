@@ -360,16 +360,14 @@ unsafe extern "C" fn suggest<P: Send + 'static, M: Mode<P>>(
         let (tree, Some(sink)) = (unsafe { (&*user.cast::<Tree<P, M>>(), sink.as_ref()) }) else {
             return status::INVALID_ARGUMENT;
         };
-        // SAFETY: the first field is the record size, including on hosts before 1.6.
-        let size = unsafe { request.cast::<u32>().as_ref() }
-            .copied()
-            .unwrap_or(0) as usize;
-        if size < std::mem::offset_of!(cmd::SuggestRequest, has_rotation) {
-            return status::INVALID_ARGUMENT;
-        }
-        // SAFETY: only borrow fields within the host's record, never the extended record itself.
+        // SAFETY: the first field is the record size. Only borrow fields within that
+        // size, never the extended record itself on hosts before 1.6.
         let (index, request) = unsafe {
             let raw = request;
+            let size = raw.cast::<u32>().as_ref().copied().unwrap_or(0) as usize;
+            if size < std::mem::offset_of!(cmd::SuggestRequest, has_rotation) {
+                return status::INVALID_ARGUMENT;
+            }
             let rotation = (size >= size_of::<cmd::SuggestRequest>() && (*raw).has_rotation != 0)
                 .then(|| ((*raw).yaw, (*raw).pitch));
             (
