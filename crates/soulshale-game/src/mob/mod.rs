@@ -902,6 +902,16 @@ pub fn tick(
     cx: &mut MobContext,
     id: EntityId,
 ) {
+    ents.with_ticking_mob(id, |ents| tick_inner(level, ents, env, cx, id));
+}
+
+fn tick_inner(
+    level: &Level,
+    ents: &mut Entities,
+    env: &mut Env<'_>,
+    cx: &mut MobContext,
+    id: EntityId,
+) {
     let mut t = Tick {
         level,
         ents,
@@ -967,6 +977,16 @@ pub fn is_pathfinder_mob(kind: Kind) -> bool {
 /// their goals. Navigation and movement wait for the mob's next full tick. Mobs with a brain
 /// only age.
 pub fn think(
+    level: &Level,
+    ents: &mut Entities,
+    env: &mut Env<'_>,
+    cx: &mut MobContext,
+    id: EntityId,
+) {
+    ents.with_ticking_mob(id, |ents| think_inner(level, ents, env, cx, id));
+}
+
+fn think_inner(
     level: &Level,
     ents: &mut Entities,
     env: &mut Env<'_>,

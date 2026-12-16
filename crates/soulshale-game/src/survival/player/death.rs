@@ -213,6 +213,7 @@ pub(super) fn die_end(
     }
     env.out.push(Effect::Died {
         victim: id,
+        removed_victim: None,
         killer: credit,
         killer_kind: None,
         message: broadcast,

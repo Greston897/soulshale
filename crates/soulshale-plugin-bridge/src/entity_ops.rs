@@ -141,14 +141,15 @@ pub(super) fn spawn_entity(
 }
 
 /// `Entity.discard`; players cannot be removed.
-pub(super) fn remove_entity(w: &mut PluginWorld<'_>, entity: u128) -> Result<()> {
-    let entities = w.0.entities_mut();
+pub(super) fn remove_entity(
+    entities: &mut soulshale_game::entities::Entities,
+    entity: u128,
+) -> Result<()> {
     let id = any_entity(entities, entity)?;
-    if entities.player(id).is_some() {
-        return Err(status::INVALID_ARGUMENT);
-    }
-    entities.despawn_for(id, soulshale_game::gameplay_actions::remove_cause::PLUGIN);
-    Ok(())
+    entities
+        .remove_by_plugin(id)
+        .then_some(())
+        .ok_or(status::INVALID_ARGUMENT)
 }
 
 /// The entities whose bounding box intersects the box from `min` to `max`, in section order.
@@ -169,7 +170,8 @@ pub(super) fn entities_in_box(
     let store = &entities.store;
     let area = soulshale_base::Aabb::new(min[0], min[1], min[2], max[0], max[1], max[2]);
     store.for_each_in(&area, false, |id| {
-        if let Some(e) = store.get(id)
+        if !store.detached(id)
+            && let Some(e) = store.get(id)
             && kind.is_none_or(|k| e.kind() == k)
         {
             let (pos, rot) = (e.pos(), e.rot());
@@ -216,7 +218,8 @@ pub(super) fn entities_near(
     );
     let mut found = Vec::new();
     store.for_each_in(&area, false, |id| {
-        if let Some(e) = store.get(id)
+        if !store.detached(id)
+            && let Some(e) = store.get(id)
             && kind.is_none_or(|k| e.kind() == k)
         {
             let distance = e.pos().distance_to_sqr(center);

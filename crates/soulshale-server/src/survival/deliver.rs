@@ -469,6 +469,7 @@ impl WorldSurvival {
                 }
                 Effect::Died {
                     victim,
+                    removed_victim,
                     killer,
                     killer_kind,
                     message,
@@ -480,8 +481,8 @@ impl WorldSurvival {
                         &|m| log::info!("System chat: {}", global.edge.english(m)),
                         entities,
                         *victim,
-                        *killer,
-                        *killer_kind,
+                        *removed_victim,
+                        (*killer, *killer_kind),
                         message.as_ref(),
                     );
                 }
@@ -607,6 +608,7 @@ pub(super) fn deliver_simple(
             }
             Effect::Died {
                 victim,
+                removed_victim,
                 killer,
                 killer_kind,
                 message,
@@ -622,8 +624,8 @@ pub(super) fn deliver_simple(
                     &|m| log::info!("System chat: {}", global.edge.english(m)),
                     entities,
                     *victim,
-                    *killer,
-                    *killer_kind,
+                    *removed_victim,
+                    (*killer, *killer_kind),
                     message.as_ref(),
                 );
             }

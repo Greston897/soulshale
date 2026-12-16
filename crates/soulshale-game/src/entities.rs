@@ -886,6 +886,14 @@ impl Entities {
 
     /// [`Entities::despawn`] for `cause` (`remove_cause`: picked up, died), as plugins see it.
     pub fn despawn_for(&mut self, id: EntityId, cause: u32) -> Option<Removed> {
+        if self.store.detached(id) {
+            return None;
+        }
+        self.record_removal(id, cause);
+        self.take_out(id)
+    }
+
+    fn record_removal(&mut self, id: EntityId, cause: u32) {
         if let Some(e) = self.store.get(id)
             && e.kind() != ids::PLAYER
         {
@@ -896,7 +904,35 @@ impl Entities {
             }
         }
         crate::gameplay_actions::removed_from_world(self, id, cause);
-        self.take_out(id)
+    }
+
+    /// Discard a non-player immediately. The ticking mob's accessors require its row
+    /// until the current call unwinds, even after it has left the world.
+    pub fn remove_by_plugin(&mut self, id: EntityId) -> bool {
+        if self.store.detached(id) || self.store.loc(id).is_none_or(|loc| loc.kind == ids::PLAYER) {
+            return false;
+        }
+        let cause = crate::gameplay_actions::remove_cause::PLUGIN;
+        if self.ticking_mob != Some(id) {
+            return self.despawn_for(id, cause).is_some();
+        }
+        let Some(mob) = self.mob_mut(id) else {
+            return false;
+        };
+        mob.removed = true;
+        self.record_removal(id, cause);
+        self.unlink(id);
+        self.store.detach_ticking_mob(id);
+        true
+    }
+
+    pub(crate) fn with_ticking_mob(&mut self, id: EntityId, tick: impl FnOnce(&mut Self)) {
+        self.ticking_mob = Some(id);
+        tick(self);
+        self.ticking_mob = None;
+        if self.store.detached(id) {
+            self.take_out(id);
+        }
     }
 
     /// [`Entities::despawn`] of an entity whose spawn a plugin cancelled: it never was in the

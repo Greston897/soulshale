@@ -239,6 +239,23 @@ pub trait GameHooks<C: WorldTypes = World>: Sync {
     /// Fires an event of the generic kinds; the handlers' changes are written back.
     fn event(&self, _world: HookWorld<'_, C>, _event: &mut Event) {}
 
+    /// Fires an event with exclusive access to the world's live entities.
+    fn event_entities(
+        &self,
+        level: Option<&C::Level>,
+        entities: &mut C::Entities,
+        event: &mut Event,
+    ) {
+        self.event(
+            HookWorld {
+                level,
+                entities: Some(entities),
+                ..HookWorld::default()
+            },
+            event,
+        );
+    }
+
     /// Fires a spawn, vehicle creation or launch event with the new entity's plugin data.
     fn event_spawn(
         &self,
