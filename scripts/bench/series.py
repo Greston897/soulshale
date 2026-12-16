@@ -62,8 +62,8 @@ def expected(folder):
 def measurement(folder, step):
     kind, scenario, server = step.split()
     require(kind in ('bench', 'weak') and re.fullmatch(r'[a-z0-9-]+ [a-z0-9-]+', f'{scenario} {server}'), step)
-    weak = kind == 'weak'
-    path = folder / ('steps-1c1g' if weak else 'steps') / f'{scenario}-{server}.json'
+    weak_series = kind == 'weak'
+    path = folder / ('steps-1c1g' if weak_series else 'steps') / f'{scenario}-{server}.json'
     run = read(path)
     sha = (folder / 'sha').read_text().strip()
     code = (folder / 'code').read_text().strip()
@@ -73,7 +73,8 @@ def measurement(folder, step):
     case = run['scenarios'][scenario]
     require(case['commit'] == code[:12] and list(case['results']) == [server], step)
     result = case['results'][server]
-    require(result['limits']['profile'] == ('1c1g' if weak else '4c8g'), f'{step} limits')
+    expected_profile = '1c1g' if weak_series or scenario == 'weak' else '4c8g'
+    require(result['limits']['profile'] == expected_profile, f'{step} limits')
     return path, run, result
 
 
