@@ -369,15 +369,6 @@ impl Server {
             generation.switch,
         )
         .map_err(StartError::Io)?;
-        if store {
-            let data = level_data
-                .get_or_insert_with(|| soulshale_storage::level_dat::LevelData::new(&name));
-            data.set_generator(key, &generator);
-            // A new world is written with its spawn below.
-            if saved_spawn.is_some() {
-                data.write(folder).map_err(|e| StartError::io(folder, &e))?;
-            }
-        }
         let plugin_generator = crate::generator_choice::is_plugin(&generator);
         let spawn = saved_spawn
             .as_ref()
@@ -430,6 +421,15 @@ impl Server {
             &place,
             players,
         )?;
+        // Commit the choice only after the generator loaded. A new world saves it with spawn.
+        if store {
+            let data = level_data
+                .get_or_insert_with(|| soulshale_storage::level_dat::LevelData::new(&name));
+            data.set_generator(key, &place.generator);
+            if saved_spawn.is_some() {
+                data.write(folder).map_err(|e| StartError::io(folder, &e))?;
+            }
+        }
         let prep = WorldPrep {
             spawn: saved_spawn.is_none().then(|| NewSpawn {
                 flat_height: world_gen.flat_spawn_height_of(key),
