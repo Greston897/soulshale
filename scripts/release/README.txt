@@ -27,7 +27,13 @@ The server keeps its files (configuration, worlds, cache) in the current folder;
 
 Stop the server with the console command `stop` or Ctrl+C: both save the worlds.
 
-Paper and Spigot plugins: put the plugin jars into plugins/ and start the server.
+32-bit x86 (i686) requires a Pentium 4 compatible CPU with SSE2. Use Linux with
+32-bit glibc 2.28 or newer (including distributions that call the architecture
+i386), or Windows 10 / Server 2016 or newer. An actual 80386 cannot run it.
+Use the native program. The launcher jars and bundled plugin downloads cover
+64-bit platforms only.
+
+Paper and Spigot plugins (64-bit only): put the plugin jars into plugins/ and start the server.
 It installs what they need (the Open Bukkit Layer and, if missing, a Java runtime)
 into plugins/openbukkit/ and says every step in the log. On Linux plugins run on
 soulshale-gnu next to soulshale: the archive holds it, and the single program

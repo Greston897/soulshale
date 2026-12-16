@@ -157,7 +157,11 @@ impl Limits for Native {
     #[inline]
     fn raise_open_files() -> Option<u64> {
         #[cfg(unix)]
-        return open_files::raise();
+        #[allow(
+            clippy::useless_conversion,
+            reason = "`rlim_t` is u32 on i686 Linux with glibc and u64 on 64-bit Linux"
+        )]
+        return open_files::raise().map(u64::from);
         #[cfg(not(unix))]
         None
     }
@@ -197,7 +201,7 @@ mod open_files {
     #[cfg(target_os = "macos")]
     const MACOS_OPEN_MAX: u64 = 10_240;
 
-    pub(super) fn raise() -> Option<u64> {
+    pub(super) fn raise() -> Option<nix::sys::resource::rlim_t> {
         use nix::sys::resource::{Resource, getrlimit, setrlimit};
         let (soft, hard) = getrlimit(Resource::RLIMIT_NOFILE).ok()?;
         if soft >= hard {

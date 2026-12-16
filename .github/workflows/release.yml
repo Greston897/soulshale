@@ -6,7 +6,7 @@ name: Release
 # builds and uploads the archives as workflow artifacts and publishes nothing. The Docker Hub
 # image and the proxy image are built from the same Linux binaries (job docker, as OCI archives;
 # pushed by job publish on a tag). On a tag, soulshale.exe is code-signed before the
-# release is published (in the zip and as the bare soulshale-<version>-mc<mc>-windows-x86_64.exe;
+# release is published (in the zip and as the bare soulshale-<version>-mc<mc>-windows-<arch>.exe;
 # every platform also gets its bare binary next to its archive, Linux also its bare soulshale-gnu
 # as soulshale-<version>-mc<mc>-linux-<arch>-gnu for plugins) when the release-signing environment holds the signing secrets
 # (docs/development.md, "Signing the Windows build"); without them it is published unsigned.
@@ -119,12 +119,13 @@ jobs:
           retention-days: 1
 
   # One job per binary, so the fat-LTO builds of a platform run side by side instead of one after
-  # the other; `package` packs them. Linux: static musl binaries (jemalloc on x86_64, mimalloc on aarch64), linked with
+  # the other; `package` packs them. 64-bit Linux: static musl binaries (jemalloc on x86_64, mimalloc on aarch64), linked with
   # cargo-zigbuild, so they run on any distribution, each on a runner of its own architecture (the
   # aarch64 cross builds on x86_64 took 26 to over 45 minutes); x86_64 also the x86-64-v3 build (AVX2),
   # which the baseline binary starts on CPUs that have it (crates/soulshale/src/cpu.rs); plus
   # soulshale-gnu (glibc 2.28), which loads plugins (crates/soulshale/src/runtime.rs). Every binary
   # of a platform embeds the third-party licences of all of that platform's targets (`licences`).
+  # i686 uses one glibc binary on Linux and one MSVC executable on Windows, both without plugin bundles.
   # The jobs of the binaries that load plugins (`plugins`) also build the libraries of the
   # first-party plugins for their target (artifacts plugins-<os>-<arch>, packed by job plugins).
   build:
@@ -138,6 +139,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - { os: linux, arch: i686, file: soulshale, runner: ubuntu-latest, target: i686-unknown-linux-gnu, glibc: ".2.28", features: release-allocator, zig: true, smoke: true, licences: i686-unknown-linux-gnu }
+          - { os: windows, arch: i686, file: soulshale.exe, runner: windows-latest, target: i686-pc-windows-msvc, smoke: true, licences: i686-pc-windows-msvc }
           - { os: linux, arch: x86_64, file: soulshale, runner: ubuntu-latest, target: x86_64-unknown-linux-musl, zig: true, smoke: true, licences: x86_64-unknown-linux-musl x86_64-unknown-linux-gnu }
           - { os: linux, arch: x86_64, file: soulshale-x86-64-v3, runner: ubuntu-latest, target: x86_64-unknown-linux-musl, zig: true, rustflags: -C target-cpu=x86-64-v3, licences: x86_64-unknown-linux-musl x86_64-unknown-linux-gnu }
           - { os: linux, arch: x86_64, file: soulshale-gnu, runner: ubuntu-latest, target: x86_64-unknown-linux-gnu, glibc: ".2.28", features: release-allocator, zig: true, smoke: true, plugins: true, licences: x86_64-unknown-linux-musl x86_64-unknown-linux-gnu }
@@ -159,8 +162,10 @@ jobs:
         shell: bash
     env:
       # Windows: the C runtime linked in, so no Visual C++ redistributable is needed.
+      CARGO_TARGET_I686_PC_WINDOWS_MSVC_RUSTFLAGS: -C target-feature=+crt-static
       CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS: -C target-feature=+crt-static
-      # zig's clang turns off evex512 for the x86-64 baseline; libdeflate's AVX-512 code needs it.
+      # zig's clang turns off evex512 for baseline x86; libdeflate's AVX-512 code needs it.
+      CFLAGS_i686_unknown_linux_gnu: -mevex512
       CFLAGS_x86_64_unknown_linux_musl: -mevex512
       # Only for the x86-64 jobs: in the aarch64 jobs it would reach the runner's gcc (build scripts).
       CFLAGS_x86_64_unknown_linux_gnu: ${{ matrix.arch == 'x86_64' && '-mevex512' || '' }}
@@ -218,6 +223,20 @@ jobs:
       - uses: taiki-e/install-action@9f78f439ff4ba5688fff80825994fe9316579347 # v2.90.17
         with:
           tool: cargo-about
+      - name: Install 32-bit runtime for the smoke test
+        if: matrix.target == 'i686-unknown-linux-gnu'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends libc6-i386 lib32gcc-s1
+      # aws-lc-sys ships preassembled Windows objects only for x86_64.
+      - name: Provide NASM for Windows x86
+        if: matrix.target == 'i686-pc-windows-msvc'
+        shell: pwsh
+        run: |
+          if (!(Get-Command nasm -ErrorAction SilentlyContinue)) {
+            choco install nasm -y --no-progress
+            "$env:ProgramFiles\NASM" >> $env:GITHUB_PATH
+          }
       # The third-party licences of the platform's targets: into the archive and embedded in the
       # binaries (crates/soulshale/build.rs). Fails on a dependency without an allowed licence.
       - name: Third-party licences
@@ -418,6 +437,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - { os: linux, arch: i686, main: soulshale }
+          - { os: windows, arch: i686, main: soulshale.exe }
           - { os: linux, arch: x86_64, main: soulshale }
           - { os: linux, arch: aarch64, main: soulshale }
           - { os: windows, arch: x86_64, main: soulshale.exe }
@@ -623,8 +644,7 @@ jobs:
           compression-level: 0
           if-no-files-found: error
 
-  # Signs soulshale.exe in the Windows archive (and puts the signed one in place of the bare
-  # executable asset) with the Certum cloud certificate (SimplySign
+  # Signs the Windows archives and their standalone executables with the Certum cloud certificate (SimplySign
   # Desktop, logged in unattended with a TOTP code) and replaces the build's artifact. Only in a
   # publishing run (a pushed v* tag): the release-signing environment admits only v* tags, so pull
   # requests, forks and other workflows never see the secrets. Without the secrets the job only
@@ -674,6 +694,11 @@ jobs:
         with:
           name: soulshale-windows-x86_64
           path: dist
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: steps.secrets.outputs.enabled == 'true'
+        with:
+          name: soulshale-windows-i686
+          path: dist
       - name: Install SimplySign Desktop
         if: steps.secrets.outputs.enabled == 'true'
         run: |
@@ -704,7 +729,14 @@ jobs:
         if: steps.secrets.outputs.enabled == 'true'
         with:
           name: soulshale-windows-x86_64
-          path: dist/*
+          path: dist/*-windows-x86_64.*
+          if-no-files-found: error
+          overwrite: true
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.secrets.outputs.enabled == 'true'
+        with:
+          name: soulshale-windows-i686
+          path: dist/*-windows-i686.*
           if-no-files-found: error
           overwrite: true
       - id: done
@@ -878,7 +910,9 @@ jobs:
             else
               signature="\`soulshale.exe\` is not code-signed in this release; Windows SmartScreen may warn on the first start."
             fi
-            echo "Download the archive for your system, unpack it (Linux and macOS: \`tar -xf <file>.tar.xz\`) and start \`soulshale\` (\`soulshale.exe\` on Windows); the README.txt inside explains the first start. Or download only the program without unpacking (\`${NAME}-<os>-<arch>\`, Windows: \`${NAME}-windows-x86_64.exe\`), put it into its own folder and start it there; the first start writes LICENSE, NOTICE, THIRD-PARTY-LICENSES and README.txt next to it, \`--license\` prints the licence and \`--license --third-party\` the licences of the third-party software in it. On Linux and macOS make it executable once with \`chmod +x <file>\`; on macOS the binary is not signed, so also run \`xattr -d com.apple.quarantine <file>\` (or open it once with right-click > Open). Plugins on Linux run on \`soulshale-gnu\`: the archive holds it; the single program downloads \`${NAME}-linux-<arch>-gnu\` of this release next to itself as \`soulshale-gnu\` when \`plugins/\` holds plugins (offline: put it there yourself). Hosts that only start a jar: \`${NAME}-<os>-<arch>.jar\` for the host's system or \`${NAME}.jar\` for every system (\`java -jar <file>.jar nogui\` starts the program for the machine; [docs](https://github.com/${REPO}/blob/${TAG}/docs/server-jar.md)). Licence: [LICENSE](https://github.com/${REPO}/blob/${TAG}/LICENSE), [NOTICE](https://github.com/${REPO}/blob/${TAG}/NOTICE). Docker: \`docker pull thoenehannes/soulshale:${VERSION}-mc${MC}\`. Trimming barely visited chunks (\`/trim\`): put \`${NAME}-trim.soul\` into \`plugins/\` ([docs](https://github.com/${REPO}/blob/${TAG}/docs/worlds.md#trimming-barely-visited-chunks)). Live RAM and CPU numbers in the tab list: \`${NAME}-tablist.soul\` ([docs](https://github.com/${REPO}/blob/${TAG}/docs/tablist.md)). Voice chat for the Simple Voice Chat mod: put \`${NAME}-voice.soul\` into \`plugins/\` ([docs](https://github.com/${REPO}/blob/${TAG}/docs/voice.md)). Distant terrain for the Distant Horizons mod: \`${NAME}-distant.soul\` ([docs](https://github.com/${REPO}/blob/${TAG}/docs/distant.md)). The server in a browser tab: \`${NAME}-web.tar.gz\` (the web bundle; \`${NAME}-web.json\` is its manifest with the SHA-256 of every file; [docs](https://github.com/${REPO}/blob/${TAG}/docs/browser.md)). Checksums: SHA256SUMS (signed with Sigstore: SHA256SUMS.sigstore.json; build provenance: \`gh attestation verify <file> --repo ${REPO}\`). $signature"
+            echo "**32-bit x86** requires a Pentium 4 compatible CPU with SSE2. Choose \`linux-i686\` for 32-bit glibc 2.28+ (including distributions labelled \`i386\`) or \`windows-i686\` for Windows 10 / Server 2016 or newer. An actual 80386 cannot run these builds. Launcher jars and plugin downloads are for 64-bit systems only."
+            echo
+            echo "Download the archive for your system, unpack it (Linux and macOS: \`tar -xf <file>.tar.xz\`) and start \`soulshale\` (\`soulshale.exe\` on Windows); the README.txt inside explains the first start. Or download only the program without unpacking (\`${NAME}-<os>-<arch>\`, Windows: \`${NAME}-windows-<arch>.exe\`), put it into its own folder and start it there; the first start writes LICENSE, NOTICE, THIRD-PARTY-LICENSES and README.txt next to it, \`--license\` prints the licence and \`--license --third-party\` the licences of the third-party software in it. On Linux and macOS make it executable once with \`chmod +x <file>\`; on macOS the binary is not signed, so also run \`xattr -d com.apple.quarantine <file>\` (or open it once with right-click > Open). Plugins on 64-bit Linux run on \`soulshale-gnu\`: the archive holds it; the single program downloads \`${NAME}-linux-<arch>-gnu\` of this release next to itself as \`soulshale-gnu\` when \`plugins/\` holds plugins (offline: put it there yourself). Hosts that only start a jar: \`${NAME}-<os>-<arch>.jar\` for the host's system or \`${NAME}.jar\` for every system (\`java -jar <file>.jar nogui\` starts the program for the machine; [docs](https://github.com/${REPO}/blob/${TAG}/docs/server-jar.md)). Licence: [LICENSE](https://github.com/${REPO}/blob/${TAG}/LICENSE), [NOTICE](https://github.com/${REPO}/blob/${TAG}/NOTICE). Docker: \`docker pull thoenehannes/soulshale:${VERSION}-mc${MC}\`. Trimming barely visited chunks (\`/trim\`): put \`${NAME}-trim.soul\` into \`plugins/\` ([docs](https://github.com/${REPO}/blob/${TAG}/docs/worlds.md#trimming-barely-visited-chunks)). Live RAM and CPU numbers in the tab list: \`${NAME}-tablist.soul\` ([docs](https://github.com/${REPO}/blob/${TAG}/docs/tablist.md)). Voice chat for the Simple Voice Chat mod: put \`${NAME}-voice.soul\` into \`plugins/\` ([docs](https://github.com/${REPO}/blob/${TAG}/docs/voice.md)). Distant terrain for the Distant Horizons mod: \`${NAME}-distant.soul\` ([docs](https://github.com/${REPO}/blob/${TAG}/docs/distant.md)). The server in a browser tab: \`${NAME}-web.tar.gz\` (the web bundle; \`${NAME}-web.json\` is its manifest with the SHA-256 of every file; [docs](https://github.com/${REPO}/blob/${TAG}/docs/browser.md)). Checksums: SHA256SUMS (signed with Sigstore: SHA256SUMS.sigstore.json; build provenance: \`gh attestation verify <file> --repo ${REPO}\`). $signature"
             # The version's section of CHANGELOG.md, without its heading.
             changes="$(awk -v v="## $VERSION" '$0 == v { on = 1; next } on && /^## / { exit } on' CHANGELOG.md)"
             if [[ -n "${changes//[[:space:]]/}" ]]; then

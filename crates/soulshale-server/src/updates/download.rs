@@ -65,7 +65,11 @@ fn stem(version: &str, minecraft: &str) -> String {
     format!(
         "soulshale-{version}-mc{minecraft}-{}-{}",
         std::env::consts::OS,
-        std::env::consts::ARCH
+        if cfg!(target_arch = "x86") {
+            "i686"
+        } else {
+            std::env::consts::ARCH
+        }
     )
 }
 
@@ -221,9 +225,13 @@ fn fetch_archive(
 }
 
 /// This program is the bare binary of its platform's release: on Linux the static baseline
-/// build (the glibc and x86-64-v3 builds come only in the archive).
+/// build on 64-bit systems and the glibc build on i686.
 fn release_build() -> bool {
-    !cfg!(target_os = "linux") || (cfg!(target_env = "musl") && !cfg!(target_feature = "avx2"))
+    !cfg!(target_os = "linux")
+        || (cfg!(any(
+            all(target_arch = "x86", target_env = "gnu"),
+            all(not(target_arch = "x86"), target_env = "musl")
+        )) && !cfg!(target_feature = "avx2"))
 }
 
 /// The checksum (hex) `SHA256SUMS` at `url` gives for `name`.

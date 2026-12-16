@@ -99,6 +99,7 @@ gh run watch -R "$REPO" "$run" --interval 15 --exit-status >/dev/null \
 name="soulshale-${VERSION}-mc${MC}"
 assets="$(gh release view "$TAG" -R "$REPO" --json assets -q '.assets[].name')"
 for f in "$name-linux-x86_64" "$name-linux-x86_64-gnu" "$name-linux-aarch64-gnu" "$name-windows-x86_64.exe" "$name-macos-aarch64" \
+    "$name-linux-i686" "$name-linux-i686.tar.xz" "$name-windows-i686.exe" "$name-windows-i686.zip" \
     "$name-linux-x86_64.tar.xz" "$name-linux-aarch64.tar.xz" "$name-windows-x86_64.zip" \
     "$name-macos-aarch64.tar.xz" "$name-macos-x86_64.tar.xz" \
     "$name.jar" "$name-linux-x86_64.jar" "$name-linux-aarch64.jar" "$name-windows-x86_64.jar" \
