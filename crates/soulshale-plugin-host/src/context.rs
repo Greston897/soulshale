@@ -170,8 +170,12 @@ pub(crate) fn reborrow<'s>(
 
 /// Access to the other, idle worlds during the server's input phase.
 pub trait PlayerWorlds {
-    /// Calls the visitor only for an online player held by one of the lent worlds.
-    fn visit(&mut self, player: u128, visitor: &mut dyn FnMut(&mut dyn crate::api::World));
+    /// Visits the idle world holding a player or serving a world read.
+    fn visit(
+        &mut self,
+        subject: &crate::api::Subject,
+        visitor: &mut dyn FnMut(&mut dyn crate::api::World),
+    );
 }
 
 thread_local! {
@@ -191,7 +195,10 @@ pub fn with_player_worlds<R>(mut peers: &mut dyn PlayerWorlds, f: impl FnOnce() 
     f()
 }
 
-pub(crate) fn visit_player(player: u128, visitor: &mut dyn FnMut(&mut dyn crate::api::World)) {
+pub(crate) fn visit_peer(
+    subject: &crate::api::Subject,
+    visitor: &mut dyn FnMut(&mut dyn crate::api::World),
+) {
     PEERS.with(|cell| {
         let Ok(slot) = cell.try_borrow_mut() else {
             return;
@@ -201,7 +208,7 @@ pub(crate) fn visit_player(player: u128, visitor: &mut dyn FnMut(&mut dyn crate:
             // reference on this thread only and restores it even on unwind.
             // The mutable borrow of the slot excludes reentrant access.
             let peers = unsafe { &mut *slot.cast::<&mut dyn PlayerWorlds>() };
-            peers.visit(player, visitor);
+            peers.visit(subject, visitor);
         }
     });
 }

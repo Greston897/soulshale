@@ -3,6 +3,7 @@ use super::{Global, GlobalWorlds, LentWorld, LentWorlds, ServerWorld, Worlds};
 use crate::player_list::Uuid;
 use crate::world::{TickContext, WorldId, WorldTask};
 use soulshale_abi::{Status, status};
+use soulshale_plugin_host::api::Subject;
 use soulshale_plugin_host::{PlayerWorlds, with_player_worlds};
 use std::sync::Arc;
 
@@ -31,12 +32,17 @@ struct Others<'a, S> {
 impl<S: Slot> PlayerWorlds for Others<'_, S> {
     fn visit(
         &mut self,
-        player: u128,
+        subject: &Subject,
         visitor: &mut dyn FnMut(&mut dyn soulshale_plugin_host::api::World),
     ) {
         for slot in self.before.iter_mut().chain(&mut *self.after) {
             let Some(world) = slot.world() else { continue };
-            if world.entities().player_by_uuid(player).is_some() {
+            let matches = match *subject {
+                Subject::Entity(id) => world.entities().player_by_uuid(id.to_u128()).is_some(),
+                Subject::World(handle) => u32::from(world.id().0) == handle.index,
+                _ => false,
+            };
+            if matches {
                 let hooks = crate::plugins::hooks_of_world(self.global, world.id());
                 visitor(&mut hooks.player_view(world.level_mut()));
                 return;

@@ -39,7 +39,7 @@ pub(crate) fn set_property(raw: Ctx, entity: Uuid, prop: u32, value: &Value) -> 
         {
             return result.map_err(super::Error::from);
         }
-        super::on_owner(ctx, &subject, |world| {
+        super::on_owner(ctx, &subject, true, |world| {
             EntitiesWrite::set(world, entity, prop, value)
         })
     })

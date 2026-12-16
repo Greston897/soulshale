@@ -757,7 +757,7 @@ impl LevelView<'_> {
         if self.lent.is_some() {
             return self
                 .lent_menu(player)
-                .map(|menu| menu.inventory_mut())
+                .map(LentMenu::inventory_mut)
                 .ok_or_else(Error::wrong_owner);
         }
         if self.lent_play(player).is_some() {

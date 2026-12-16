@@ -408,7 +408,7 @@ fn on_world(
                 .writes
                 .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         }
-        on_owner(ctx, &subject, f)
+        on_owner(ctx, &subject, write, f)
     })
 }
 
@@ -422,18 +422,21 @@ fn with_context(raw: abi::Ctx, f: impl FnOnce(&mut CallCtx<'_, '_>) -> Result<()
 pub(crate) fn on_owner<R>(
     ctx: &mut CallCtx<'_, '_>,
     subject: &Subject,
+    write: bool,
     f: impl FnOnce(&mut dyn World) -> Result<R>,
 ) -> Result<R> {
     if let Some(world) = ctx.world.as_deref_mut() {
         if world.owns(subject) {
             return f(world);
         }
-        let Subject::Entity(id) = subject else {
+        if !matches!(subject, Subject::Entity(_))
+            && (write || !matches!(subject, Subject::World(_)))
+        {
             return Err(Error::wrong_owner());
-        };
+        }
         let mut call = Some(f);
         let mut result = Err(Error::wrong_owner());
-        crate::context::visit_player(id.to_u128(), &mut |other| {
+        crate::context::visit_peer(subject, &mut |other| {
             if other.owns(subject)
                 && let Some(call) = call.take()
             {
