@@ -394,9 +394,6 @@ pub fn start_riding(
     if let Some(p) = ents.player_mut(passenger) {
         p.connection.movement.passenger = true;
     }
-    if let Some(m) = ents.mob_mut(passenger) {
-        m.nav.stop();
-    }
     // `Mob.startRiding`: a leashed mob drops its lead (where it stood).
     if ents.mob(passenger).is_some() {
         crate::mob::tame::drop_leash(ents, env, passenger, true);
