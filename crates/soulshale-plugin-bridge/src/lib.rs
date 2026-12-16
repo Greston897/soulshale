@@ -528,7 +528,7 @@ pub struct LevelView<'a> {
     generation: u32,
     /// The item stacks plugins hold.
     stacks: &'a Stacks,
-    /// The live entities split from the level while damage is applied.
+    /// The live entities lent separately or with the whole level.
     damage: Option<soulshale_game::hooks::DamageWorld<'a>>,
     /// The entity's plugin data lent exclusively for its spawn or quit event.
     entity_data: Option<(u128, &'a mut soulshale_nbt::Compound)>,
@@ -541,6 +541,7 @@ pub struct LevelView<'a> {
     /// read and change them at once ([`LentMenu`]).
     lent: Option<(u128, &'a mut (dyn LentMenu + 'a))>,
     packet_frame: Option<&'a dyn PluginFrame>,
+    picking: bool,
     play: Option<&'a mut (dyn LentPlay + 'a)>,
     /// The level the hook site lends writable ([`LentLevel`]); [`HookWorld::level`] is then
     /// `None`, so it is the one source of the level.
@@ -564,6 +565,7 @@ impl<'a> LevelView<'a> {
             death_entities: None,
             tick: None,
             lent: None,
+            picking: false,
             play: None,
             packet_frame: None,
             level_mut: None,
@@ -1078,7 +1080,12 @@ impl GameHooks for Hooks<'_> {
             level,
             ..HookWorld::default()
         });
-        view.death_entities = Some(entities);
+        if event.kind == soulshale_game::hooks::EventKind::PlayerPickEntity {
+            view.picking = true;
+            view.damage = Some(soulshale_game::hooks::DamageWorld::Split(level, entities));
+        } else {
+            view.death_entities = Some(entities);
+        }
         self.event_in(Some(&mut view), event);
     }
 
@@ -1198,7 +1205,9 @@ impl GameHooks for Hooks<'_> {
     }
 
     fn event_play(&self, lent: &mut dyn LentPlay, event: &mut soulshale_game::hooks::Event) {
-        self.event_in(Some(&mut self.play_view(lent)), event);
+        let mut view = self.play_view(lent);
+        view.picking = event.kind == soulshale_game::hooks::EventKind::PlayerPickBlock;
+        self.event_in(Some(&mut view), event);
     }
 
     fn block_place(

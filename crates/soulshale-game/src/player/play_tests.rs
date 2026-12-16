@@ -556,6 +556,44 @@ fn oversized_creative_stacks_are_refused() {
     assert_eq!(inventory.items[2].count, 64);
 }
 
+#[test]
+fn pick_block_uses_live_slots_after_listener_writes() {
+    use crate::hooks::{Event, EventKind, GameHooks, LentPlay};
+    use soulshale_data::item::ids::{GOLD_INGOT, STONE};
+
+    struct Pick;
+    impl GameHooks for Pick {
+        fn wants(&self, kind: EventKind) -> bool {
+            kind == EventKind::PlayerPickBlock
+        }
+
+        fn event_play(&self, play: &mut dyn LentPlay, event: &mut Event) {
+            assert_eq!(event.extra, 12);
+            let inventory = play.inventory_mut();
+            inventory.items.swap(12, 14);
+            event.extra = 14;
+            event.value = 0;
+        }
+    }
+
+    let inventory = with_hooks(
+        None,
+        &mut TestLevel::default(),
+        GameMode::Survival,
+        ItemStack::new(GOLD_INGOT.0, 4),
+        &Pick,
+        |ctx| {
+            ctx.inventory.set(12, ItemStack::new(STONE.0, 7));
+            crate::player::PlayerData::placeholder()
+                .connection
+                .pick_item_from_block(BlockPos::new(0, -1, 0), false, ctx);
+        },
+    );
+    assert_eq!(inventory.get(0), &ItemStack::new(STONE.0, 7));
+    assert_eq!(inventory.get(14), &ItemStack::new(GOLD_INGOT.0, 4));
+    assert_eq!(inventory.items.iter().filter(|s| !s.is_empty()).count(), 2);
+}
+
 /// Creative slots are refused in survival (creative inventory packets from hacked clients).
 #[test]
 fn creative_slots_need_creative_mode() {

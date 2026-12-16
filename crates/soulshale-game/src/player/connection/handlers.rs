@@ -517,7 +517,7 @@ impl Connection {
     }
 
     /// `handlePickItemFromBlock` (middle click).
-    pub(super) fn pick_item_from_block(
+    pub(in crate::player) fn pick_item_from_block(
         &mut self,
         pos: BlockPos,
         include_data: bool,
@@ -542,12 +542,12 @@ impl Connection {
         let slots = play.inventory.pick_slots(&stack);
         let Some((target, source)) = crate::player::pick_event(
             play.hooks,
-            play.hook_world(),
             play.actor.uuid,
             crate::player::Picked::Block(pos),
             &stack,
             include_data,
             slots,
+            |event| play.lend_event(event),
         ) else {
             return;
         };
