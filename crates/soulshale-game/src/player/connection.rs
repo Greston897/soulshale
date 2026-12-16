@@ -154,6 +154,20 @@ impl From<&ClientInfo> for ClientInformation {
     }
 }
 
+impl crate::hooks::LentConnection {
+    /// Current values for a synchronous play callback.
+    pub fn new(connection: &Connection, flying: bool) -> Self {
+        Self {
+            input: connection.vehicle.input,
+            flying,
+            teleport: connection.movement.pending_teleport().map(|(id, _)| id),
+            loaded: connection.movement.has_client_loaded(),
+            view_distance: connection.paper.view_distance,
+            simulation_distance: connection.paper.simulation_distance,
+        }
+    }
+}
+
 impl Connection {
     /// Whether this is a Bedrock player (a remote virtual connection of the Bedrock frontend).
     pub fn is_bedrock(&self) -> bool {
@@ -324,6 +338,9 @@ impl Connection {
         chat: ChatContext<'_>,
         play: &mut PlayContext<'_>,
     ) -> Result<(), Kick> {
+        if let Some(connection) = &mut play.connection {
+            *connection = crate::hooks::LentConnection::new(self, state.flying);
+        }
         // Bukkit's `PlayerMoveEvent`: where the player was before a movement packet, or before
         // an accepted teleport whose reported rotation turns the player (as on Paper).
         let move_before = matches!(
@@ -571,7 +588,7 @@ impl Connection {
                         state.shift_key_down = p.0.shift;
                     }
                     self.vehicle.input = p.0;
-                    if let Some(lent) = play.attributes.as_mut() {
+                    if let Some(lent) = play.connection.as_mut() {
                         lent.input = p.0;
                     }
                 }

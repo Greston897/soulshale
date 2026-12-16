@@ -70,7 +70,8 @@ pub use animal::{Interaction, can_use_slot, held, interact_on, item_picked_up};
 pub use arrow_pickup::take as arrow_pickup_take;
 pub use attack::{
     attack_strength_delay, attack_strength_scale, equipment as attack_equipment,
-    facts as attack_facts, hit_block_effects, player_attack, with_attack_pose,
+    facts as attack_facts, hit_block_effects, player_attack, survival_attack_strength,
+    with_attack_pose,
 };
 pub use boss::dragon::crystal::kill_crystal;
 pub use boss::dragon::fight::{DragonFight, PluginAct, use_end_crystal};

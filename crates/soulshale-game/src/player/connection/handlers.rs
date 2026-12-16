@@ -162,8 +162,7 @@ impl Connection {
             level,
             inventory,
             drops,
-            xp,
-            random,
+            survival,
             hooks,
             ..
         } = play;
@@ -187,69 +186,66 @@ impl Connection {
         let ctx = ClickContext {
             infinite: actor.game_mode == soulshale_config::GameMode::Creative,
         };
-        crate::menu::container::with_view(
-            inventory,
-            level,
-            actor.pos,
-            xp.as_deref_mut(),
-            random.as_deref_mut(),
-            |view| {
-                if !crate::menu::is_valid_slot_index(view, p.slot) {
-                    log::debug!("A player clicked invalid slot index {}", p.slot);
-                    return;
-                }
-                if view.menu.shared.is_some()
-                    && crate::menu::shared_click::park(
-                        view, hooks, actor.uuid, p.slot, p.button, p.input,
-                    )
-                {
-                    return;
-                }
-                // Plugins may cancel the click: nothing changes, the client is corrected.
-                let writes = view.level.plugin_writes();
-                if !view.click_events(
-                    Some(play.data),
-                    hooks,
-                    actor.uuid,
-                    p.slot,
-                    p.button,
-                    p.input,
-                ) {
-                    crate::menu::send_all(view, sink);
-                    return;
-                }
-                // Their handlers may have changed the world under the click (the menu's
-                // block entity replaced or gone, its contents dropped): the click runs only on
-                // a menu that is still valid, else it is skipped and the client corrected (the
-                // menu closes with the next `stillValid`). The click itself reads the slots
-                // live, never a copy from before the event.
-                if !view.still_valid_after(writes, actor.entity, &in_range, &|b| {
-                    actor.within_entity_range(b, 4.0)
-                }) {
-                    crate::menu::send_all(view, sink);
-                    return;
-                }
-                let full_resync = p.state_id != view.menu.state.state_id();
-                view.menu.state.suppress_remote = true;
-                crate::menu::container::click(
-                    Some(play.data),
-                    view,
-                    p.slot,
-                    p.button,
-                    p.input,
-                    ctx,
-                    drops,
-                );
-                view.flush_result_updates(sink);
-                crate::menu::receive_predictions(&mut view.menu.state, &p.changed, &p.carried);
-                view.menu.state.suppress_remote = false;
-                if full_resync {
-                    crate::menu::broadcast_full_state(view, sink);
-                } else {
-                    crate::menu::broadcast_changes(view, sink);
-                }
-            },
-        );
+        let (xp, random) = survival
+            .as_deref_mut()
+            .map(|s| (&mut s.xp, &mut s.random))
+            .unzip();
+        crate::menu::container::with_view(inventory, level, actor.pos, xp, random, |view| {
+            if !crate::menu::is_valid_slot_index(view, p.slot) {
+                log::debug!("A player clicked invalid slot index {}", p.slot);
+                return;
+            }
+            if view.menu.shared.is_some()
+                && crate::menu::shared_click::park(
+                    view, hooks, actor.uuid, p.slot, p.button, p.input,
+                )
+            {
+                return;
+            }
+            // Plugins may cancel the click: nothing changes, the client is corrected.
+            let writes = view.level.plugin_writes();
+            if !view.click_events(
+                Some(play.data),
+                hooks,
+                actor.uuid,
+                p.slot,
+                p.button,
+                p.input,
+            ) {
+                crate::menu::send_all(view, sink);
+                return;
+            }
+            // Their handlers may have changed the world under the click (the menu's
+            // block entity replaced or gone, its contents dropped): the click runs only on
+            // a menu that is still valid, else it is skipped and the client corrected (the
+            // menu closes with the next `stillValid`). The click itself reads the slots
+            // live, never a copy from before the event.
+            if !view.still_valid_after(writes, actor.entity, &in_range, &|b| {
+                actor.within_entity_range(b, 4.0)
+            }) {
+                crate::menu::send_all(view, sink);
+                return;
+            }
+            let full_resync = p.state_id != view.menu.state.state_id();
+            view.menu.state.suppress_remote = true;
+            crate::menu::container::click(
+                Some(play.data),
+                view,
+                p.slot,
+                p.button,
+                p.input,
+                ctx,
+                drops,
+            );
+            view.flush_result_updates(sink);
+            crate::menu::receive_predictions(&mut view.menu.state, &p.changed, &p.carried);
+            view.menu.state.suppress_remote = false;
+            if full_resync {
+                crate::menu::broadcast_full_state(view, sink);
+            } else {
+                crate::menu::broadcast_changes(view, sink);
+            }
+        });
     }
 
     /// `handleContainerButtonClick`.
@@ -273,8 +269,7 @@ impl Connection {
         let PlayContext {
             level,
             inventory,
-            xp,
-            random,
+            survival,
             drops,
             ..
         } = play;
@@ -289,21 +284,18 @@ impl Connection {
             return;
         }
         let may_build = actor.game_mode != soulshale_config::GameMode::Adventure;
-        crate::menu::container::with_view(
-            inventory,
-            level,
-            actor.pos,
-            xp.as_deref_mut(),
-            random.as_deref_mut(),
-            |view| {
-                view.menu.may_build = may_build;
-                // `player.hasInfiniteMaterials()` as of now, not of the last slot click.
-                view.menu.state.creative = actor.game_mode == soulshale_config::GameMode::Creative;
-                if view.button(Some(play.data), button, drops) {
-                    crate::menu::broadcast_changes(view, sink);
-                }
-            },
-        );
+        let (xp, random) = survival
+            .as_deref_mut()
+            .map(|s| (&mut s.xp, &mut s.random))
+            .unzip();
+        crate::menu::container::with_view(inventory, level, actor.pos, xp, random, |view| {
+            view.menu.may_build = may_build;
+            // `player.hasInfiniteMaterials()` as of now, not of the last slot click.
+            view.menu.state.creative = actor.game_mode == soulshale_config::GameMode::Creative;
+            if view.button(Some(play.data), button, drops) {
+                crate::menu::broadcast_changes(view, sink);
+            }
+        });
     }
 
     /// `handleContainerSlotStateChanged`: a crafter slot is enabled or disabled.
@@ -428,8 +420,7 @@ impl Connection {
         let PlayContext {
             level,
             inventory,
-            xp,
-            random,
+            survival,
             ..
         } = play;
         let Some(level) = level.level_mut() else {
@@ -449,17 +440,14 @@ impl Connection {
             log::debug!("A player interacted with an invalid menu");
             return;
         }
-        crate::menu::container::with_view(
-            inventory,
-            level,
-            actor.pos,
-            xp.as_deref_mut(),
-            random.as_deref_mut(),
-            |view| {
-                view.menu.state.creative = actor.game_mode == soulshale_config::GameMode::Creative;
-                view.rename(Some(play.data), name);
-            },
-        );
+        let (xp, random) = survival
+            .as_deref_mut()
+            .map(|s| (&mut s.xp, &mut s.random))
+            .unzip();
+        crate::menu::container::with_view(inventory, level, actor.pos, xp, random, |view| {
+            view.menu.state.creative = actor.game_mode == soulshale_config::GameMode::Creative;
+            view.rename(Some(play.data), name);
+        });
     }
 
     /// `handleContainerClick`: clicks go to the open menu with that id.

@@ -24,19 +24,9 @@ use crate::state::Entities;
 use crate::state::Level;
 
 pub use crate::state::hooks::{
-    BlockPlaced, GameHooks, HookWorld, InteractBlock, LentAttributes, LentLevel, LentMenu,
-    LentPlay, LentStats, LentWrites, PluginGoal,
+    BlockPlaced, GameHooks, HookWorld, InteractBlock, LentAttributes, LentConnection, LentLevel,
+    LentMenu, LentPlay, LentStats, LentWrites, PluginGoal,
 };
-
-impl<'a> LentAttributes<'a> {
-    pub(crate) fn with_stats(
-        mut self,
-        stats: Option<&'a std::cell::RefCell<&mut crate::stats::StatsCounter>>,
-    ) -> Self {
-        self.stats = stats.map(|s| s as &dyn LentStats);
-        self
-    }
-}
 
 impl LentStats for std::cell::RefCell<&mut crate::stats::StatsCounter> {
     fn get(&self, stat: crate::stats::Stat) -> i32 {

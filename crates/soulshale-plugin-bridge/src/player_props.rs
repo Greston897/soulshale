@@ -99,11 +99,25 @@ pub(super) fn server_source(w: &PluginWorld<'_>, pos: Vec3) -> CommandSource {
 }
 
 pub(super) fn player_get(w: &impl ReadWorld, player: u128, key: u32) -> Result<f64> {
-    let entities = w.entities()?;
-    let p = entities
-        .player(player_id(entities, player)?)
-        .ok_or(status::NOT_FOUND)?;
-    let s = &p.survival;
+    let (s, mode, selected, flying) = if let Some(lent) = w.lent_attributes(player) {
+        (
+            lent.survival,
+            lent.game_mode,
+            lent.selected,
+            lent.connection.flying,
+        )
+    } else {
+        let entities = w.entities()?;
+        let p = entities
+            .player(player_id(entities, player)?)
+            .ok_or(status::NOT_FOUND)?;
+        (
+            &p.survival,
+            p.game_mode,
+            p.inventory.selected,
+            p.survival.flying,
+        )
+    };
     let flag = |b: bool| if b { 1.0 } else { 0.0 };
     Ok(match key {
         prop::HEALTH => f64::from(s.health),
@@ -114,12 +128,12 @@ pub(super) fn player_get(w: &impl ReadWorld, player: u128, key: u32) -> Result<f
         prop::PLAYER_XP_LEVEL => f64::from(s.xp.level),
         prop::PLAYER_XP_PROGRESS => f64::from(s.xp.progress),
         prop::PLAYER_XP_TOTAL => f64::from(s.xp.total),
-        prop::PLAYER_GAME_MODE => f64::from(super::plugin_game_mode(p.game_mode)),
-        prop::PLAYER_FLYING => flag(s.flying),
+        prop::PLAYER_GAME_MODE => f64::from(super::plugin_game_mode(mode)),
+        prop::PLAYER_FLYING => flag(flying),
         prop::PLAYER_MAY_FLY => flag(s.abilities.mayfly),
         prop::PLAYER_FLY_SPEED => f64::from(s.abilities.flying_speed),
         prop::PLAYER_WALK_SPEED => f64::from(s.abilities.walking_speed),
-        prop::PLAYER_SELECTED_SLOT => f64::from(u32::try_from(p.inventory.selected).unwrap_or(0)),
+        prop::PLAYER_SELECTED_SLOT => f64::from(u32::try_from(selected).unwrap_or(0)),
         prop::AIR => f64::from(s.air),
         prop::FIRE_TICKS => f64::from(s.fire_ticks),
         prop::PLAYER_SLEEPING_IGNORED => flag(s.sleeping_ignored),
@@ -251,29 +265,15 @@ pub(super) fn player_set(
     // Whether the synched entity data (health, air) changed.
     let mut data_changed = false;
     match key {
-        prop::HEALTH => {
-            s.health = float(value, 0.0..=s.max_health())?;
-            data_changed = true;
+        prop::HEALTH
+        | prop::PLAYER_FOOD
+        | prop::PLAYER_SATURATION
+        | prop::PLAYER_EXHAUSTION
+        | prop::PLAYER_XP_LEVEL
+        | prop::PLAYER_XP_PROGRESS
+        | prop::PLAYER_XP_TOTAL => {
+            data_changed = set_survival(s, key, value)?;
         }
-        prop::PLAYER_FOOD => {
-            s.food.food_level = whole(value, 0..=soulshale_game::survival::MAX_FOOD)?;
-        }
-        prop::PLAYER_SATURATION => {
-            // `FoodData.setSaturation`'s cap is the food level.
-            let max = s.food.food_level as f32;
-            s.food.saturation = float(value, 0.0..=max)?;
-        }
-        prop::PLAYER_EXHAUSTION => s.food.exhaustion = float(value, 0.0..=MAX_EXHAUSTION)?,
-        prop::PLAYER_XP_LEVEL => {
-            s.xp.level = whole(value, 0..=i32::MAX)?;
-            s.resend_experience();
-        }
-        prop::PLAYER_XP_PROGRESS => {
-            s.xp.progress = float(value, 0.0..=1.0)?;
-            s.resend_experience();
-        }
-        // CraftBukkit's `setTotalExperience`: the total alone (the score on the death screen).
-        prop::PLAYER_XP_TOTAL => s.xp.total = whole(value, 0..=i32::MAX)?,
         prop::PLAYER_FLYING => {
             let flying = whole(value, 0..=1)? == 1;
             if flying && !s.abilities.mayfly {
@@ -313,6 +313,43 @@ pub(super) fn player_set(
         entity.mark_data_dirty();
     }
     Ok(())
+}
+
+/// Updates shared by whole-world and synchronous play callbacks. Returns whether the
+/// entity tracker must send updated metadata. Death needs the whole player's death path.
+pub(super) fn set_survival(
+    s: &mut soulshale_game::survival::Survival,
+    key: u32,
+    value: f64,
+) -> Result<bool> {
+    match key {
+        prop::HEALTH if value == 0.0 => return Err(status::WRONG_OWNER),
+        prop::HEALTH => {
+            s.health = float(value, 0.0..=s.max_health())?;
+            return Ok(true);
+        }
+        prop::PLAYER_FOOD => {
+            s.food.food_level = whole(value, 0..=soulshale_game::survival::MAX_FOOD)?;
+        }
+        prop::PLAYER_SATURATION => {
+            // `FoodData.setSaturation`'s cap is the food level.
+            let max = s.food.food_level as f32;
+            s.food.saturation = float(value, 0.0..=max)?;
+        }
+        prop::PLAYER_EXHAUSTION => s.food.exhaustion = float(value, 0.0..=MAX_EXHAUSTION)?,
+        prop::PLAYER_XP_LEVEL => {
+            s.xp.level = whole(value, 0..=i32::MAX)?;
+            s.resend_experience();
+        }
+        prop::PLAYER_XP_PROGRESS => {
+            s.xp.progress = float(value, 0.0..=1.0)?;
+            s.resend_experience();
+        }
+        // CraftBukkit's `setTotalExperience`: the total alone (the score on the death screen).
+        prop::PLAYER_XP_TOTAL => s.xp.total = whole(value, 0..=i32::MAX)?,
+        _ => return Err(status::WRONG_OWNER),
+    }
+    Ok(false)
 }
 
 /// `/gamemode` on one player of this world, with the plugins' change event: `ERROR` when a

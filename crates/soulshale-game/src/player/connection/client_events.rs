@@ -26,7 +26,7 @@ impl Connection {
         moves: usize,
         floating: super::super::floating::Floating,
         body: &mut super::super::movement::Body,
-        play: &PlayContext<'_>,
+        play: &mut PlayContext<'_>,
     ) {
         use crate::hooks::codes::move_flag as event_move;
         if !play.hooks.wants(EventKind::PlayerMove)
@@ -38,24 +38,23 @@ impl Connection {
         }
         let from = crate::hooks::Place::looking(before.pos, before.y_rot, before.x_rot);
         let to = crate::hooks::Place::looking(body.pos, body.y_rot, body.x_rot);
-        let Some(ev) = super::super::player_event(
-            play.hooks,
-            play.hook_world(),
-            EventKind::PlayerMove,
-            play.actor.uuid,
-            |e| {
-                e.from = from;
-                e.to = to;
-                if body.on_ground {
-                    e.flags |= event_move::ON_GROUND;
-                }
-                if body.horizontal_collision {
-                    e.flags |= event_move::HORIZONTAL_COLLISION;
-                }
-            },
-        ) else {
-            return;
+        let mut ev = crate::hooks::Event {
+            entity: play.actor.uuid,
+            entity_type: "minecraft:player".to_owned(),
+            from,
+            to,
+            ..crate::hooks::Event::new(EventKind::PlayerMove)
         };
+        if body.on_ground {
+            ev.flags |= event_move::ON_GROUND;
+        }
+        if body.horizontal_collision {
+            ev.flags |= event_move::HORIZONTAL_COLLISION;
+        }
+        if let Some(connection) = &mut play.connection {
+            connection.teleport = self.movement.pending_teleport().map(|(id, _)| id);
+        }
+        play.event_play(&mut ev);
         let sink = self.sink.as_ref();
         if ev.cancelled {
             self.movement.moves.truncate(moves);

@@ -1047,7 +1047,7 @@ pub(crate) fn on_equip_item(
     }
     let (player, at) = (ctx.actor.entity, ctx.actor.pos);
     let seed = crate::equip::equip_sound(slot, new)
-        .and(ctx.random.as_deref_mut())
+        .and(ctx.survival.as_deref_mut().map(|s| &mut s.random))
         .map(soulshale_base::random::RandomSource::next_long);
     let Some(level) = ctx.level.level_mut() else {
         return;

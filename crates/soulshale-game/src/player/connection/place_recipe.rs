@@ -71,8 +71,7 @@ impl Connection {
                 level,
                 inventory,
                 drops,
-                xp,
-                random,
+                survival,
                 ..
             } = play;
             let Some(level) = level.level_mut() else {
@@ -89,34 +88,31 @@ impl Connection {
                 log::debug!("A player interacted with an invalid menu");
                 return;
             }
-            crate::menu::container::with_view(
-                inventory,
-                level,
-                actor.pos,
-                xp.as_deref_mut(),
-                random.as_deref_mut(),
-                |view| {
-                    crate::menu::container::plugin::locked(view, true, |view| {
-                        let Some((grid, matches)) =
-                            place::container_grid(view, play.data, entry.recipe)
-                        else {
-                            return false;
-                        };
-                        let ghost = place::place(
-                            Some(play.data),
-                            view,
-                            &grid,
-                            &placement,
-                            matches,
-                            use_max_items,
-                            creative,
-                            drops,
-                        );
-                        view.flush_result_updates(sink);
-                        ghost
-                    })
-                },
-            )
+            let (xp, random) = survival
+                .as_deref_mut()
+                .map(|s| (&mut s.xp, &mut s.random))
+                .unzip();
+            crate::menu::container::with_view(inventory, level, actor.pos, xp, random, |view| {
+                crate::menu::container::plugin::locked(view, true, |view| {
+                    let Some((grid, matches)) =
+                        place::container_grid(view, play.data, entry.recipe)
+                    else {
+                        return false;
+                    };
+                    let ghost = place::place(
+                        Some(play.data),
+                        view,
+                        &grid,
+                        &placement,
+                        matches,
+                        use_max_items,
+                        creative,
+                        drops,
+                    );
+                    view.flush_result_updates(sink);
+                    ghost
+                })
+            })
             .unwrap_or(false)
         };
         if ghost && let Some(display) = recipes.book.display(Some(play.data), p.recipe) {
