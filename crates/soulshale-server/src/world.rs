@@ -792,21 +792,18 @@ impl ServerWorld {
     /// clients see: light and block changes, events, chunk sending, entity tracking and the
     /// connection tick.
     pub(crate) fn tick(&mut self, ctx: &mut TickContext<'_>) {
-        let (started, input) = match self.input_time.take() {
-            Some(elapsed) => {
-                if self.profiling
-                    && let Some(profile) = self.profile.as_deref_mut()
-                {
-                    profile.resume();
-                }
-                (soulshale_platform::time::now(), elapsed)
+        let (started, input) = if let Some(elapsed) = self.input_time.take() {
+            if self.profiling
+                && let Some(profile) = self.profile.as_deref_mut()
+            {
+                profile.resume();
             }
-            None => {
-                self.phase.start();
-                let started = self.tick_network_in(ctx);
-                self.tick_actions(ctx);
-                (started, Duration::ZERO)
-            }
+            (soulshale_platform::time::now(), elapsed)
+        } else {
+            self.phase.start();
+            let started = self.tick_network_in(ctx);
+            self.tick_actions(ctx);
+            (started, Duration::ZERO)
         };
         self.tick_level_state(ctx);
         self.tick_chunk_source(ctx);
