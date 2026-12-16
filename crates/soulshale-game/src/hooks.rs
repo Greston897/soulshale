@@ -25,7 +25,7 @@ use crate::state::Level;
 
 pub use crate::state::hooks::{
     BlockPlaced, GameHooks, HookWorld, InteractBlock, LentAttributes, LentLevel, LentMenu,
-    LentStats, LentWrites, PluginGoal,
+    LentPlay, LentStats, LentWrites, PluginGoal,
 };
 
 impl<'a> LentAttributes<'a> {

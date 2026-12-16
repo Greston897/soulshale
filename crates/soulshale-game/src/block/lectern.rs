@@ -204,7 +204,13 @@ fn use_item_on(
 }
 
 /// `LecternBlockEntity.preRemoveSideEffects`: the book drops on the lectern's front.
-pub fn drop_book(level: &mut Level, pos: BlockPos, state: BlockState, lectern: &Lectern) {
+pub(crate) fn drop_book(
+    drops: &mut super::drops::BreakDrops,
+    level: &mut Level,
+    pos: BlockPos,
+    state: BlockState,
+    lectern: &Lectern,
+) {
     if !state.flag(HAS_BOOK) || lectern.book.is_empty() {
         return;
     }
@@ -215,7 +221,7 @@ pub fn drop_book(level: &mut Level, pos: BlockPos, state: BlockState, lectern: &
         f64::from(pos.y) + 1.0,
         f64::from(pos.z) + 0.5 + f64::from(0.25 * jcast::i2f(dz)),
     );
-    super::drops::spawn_item_moving(level, at, lectern.book.clone(), None, 10, None);
+    drops.spawn(level, at, lectern.book.clone(), None, 10);
 }
 
 /// `LecternBlock.tick`: the page turn pulse ends.

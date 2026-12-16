@@ -152,3 +152,58 @@ pub(super) fn merge_entity_nbt_bytes(
         &nbt,
     )?)
 }
+
+pub(super) fn update_state(
+    w: &mut impl LevelWrite,
+    pos: BlockPos,
+    spec: &soulshale_abi::blocks::BlockUpdate,
+) -> Result<bool> {
+    if spec.size < soulshale_abi::size_of::<soulshale_abi::blocks::BlockUpdate>() || spec.force > 1
+    {
+        return Err(Error::invalid("invalid block update"));
+    }
+    let state =
+        super::blocks::plugin_state(spec.state).ok_or_else(|| Error::invalid("unknown state"))?;
+    let flags = super::blocks::mode_flags(spec.mode)?;
+    let pos = at(pos);
+    let level = w.level_mut()?;
+    let current = level
+        .loaded_block(pos)
+        .ok_or_else(|| Error::code(status::NOT_LOADED))?;
+    if (spec.force == 0 && current.block() != state.block())
+        || (spec.identity != 0 && level.block_entity_identity(pos) != Some(spec.identity))
+    {
+        return Ok(false);
+    }
+    let bytes = super::field_bytes(spec, spec.nbt);
+    let fields = if bytes.is_empty() {
+        Compound::new()
+    } else {
+        let mut input = bytes;
+        let mut budget = soulshale_nbt::Budget::network();
+        let fields = soulshale_nbt::read::read_named(&mut input, &mut budget)
+            .map_err(|_| Error::invalid("invalid block entity NBT"))?;
+        if !input.is_empty() {
+            return Err(Error::invalid("trailing block entity data"));
+        }
+        fields
+    };
+    if let Some(value) = fields.get("components") {
+        super::items::strict_patch(
+            value
+                .as_compound()
+                .ok_or_else(|| Error::invalid("invalid components"))?,
+        )?;
+    }
+    if fields
+        .get(BUKKIT_VALUES)
+        .is_some_and(|v| v.as_compound().is_none())
+    {
+        return Err(Error::invalid("invalid persistent data"));
+    }
+    let remove = super::field_items(spec, spec.remove)
+        .iter()
+        .map(|&name| super::field_str(spec, name))
+        .collect::<Result<Vec<_>>>()?;
+    Ok(level.update_block_state(pos, state, flags, &fields, &remove))
+}

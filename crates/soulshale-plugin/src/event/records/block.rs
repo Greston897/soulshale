@@ -77,6 +77,11 @@ impl<'a> BlockDropEvent<'a> {
     pub fn set_experience(&mut self, value: i32) {
         self.raw.experience = value;
     }
+
+    ///  Since 1.34. The block entity before a player removed it, as SNBT, or empty.
+    pub fn block_entity(&self) -> &'a str {
+        self.lent.str(self.raw.block_entity)
+    }
 }
 
 ///  `BLOCK_GROW`, `BLOCK_FORM`, `BLOCK_SPREAD`, `BLOCK_FADE`, `LEAVES_DECAY` and

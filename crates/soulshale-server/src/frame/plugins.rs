@@ -267,6 +267,19 @@ impl PluginFrame for Frame {
 }
 
 impl PluginPorts for ServerWorld {
+    fn break_as_player(&mut self, player: u128, pos: soulshale_base::BlockPos) -> bool {
+        let Some(id) = self.level().entities.player_by_uuid(player) else {
+            return false;
+        };
+        if self.level().entities.player(id).is_none() {
+            return false;
+        }
+        let frame = Arc::clone(ServerWorld::frame(self));
+        let dimension = self.dimension().to_owned();
+        let walk = self.players.walk(&frame.global, &dimension, self.level());
+        walk.dig(self.level_mut(), id, Some(pos))
+    }
+
     fn plugin_frame(&self) -> Arc<dyn PluginFrame> {
         Arc::clone(ServerWorld::frame(self)) as Arc<dyn PluginFrame>
     }

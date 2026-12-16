@@ -155,7 +155,7 @@ fn process_block_experience(level: &mut Level, tool: &ItemStack, amount: i32) ->
 }
 
 /// `Block.popExperience`.
-fn pop_experience(level: &mut Level, pos: BlockPos, amount: i32) {
+pub(crate) fn pop_experience(level: &mut Level, pos: BlockPos, amount: i32) {
     if level.settings.block_drops {
         let at = Vec3::new(
             f64::from(pos.x) + 0.5,

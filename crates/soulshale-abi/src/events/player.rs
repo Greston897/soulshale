@@ -394,6 +394,10 @@ decl! {
             pub hand: u32,
             /// Since 1.10. `BLOCK_PLACE`: the item placed (before it is used up).
             pub item: ItemStack,
+            /// Since 1.34. `BLOCK_BREAK`: experience to drop, changeable.
+            pub experience: i32,
+            /// Since 1.34. `BLOCK_BREAK`: drop items and fire `BLOCK_DROP`, changeable.
+            pub drop_items: Bool,
         }
         /// `PLAYER_DEATH`.
         pub struct PlayerDeathEvent {

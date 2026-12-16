@@ -105,6 +105,18 @@ pub trait LentMenu<C: WorldTypes = World> {
     }
 }
 
+/// Exclusive access to the acting player while a synchronous action is suspended.
+pub trait LentPlay<C: WorldTypes = World> {
+    /// The current view, including the inventory outside the level.
+    fn world(&self) -> HookWorld<'_, C>;
+    /// The world of this player.
+    fn level_mut(&mut self) -> Option<&mut C::Level>;
+    /// The inventory of the acting player.
+    fn inventory_mut(&mut self) -> &mut crate::state::inventory::PlayerInventory;
+    /// Break another loaded block once, without starting a dig or advancing time.
+    fn break_block(&mut self, pos: BlockPos) -> bool;
+}
+
 /// What the handlers of an event may change through a [`LentLevel`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LentWrites {
@@ -119,7 +131,7 @@ pub enum LentWrites {
 }
 
 /// A level a hook site lends writable to the handlers of one event
-/// ([`GameHooks::event_level`], [`GameHooks::player_interact_level`]): plugin writes within
+/// ([`GameHooks::event_level`]): plugin writes within
 /// [`Self::writes`] apply at once, as on Paper. The site owns the level for the event and,
 /// lending [`LentWrites::World`], re-validates its running action afterwards when
 /// [`crate::state::Level::plugin_writes`] moved; nested events stay read-only.
@@ -240,15 +252,9 @@ pub trait GameHooks<C: WorldTypes = World>: Sync {
         Some(amount)
     }
 
-    /// A player is about to break the block `state` at `pos`. `false` cancels it.
-    fn block_break(
-        &self,
-        _world: HookWorld<'_, C>,
-        _player: u128,
-        _pos: BlockPos,
-        _state: BlockState,
-    ) -> bool {
-        true
+    /// A player action with its live world and inventory.
+    fn event_play(&self, lent: &mut dyn LentPlay<C>, event: &mut Event) {
+        self.event(lent.world(), event);
     }
 
     /// A player is about to place `state` at `pos` as `placed` says. `false` cancels it.
@@ -447,18 +453,18 @@ pub trait GameHooks<C: WorldTypes = World>: Sync {
         true
     }
 
-    /// [`Self::player_interact`] with the level lent writable ([`LentLevel`]). The default
+    /// [`Self::player_interact`] with the level and player lent writable ([`LentPlay`]). The default
     /// lends it read-only.
     fn player_interact_level(
         &self,
-        lent: &mut LentLevel<'_, C>,
+        lent: &mut dyn LentPlay<C>,
         player: u128,
         action: u32,
         hand: u32,
         item: &crate::item::ItemStack,
         block: Option<InteractBlock>,
     ) -> bool {
-        self.player_interact(lent.hook_world(), player, action, hand, item, block)
+        self.player_interact(lent.world(), player, action, hand, item, block)
     }
 
     /// A structure search is about to run (`STRUCTURES_LOCATE`, Paper's

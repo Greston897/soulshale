@@ -737,6 +737,8 @@ fn block_more(
                     state,
                     against: at,
                     hand: 0,
+                    experience: 0,
+                    drop_items: 1,
                     item: soulshale_abi::item_stack::EMPTY
                 }
             );

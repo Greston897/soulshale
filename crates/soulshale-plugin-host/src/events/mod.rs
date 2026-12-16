@@ -454,6 +454,8 @@ impl PluginHost {
                         against: block_pos(placed.map_or(pos, |p| p.against)),
                         hand: placed.map_or(0, |p| p.hand),
                         item: conv.item(placed.map_or("", |p| p.item)),
+                        experience: 0,
+                        drop_items: 1,
                     }
                 );
             },

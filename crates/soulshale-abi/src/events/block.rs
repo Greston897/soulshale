@@ -86,6 +86,8 @@ decl! {
             pub drops_out: *const ItemsOut,
             /// The experience; changeable.
             pub experience: i32,
+            /// Since 1.34. The block entity before a player removed it, as SNBT, or empty.
+            pub block_entity: Str,
         }
         /// `BLOCK_GROW`, `BLOCK_FORM`, `BLOCK_SPREAD`, `BLOCK_FADE`, `LEAVES_DECAY` and
         /// `BLOCK_BURN`.

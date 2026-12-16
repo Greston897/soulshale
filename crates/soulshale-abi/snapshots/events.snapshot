@@ -1,4 +1,4 @@
-abi 1.33
+abi 1.34
 type EventFn = unsafeextern"C"fn(user:*mutc_void,ctx:Ctx,event:*mutEventHeader)->Status
 const event::PLAYER_JOIN: u32 = 257
 const event::PLAYER_LEAVE: u32 = 258
@@ -705,7 +705,7 @@ struct FishEvent size=88 align=8
   hand: u32 @72
   experience: i32 @76
   item: ItemStack @80
-struct PlayerBlockEvent size=80 align=8
+struct PlayerBlockEvent size=88 align=8
   header: EventHeader @0
   world: WorldHandle @12
   player: Uuid @24
@@ -714,6 +714,8 @@ struct PlayerBlockEvent size=80 align=8
   against: BlockPos @56
   hand: u32 @68
   item: ItemStack @72
+  experience: i32 @80
+  drop_items: Bool @84
 struct PlayerDeathEvent size=96 align=8
   header: EventHeader @0
   world: WorldHandle @12
@@ -1096,7 +1098,7 @@ struct ActionEvent size=224 align=8
   value: i32 @208
   extra: i32 @212
   flags: u32 @216
-struct BlockDropEvent size=88 align=8
+struct BlockDropEvent size=104 align=8
   header: EventHeader @0
   world: WorldHandle @12
   player: Uuid @24
@@ -1105,6 +1107,7 @@ struct BlockDropEvent size=88 align=8
   drops: Items<ItemStack> @56
   drops_out: *constItemsOut @72
   experience: i32 @80
+  block_entity: Str @88
 struct BlockChangeEvent size=40 align=4
   header: EventHeader @0
   world: WorldHandle @12

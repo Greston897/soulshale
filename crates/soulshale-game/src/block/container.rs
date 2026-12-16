@@ -744,7 +744,8 @@ pub fn set_changed(level: &mut Level, pos: BlockPos) {
 /// `BlockEntity.preRemoveSideEffects` of containers: the stacks drop (`Containers
 /// .dropContents`); shulker boxes keep theirs (their item carries them); furnaces also pop
 /// the experience of their recipes.
-pub fn pre_remove_side_effects(
+pub(crate) fn pre_remove_side_effects(
+    drops: &mut super::drops::BreakDrops,
     level: &mut Level,
     pos: BlockPos,
     old: BlockState,
@@ -772,13 +773,22 @@ pub fn pre_remove_side_effects(
     // Every slot draws its drop position, empty ones too.
     let items: Vec<ItemStack> = items.to_vec();
     for stack in items {
-        drop_item_stack(level, pos, stack);
+        drop_into(level, pos, stack, drops);
     }
 }
 
 /// `Containers.dropItemStack` at the block: the stack splits into item entities of 10–30
 /// items.
-pub fn drop_item_stack(level: &mut Level, pos: BlockPos, mut stack: ItemStack) {
+pub fn drop_item_stack(level: &mut Level, pos: BlockPos, stack: ItemStack) {
+    drop_into(level, pos, stack, &mut super::drops::BreakDrops::default());
+}
+
+fn drop_into(
+    level: &mut Level,
+    pos: BlockPos,
+    mut stack: ItemStack,
+    drops: &mut super::drops::BreakDrops,
+) {
     // `EntityTypes.ITEM` is 0.25 wide.
     let size = 0.25;
     let center_range = 1.0 - size;
@@ -799,13 +809,12 @@ pub fn drop_item_stack(level: &mut Level, pos: BlockPos, mut stack: ItemStack) {
         let vx = triangle(level, 0.0);
         let vy = triangle(level, 0.2);
         let vz = triangle(level, 0.0);
-        super::drops::spawn_item(
+        drops.spawn(
             level,
             Vec3::new(xo, yo, zo),
             part,
-            Vec3::new(vx, vy, vz),
+            Some(Vec3::new(vx, vy, vz)),
             0,
-            None,
         );
     }
 }
@@ -1243,7 +1252,8 @@ pub fn apply_item_components(level: &mut Level, pos: BlockPos, stack: &ItemStack
 
 /// `ShulkerBoxBlock.playerWillDestroy` for a creative player: a box with contents drops as
 /// an item with them.
-pub fn creative_shulker_drop(
+pub(crate) fn creative_shulker_drop(
+    drops: &mut super::drops::BreakDrops,
     level: &mut Level,
     pos: BlockPos,
     state: BlockState,
@@ -1273,7 +1283,7 @@ pub fn creative_shulker_drop(
             stack.set_component(id, value);
         }
     }
-    super::drops::spawn_item_moving(level, super::furnace::center(pos), stack, None, 10, None);
+    drops.spawn(level, super::furnace::center(pos), stack, None, 10);
 }
 
 // --- Persistence -----------------------------------------------------------------------------

@@ -290,6 +290,7 @@ typedef struct SoulClockInfo SoulClockInfo;
 typedef struct SoulBroadcast SoulBroadcast;
 typedef struct SoulLight SoulLight;
 typedef struct SoulBlockActionSpec SoulBlockActionSpec;
+typedef struct SoulBlockUpdate SoulBlockUpdate;
 typedef struct SoulReadKey SoulReadKey;
 typedef struct SoulBellState SoulBellState;
 typedef struct SoulChunkSection SoulChunkSection;
@@ -2203,6 +2204,14 @@ struct SoulPlayerBlockEvent {
      * Since 1.10. `BLOCK_PLACE`: the item placed (before it is used up).
      */
     SoulItemStack item;
+    /**
+     * Since 1.34. `BLOCK_BREAK`: experience to drop, changeable.
+     */
+    int32_t experience;
+    /**
+     * Since 1.34. `BLOCK_BREAK`: drop items and fire `BLOCK_DROP`, changeable.
+     */
+    SoulBool drop_items;
 };
 
 /**
@@ -3900,6 +3909,10 @@ struct SoulBlockDropEvent {
      * The experience; changeable.
      */
     int32_t experience;
+    /**
+     * Since 1.34. The block entity before a player removed it, as SNBT, or empty.
+     */
+    SoulStr block_entity;
 };
 
 /**
@@ -8982,6 +8995,40 @@ struct SoulBlockActionSpec {
 };
 
 /**
+ * Since 1.12. A single block and optional block entity change.
+ */
+struct SoulBlockUpdate {
+    /**
+     * Record size in bytes.
+     */
+    uint32_t size;
+    /**
+     * Target state.
+     */
+    SoulBlockState state;
+    /**
+     * One of `set_mode`. Replacement always suppresses container drops.
+     */
+    uint32_t mode;
+    /**
+     * Allow changing the block type.
+     */
+    SoulBool force;
+    /**
+     * Required live block entity identity, or zero for an unbound snapshot.
+     */
+    uint32_t identity;
+    /**
+     * Top-level replacements as a binary named compound, or empty.
+     */
+    SoulBytes nbt;
+    /**
+     * Top-level fields to remove.
+     */
+    SoulItems_Str remove;
+};
+
+/**
  * Since 1.9. A world's read key (`Blocks::read_key`): opaque, compared only for
  * equality of both fields.
  */
@@ -11288,7 +11335,7 @@ struct SoulData {
 /* Tier: core. */
 #define SOUL_EVENTS_NAME "soulshale.events"
 #define SOUL_EVENTS_MAJOR 1
-#define SOUL_EVENTS_MINOR 33
+#define SOUL_EVENTS_MINOR 34
 struct SoulEvents {
     uint32_t size;
     uint16_t major;
@@ -12751,7 +12798,7 @@ struct SoulWorlds {
 /* Tier: common. */
 #define SOUL_BLOCKS_NAME "soulshale.blocks"
 #define SOUL_BLOCKS_MAJOR 1
-#define SOUL_BLOCKS_MINOR 11
+#define SOUL_BLOCKS_MINOR 12
 struct SoulBlocks {
     uint32_t size;
     uint16_t major;
@@ -12962,6 +13009,11 @@ struct SoulBlocks {
      * empty name).
      */
     SoulStatus (*merge_entity_nbt_bytes)(SoulContext *ctx, SoulWorldHandle world, SoulBlockPos pos, SoulBytes nbt);
+    /**
+     * Since 1.12. Commit state and block entity together before physics. False for
+     * a type or identity mismatch. A later physics change does not undo success.
+     */
+    SoulStatus (*update_state)(SoulContext *ctx, SoulWorldHandle world, SoulBlockPos pos, const SoulBlockUpdate *spec, SoulBool *out);
 };
 
 /**
@@ -16211,6 +16263,7 @@ struct SoulTrim {
 #define SOUL_BLOCK_ACTION_SHRIEKER_SHRIEK 5u
 #define SOUL_BLOCK_ACTION_CREAKING_HEART_SPAWN 6u
 #define SOUL_BLOCK_ACTION_CREAKING_HEART_SPREAD 7u
+#define SOUL_BLOCK_ACTION_BREAK_AS_PLAYER 8u
 
 /**
  * What `destroy` does besides removing the block. Since 1.1.

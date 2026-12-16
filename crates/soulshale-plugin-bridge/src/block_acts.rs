@@ -28,6 +28,9 @@ pub(super) fn act(w: &mut impl LevelWrite, pos: BlockPos, spec: &BlockActionSpec
     if level.loaded_block(pos).is_none() {
         return Err(Error::new(status::NOT_LOADED, "the chunk is not loaded"));
     }
+    if spec.action == block_action::BREAK_AS_PLAYER {
+        return Ok(flag(w.break_as_player(spec.target.to_u128(), pos)?));
+    }
     match spec.action {
         block_action::JUKEBOX_START => soulshale_game::block::start_playing(level, pos)
             .map(flag)

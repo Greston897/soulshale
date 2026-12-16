@@ -329,6 +329,10 @@ fn stop(level: &mut Level, pos: BlockPos) {
 
 /// `popOutTheItem`: the disc jumps out on top.
 pub fn pop_out_the_item(level: &mut Level, pos: BlockPos) {
+    eject_into(&mut super::drops::BreakDrops::default(), level, pos);
+}
+
+pub(crate) fn eject_into(drops: &mut super::drops::BreakDrops, level: &mut Level, pos: BlockPos) {
     let Some(item) = jukebox(level, pos).map(|j| j.item.clone()) else {
         return;
     };
@@ -355,7 +359,7 @@ pub fn pop_out_the_item(level: &mut Level, pos: BlockPos) {
             f64::from(pos.z) + 0.5 + f64::from(dz),
         )
     };
-    super::drops::spawn_item_moving(level, at, item, None, 10, None);
+    drops.spawn(level, at, item, None, 10);
     on_song_changed(level, pos);
 }
 
