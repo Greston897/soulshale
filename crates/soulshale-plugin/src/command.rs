@@ -357,14 +357,30 @@ unsafe extern "C" fn suggest<P: Send + 'static, M: Mode<P>>(
 ) -> Status {
     guard(|| {
         // SAFETY: the host passes records valid for the call; `user` is this tree.
-        let (tree, raw, sink) =
-            unsafe { (&*user.cast::<Tree<P, M>>(), request.as_ref(), sink.as_ref()) };
-        let (Some(raw), Some(sink)) = (raw, sink) else {
+        let (tree, Some(sink)) = (unsafe { (&*user.cast::<Tree<P, M>>(), sink.as_ref()) }) else {
             return status::INVALID_ARGUMENT;
         };
-        let request = SuggestRequest { raw };
+        // SAFETY: the first field is the record size. Only borrow fields within that
+        // size, never the extended record itself on hosts before 1.6.
+        let (index, request) = unsafe {
+            let raw = request;
+            let size = raw.cast::<u32>().as_ref().copied().unwrap_or(0) as usize;
+            if size < std::mem::offset_of!(cmd::SuggestRequest, has_rotation) {
+                return status::INVALID_ARGUMENT;
+            }
+            let rotation = (size >= size_of::<cmd::SuggestRequest>() && (*raw).has_rotation != 0)
+                .then(|| ((*raw).yaw, (*raw).pitch));
+            (
+                usize::try_from((*raw).provider).unwrap_or(0),
+                SuggestRequest {
+                    sender: (*raw).sender,
+                    remaining: str((*raw).remaining),
+                    args: (*raw).args,
+                    rotation,
+                },
+            )
+        };
         let ctx = Ctx::new(ctx);
-        let index = usize::try_from(raw.provider).unwrap_or(0);
         let Some(f) = index.checked_sub(1).and_then(|i| tree.suggests.get(i)) else {
             return status::NOT_FOUND;
         };
@@ -562,16 +578,19 @@ impl Invocation<'_> {
 /// A request for suggestions.
 #[derive(Debug)]
 pub struct SuggestRequest<'a> {
-    raw: &'a cmd::SuggestRequest,
+    sender: *const cmd::Sender,
+    remaining: &'a str,
+    args: abi::Items<cmd::CommandArg>,
+    rotation: Option<(f32, f32)>,
 }
 
 impl Args for SuggestRequest<'_> {
     fn raw_args(&self) -> abi::Items<cmd::CommandArg> {
-        self.raw.args
+        self.args
     }
 
     fn raw_sender(&self) -> *const cmd::Sender {
-        self.raw.sender
+        self.sender
     }
 }
 
@@ -580,8 +599,12 @@ args_api!(SuggestRequest);
 impl SuggestRequest<'_> {
     /// What the sender typed for this argument so far.
     pub fn remaining(&self) -> &str {
-        // SAFETY: the host's string is valid for the call.
-        unsafe { str(self.raw.remaining) }
+        self.remaining
+    }
+
+    /// The command source's yaw and pitch in degrees, when supplied by the host.
+    pub fn rotation(&self) -> Option<(f32, f32)> {
+        self.rotation
     }
 }
 

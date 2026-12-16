@@ -7228,6 +7228,18 @@ struct SoulSuggestRequest {
      * The arguments parsed before this one, `size` bytes apart.
      */
     SoulItems_CommandArg args;
+    /**
+     * Since 1.6. Non-zero when the sender's position includes a rotation.
+     */
+    SoulBool has_rotation;
+    /**
+     * Since 1.6. Yaw of the command source in degrees.
+     */
+    float yaw;
+    /**
+     * Since 1.6. Pitch of the command source in degrees.
+     */
+    float pitch;
 };
 
 /**
@@ -11397,7 +11409,7 @@ struct SoulEvents {
 /* Tier: core. */
 #define SOUL_COMMANDS_NAME "soulshale.commands"
 #define SOUL_COMMANDS_MAJOR 1
-#define SOUL_COMMANDS_MINOR 5
+#define SOUL_COMMANDS_MINOR 6
 struct SoulCommands {
     uint32_t size;
     uint16_t major;

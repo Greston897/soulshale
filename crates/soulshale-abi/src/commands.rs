@@ -255,6 +255,12 @@ decl! {
             pub remaining: Str,
             /// The arguments parsed before this one, `size` bytes apart.
             pub args: Items<CommandArg>,
+            /// Since 1.6. Non-zero when the sender's position includes a rotation.
+            pub has_rotation: Bool,
+            /// Since 1.6. Yaw of the command source in degrees.
+            pub yaw: f32,
+            /// Since 1.6. Pitch of the command source in degrees.
+            pub pitch: f32,
         }
     }
 }
@@ -263,7 +269,7 @@ output_by_pointer!(CommandResult);
 
 interface! {
     /// Command trees, running commands and permissions.
-    pub interface Commands = "soulshale.commands" (1, 5), export soulshale_commands {
+    pub interface Commands = "soulshale.commands" (1, 6), export soulshale_commands {
         /// Adds a command tree, also after `load`: the server adds the trees registered during
         /// a tick at its next tick and sends every player its command tree again. A top-level
         /// name of a server command replaces it (the server's stays as `minecraft:<name>`), one
