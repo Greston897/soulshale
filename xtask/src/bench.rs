@@ -534,6 +534,36 @@ pub fn run(root: &Path, args: &[&str]) -> Result<()> {
     }
 }
 
+fn checkout_revision(root: &Path) -> Result<(String, String, bool)> {
+    let commit = loadtest::git(root, &["rev-parse", "--short=12", "HEAD"])?;
+    let code_commit = loadtest::git(
+        root,
+        &[
+            "log",
+            "-1",
+            "--format=%h",
+            "--abbrev=12",
+            "HEAD",
+            "--",
+            ".",
+            ":(exclude)benchmarks",
+        ],
+    )?;
+    let dirty = !loadtest::git(
+        root,
+        &[
+            "status",
+            "--porcelain",
+            "--untracked-files=no",
+            "--",
+            ".",
+            ":(exclude)benchmarks",
+        ],
+    )?
+    .is_empty();
+    Ok((commit, code_commit, dirty))
+}
+
 fn probe_references(ctx: &mut Ctx, scenarios: &[&Scenario]) -> Result<()> {
     check_references(ctx, &["paper", "vanilla"])?;
     prepare(ctx, scenarios, true)?;
@@ -590,32 +620,7 @@ fn suite(root: &Path, args: &[&str]) -> Result<()> {
         .filter(|s| names.contains(&s.name))
         .collect();
 
-    let commit = loadtest::git(root, &["rev-parse", "--short=12", "HEAD"])?;
-    let code_commit = loadtest::git(
-        root,
-        &[
-            "log",
-            "-1",
-            "--format=%h",
-            "--abbrev=12",
-            "HEAD",
-            "--",
-            ".",
-            ":(exclude)benchmarks",
-        ],
-    )?;
-    let dirty = !loadtest::git(
-        root,
-        &[
-            "status",
-            "--porcelain",
-            "--untracked-files=no",
-            "--",
-            ".",
-            ":(exclude)benchmarks",
-        ],
-    )?
-    .is_empty();
+    let (commit, code_commit, dirty) = checkout_revision(root)?;
     if publish && profile != loadtest::LIMITS {
         return Err(format!(
             "--publish keeps the fixed profile {}: results under --limits are experiments",
