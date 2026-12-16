@@ -1219,7 +1219,12 @@ mod tests {
     #[test]
     fn find_matches_in_range_order() {
         let mut m = PoiManager::new_live();
-        let types = [PoiType::Home, PoiType::Meeting, PoiType::Farmer, PoiType::Beehive];
+        let types = [
+            PoiType::Home,
+            PoiType::Meeting,
+            PoiType::Farmer,
+            PoiType::Beehive,
+        ];
         for z in -2..=2 {
             for x in -2..=2 {
                 m.load_chunk(ChunkPos::new(x, z), None, &mut std::iter::empty());
@@ -1240,7 +1245,11 @@ mod tests {
 
         let center = BlockPos::new(7, -60, -5);
         let radius = 44;
-        for occupancy in [Occupancy::Any, Occupancy::HasSpace, Occupancy::IsOccupied] {
+        for occupancy in [
+            Occupancy::Any,
+            Occupancy::HasSpace,
+            Occupancy::IsOccupied,
+        ] {
             let positions: Vec<BlockPos> = m
                 .in_range(PoiType::is_village, center, radius, occupancy)
                 .into_iter()

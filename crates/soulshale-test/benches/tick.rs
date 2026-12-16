@@ -5,7 +5,7 @@
 //! - `tick/mobs_mixed_1000`: zombies, villagers, cows, sheep, bats and cod at night (mob AI,
 //!   pathfinding, movement and collision).
 //! - `tick/village_ai_poi`: 16 villagers and 32 zombies at night among beds, composters and
-//!   bells (villager POI sensors and zombie MoveThroughVillageGoal).
+//!   bells (villager POI sensors and zombie `MoveThroughVillageGoal`).
 //! - `tick/items_500`: 500 dropped items that fall and lie on the ground (item physics).
 //! - `tick/animals_200` and `tick/animals_200_players_8`: wandering animals alone and with
 //!   eight players watching them; the difference is the players' share, mostly the entity
