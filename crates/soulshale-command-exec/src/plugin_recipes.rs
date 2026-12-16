@@ -44,6 +44,17 @@ impl PluginRecipes {
         self.lock().recipes.contains_key(id)
     }
 
+    /// Whether a removal is already effective, even when the loaded recipes still include it.
+    pub fn is_removed(&self, id: &str) -> bool {
+        self.lock().is_removed(id)
+    }
+
+    /// Take one snapshot before calling a plugin's list sink, which may change the recipes.
+    pub fn visible<'a>(&self, ids: impl Iterator<Item = &'a String>) -> Vec<&'a String> {
+        let inner = self.lock();
+        ids.filter(|id| !inner.is_removed(id)).collect()
+    }
+
     /// Whether a plugin ever added a recipe of this id (also one it removed since).
     pub fn ever_added(&self, id: &str) -> bool {
         self.lock().added.contains(id)
@@ -93,7 +104,8 @@ impl PluginRecipes {
 
     /// Removes a data pack recipe until the server stops; false when it was removed before.
     pub fn remove_data_pack(&self, id: &str) -> bool {
-        self.lock().removed.insert(id.to_owned())
+        let mut inner = self.lock();
+        !inner.cleared && inner.removed.insert(id.to_owned())
     }
 
     /// Removes every recipe, the data packs' and the plugins' (`clearRecipes`).
@@ -106,6 +118,11 @@ impl PluginRecipes {
 }
 
 impl Inner {
+    fn is_removed(&self, id: &str) -> bool {
+        !self.recipes.contains_key(id)
+            && (self.cleared || self.removed.contains(id) || self.added.contains(id))
+    }
+
     /// What a load of the recipes adds to the packs': the removals as `null` (`*` for all),
     /// then the plugin recipes.
     fn extra(&self) -> Vec<(String, Value)> {

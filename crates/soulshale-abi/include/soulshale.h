@@ -11944,7 +11944,7 @@ struct SoulBossBars {
 /* Tier: core. */
 #define SOUL_SERVER_NAME "soulshale.server"
 #define SOUL_SERVER_MAJOR 1
-#define SOUL_SERVER_MINOR 7
+#define SOUL_SERVER_MINOR 8
 struct SoulServer {
     uint32_t size;
     uint16_t major;
@@ -12093,6 +12093,22 @@ struct SoulServer {
      * (`frozenTicksToRun`).
      */
     SoulStatus (*frozen_ticks_to_run)(SoulPluginId plugin, int32_t *out);
+    /**
+     * Since 1.8. The live `BAN` or `IP_BAN` list, one JSON object per entry in list file format.
+     */
+    SoulStatus (*ban_entries)(SoulPluginId plugin, uint32_t list, const SoulListSink_Str *out);
+    /**
+     * Since 1.8. The current idle timeout in minutes (zero disables it).
+     */
+    SoulStatus (*idle_timeout)(SoulPluginId plugin, int32_t *out);
+    /**
+     * Since 1.8. The level's default game mode id.
+     */
+    SoulStatus (*default_game_mode)(SoulPluginId plugin, int32_t *out);
+    /**
+     * Since 1.8. Starts a sprint of positive length and reports whether it interrupted one.
+     */
+    SoulStatus (*request_sprint)(SoulPluginId plugin, int32_t ticks, SoulBool *out);
 };
 
 /**

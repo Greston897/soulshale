@@ -396,6 +396,16 @@ impl Access {
         self.lock().ip_bans.iter().any(|b| b.ip == ip)
     }
 
+    /// A snapshot of the live ban list in its list file format.
+    pub fn ban_entries(&self, ip: bool) -> Vec<serde_json::Value> {
+        let lists = self.lock();
+        if ip {
+            Self::ip_bans_json(&lists)
+        } else {
+            Self::bans_json(&lists)
+        }
+    }
+
     /// The banned players in list order.
     pub fn bans(&self) -> Vec<UserBan> {
         self.lock().bans.clone()
@@ -599,7 +609,11 @@ impl Access {
     }
 
     fn save_bans(&self, lists: &Lists) {
-        let json: Vec<serde_json::Value> = lists
+        self.write_list(lists, BANNED_PLAYERS_FILE, &Self::bans_json(lists));
+    }
+
+    fn bans_json(lists: &Lists) -> Vec<serde_json::Value> {
+        lists
             .bans
             .iter()
             .map(|b| {
@@ -609,12 +623,15 @@ impl Access {
                 b.ban.to_json(&mut out);
                 serde_json::Value::Object(out)
             })
-            .collect();
-        self.write_list(lists, BANNED_PLAYERS_FILE, &json);
+            .collect()
     }
 
     fn save_ip_bans(&self, lists: &Lists) {
-        let json: Vec<serde_json::Value> = lists
+        self.write_list(lists, BANNED_IPS_FILE, &Self::ip_bans_json(lists));
+    }
+
+    fn ip_bans_json(lists: &Lists) -> Vec<serde_json::Value> {
+        lists
             .ip_bans
             .iter()
             .map(|b| {
@@ -623,8 +640,7 @@ impl Access {
                 b.ban.to_json(&mut out);
                 serde_json::Value::Object(out)
             })
-            .collect();
-        self.write_list(lists, BANNED_IPS_FILE, &json);
+            .collect()
     }
 
     fn save_whitelist(&self, lists: &Lists) {

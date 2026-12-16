@@ -269,7 +269,7 @@ pub(super) fn add(global: &dyn PluginFrame, id: String, json: Value) -> Result<b
     let plugin = &global.parts().systems.packs.plugin_recipes;
     // The loaded recipes keep a plugin recipe that was just removed until the rebuild: adding
     // it again (remove then add, as plugins replace a recipe) must not see it as a data pack's.
-    if plugin.contains(&id) || game.recipes.contains(&id) && !plugin.ever_added(&id) {
+    if plugin.contains(&id) || game.recipes.contains(&id) && !plugin.is_removed(&id) {
         return Ok(false);
     }
     Recipes::check(&id, &json, &|tag| game.tag_entries("minecraft:item", tag))
@@ -455,6 +455,9 @@ fn info(
     out: &mut dyn FnMut(&Recipe),
 ) -> Result<()> {
     let game = global.parts().world.game();
+    if global.parts().systems.packs.plugin_recipes.is_removed(id) {
+        return Err(Error::not_found("recipe was removed"));
+    }
     let d = describe(&game.recipes, id).ok_or_else(|| Error::not_found("no such recipe"))?;
     let info = game.recipes.info.get(id);
     let group = info.and_then(|i| i.group.as_deref()).unwrap_or("");
@@ -507,8 +510,15 @@ fn info(
 
 impl RecipesGlobal for Services {
     fn list(&self, _caller: &Caller<'_>, out: &mut dyn FnMut(&Str)) -> Result<()> {
-        let game = self.live()?.parts().world.game();
-        for id in game.recipes.info.keys() {
+        let global = self.live()?;
+        let parts = global.parts();
+        let game = parts.world.game();
+        for id in parts
+            .systems
+            .packs
+            .plugin_recipes
+            .visible(game.recipes.info.keys())
+        {
             out(&Str::new(id));
         }
         Ok(())
@@ -731,6 +741,22 @@ impl RecipesWrite for PluginWorld<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn removed_recipes_are_hidden_before_rebuild() {
+        let recipes = soulshale_command_exec::plugin_recipes::PluginRecipes::default();
+        let id = String::from("test:removed");
+        let listed = || recipes.visible(std::iter::once(&id));
+        assert!(recipes.remove_data_pack(&id));
+        assert_eq!(listed(), Vec::<&String>::new());
+        assert!(recipes.insert(id.clone(), serde_json::json!({})));
+        assert_eq!(listed(), [&id]);
+        assert!(recipes.remove(&id));
+        assert!(recipes.is_removed(&id));
+        recipes.clear();
+        assert!(!recipes.remove_data_pack(&id));
+        assert_eq!(listed(), Vec::<&String>::new());
+    }
 
     #[test]
     fn nbt_becomes_json() {

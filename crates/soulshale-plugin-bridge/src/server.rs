@@ -2,7 +2,7 @@
 //! to everyone and the access lists, as `/op`, `/whitelist`, `/ban` and `/ban-ip` change them.
 
 use soulshale_abi::server::{AccessEntry, ServerStats, access_list, tick_flag};
-use soulshale_abi::{Uuid as AbiUuid, WorldHandle, status};
+use soulshale_abi::{Str, Uuid as AbiUuid, WorldHandle, status};
 use soulshale_plugin_host::Text;
 use soulshale_plugin_host::api::{Caller, Error, Result, ServerGlobal};
 use soulshale_protocol::text::Component;
@@ -218,6 +218,45 @@ impl ServerGlobal for Services {
             out(&AbiUuid::from_u128(player));
         }
         Ok(())
+    }
+
+    fn ban_entries(
+        &self,
+        _caller: &Caller<'_>,
+        list: u32,
+        out: &mut dyn FnMut(&Str),
+    ) -> Result<()> {
+        let ip = match list {
+            access_list::BAN => false,
+            access_list::IP_BAN => true,
+            _ => return Err(Error::invalid("not a ban list")),
+        };
+        let entries = self.live()?.parts().roster.access.ban_entries(ip);
+        for entry in entries {
+            out(&Str::new(&entry.to_string()));
+        }
+        Ok(())
+    }
+
+    fn idle_timeout(&self, _caller: &Caller<'_>) -> Result<i32> {
+        Ok(self.live()?.parts().roster.access.idle_timeout())
+    }
+
+    fn default_game_mode(&self, _caller: &Caller<'_>) -> Result<i32> {
+        Ok(self.live()?.parts().world.level.default_game_type())
+    }
+
+    fn request_sprint(&self, _caller: &Caller<'_>, ticks: i32) -> Result<bool> {
+        let ticks = u64::try_from(ticks)
+            .ok()
+            .filter(|n| *n > 0)
+            .ok_or_else(|| Error::invalid("sprint duration must be positive"))?;
+        let global = self.live()?;
+        let parts = global.parts();
+        let interrupted = parts.ticking.tick_rate().request_sprint(ticks);
+        let (state, _) = parts.ticking.packets();
+        parts.roster.players.broadcast(&state, None);
+        Ok(interrupted)
     }
 
     fn tick_state(&self, _caller: &Caller<'_>) -> Result<u32> {
