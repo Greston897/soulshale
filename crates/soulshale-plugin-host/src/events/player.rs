@@ -255,14 +255,20 @@ impl PluginHost {
 
     /// A player's game mode is about to change (modes from [`abi::game_mode`]). Returns
     /// `false` when a plugin cancelled it.
-    pub fn game_mode_change(&self, player: u128, from: u32, to: u32) -> bool {
+    pub fn game_mode_change(
+        &self,
+        world: Option<&mut dyn crate::api::World>,
+        player: u128,
+        from: u32,
+        to: u32,
+    ) -> bool {
         let kind = event::PLAYER_GAME_MODE_CHANGE;
         if !self.wants(kind) {
             return true;
         }
         !self.inner.fire_kind(
             kind,
-            None,
+            world,
             false,
             &mut |c: &mut bool, _: &mut Conv, h: bus::Handlers<'_>| {
                 record!(
