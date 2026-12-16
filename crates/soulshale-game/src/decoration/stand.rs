@@ -704,6 +704,9 @@ pub fn hurt(
         kill(ents, env, cx, id, source);
         return false;
     }
+    let Some(m) = ents.mob(id) else {
+        return false;
+    };
     if is(tag::IGNITES_ARMOR_STANDS) {
         if m.fire_ticks > 0 {
             cause_damage(ents, env, cx, id, source, 0.15);

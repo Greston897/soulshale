@@ -69,7 +69,7 @@ pub fn entity_source(
 /// the damage to apply, `None` when a plugin cancelled it.
 pub(crate) fn plugin_damage(
     level: Option<&Level>,
-    ents: &Entities,
+    ents: &mut Entities,
     env: &Env<'_>,
     target: EntityId,
     source: &DamageSource,
@@ -79,9 +79,9 @@ pub(crate) fn plugin_damage(
         return Some(amount);
     };
     let uuid_of = |id: Option<EntityId>| id.and_then(|i| ents.store.get(i)).map(|e| e.uuid());
-    let world = match level {
-        Some(level) => crate::hooks::HookWorld::split(level, ents),
-        None => crate::hooks::HookWorld::entities(ents),
+    let world = crate::hooks::HookWorld {
+        level,
+        ..Default::default()
     };
     // `getDamageAfterMagicAbsorb`'s protection, for the event's modifiers
     let bypasses = env.types.is(source.kind, tag::BYPASSES_EFFECTS)
@@ -107,6 +107,7 @@ pub(crate) fn plugin_damage(
         protection,
         uuid_of(source.cause),
         uuid_of(source.direct),
+        Some(ents),
     )
 }
 

@@ -929,6 +929,14 @@ impl EntitiesWrite for LevelView<'_> {
 
     fn set(&mut self, entity: Uuid, p: u32, value: &Value) -> Result<()> {
         let uuid = entity.to_u128();
+        if let Some(entities) = self.damage_entities.as_deref_mut() {
+            let id = player_props::any_entity(entities, uuid).map_err(err)?;
+            if p != prop::GLOWING || entities.decor(id).is_none() {
+                return Err(Error::wrong_owner());
+            }
+            let on = player_props::whole(number(value)?, 0..=1).map_err(err)? == 1;
+            return entity_props::set_glowing(entities, id, on).map_err(err);
+        }
         let play = self
             .play
             .as_deref_mut()

@@ -518,6 +518,8 @@ pub struct LevelView<'a> {
     generation: u32,
     /// The item stacks plugins hold.
     stacks: &'a Stacks,
+    /// The live entities split from the level while damage is applied.
+    damage_entities: Option<&'a mut Entities>,
     /// The entity's plugin data lent exclusively for its spawn or quit event.
     entity_data: Option<(u128, &'a mut soulshale_nbt::Compound)>,
     /// The mob whose plugin goal runs, lent to the goal's call: its world reads through it,
@@ -543,6 +545,7 @@ impl<'a> LevelView<'a> {
             id,
             generation,
             stacks,
+            damage_entities: None,
             entity_data: None,
             tick: None,
             lent: None,
@@ -641,8 +644,9 @@ impl ReadWorld for LevelView<'_> {
             .tick
             .as_deref()
             .map_or(self.world, goals::MobTick::world);
-        world
-            .entities
+        self.damage_entities
+            .as_deref()
+            .or(world.entities)
             .or(world.level.map(|l| &l.entities))
             .or(self.lent_level().map(|l| &l.entities))
             .ok_or(soulshale_abi::status::WRONG_OWNER)
@@ -855,6 +859,7 @@ impl GameHooks for WorldHooks {
         protection: f32,
         attacker: Option<u128>,
         direct: Option<u128>,
+        entities: Option<&mut Entities>,
     ) -> Option<f32> {
         self.hooks().entity_damage(
             world,
@@ -865,6 +870,7 @@ impl GameHooks for WorldHooks {
             protection,
             attacker,
             direct,
+            entities,
         )
     }
 
@@ -1153,12 +1159,15 @@ impl GameHooks for Hooks<'_> {
         protection: f32,
         attacker: Option<u128>,
         direct: Option<u128>,
+        entities: Option<&mut Entities>,
     ) -> Option<f32> {
         if !self.host.wants(soulshale_abi::events::event::ENTITY_DAMAGE) {
             return Some(amount);
         }
+        let mut view = self.view(world);
+        view.damage_entities = entities;
         self.host.entity_damage(
-            Some(&mut self.view(world)),
+            Some(&mut view),
             self.world,
             entity,
             entity_type,

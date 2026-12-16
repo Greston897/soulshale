@@ -228,6 +228,15 @@ pub(super) fn entity_get(w: &impl ReadWorld, entity: u128, prop: u32) -> Result<
     }
 }
 
+pub(super) fn set_glowing(entities: &mut Entities, id: EntityId, on: bool) -> Result<()> {
+    let mut e = entities.store.get_mut(id).ok_or(status::NOT_FOUND)?;
+    if e.as_ref().flags().contains(EntityFlags::GLOWING) != on {
+        e.set_flags(EntityFlags::GLOWING, on);
+        e.mark_data_dirty();
+    }
+    Ok(())
+}
+
 /// Sets a property. Health 0 kills as `/kill` does (as `player_set`); flags take 0 or 1;
 /// read-only properties and those the entity does not have are `INVALID_ARGUMENT`, those the
 /// server does not keep for it `UNSUPPORTED`.
@@ -332,18 +341,7 @@ pub(super) fn entity_set(
         }
         // Players and mobs keep no glowing tag apart from the effect's flag.
         p::GLOWING if is_player || is_mob => return Err(status::UNSUPPORTED),
-        p::GLOWING => {
-            let mut e =
-                w.0.entities_mut()
-                    .store
-                    .get_mut(id)
-                    .ok_or(status::NOT_FOUND)?;
-            if e.as_ref().flags().contains(EntityFlags::GLOWING) != on {
-                e.set_flags(EntityFlags::GLOWING, on);
-                e.mark_data_dirty();
-            }
-            return Ok(());
-        }
+        p::GLOWING => return set_glowing(w.0.entities_mut(), id, on),
         p::PORTAL_COOLDOWN => {
             // Vanilla's field is any int: a negative cooldown counts as none
             let cooldown = whole(value, i32::MIN..=i32::MAX)?;
