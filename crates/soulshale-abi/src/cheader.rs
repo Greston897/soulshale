@@ -337,6 +337,12 @@ pub fn render(units: &[(&str, &Abi)]) -> String {
         crate::ABI_MAJOR,
         crate::ABI_MINOR
     );
+    declarations(&mut out, units);
+    out.push_str("#ifdef __cplusplus\n}\n#endif\n\n#endif /* SOULSHALE_H */\n");
+    out
+}
+
+pub(crate) fn declarations(out: &mut String, units: &[(&str, &Abi)]) {
     let _ = writeln!(out, "typedef struct SoulContext SoulContext;");
     for s in units.iter().flat_map(|(_, u)| u.structs) {
         let _ = writeln!(out, "typedef struct Soul{0} Soul{0};", s.name);
@@ -364,7 +370,7 @@ pub fn render(units: &[(&str, &Abi)]) -> String {
     }
     let scalar = |t: &&crate::layout::TypeLayout| !matches!(parse(t.definition), Ty::Fn(..));
     for t in units.iter().flat_map(|(_, u)| u.types).filter(scalar) {
-        doc(&mut out, t.docs, "");
+        doc(out, t.docs, "");
         let _ = writeln!(
             out,
             "typedef {};\n",
@@ -373,7 +379,7 @@ pub fn render(units: &[(&str, &Abi)]) -> String {
     }
     for (name, elem) in &found {
         generic(
-            &mut out,
+            out,
             name,
             &c_name(elem, None),
             &format!("Soul{name}_{elem}"),
@@ -381,7 +387,7 @@ pub fn render(units: &[(&str, &Abi)]) -> String {
     }
     for (_, u) in units {
         for t in u.types.iter().filter(|t| !scalar(t)) {
-            doc(&mut out, t.docs, "");
+            doc(out, t.docs, "");
             let _ = writeln!(
                 out,
                 "typedef {};\n",
@@ -391,14 +397,16 @@ pub fn render(units: &[(&str, &Abi)]) -> String {
     }
     for (_, u) in units {
         for s in u.structs {
-            record(&mut out, s);
+            record(out, s);
         }
     }
     for (_, u) in units {
         for i in u.interfaces {
-            doc(&mut out, i.docs, "");
+            doc(out, i.docs, "");
             let tier = crate::tiers::interface(i.name);
-            let _ = writeln!(out, "/* Tier: {}. */", tier.name());
+            if !i.name.starts_with("soulshale.embed.") {
+                let _ = writeln!(out, "/* Tier: {}. */", tier.name());
+            }
             let _ = writeln!(out, "#define SOUL_{}_NAME \"{}\"", upper(i.table), i.name);
             let _ = writeln!(out, "#define SOUL_{}_MAJOR {}", upper(i.table), i.major);
             let _ = writeln!(out, "#define SOUL_{}_MINOR {}", upper(i.table), i.minor);
@@ -408,7 +416,7 @@ pub fn render(units: &[(&str, &Abi)]) -> String {
                 i.table
             );
             for f in i.functions {
-                doc(&mut out, f.docs, "    ");
+                doc(out, f.docs, "    ");
                 let own = crate::tiers::function(i.name, f.name);
                 if own != tier {
                     let _ = writeln!(out, "    /* Tier: {}. */", own.name());
@@ -429,7 +437,7 @@ pub fn render(units: &[(&str, &Abi)]) -> String {
     }
     for (_, u) in units {
         for g in u.groups {
-            doc(&mut out, g.docs, "");
+            doc(out, g.docs, "");
             let prefix = format!("{}::", g.name);
             for c in u.consts.iter().filter(|c| c.name.starts_with(&prefix)) {
                 let name = format!("SOUL_{}_{}", g.name.to_uppercase(), &c.name[prefix.len()..]);
@@ -445,11 +453,6 @@ pub fn render(units: &[(&str, &Abi)]) -> String {
             out.push('\n');
         }
     }
-    let _ = writeln!(
-        out,
-        "#ifdef __cplusplus\n}}\n#endif\n\n#endif /* SOULSHALE_H */"
-    );
-    out
 }
 
 fn normalize_ty(ty: &str) -> String {

@@ -1,0 +1,7 @@
+abi 1.0
+struct EmbedConnections size=48 align=8
+  open(instance:Instance,options:In<ConnOptions>,out:InOut<Conn>) [host] @8
+  write(conn:Conn,data:In<u8>,len:usize,taken:InOut<usize>) [host] @16
+  read(conn:Conn,buf:InOut<u8>,cap:usize,len:InOut<usize>) [host] @24
+  set_wakeup(conn:Conn,wake:WakeFn,user:UserData) [host] @32
+  close(conn:Conn,reason:Str) [host] @40
