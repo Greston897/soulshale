@@ -27,15 +27,19 @@ fn main() {
 /// same reservation as the server's own threads (`soulshale_platform::thread::STACK`) instead of
 /// the linker's 1 MiB. Only touched pages take memory.
 fn windows_stack() {
-    const STACK: u32 = 16 << 20;
     let var = |name: &str| std::env::var(name).unwrap_or_default();
-    if var("CARGO_CFG_TARGET_OS") != "windows" || var("CARGO_CFG_TARGET_POINTER_WIDTH") != "64" {
+    if var("CARGO_CFG_TARGET_OS") != "windows" {
         return;
     }
-    if var("CARGO_CFG_TARGET_ENV") == "msvc" {
-        println!("cargo:rustc-link-arg-bins=/STACK:{STACK}");
+    let stack = if var("CARGO_CFG_TARGET_POINTER_WIDTH") == "64" {
+        16 << 20
     } else {
-        println!("cargo:rustc-link-arg-bins=-Wl,--stack,{STACK}");
+        4 << 20
+    };
+    if var("CARGO_CFG_TARGET_ENV") == "msvc" {
+        println!("cargo:rustc-link-arg-bins=/STACK:{stack}");
+    } else {
+        println!("cargo:rustc-link-arg-bins=-Wl,--stack,{stack}");
     }
 }
 
