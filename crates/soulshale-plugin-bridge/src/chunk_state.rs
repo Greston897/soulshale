@@ -66,7 +66,8 @@ impl soulshale_plugin_host::api::chunks::ChunkCaptured for Captured {
             } => match soulshale_storage::blocking::load(&*store, &*codec, dimension, &[pos]).pop()
             {
                 Some(Ok(Some(chunk))) => std::sync::Arc::new(chunk),
-                Some(Ok(None)) | None => return Ok(None),
+                Some(Ok(None)) => return Ok(None),
+                None => return Err(status::ERROR),
                 Some(Err(e)) => {
                     log::warn!("A plugin's chunk read of {}, {} failed: {e}", pos.x, pos.z);
                     return Err(status::ERROR);

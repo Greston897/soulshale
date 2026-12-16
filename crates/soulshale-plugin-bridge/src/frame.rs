@@ -296,7 +296,7 @@ pub trait PluginPorts: WorldPorts {
     fn reload_player(&mut self, player: u128) -> std::io::Result<bool>;
 
     /// Saves `player`'s data now; false when it is not in this world.
-    fn save_player_data(&mut self, player: u128) -> bool;
+    fn save_player_data(&mut self, player: u128) -> std::io::Result<bool>;
 
     /// Commit a complete saved deposit or acknowledge its last receipt. False means no room.
     fn restore_saved(

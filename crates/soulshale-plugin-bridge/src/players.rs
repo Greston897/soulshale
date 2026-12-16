@@ -1034,10 +1034,13 @@ impl PlayersWrite for PluginWorld<'_> {
     }
 
     fn save_live(&mut self, player: AbiUuid) -> Result<()> {
-        if self.0.save_player_data(player.to_u128()) {
-            Ok(())
-        } else {
-            Err(Error::not_found("no such player in this world"))
+        match self.0.save_player_data(player.to_u128()) {
+            Ok(true) => Ok(()),
+            Ok(false) => Err(Error::not_found("no such player in this world")),
+            Err(e) => {
+                log::warn!("Cannot save player data: {e}");
+                Err(Error::new(status::ERROR, "cannot save player data"))
+            }
         }
     }
 
