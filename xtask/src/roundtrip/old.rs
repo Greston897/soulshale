@@ -10,10 +10,13 @@
 //! `soulshale-storage`'s `matches_vanilla_force_upgrade`) must be refused at the start with
 //! `storage.upgrade-old-worlds = false` and every file of the world left as it was.
 
+use std::collections::BTreeSet;
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{Duration, Instant};
+
+use soulshale_nbt::Tag;
 
 use crate::Result;
 use crate::parity_worlds::free_port;
@@ -303,4 +306,94 @@ fn make_world(ctx: &Ctx, jar: &Path, name: &str, commands: &str) -> Result<()> {
         let _ = server.child.wait();
     }
     result.map_err(|e| format!("{name}: {e}; see {}", dir.join("run.log").display()))
+}
+
+pub(super) fn layout_run(dir: &Path) -> bool {
+    let name = dir.file_name().and_then(|s| s.to_str());
+    RELEASES
+        .iter()
+        .any(|r| r.spigot.is_some() && (name == Some(r.soulshale) || name == r.spigot))
+}
+
+// The old server created no players. Even frozen, the first join ticks for a variable
+// time. Check both saves against the live score before comparing the remaining fields.
+pub(super) fn check_layout_ticks(a: &Path, b: &Path) -> Result<BTreeSet<String>> {
+    const UUID: &str = "40696b26-173b-34d8-a58e-0d8fda788632"; // OfflinePlayer:bot00000
+    let dat = format!("players/data/{UUID}.dat");
+    let json = format!("players/stats/{UUID}.json");
+    for dir in [a, b] {
+        let log = crate::read(&dir.join("rcon.log"))?;
+        let data = super::moddata::read_dat(&dir.join("world").join(&dat))?;
+        let warning = data
+            .get("warden_spawn_tracker")
+            .and_then(Tag::as_compound)
+            .and_then(|c| c.get("ticks_since_last_warning"));
+        let stats = crate::read_json(&dir.join("world").join(&json))?;
+        check_counters(&log, warning, &stats["stats"]["minecraft:custom"])
+            .map_err(|e| format!("{}: {e}", dir.display()))?;
+    }
+    let mut verified = BTreeSet::new();
+    verified.insert(format!(
+        "{dat}/warden_spawn_tracker/ticks_since_last_warning"
+    ));
+    for key in TIME_STATS {
+        verified.insert(format!("{json}/stats/minecraft:custom/{key}"));
+    }
+    Ok(verified)
+}
+
+const TIME_STATS: [&str; 4] = [
+    "minecraft:play_time",
+    "minecraft:total_world_time",
+    "minecraft:time_since_death",
+    "minecraft:time_since_rest",
+];
+
+fn check_counters(log: &str, warning: Option<&Tag>, stats: &serde_json::Value) -> Result<()> {
+    let query = format!("> scoreboard players get {} rt_ticks\n", super::PLAYER);
+    let ticks = log
+        .split_once(&query)
+        .and_then(|(_, reply)| reply.lines().next())
+        .filter(|line| line.contains(super::PLAYER) && line.contains("rt_ticks"))
+        .and_then(|line| line.split_whitespace().find_map(|s| s.parse::<i32>().ok()))
+        .filter(|&n| n > 0)
+        .ok_or("missing positive rt_ticks score in rcon.log")?;
+    if warning != Some(&Tag::Int(ticks)) {
+        return Err(format!(
+            "ticks_since_last_warning: {warning:?}, expected {ticks}"
+        ));
+    }
+    for key in TIME_STATS {
+        if stats[key] != ticks {
+            return Err(format!("{key}: {}, expected {ticks}", stats[key]));
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn fresh_player_counters_match_live_ticks() {
+        for ticks in [121, 120] {
+            let log = format!(
+                "> scoreboard players get bot00000 rt_ticks\nbot00000 has {ticks} [rt_ticks]\n"
+            );
+            let mut stats = serde_json::json!({});
+            for key in TIME_STATS {
+                stats[key] = ticks.into();
+            }
+            let warning = Tag::Int(ticks);
+            assert!(check_counters(&log, Some(&warning), &stats).is_ok());
+            assert!(check_counters(&log, Some(&Tag::Int(ticks - 1)), &stats).is_err());
+            assert!(check_counters("", Some(&warning), &stats).is_err());
+            for key in TIME_STATS {
+                stats[key] = (ticks - 1).into();
+                assert!(check_counters(&log, Some(&warning), &stats).is_err());
+                stats[key] = ticks.into();
+            }
+        }
+    }
 }

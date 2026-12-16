@@ -197,7 +197,7 @@ fn rename_palette(section: &mut Compound, container: &str, from: &str, to: &str)
     }
 }
 
-fn read_dat(path: &Path) -> Result<Compound> {
+pub(super) fn read_dat(path: &Path) -> Result<Compound> {
     let bytes = std::fs::read(path).map_err(|e| format!("{}: {e}", path.display()))?;
     let mut raw = Vec::new();
     flate2::read::GzDecoder::new(bytes.as_slice())
