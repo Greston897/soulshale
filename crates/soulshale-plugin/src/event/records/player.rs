@@ -1038,6 +1038,26 @@ impl<'a> PlayerBlockEvent<'a> {
     pub fn item(&self) -> crate::event::ItemRef<'a> {
         crate::event::ItemRef::new(self.raw.item)
     }
+
+    ///  Since 1.34. `BLOCK_BREAK`: experience to drop, changeable.
+    pub fn experience(&self) -> i32 {
+        self.raw.experience
+    }
+
+    /// Changes `experience`.
+    pub fn set_experience(&mut self, value: i32) {
+        self.raw.experience = value;
+    }
+
+    ///  Since 1.34. `BLOCK_BREAK`: drop items and fire `BLOCK_DROP`, changeable.
+    pub fn drop_items(&self) -> bool {
+        self.raw.drop_items != 0
+    }
+
+    /// Changes `drop_items`.
+    pub fn set_drop_items(&mut self, value: bool) {
+        self.raw.drop_items = abi::Bool::from(value);
+    }
 }
 
 ///  `PLAYER_DEATH`.
