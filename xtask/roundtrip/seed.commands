@@ -142,7 +142,7 @@ summon minecraft:fox 18.5 200.1 16.5 {NoAI:1b,PersistenceRequired:1b,Silent:1b,T
 summon minecraft:panda 20.5 200.1 16.5 {NoAI:1b,PersistenceRequired:1b,Silent:1b,MainGene:"lazy",HiddenGene:"brown"}
 summon minecraft:bee 22.5 200.1 16.5 {NoAI:1b,PersistenceRequired:1b,Silent:1b,HasNectar:1b,HasStung:0b,hive_pos:[I;36,200,2],CannotEnterHiveTicks:100}
 summon minecraft:allay 24.5 200.1 16.5 {NoAI:1b,PersistenceRequired:1b,Silent:1b,Inventory:[{id:"minecraft:diamond",count:1}],equipment:{mainhand:{id:"minecraft:diamond",count:1}}}
-summon minecraft:wolf 26.5 200.1 16.5 {NoAI:1b,PersistenceRequired:1b,Silent:1b,variant:"minecraft:ashen",CollarColor:5b,Owner:[I;1,2,3,4],equipment:{body:{id:"minecraft:wolf_armor",count:1,components:{"minecraft:dyed_color":255,"minecraft:damage":3}}},leash:[I;10,200,14]}
+summon minecraft:wolf 11.5 200.1 16.5 {NoAI:1b,PersistenceRequired:1b,Silent:1b,variant:"minecraft:ashen",CollarColor:5b,Owner:[I;1,2,3,4],equipment:{body:{id:"minecraft:wolf_armor",count:1,components:{"minecraft:dyed_color":255,"minecraft:damage":3}}},leash:[I;10,200,14]}
 summon minecraft:sheep 2.5 200.1 20.5 {NoAI:1b,PersistenceRequired:1b,Silent:1b,Color:5b,Sheared:1b}
 summon minecraft:goat 4.5 200.1 20.5 {NoAI:1b,PersistenceRequired:1b,Silent:1b,HasLeftHorn:0b,IsScreamingGoat:1b}
 summon minecraft:camel 6.5 200.1 20.5 {NoAI:1b,PersistenceRequired:1b,Silent:1b}
@@ -178,7 +178,7 @@ summon minecraft:snow_golem 8.5 200.1 28.5 {NoAI:1b,PersistenceRequired:1b,Silen
 summon minecraft:enderman 10.5 200.1 28.5 {NoAI:1b,Invulnerable:1b,PersistenceRequired:1b,Silent:1b,carriedBlockState:{id:"minecraft:grass_block",properties:{snowy:"false"}}}
 summon minecraft:creeper 12.5 200.1 28.5 {NoAI:1b,PersistenceRequired:1b,Silent:1b,powered:1b,Fuse:30s,ExplosionRadius:3b}
 summon minecraft:pillager 14.5 200.1 28.5 {NoAI:1b,PersistenceRequired:1b,Silent:1b,PatrolLeader:1b,Patrolling:1b}
-summon minecraft:vex 16.5 200.1 28.5 {NoAI:1b,PersistenceRequired:1b,Silent:1b,life_ticks:1000000}
+summon minecraft:vex 16.5 200.1 28.5 {NoAI:1b,PersistenceRequired:1b,Silent:1b,NoGravity:1b,life_ticks:1000000}
 summon minecraft:rabbit 18.5 200.1 28.5 {NoAI:1b,PersistenceRequired:1b,Silent:1b,RabbitType:99}
 summon minecraft:mooshroom 20.5 200.1 28.5 {NoAI:1b,PersistenceRequired:1b,Silent:1b,Type:"brown"}
 summon minecraft:strider 22.5 200.1 28.5 {NoAI:1b,PersistenceRequired:1b,Silent:1b,equipment:{saddle:{id:"minecraft:saddle",count:1}}}
