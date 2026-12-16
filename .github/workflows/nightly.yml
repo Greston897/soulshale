@@ -119,13 +119,8 @@ jobs:
             target/reference-worlds/datafix
             target/reference-worlds/generated
           key: reference-worlds-${{ hashFiles('data/vanilla/version.toml', 'scripts/reference-worlds.sh', 'scripts/reference-worlds/**') }}
-      - name: Vanilla reference worlds
+      - name: Prepare reference worlds and stored light
         run: scripts/reference-worlds.sh >> "$GITHUB_ENV"
-      - name: Pregenerate the stored light test world
-        run: |
-          cargo build --locked -p soulshale --all-features
-          cargo xtask light-check --binary "$PWD/target/debug/soulshale" --radius 144 --prepare target/stored-light.env
-          cat target/stored-light.env >> "$GITHUB_ENV"
       - name: All tests including ignored ones
         run: cargo nextest run --workspace --all-features --locked --profile nightly --run-ignored all --no-tests=warn
 

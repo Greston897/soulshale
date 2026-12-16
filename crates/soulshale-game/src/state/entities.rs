@@ -139,6 +139,8 @@ pub struct Entities {
     /// their next player update and still reach the player through it, like Vanilla's
     /// `ServerBossEvent` holding the `ServerPlayer`.
     pub(crate) departed: FxHashMap<EntityId, (u128, i64)>,
+    /// Final type and position for look targets still in a brain's visibility cache.
+    pub(crate) removed_mobs: FxHashMap<EntityId, (soulshale_data::entity::EntityTypeId, Vec3, i64)>,
     /// The points of interest of the world's live chunks (`ServerLevel.getPoiManager`): here,
     /// so mob ticks can claim and release tickets while the entities are out of the level.
     pub poi: crate::poi::PoiManager,

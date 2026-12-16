@@ -876,6 +876,10 @@ impl Entities {
             && e.kind() != ids::PLAYER
         {
             self.destroyed.push(e.uuid());
+            if is_mob_kind(e.kind()) {
+                self.removed_mobs
+                    .insert(id, (e.kind(), e.pos(), self.game_time));
+            }
         }
         crate::gameplay_actions::removed_from_world(self, id, cause);
         self.take_out(id)
@@ -924,6 +928,16 @@ impl Entities {
             crate::gameplay_actions::remove_cause::UNLOAD,
         );
         self.take_out(id)
+    }
+
+    /// A positive sight test survives removal until the next sensor scan. Only look
+    /// selection can consult the final position. The tracker still checks liveness.
+    pub(crate) fn look_candidate(&self, id: EntityId) -> Option<(EntityTypeId, Vec3)> {
+        self.store.get(id).map(|e| (e.kind(), e.pos())).or_else(|| {
+            self.removed_mobs
+                .get(&id)
+                .map(|&(kind, pos, _)| (kind, pos))
+        })
     }
 
     fn take_out(&mut self, id: EntityId) -> Option<Removed> {

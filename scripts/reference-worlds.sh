@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# Generates the Vanilla worlds the ignored comparison tests need, from Mojang's server jars
-# (nothing of them is in the repository), and prints the environment for those tests:
+# Prepares the worlds the ignored comparison tests need and prints their environment:
 # - SOULSHALE_DATAFIX_REFERENCE (soulshale-storage datafix_tests::matches_vanilla_force_upgrade):
 #   for every old release in OLD_RELEASES, a world that release generated (`original/`) and the
 #   pinned server's `--forceUpgrade` of a copy without its chunk tickets (`run/world/`). Releases
@@ -11,10 +10,12 @@
 #   (soulshale-light vanilla_world_light): four worlds the pinned server generated from the same
 #   seed, with the compared area and one ring around it fully generated and never ticked. Vanilla
 #   decorates and lights neighbouring chunks in a run-dependent order, so the tests compare only
-#   what all four agree on.
+#   what all four agree on;
+# - SOULSHALE_STORED_LIGHT_* (soulshale-light stored_world_light): a fresh Soulshale world
+#   for the full run, built with Cargo and checked against a relight of its stored blocks.
 # Usage: scripts/reference-worlds.sh [out dir, default target/reference-worlds] [generated] (with
-# `generated`: only the worlds of the pinned server, not the old releases). An existing
-# world is kept (delete the folder to make it again). Needs curl, python3 and Java 25
+# `generated`: only the Vanilla worlds of the pinned server). Existing Vanilla worlds
+# are kept (delete the folder to make them again). Needs curl, python3 and Java 25
 # (SOULSHALE_JAVA_HOME, JAVA_HOME or java on PATH).
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -195,3 +196,10 @@ echo "SOULSHALE_COMPARE_AREA=$area"
 echo "SOULSHALE_LIGHT_WORLD=$out/generated/a/$overworld"
 echo "SOULSHALE_LIGHT_AREA=$area"
 echo "SOULSHALE_LIGHT_AGREE=$agree"
+
+if [ "${2:-}" != generated ]; then
+    cargo build --locked -p soulshale --all-features >&2
+    binary=$(cd "${CARGO_TARGET_DIR:-target}/debug" && pwd -P)/soulshale
+    cargo xtask light-check --binary "$binary" --radius 144 --prepare "$out/stored-light.env" >&2
+    cat "$out/stored-light.env"
+fi

@@ -131,7 +131,7 @@ pub(super) fn one_shot(t: &mut Tick<'_, '_>, b: &mut Behavior, now: i64) -> bool
             let me = t.id;
             let target = sensing::visible_find_closest(t, |t, id| {
                 filter.is_none_or(|f| f(t, id))
-                    && dist_sqr(t, id) <= max_sqr
+                    && in_look_range(t, id, max_sqr)
                     && !t.ents.passengers_of(me).contains(&id)
             });
             match target {
@@ -152,7 +152,7 @@ pub(super) fn one_shot(t: &mut Tick<'_, '_>, b: &mut Behavior, now: i64) -> bool
             let max_sqr = f64::from(*max_dist * *max_dist);
             let filter = *filter;
             let target = sensing::visible_find_closest(t, |t, id| {
-                filter.is_none_or(|f| f(t, id)) && dist_sqr(t, id) <= max_sqr
+                filter.is_none_or(|f| f(t, id)) && in_look_range(t, id, max_sqr)
             });
             let Some(id) = target else {
                 return false;
@@ -171,6 +171,12 @@ pub(super) fn one_shot(t: &mut Tick<'_, '_>, b: &mut Behavior, now: i64) -> bool
         }
         _ => one_shot_locomotion(t, b, now),
     }
+}
+
+fn in_look_range(t: &Tick<'_, '_>, id: EntityId, max_sqr: f64) -> bool {
+    t.ents
+        .look_candidate(id)
+        .is_some_and(|(_, pos)| t.pos().distance_to_sqr(pos) <= max_sqr)
 }
 
 /// `one_shot` continued: strolling, following and memory copies.
