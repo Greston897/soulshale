@@ -240,7 +240,7 @@ impl PlayContext<'_> {
                         stats: self
                             .stats
                             .as_ref()
-                            .map(|s| s as &dyn crate::hooks::LentStats),
+                            .map(|s| -> &dyn crate::hooks::LentStats { s }),
                     }
                 },
             ))
