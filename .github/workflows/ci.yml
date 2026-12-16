@@ -161,20 +161,7 @@ jobs:
       # The workflows (actionlint, with shellcheck over every `run:`), rustup installs that
       # silently skip components and keys Cargo ignores in a Cargo.toml; about 1 s.
       - run: python3 scripts/ci-lint.py
-      - run: |
-          set +e
-          cargo fmt --all --check > /tmp/fmt.out 2>&1
-          rc=$?
-          if [ "$rc" -ne 0 ]; then
-            python3 -c '
-          import pathlib
-          t = pathlib.Path("/tmp/fmt.out").read_text(errors="replace")[:8000]
-          for i in range(0, len(t), 1500):
-              c = t[i:i+1500].replace("%", "%25").replace(chr(13), "%0D").replace(chr(10), "%0A")
-              print(f"::error title=fmt-{i}::{c}")
-          '
-          fi
-          exit "$rc"
+      - run: cargo fmt --all --check
       - run: cargo fmt --check --manifest-path fuzz/Cargo.toml
       # No foreign licence headers, decompiler artefacts or Minecraft assets (#534); about 1 s.
       - run: python3 scripts/provenance.py headers
@@ -214,22 +201,7 @@ jobs:
       - name: Tools present
         run: bash scripts/ci-tools.sh cargo-clippy
       # Clippy with the clean-code rules: no warning (#502).
-      - run: |
-          set +e
-          CARGO_TERM_COLOR=never cargo xtask lints > /tmp/lint.out 2>&1
-          rc=$?
-          if [ "$rc" -ne 0 ]; then
-            python3 -c '
-          import pathlib
-          lines = pathlib.Path("/tmp/lint.out").read_text(errors="replace").splitlines()
-          lines = [l for l in lines if not l.lstrip().startswith(("Checking ", "Compiling ", "Downloaded ", "Downloading ", "Fresh ", "Blocking "))]
-          t = chr(10).join(lines)[-12000:]
-          for i in range(0, len(t), 1500):
-              c = t[i:i+1500].replace("%", "%25").replace(chr(13), "%0D").replace(chr(10), "%0A")
-              print(f"::error title=lint-{i}::{c}")
-          '
-          fi
-          exit "$rc"
+      - run: cargo xtask lints
 
   # The tests run in parallel jobs: the world generation goldens and the game and world crates
   # (menu fuzz and chunk level tests) in two parts each, the test harness (parity scenarios) in
@@ -311,22 +283,6 @@ jobs:
           name: junit
           path: target/nextest/ci/junit.xml
 
-      - name: Emit junit failures
-        if: failure()
-        run: |
-          if [ -f target/nextest/ci/junit.xml ]; then
-            python3 -c '
-          import xml.etree.ElementTree as ET
-          root = ET.parse("target/nextest/ci/junit.xml").getroot()
-          for tc in root.iter("testcase"):
-              for f in list(tc.findall("failure")) + list(tc.findall("error")):
-                  name = tc.attrib.get("name", "?")
-                  msg = (f.attrib.get("message", "") + chr(10) + (f.text or ""))[-3000:]
-                  enc = msg.replace("%", "%25").replace(chr(13), "%0D").replace(chr(10), "%0A")
-                  print(f"::error title={name}::{enc}")
-          '
-          fi
-
   test-game:
     name: Tests (game and world ${{ matrix.slice }}/2)
     needs: vanilla-data
@@ -388,22 +344,6 @@ jobs:
         with:
           name: junit-game-${{ matrix.slice }}
           path: target/nextest/ci/junit.xml
-
-      - name: Emit junit failures
-        if: failure()
-        run: |
-          if [ -f target/nextest/ci/junit.xml ]; then
-            python3 -c '
-          import xml.etree.ElementTree as ET
-          root = ET.parse("target/nextest/ci/junit.xml").getroot()
-          for tc in root.iter("testcase"):
-              for f in list(tc.findall("failure")) + list(tc.findall("error")):
-                  name = tc.attrib.get("name", "?")
-                  msg = (f.attrib.get("message", "") + chr(10) + (f.text or ""))[-3000:]
-                  enc = msg.replace("%", "%25").replace(chr(13), "%0D").replace(chr(10), "%0A")
-                  print(f"::error title={name}::{enc}")
-          '
-          fi
 
   # The parity scenarios in three parts side by side (SOULSHALE_SCENARIO_SHARD: every third
   # scenario in name order, so the parts together run all of them). Part 1 also runs the other
@@ -482,22 +422,6 @@ jobs:
         with:
           name: junit-parity-${{ matrix.shard }}
           path: target/nextest/ci/junit.xml
-
-      - name: Emit junit failures
-        if: failure()
-        run: |
-          if [ -f target/nextest/ci/junit.xml ]; then
-            python3 -c '
-          import xml.etree.ElementTree as ET
-          root = ET.parse("target/nextest/ci/junit.xml").getroot()
-          for tc in root.iter("testcase"):
-              for f in list(tc.findall("failure")) + list(tc.findall("error")):
-                  name = tc.attrib.get("name", "?")
-                  msg = (f.attrib.get("message", "") + chr(10) + (f.text or ""))[-3000:]
-                  enc = msg.replace("%", "%25").replace(chr(13), "%0D").replace(chr(10), "%0A")
-                  print(f"::error title={name}::{enc}")
-          '
-          fi
 
   codegen:
     name: Doc tests and codegen
@@ -699,22 +623,6 @@ jobs:
         with:
           name: junit-worldgen-${{ matrix.part }}
           path: target/nextest/ci/junit.xml
-
-      - name: Emit junit failures
-        if: failure()
-        run: |
-          if [ -f target/nextest/ci/junit.xml ]; then
-            python3 -c '
-          import xml.etree.ElementTree as ET
-          root = ET.parse("target/nextest/ci/junit.xml").getroot()
-          for tc in root.iter("testcase"):
-              for f in list(tc.findall("failure")) + list(tc.findall("error")):
-                  name = tc.attrib.get("name", "?")
-                  msg = (f.attrib.get("message", "") + chr(10) + (f.text or ""))[-3000:]
-                  enc = msg.replace("%", "%25").replace(chr(13), "%0D").replace(chr(10), "%0A")
-                  print(f"::error title={name}::{enc}")
-          '
-          fi
 
   # The size of the server binary (#677): `cargo xtask size` builds it with the release-fast
   # profile (the release profile without fat LTO, which takes too long for every run) and fails
