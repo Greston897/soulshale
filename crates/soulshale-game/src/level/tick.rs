@@ -33,6 +33,12 @@ impl Level {
         self.game_time = game_time;
         self.chunks.set_game_time(game_time);
         self.entities.game_time = game_time;
+        // NearestLivingEntitySensor refreshes its list every 20 ticks.
+        if game_time % 20 == 0 && !self.entities.removed_mobs.is_empty() {
+            self.entities
+                .removed_mobs
+                .retain(|_, (_, _, at)| game_time.wrapping_sub(*at) < 20);
+        }
     }
 
     /// `blockTicks.tick(...)` and `fluidTicks.tick(...)`: the scheduled ticks due now, block

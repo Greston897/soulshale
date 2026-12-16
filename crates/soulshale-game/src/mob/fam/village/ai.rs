@@ -66,7 +66,9 @@ fn is_player(t: &Tick<'_, '_>, id: EntityId) -> bool {
 }
 
 fn category(t: &Tick<'_, '_>, id: EntityId) -> Option<Category> {
-    t.ents.store.get(id).and_then(|e| Category::of(e.kind()))
+    t.ents
+        .look_candidate(id)
+        .and_then(|(kind, _)| Category::of(kind))
 }
 
 fn is_creature(t: &Tick<'_, '_>, id: EntityId) -> bool {
@@ -1061,6 +1063,43 @@ fn play_block_sound(t: &mut Tick<'_, '_>, pos: BlockPos, sound: &str, corner: bo
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cached_monster_can_be_selected_but_not_tracked_after_removal() {
+        use crate::mob::brain::tests::{level_with, with_tick};
+        use crate::mob::brain::{Brain, sensing, sensor};
+        use crate::mob::{MobData, fam::SpawnReason, spawn::add_mob};
+
+        let (mut level, id) = level_with(Kind::Villager, 1);
+        let creeper = add_mob(
+            &mut level,
+            MobData::new(Kind::Creeper, 2),
+            Vec3::new(3.5, -60.0, 0.5),
+            0.0,
+            SpawnReason::Command,
+        );
+        with_tick(&mut level, id, 0, |t| {
+            let look = Spec::look_at_entity(Some(is_monster), 8.0);
+            let spec = BrainSpec {
+                sensors: vec![SensorKind::NearestLivingEntities],
+                activities: vec![ActivitySpec::new(Activity::Idle, 0, vec![look])],
+                ..BrainSpec::default()
+            };
+            *brain(t) = Brain::new(spec, t.env.random);
+            sensor::tick(t, SensorKind::NearestLivingEntities);
+            assert!(sensing::visible_contains(t, creeper));
+            t.ents.despawn(creeper);
+            assert!(bh::trigger(t, 0, 1));
+            let target = brain_ref(t).look_target().expect("cached target");
+            assert_eq!(target.entity_id(), Some(creeper));
+            assert!(!bh::tracker_visible(t, &target));
+            brain(t).erase(M::LookTarget);
+            sensor::tick(t, SensorKind::NearestLivingEntities);
+            assert!(!bh::trigger(t, 0, 2));
+        });
+        level.set_game_time(20);
+        assert!(level.entities.look_candidate(creeper).is_none());
+    }
 
     #[test]
     fn packages_build() {
