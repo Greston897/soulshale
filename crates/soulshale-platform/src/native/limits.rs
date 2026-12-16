@@ -157,6 +157,10 @@ impl Limits for Native {
     #[inline]
     fn raise_open_files() -> Option<u64> {
         #[cfg(unix)]
+        #[allow(
+            clippy::useless_conversion,
+            reason = "`rlim_t` is u32 on i686 Linux with glibc and u64 on 64-bit Linux"
+        )]
         return open_files::raise().map(u64::from);
         #[cfg(not(unix))]
         None
