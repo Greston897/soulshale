@@ -372,7 +372,7 @@ impl PluginPorts for ServerWorld {
         ServerWorld::reload_player(self, &frame.global, &frame, player)
     }
 
-    fn save_player_data(&mut self, player: u128) -> bool {
+    fn save_player_data(&mut self, player: u128) -> std::io::Result<bool> {
         let frame = Arc::clone(ServerWorld::frame(self));
         ServerWorld::save_player_data(self, &frame.global, player)
     }

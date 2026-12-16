@@ -471,8 +471,8 @@ impl WorldPlayers {
         self.save_data(level, global, id);
     }
 
-    /// Queues the write of a player's data file alone (`PlayerDataStorage.save`, Paper's
-    /// `Player.saveData`); [`save_player`](Self::save_player) also writes its statistics and
+    /// Queues the write of a player's data file alone.
+    /// [`save_player`](Self::save_player) also writes its statistics and
     /// advancements. A later [`PlayerDataStore::load`] of the player reads what it wrote.
     ///
     /// [`PlayerDataStore::load`]: soulshale_storage::player_data::PlayerDataStore::load
@@ -480,6 +480,19 @@ impl WorldPlayers {
         if let Some((uuid, change)) = self.data_change(level, global, id, None) {
             self.store.update(uuid, change);
         }
+    }
+
+    pub(crate) fn save_data_now(
+        &self,
+        level: &Level,
+        global: &Global,
+        id: EntityId,
+    ) -> std::io::Result<bool> {
+        let Some((uuid, change)) = self.data_change(level, Some(global), id, None) else {
+            return Ok(false);
+        };
+        self.store.update_now(uuid, change)?;
+        Ok(true)
     }
 
     /// Keep the inventory private until the writer confirms the snapshot and receipt.

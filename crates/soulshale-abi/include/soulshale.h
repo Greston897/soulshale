@@ -11729,8 +11729,8 @@ struct SoulPlayers {
      * Since 1.14. Writes the online player's data file from its live state now (Paper's
      * `Player.saveData`, `PlayerDataStorage.save`): position, rotation, game mode and
      * what `load_data` reads; statistics and advancements are not part
-     * of it. The write runs in the background; reads of the file after this call, a
-     * `load_data` among them, see it. `status::NOT_FOUND` for a player not in this world.
+     * of it. Returns after the data file has been written.
+     * `status::NOT_FOUND` for a player not in this world.
      */
     SoulStatus (*save_live)(SoulContext *ctx, SoulUuid player);
     /**
@@ -11944,7 +11944,7 @@ struct SoulBossBars {
 /* Tier: core. */
 #define SOUL_SERVER_NAME "soulshale.server"
 #define SOUL_SERVER_MAJOR 1
-#define SOUL_SERVER_MINOR 7
+#define SOUL_SERVER_MINOR 8
 struct SoulServer {
     uint32_t size;
     uint16_t major;
@@ -12093,6 +12093,22 @@ struct SoulServer {
      * (`frozenTicksToRun`).
      */
     SoulStatus (*frozen_ticks_to_run)(SoulPluginId plugin, int32_t *out);
+    /**
+     * Since 1.8. The live `BAN` or `IP_BAN` list, one JSON object per entry in list file format.
+     */
+    SoulStatus (*ban_entries)(SoulPluginId plugin, uint32_t list, const SoulListSink_Str *out);
+    /**
+     * Since 1.8. The current idle timeout in minutes (zero disables it).
+     */
+    SoulStatus (*idle_timeout)(SoulPluginId plugin, int32_t *out);
+    /**
+     * Since 1.8. The level's default game mode id.
+     */
+    SoulStatus (*default_game_mode)(SoulPluginId plugin, int32_t *out);
+    /**
+     * Since 1.8. Starts a sprint of positive length and reports whether it interrupted one.
+     */
+    SoulStatus (*request_sprint)(SoulPluginId plugin, int32_t ticks, SoulBool *out);
 };
 
 /**
