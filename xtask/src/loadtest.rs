@@ -469,7 +469,7 @@ pub(crate) enum Sample {
     /// RSS KiB, CPU ticks, net rx bytes, net tx bytes, then from `/proc/<pid>/io` read
     /// syscalls, bytes read from storage and bytes written to storage (0 from older monitors).
     Stats(f64, [u64; 7]),
-    /// Cumulative cgroup nr_periods, nr_throttled and throttled_usec.
+    /// Cumulative cgroup `nr_periods`, `nr_throttled` and `throttled_usec`.
     CpuStat(f64, [u64; 3]),
     /// A tick in nanoseconds (Soulshale).
     Tick(f64, u64),
