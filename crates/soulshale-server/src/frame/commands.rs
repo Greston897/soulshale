@@ -36,7 +36,7 @@ impl CommandFrame for Frame {
         self.run_in_world(world, move |w: &mut ServerWorld| task(w))
     }
 
-    fn save_all(&self, flush: bool, then: Box<dyn FnOnce() + Send>) -> bool {
+    fn save_all(&self, flush: bool, then: Box<dyn FnOnce(bool) + Send>) -> bool {
         let Some(handle) = self.handle.get() else {
             return false;
         };

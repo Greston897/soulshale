@@ -8,7 +8,7 @@ use std::collections::VecDeque;
 use std::io::Write as _;
 use std::panic::{self, AssertUnwindSafe};
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::Ordering;
 use std::sync::mpsc::{RecvTimeoutError, TryRecvError};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::JoinHandle;
@@ -56,39 +56,6 @@ const AUTOSAVE_SECONDS: f32 = 300.0;
 
 /// Work that runs on the server thread in the global pre-phase, with `&mut` to everything.
 pub type GlobalTask = Box<dyn FnOnce(&mut Server) + Send + 'static>;
-
-/// Work that runs once a save of every world is done.
-pub type AfterSave = Box<dyn FnOnce() + Send + 'static>;
-
-/// Counts the worlds of a save down; the last one runs the follow-up.
-struct SaveDone {
-    remaining: AtomicUsize,
-    /// Waited for before the follow-up when the save flushes.
-    writer: Option<FileWriter>,
-    then: Mutex<Option<AfterSave>>,
-    /// Told when every world saved ([`crate::ServerEvent::Saved`]).
-    events: crate::events::Events,
-}
-
-impl SaveDone {
-    fn world_saved(&self) {
-        if self.remaining.fetch_sub(1, Ordering::AcqRel) != 1 {
-            return;
-        }
-        if let Some(writer) = &self.writer {
-            writer.flush();
-        }
-        let then = self
-            .then
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .take();
-        if let Some(then) = then {
-            then();
-        }
-        self.events.saved(self.writer.is_some());
-    }
-}
 
 enum ServerMsg {
     Console(String),
@@ -1398,34 +1365,6 @@ impl Server {
                 .collect(),
         }
     }
-
-    /// Vanilla's `saveEverything`: the players, `level.dat`, the saved data and the chunks of
-    /// every world; after `/save-off` the chunks only when `force`d. Each world saves between
-    /// its ticks; files are written in the background. `then` runs once every world has saved
-    /// (with `flush`: once everything is on disk).
-    pub(crate) fn save_everything(&mut self, flush: bool, force: bool, then: Option<AfterSave>) {
-        let skip_chunks = !force && !self.global.world.level.auto_save.load(Ordering::Relaxed);
-        self.global.systems.game.save(&self.global.world.level.data);
-        self.global.world.level.save();
-        let loaded = self.loaded_worlds();
-        let done = Arc::new(SaveDone {
-            remaining: AtomicUsize::new(loaded.len()),
-            writer: flush.then(|| self.global.world.level.writer().clone()),
-            then: Mutex::new(then),
-            events: self.events.clone(),
-        });
-        for id in loaded {
-            let done = Arc::clone(&done);
-            // `then` (backups) waits until the world's save round is committed.
-            self.run_in_world(
-                id,
-                Box::new(move |w| {
-                    w.save(flush, skip_chunks);
-                    w.when_saved(Box::new(move || done.world_saved()));
-                }),
-            );
-        }
-    }
 }
 
 /// What a config reload changed (`/soulshale reload config`).
@@ -1443,6 +1382,7 @@ mod builder;
 mod console;
 #[path = "server/idle.rs"]
 mod idle;
+mod save;
 mod shutdown;
 mod status;
 #[cfg(feature = "test-support")]

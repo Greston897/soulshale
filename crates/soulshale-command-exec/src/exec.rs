@@ -1146,9 +1146,8 @@ pub fn whitelist_reload(source: &CommandSource, global: &Parts<'_>) -> i32 {
     1
 }
 
-/// `StopCommand`.
-/// `SaveAllCommand`: saves everything, chunks also after `/save-off`; with `flush` the
-/// success message comes once everything is on disk.
+/// `SaveAllCommand`: saves everything, chunks also after `/save-off`. The return value
+/// reports acceptance; the source gets the result after the writes finish.
 pub fn save_all(
     source: &CommandSource,
     global: &Parts<'_>,
@@ -1160,18 +1159,30 @@ pub fn save_all(
         Component::translatable("commands.save.saving", vec![]),
         false,
     );
-    let source = source.clone();
-    let then = move || {
-        source.send_success(
-            &source.global(),
-            Component::translatable("commands.save.success", vec![]),
-            true,
-        );
+    let reply = source.clone();
+    let then = move |saved| {
+        if saved {
+            reply.send_success(
+                &reply.global(),
+                Component::translatable("commands.save.success", vec![]),
+                true,
+            );
+        } else {
+            reply.send_failure(
+                &reply.global(),
+                Component::translatable("commands.save.failed", vec![]),
+            );
+        }
     };
-    if !frame.save_all(flush, Box::new(then)) {
-        return 0;
+    if frame.save_all(flush, Box::new(then)) {
+        1
+    } else {
+        source.send_failure(
+            global,
+            Component::translatable("commands.save.failed", vec![]),
+        );
+        0
     }
-    1
 }
 
 /// `SaveOnCommand` and `SaveOffCommand`.

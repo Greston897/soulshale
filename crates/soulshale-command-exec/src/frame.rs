@@ -73,9 +73,9 @@ pub trait CommandFrame: Send + Sync + 'static {
     /// Queues `task` on the owner of `world`; false when the server or the world is gone.
     fn queue_in_world(&self, world: WorldId, task: WorldTask) -> bool;
 
-    /// Saves every world (`/save-all`, `flush`: and waits for the disk), then runs `then` on
-    /// the server thread; false when the server is gone.
-    fn save_all(&self, flush: bool, then: Box<dyn FnOnce() + Send>) -> bool;
+    /// Saves every world (`/save-all`, `flush`: and waits for the disk), then passes the result
+    /// to `then`. Returns false when the request could not be queued.
+    fn save_all(&self, flush: bool, then: Box<dyn FnOnce(bool) + Send>) -> bool;
 
     /// Stops the server (`/stop`).
     fn stop(&self);

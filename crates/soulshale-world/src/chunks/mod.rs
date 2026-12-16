@@ -234,8 +234,8 @@ impl fmt::Debug for ChunkSlots {
     }
 }
 
-/// Runs once a save round is committed.
-pub type SavedCallback = Box<dyn FnOnce() + Send + Sync>;
+/// Receives the save round's result once its commit finishes.
+pub type SavedCallback = Box<dyn FnOnce(bool) + Send + Sync>;
 
 /// A ticket keeping chunks loaded.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]

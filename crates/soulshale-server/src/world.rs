@@ -1146,7 +1146,7 @@ impl ServerWorld {
         self.memory_released = !keep_generator;
     }
 
-    /// Runs `then` once the running save round of this world is committed.
+    /// Runs `then` with the result of this world's save round.
     pub(crate) fn when_saved(&mut self, then: soulshale_world::chunks::SavedCallback) {
         self.level.chunks.when_saved(then);
     }
