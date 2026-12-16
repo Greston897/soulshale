@@ -161,7 +161,20 @@ jobs:
       # The workflows (actionlint, with shellcheck over every `run:`), rustup installs that
       # silently skip components and keys Cargo ignores in a Cargo.toml; about 1 s.
       - run: python3 scripts/ci-lint.py
-      - run: cargo fmt --all --check
+      - run: |
+          set +e
+          cargo fmt --all --check > /tmp/fmt.out 2>&1
+          rc=$?
+          if [ "$rc" -ne 0 ]; then
+            python3 -c '
+          import pathlib
+          t = pathlib.Path("/tmp/fmt.out").read_text(errors="replace")[:8000]
+          for i in range(0, len(t), 1500):
+              c = t[i:i+1500].replace("%", "%25").replace(chr(13), "%0D").replace(chr(10), "%0A")
+              print(f"::error title=fmt-{i}::{c}")
+          '
+          fi
+          exit "$rc"
       - run: cargo fmt --check --manifest-path fuzz/Cargo.toml
       # No foreign licence headers, decompiler artefacts or Minecraft assets (#534); about 1 s.
       - run: python3 scripts/provenance.py headers
@@ -201,7 +214,22 @@ jobs:
       - name: Tools present
         run: bash scripts/ci-tools.sh cargo-clippy
       # Clippy with the clean-code rules: no warning (#502).
-      - run: cargo xtask lints
+      - run: |
+          set +e
+          CARGO_TERM_COLOR=never cargo xtask lints > /tmp/lint.out 2>&1
+          rc=$?
+          if [ "$rc" -ne 0 ]; then
+            python3 -c '
+          import pathlib
+          t = pathlib.Path("/tmp/lint.out").read_text(errors="replace")
+          if len(t) > 12000:
+              t = t[-12000:]
+          for i in range(0, len(t), 1500):
+              c = t[i:i+1500].replace("%", "%25").replace(chr(13), "%0D").replace(chr(10), "%0A")
+              print(f"::error title=lint-{i}::{c}")
+          '
+          fi
+          exit "$rc"
 
   # The tests run in parallel jobs: the world generation goldens and the game and world crates
   # (menu fuzz and chunk level tests) in two parts each, the test harness (parity scenarios) in
