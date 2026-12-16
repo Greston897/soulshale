@@ -115,6 +115,11 @@ impl Server {
         let id = dims
             .register(&key, &kind, Some(name), packs.as_deref(), world_gen.seed)
             .map_err(StartError::Io)?;
+        if self.extra_locks.contains_key(&id) {
+            return Err(StartError::Io(format!(
+                "world {name} has not finished closing"
+            )));
+        }
         let lock = lock_world(&folder)?;
         self.factory
             .extra_gens
@@ -445,69 +450,20 @@ impl Server {
     /// `unloadWorld`). Fails for the default world's dimensions, a world with players in it
     /// and when a plugin cancels it.
     pub(crate) fn unload_world(&mut self, id: WorldId, save: bool) -> Result<(), String> {
-        let dims = &self.global.world.dimensions;
-        let Some(name) = dims.folder(id).map(str::to_owned) else {
-            return Err("only extra worlds can be unloaded".to_owned());
+        use soulshale_plugin_host::GlobalWorlds;
+        let handle = soulshale_abi::WorldHandle {
+            index: u32::from(id.0),
+            generation: self
+                .global
+                .world
+                .dimensions
+                .generation(id)
+                .ok_or("unknown world")?,
         };
-        if !dims.is_loaded(id) {
-            return Err(format!("world {name} is not loaded"));
-        }
-        if self
-            .global
-            .roster
-            .players
-            .snapshot()
-            .iter()
-            .any(|p| p.world == id)
-        {
-            return Err(format!("players are in world {name}"));
-        }
-        let key = dims.name_or_overworld(id).to_owned();
-        let mut ev = soulshale_game::hooks::Event {
-            key: key.clone(),
-            text: name.clone(),
-            flags: u32::from(save),
-            ..soulshale_game::hooks::Event::new(soulshale_game::hooks::EventKind::WorldUnload)
-        };
-        crate::plugins::hooks_of_world(&self.global, id).event(&mut ev);
-        if ev.cancelled {
-            return Err(format!("a plugin keeps world {name} loaded"));
-        }
-        dims.set_loaded(id, false);
-        if let Some(route) = self
-            .routes
-            .write()
-            .unwrap_or_else(PoisonError::into_inner)
-            .get_mut(id.index())
-        {
-            *route = None;
-        }
-        match &mut self.worlds {
-            Worlds::Sequential(worlds) => {
-                if let Some(mut world) = worlds.get_mut(id.index()).and_then(Option::take) {
-                    world.stop(&self.global, &self.frame, save);
-                }
-            }
-            Worlds::Parallel(threads) => {
-                if let Some(thread) = threads.get_mut(id.index()).and_then(Option::take) {
-                    let _ = thread.sender.send(WorldMsg::Stop { save });
-                    let _ = thread.handle.join();
-                }
-            }
-        }
-        self.global.world.level.writer().flush();
-        self.factory
-            .extra_gens
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .remove(&key);
-        self.factory
-            .terrains
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .remove(&key);
-        self.extra_locks.remove(&id);
-        log::info!("Unloaded world {name} ({key})");
-        Ok(())
+        let mut worlds = lent::LentWorlds::new(self);
+        worlds.lend();
+        worlds
+            .unload_now(handle, save)
+            .map_err(|status| format!("cannot unload world {} (status {status})", id.0))
     }
 }

@@ -8,6 +8,8 @@ use std::sync::mpsc::{self, Sender};
 use soulshale_abi::{Status, status};
 use soulshale_plugin_host::{GlobalWorlds, WorldCreator};
 
+mod persistence;
+
 use super::{Server, ServerMsg, WorldMsg, Worlds};
 use crate::global::Global;
 use crate::plugins::PluginWorld;
@@ -16,7 +18,7 @@ use crate::world::{ServerWorld, WorldId};
 /// A world a world thread lent to the server thread: the world itself moves over, and dropping
 /// the value sends it back to its thread, which waits for it.
 pub(super) struct LentWorld {
-    /// `None` only while it is dropped.
+    /// Taken on unload or when returning the world.
     world: Option<Box<ServerWorld>>,
     id: WorldId,
     back: Sender<Box<ServerWorld>>,
@@ -39,7 +41,7 @@ impl Drop for LentWorld {
 
 /// Lends `world` until the server thread drops the [`LentWorld`] sent through `reply`, then
 /// returns it. Runs on the world's thread between its messages. `None` only if the lent world
-/// was never dropped (leaked), so the world is gone.
+/// was removed by the server while lent.
 pub(super) fn lend(
     world: Box<ServerWorld>,
     reply: Sender<LentWorld>,
@@ -147,11 +149,15 @@ impl<'a> LentWorlds<'a> {
                 status::ERROR
             })?;
         if !was_loaded {
+            let generation = self.global.world.dimensions.generation(id);
             let _ = self
                 .server
                 .sender
                 .send(ServerMsg::Global(Box::new(move |server| {
-                    server.announce_world(id);
+                    let dims = &server.global.world.dimensions;
+                    if dims.is_loaded(id) && dims.generation(id) == generation {
+                        server.announce_world(id);
+                    }
                 })));
             if self.lent_all {
                 self.borrow_threads(Some(id));
@@ -201,6 +207,18 @@ impl GlobalWorlds for LentWorlds<'_> {
             Some(world) => f(&mut PluginWorld(world, &*frame)),
             None => status::NOT_FOUND,
         }
+    }
+
+    fn save_now(&mut self, world: soulshale_abi::WorldHandle, flush: bool) -> Result<(), Status> {
+        self.save_checked(world, flush, false)
+    }
+
+    fn unload_now(&mut self, world: soulshale_abi::WorldHandle, save: bool) -> Result<(), Status> {
+        self.unload_checked(world, save)
+    }
+
+    fn save_players_now(&mut self) -> Result<(), Status> {
+        self.save_sessions()
     }
 
     fn close_remote(&mut self, player: u128, session: u64) -> bool {

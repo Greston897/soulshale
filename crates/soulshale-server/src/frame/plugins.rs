@@ -90,7 +90,11 @@ impl PluginFrame for Frame {
     }
 
     fn unload_world(&self, world: WorldId, save: bool) -> bool {
+        let generation = self.global.world.dimensions.generation(world);
         self.on_server(move |server| {
+            if server.global().world.dimensions.generation(world) != generation {
+                return;
+            }
             if let Err(e) = server.unload_world(world, save) {
                 log::warn!("Cannot unload a world: {e}");
             }
@@ -237,7 +241,11 @@ impl PluginFrame for Frame {
                 shape: pregen::Shape::Square,
             },
         );
+        let generation = self.global.world.dimensions.generation(world);
         if self.on_server(move |server| {
+            if server.global().world.dimensions.generation(world) != generation {
+                return;
+            }
             let _ = pregen::start(server, spec, None);
         }) {
             Ok(())

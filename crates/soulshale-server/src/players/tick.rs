@@ -663,6 +663,41 @@ impl WorldPlayers {
         Some((uuid, change))
     }
 
+    pub(crate) fn save_all_now(&self, level: &Level, global: &Global) -> bool {
+        let mut ok = true;
+        for (id, player) in level.entities.all_players() {
+            let Some((uuid, change)) = self.data_change(level, Some(global), id, None) else {
+                log::error!(
+                    "Missing player snapshot during save, records may be partially written"
+                );
+                ok = false;
+                continue;
+            };
+            for (file, result) in [
+                ("data", self.store.update_now(uuid, change)),
+                (
+                    "stats",
+                    self.store
+                        .save_json_now(JsonFile::Stats, uuid, player.stats.to_json()),
+                ),
+                (
+                    "advancements",
+                    self.store.save_json_now(
+                        JsonFile::Advancements,
+                        uuid,
+                        player.advancements.to_json(),
+                    ),
+                ),
+            ] {
+                if let Err(e) = result {
+                    log::error!("Partial player save for {uuid:032x}, {file}: {e}");
+                    ok = false;
+                }
+            }
+        }
+        ok
+    }
+
     /// Saves all players of this world.
     pub(crate) fn save_all(&self, level: &Level) {
         for (id, _) in level.entities.all_players() {

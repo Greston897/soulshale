@@ -509,6 +509,53 @@ fn extra_worlds_tick_on_their_own_threads() {
 }
 
 #[test]
+fn failed_save_keeps_a_lent_world_and_its_generation() {
+    use soulshale_plugin_host::GlobalWorlds;
+
+    let (dir, mut server) = start(
+        "save-failure",
+        "[performance.tick]\nparallel-dimensions = true\n\n[extra-worlds.lobby]\ngenerator = \"void\"\n",
+    );
+    let dims = server.global.world.dimensions.clone();
+    let id = dims.world("minecraft:lobby").unwrap();
+    let generation = dims.generation(id).unwrap();
+    let handle = WorldHandle {
+        index: u32::from(id.0),
+        generation,
+    };
+    let level = &server.global.world.level;
+    let path = level.data.dir().join("level.dat");
+    level.writer().flush();
+    if path.exists() {
+        fs::remove_file(&path).unwrap();
+    }
+    fs::create_dir_all(&path).unwrap();
+    {
+        let mut worlds = lent::LentWorlds::new(&mut server);
+        worlds.lend();
+        assert_eq!(worlds.unload_now(handle, true), Err(status::ERROR));
+        assert!(dims.is_loaded(id));
+        assert_eq!(dims.generation(id), Some(generation));
+        assert!(worlds.unload_now(handle, false).is_err());
+    }
+    assert!(server.handle().run_in_world(id, |_| {}));
+    fs::remove_dir(&path).unwrap();
+    {
+        let mut worlds = lent::LentWorlds::new(&mut server);
+        worlds.lend();
+        worlds.save_players_now().unwrap();
+        worlds.save_now(handle, false).unwrap();
+        assert!(worlds.unload_now(handle, false).is_err());
+        worlds.unload_now(handle, true).unwrap();
+        assert!(!dims.is_loaded(id));
+        assert_ne!(dims.generation(id), Some(generation));
+        assert_eq!(worlds.save_now(handle, true), Err(status::NOT_FOUND));
+    }
+    server.shutdown();
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn folders_of_the_default_world_are_no_extra_worlds() {
     let (dir, mut server) = start("names", "");
     for name in ["world", "WORLD"] {

@@ -96,6 +96,7 @@ pub struct ChunkRequest<'a> {
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Request {
     queue: Queue,
+    generation: Option<u32>,
     entity: Option<u128>,
     background: bool,
     delay: u64,
@@ -129,8 +130,17 @@ impl Request {
             }
             _ => return Err(Error::invalid("unknown owner kind")),
         };
+        let generation = match queue {
+            Queue::World(index) if owner.world.index == abi::WorldHandle::NONE.index => inner
+                .server()
+                .and_then(|s| s.current_handle(index))
+                .map(|h| h.generation),
+            Queue::World(_) => Some(owner.world.generation),
+            _ => None,
+        };
         Ok(Request {
             queue,
+            generation,
             entity,
             background: owner.kind == abi::owner::BACKGROUND,
             delay: spec.delay_ticks,
@@ -156,6 +166,7 @@ fn world_queue(inner: &Inner, world: u32) -> Result<Queue, Status> {
 /// The waiting tasks of one owner, by due tick and id.
 #[derive(Debug, Default)]
 struct Waiting {
+    closing: bool,
     due: BTreeMap<(u64, u64), Task>,
     /// The due tick of each waiting task.
     at: HashMap<u64, u64>,
@@ -240,6 +251,32 @@ fn drop_task(inner: &Inner, task: &Task) {
     });
 }
 
+/// Prevent new tasks while the server decides whether to remove a world.
+struct Closing(Arc<CheckedMutex<Waiting>>);
+
+impl Drop for Closing {
+    fn drop(&mut self) {
+        self.0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .closing = false;
+    }
+}
+
+impl crate::PluginHost {
+    /// Reserve an empty world queue for unloading without holding a lock across plugin calls.
+    pub fn close_world_queue(&self, index: u32) -> Result<impl Drop + use<>, Status> {
+        let queue = self.inner.tasks.queue(Queue::World(index));
+        let mut waiting = queue.lock().unwrap_or_else(PoisonError::into_inner);
+        if waiting.closing || !waiting.due.is_empty() {
+            return Err(status::DENIED);
+        }
+        waiting.closing = true;
+        drop(waiting);
+        Ok(Closing(queue))
+    }
+}
+
 impl Tasks {
     /// The queue of an owner, created on first use.
     fn queue(&self, queue: Queue) -> Arc<CheckedMutex<Waiting>> {
@@ -311,10 +348,21 @@ impl Tasks {
             server.spawn_background(Box::new(move || run_background(&host.0, task)));
             return Ok(id);
         }
+        let queue = self.queue(request.queue);
+        let mut waiting = queue.lock().unwrap_or_else(PoisonError::into_inner);
+        if waiting.closing {
+            return Err(status::DENIED);
+        }
+        if let Queue::World(index) = request.queue
+            && let Some(server) = inner.server()
+            && server.current_handle(index).map(|h| h.generation) != request.generation
+        {
+            return Err(status::NOT_FOUND);
+        }
         if request.delay == 0 && matches!(request.queue, Queue::World(_)) {
             SAME_TICK_WORLD_TASKS.with(|c| c.set(c.get().wrapping_add(1)));
         }
-        self.push(request.queue, now.saturating_add(request.delay), task);
+        waiting.push(now.saturating_add(request.delay), task);
         Ok(id)
     }
 
@@ -514,6 +562,11 @@ impl Tasks {
         spec: &abi::chunks::ChunkRequestSpec,
     ) -> Result<u64, Status> {
         let server = inner.server().ok_or(status::WRONG_PHASE)?;
+        let queue = self.queue(Queue::World(world.index));
+        let waiting = queue.lock().unwrap_or_else(PoisonError::into_inner);
+        if waiting.closing {
+            return Err(status::DENIED);
+        }
         if server
             .current_handle(world.index)
             .is_none_or(|h| h.generation != world.generation)

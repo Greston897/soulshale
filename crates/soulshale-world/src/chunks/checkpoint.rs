@@ -52,6 +52,16 @@ impl Chunks {
         self.save.submit(&retry, false);
     }
 
+    /// The latest commit without confirmation, including a failed synchronous save.
+    pub fn unconfirmed_commit(&self) -> Option<u64> {
+        self.save.unconfirmed()
+    }
+
+    /// Whether dropping the world could interrupt a write or discard a retained retry.
+    pub fn outstanding_writes(&self) -> bool {
+        self.save.outstanding()
+    }
+
     /// Whether a save round is running.
     pub fn save_round_running(&self) -> bool {
         self.save.round_pending().is_some()

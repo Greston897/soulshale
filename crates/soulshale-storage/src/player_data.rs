@@ -387,6 +387,11 @@ impl PlayerDataStore {
         refused
     }
 
+    /// Check the join read guard before starting a multi-player save.
+    pub fn writable(&self, uuid: u128) -> bool {
+        !self.writes_refused(uuid, "records")
+    }
+
     /// Queues `job` as a write of `uuid`, or runs it now without a writer.
     fn queue(&self, uuid: u128, job: impl FnOnce() + Send + 'static) {
         let Some(writer) = &self.writer else {
@@ -632,6 +637,29 @@ impl PlayerDataStore {
                 );
             }
         });
+    }
+
+    /// Confirm the first attempt in writer order. As with background saves,
+    /// a failed JSON snapshot stays readable and is retried until superseded.
+    pub fn save_json_now(&self, kind: JsonFile, uuid: u128, text: String) -> io::Result<()> {
+        if !self.writable(uuid) {
+            return Err(io::Error::other("player records unavailable"));
+        }
+        let records = Arc::clone(&self.records);
+        let (writer, unsaved) = (self.writer.clone(), Arc::clone(&self.unsaved));
+        let (send, receive) = std::sync::mpsc::channel();
+        self.queue(uuid, move || {
+            let record = UnsavedRecord::Json(Arc::from(text));
+            let result = save_record(
+                writer.as_ref(),
+                records,
+                &unsaved,
+                (uuid, Some(kind)),
+                record,
+            );
+            let _ = send.send(result);
+        });
+        receive.recv().map_err(io::Error::other)?
     }
 
     /// The server stops: waits for the queued writes, then closes the store. Called once, after

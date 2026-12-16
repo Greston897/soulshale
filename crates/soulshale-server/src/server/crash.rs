@@ -125,7 +125,7 @@ pub(super) fn emergency_save(
             .unwrap_or_else(PoisonError::into_inner)
             .iter()
             .enumerate()
-            .filter_map(|(index, route)| match route {
+            .filter_map(|(index, route)| match route.as_deref() {
                 Some(Route::World(sender)) => Some((index, sender.clone())),
                 Some(Route::Server) | None => None,
             })

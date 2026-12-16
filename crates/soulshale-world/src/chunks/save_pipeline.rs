@@ -122,6 +122,20 @@ impl SavePipeline {
         self.encoding.get(&pos).map(|(chunk, _)| Arc::clone(chunk))
     }
 
+    /// The latest commit that has not succeeded, if any.
+    pub(super) fn unconfirmed(&self) -> Option<u64> {
+        (self.confirmed < self.commits).then_some(self.commits)
+    }
+
+    pub(super) fn outstanding(&self) -> bool {
+        self.round.is_some()
+            || !self.is_idle()
+            || self.unconfirmed().is_some()
+            || self.uncommitted
+            || self.encode_failed
+            || !self.unsaved_unloaded.is_empty()
+    }
+
     /// Whether no encode job is running.
     pub(super) fn is_idle(&self) -> bool {
         self.encode_jobs == 0

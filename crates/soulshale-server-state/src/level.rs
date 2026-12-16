@@ -120,6 +120,8 @@ pub struct LevelState {
     /// packets are handled.
     pub time_sync: AtomicI64,
     writer: FileWriter,
+    /// Writes of the shared level.dat.
+    pub level_writes: soulshale_storage::writer::WriteGroup,
 }
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -250,6 +252,7 @@ impl LevelState {
             per_world: per_world.then_some(overworld),
             auto_save: AtomicBool::new(true),
             writer,
+            level_writes: soulshale_storage::writer::WriteGroup::default(),
         }
     }
 
@@ -442,14 +445,11 @@ impl LevelState {
             level_data.clone()
         };
         let dir = self.data.dir().to_owned();
-        let writer = self.writer.clone();
-        self.writer.submit(move || {
-            let key = format!("level.dat {}", dir.display());
-            // A failed write is kept and retried by the writer.
-            if let Err(e) = writer.write_or_keep(key, move || level_data.write(&dir)) {
-                log::error!("Cannot save level.dat: {e}");
-            }
-        });
+        self.level_writes.submit(
+            &self.writer,
+            format!("level.dat {}", dir.display()),
+            move || level_data.write(&dir),
+        );
     }
 }
 
