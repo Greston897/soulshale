@@ -217,7 +217,7 @@ pub(super) fn lightning_target(w: &mut PluginWorld<'_>, pos: BlockPos, rod_only:
 
 /// `findRespawnAndUseSpawnBlock` for the respawn point `at` without using an anchor charge.
 pub(super) fn respawn_position(
-    w: &mut PluginWorld<'_>,
+    level: &mut Level,
     world: soulshale_abi::WorldHandle,
     at: &soulshale_abi::Location,
     forced: bool,
@@ -244,7 +244,6 @@ pub(super) fn respawn_position(
         pitch: at.pitch,
         forced,
     };
-    let level = w.0.level_mut();
     soulshale_game::survival::find_respawn_and_use_spawn_block(level, &config, false)
         .map(|(p, yaw, pitch)| soulshale_abi::Location {
             world,
