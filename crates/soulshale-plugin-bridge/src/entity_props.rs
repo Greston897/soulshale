@@ -841,6 +841,7 @@ pub(super) fn attribute_modifier(
         .map_err(|_| status::INVALID_ARGUMENT)
 }
 
+#[derive(Clone, Copy)]
 pub(super) enum AttributeWrite<'a> {
     Touch,
     Modifier(&'a str, Option<(f64, Operation)>),
