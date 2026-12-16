@@ -12094,7 +12094,7 @@ struct SoulServer {
      */
     SoulStatus (*frozen_ticks_to_run)(SoulPluginId plugin, int32_t *out);
     /**
-     * Since 1.8. The live BAN or IP_BAN list, one JSON object per entry in list file format.
+     * Since 1.8. The live `BAN` or `IP_BAN` list, one JSON object per entry in list file format.
      */
     SoulStatus (*ban_entries)(SoulPluginId plugin, uint32_t list, const SoulListSink_Str *out);
     /**

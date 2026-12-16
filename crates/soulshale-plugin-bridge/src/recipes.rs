@@ -748,14 +748,14 @@ mod tests {
         let id = String::from("test:removed");
         let listed = || recipes.visible(std::iter::once(&id));
         assert!(recipes.remove_data_pack(&id));
-        assert!(listed().is_empty());
+        assert_eq!(listed(), Vec::<&String>::new());
         assert!(recipes.insert(id.clone(), serde_json::json!({})));
         assert_eq!(listed(), [&id]);
         assert!(recipes.remove(&id));
         assert!(recipes.is_removed(&id));
         recipes.clear();
         assert!(!recipes.remove_data_pack(&id));
-        assert!(listed().is_empty());
+        assert_eq!(listed(), Vec::<&String>::new());
     }
 
     #[test]

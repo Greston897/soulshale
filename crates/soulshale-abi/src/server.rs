@@ -153,7 +153,7 @@ interface! {
         /// Since 1.5. The ticks `/tick step` still runs while the game is frozen
         /// (`frozenTicksToRun`).
         fn frozen_ticks_to_run(plugin: PluginId) -> i32 [global];
-        /// Since 1.8. The live BAN or IP_BAN list, one JSON object per entry in list file format.
+        /// Since 1.8. The live `BAN` or `IP_BAN` list, one JSON object per entry in list file format.
         fn ban_entries(plugin: PluginId, list: u32) -> Each<Str> [global];
         /// Since 1.8. The current idle timeout in minutes (zero disables it).
         fn idle_timeout(plugin: PluginId) -> i32 [global];
