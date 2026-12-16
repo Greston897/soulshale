@@ -808,8 +808,18 @@ impl ChunkSystem {
             .filter(|c| c.status >= ChunkStatus::StructureStarts)
     }
 
-    /// Chunks whose level asks for a full chunk that is not full yet.
-    pub(super) fn pending_full(&self) -> usize {
+    /// Full chunks still pending during level preparation.
+    pub(super) fn pending_full(&self, level_changes_pending: bool) -> usize {
+        // A refused chunk also blocks neighbours that need it for generation. Once all
+        // runnable work has drained, neither can advance by running more preparation ticks.
+        if !self.refused.is_empty()
+            && !level_changes_pending
+            && !self.may_progress()
+            && self.due_next_tick.is_empty()
+            && self.loaded_between_ticks.is_empty()
+        {
+            return 0;
+        }
         self.protos
             .values()
             .filter(|h| h.level <= super::FULL_LEVEL)
