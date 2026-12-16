@@ -108,12 +108,8 @@ pub static ZOMBIES: KindSet = KindSet::of(&[
     ids::ZOMBIFIED_PIGLIN,
 ]);
 /// `AbstractIllager` kinds targeted by trader llamas.
-pub static ILLAGERS: KindSet = KindSet::of(&[
-    ids::PILLAGER,
-    ids::VINDICATOR,
-    ids::EVOKER,
-    ids::ILLUSIONER,
-]);
+pub static ILLAGERS: KindSet =
+    KindSet::of(&[ids::PILLAGER, ids::VINDICATOR, ids::EVOKER, ids::ILLUSIONER]);
 /// `AbstractSchoolingFish` kinds.
 pub static SCHOOLING_FISH: KindSet = KindSet::of(&[ids::COD, ids::SALMON, ids::TROPICAL_FISH]);
 /// `Wolf.PREY_SELECTOR` kinds.

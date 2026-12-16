@@ -141,7 +141,7 @@ pub(super) fn apply_effects_from_blocks(t: &mut Tick<'_, '_>) {
     }
     // `PowderSnowBlock.entityInside` acts on a living entity only while its feet are in the
     // snow, once per powder snow block touched.
-    if feet_in_snow {
+    if feet_in_snow == Some(true) {
         for y in snow_ys {
             snowflakes(t, y);
         }
@@ -162,17 +162,7 @@ pub(super) fn apply_effects_from_blocks(t: &mut Tick<'_, '_>) {
     if !fall_after_walk(t, fall_y, fall_reset, inside.water_visited, effect) {
         return;
     }
-    // `isInRain`: the feet's block or the column at the top of the box.
-    let in_rain = t.mob_ref().fire_ticks > 0 && {
-        let p = t.pos();
-        let feet = BlockPos::containing(p.x, p.y, p.z);
-        (t.env.raining_at)(feet)
-            || (t.env.raining_at)(BlockPos::containing(
-                f64::from(feet.x),
-                t.aabb().max_y,
-                f64::from(feet.z),
-            ))
-    };
+    let in_rain = t.mob_ref().fire_ticks > 0 && is_in_rain(t);
     let m = t.mob();
     if in_rain {
         // `clearFire`.
@@ -248,6 +238,19 @@ fn fall_after_walk(
     let on_ground = t.on_ground();
     check_fall_damage(t, (fall_y, multiplier), on_ground, effect_state, effect_pos);
     t.exists() && !t.mob_ref().removed
+}
+
+/// `isInRain`: the feet's block or the column at the top of the box.
+#[inline]
+fn is_in_rain(t: &Tick<'_, '_>) -> bool {
+    let p = t.pos();
+    let feet = BlockPos::containing(p.x, p.y, p.z);
+    (t.env.raining_at)(feet)
+        || (t.env.raining_at)(BlockPos::containing(
+            f64::from(feet.x),
+            t.aabb().max_y,
+            f64::from(feet.z),
+        ))
 }
 
 /// `stepOn` of the block below (mobs are never careful).
