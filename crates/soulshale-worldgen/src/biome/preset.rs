@@ -3,7 +3,7 @@
 //!
 //! Vanilla computes the overworld list in Java (`OverworldBiomeBuilder`); the data pack's
 //! `worldgen/multi_noise_biome_source_parameter_list` entries only name the preset. The list is
-//! embedded from Vanilla's `biome_parameters` report (`soulshale_data::raw`), which
+//! embedded from Vanilla's `biome_parameters` report (compressed by `build.rs`), which
 //! writes every quantized value `q` as the float `q / 10000`; rounding `value * 10000` recovers
 //! `q` exactly, so the list equals the one Vanilla builds (the goldens check a hash of it). The
 //! nether list is five literal entries, ported as code.
@@ -17,7 +17,8 @@ use super::climate::{Parameter, ParameterPoint, parameter_bounds};
 use crate::Error;
 
 /// The overworld report: `[{"biome": id, "parameters": {...}}, ...]`.
-const OVERWORLD_JSON: &str = soulshale_data::raw::OVERWORLD_BIOME_PARAMETERS_JSON;
+const OVERWORLD_ZLIB: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/overworld.json.zlib"));
+const OVERWORLD_LEN: usize = soulshale_data::raw::OVERWORLD_BIOME_PARAMETERS_JSON.len();
 
 /// A built-in parameter list preset.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -56,9 +57,7 @@ impl Preset {
                 clippy::expect_used,
                 reason = "the embedded Vanilla report, parsed by the unit tests"
             )]
-            Self::Overworld => {
-                parse_report(OVERWORLD_JSON).expect("embedded overworld biome parameters")
-            }
+            Self::Overworld => parse_report().expect("embedded overworld biome parameters"),
         }
     }
 }
@@ -79,8 +78,14 @@ fn nether() -> Vec<(ParameterPoint, String)> {
 }
 
 /// Parses a `biome_parameters` report, recovering the exact quantized values.
-fn parse_report(text: &str) -> Result<Vec<(ParameterPoint, String)>, Error> {
-    let json: Value = serde_json::from_str(text).map_err(|e| Error::new(e.to_string()))?;
+fn parse_report() -> Result<Vec<(ParameterPoint, String)>, Error> {
+    let json: Value = {
+        let mut bytes = vec![0; OVERWORLD_LEN];
+        let len = libdeflater::Decompressor::new()
+            .zlib_decompress(OVERWORLD_ZLIB, &mut bytes)
+            .map_err(|e| Error::new(format!("overworld biome parameters: {e:?}")))?;
+        serde_json::from_slice(&bytes[..len]).map_err(|e| Error::new(e.to_string()))?
+    };
     let entries = json
         .as_array()
         .ok_or_else(|| Error::new("biome parameters: not a list"))?;

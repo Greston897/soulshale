@@ -203,8 +203,24 @@ fn main() {
         );
         Vec::new()
     };
-    let out = PathBuf::from(std::env::var("OUT_DIR").expect("OUT_DIR")).join("density_kernels.rs");
-    std::fs::write(&out, kernel::emit(&shapes)).expect("write density_kernels.rs");
+    let out = PathBuf::from(std::env::var("OUT_DIR").expect("OUT_DIR"));
+    std::fs::write(out.join("density_kernels.rs"), kernel::emit(&shapes))
+        .expect("write density_kernels.rs");
+    compress_overworld_preset(Path::new(&data), &out);
+}
+
+/// Embed the repetitive biome parameters as compressed JSON, preserving the report byte for byte.
+fn compress_overworld_preset(data: &Path, out: &Path) {
+    let path = data.join("biome_parameters/overworld.json");
+    println!("cargo::rerun-if-changed={}", path.display());
+    let json = std::fs::read(path).expect("read overworld biome parameters");
+    let mut compressor = libdeflater::Compressor::new(libdeflater::CompressionLvl::default());
+    let mut compressed = vec![0; compressor.zlib_compress_bound(json.len())];
+    let len = compressor
+        .zlib_compress(&json, &mut compressed)
+        .expect("compress overworld biome parameters");
+    std::fs::write(out.join("overworld.json.zlib"), &compressed[..len])
+        .expect("write overworld biome parameters");
 }
 
 /// The region shapes of all Vanilla noise settings.

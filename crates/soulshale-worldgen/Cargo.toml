@@ -36,6 +36,7 @@ wide.workspace = true
 
 # `build.rs` compiles the crate's density modules to generate the density kernels (#291 S7).
 [build-dependencies]
+libdeflater.workspace = true
 rustc-hash.workspace = true
 serde_json.workspace = true
 soulshale-base.workspace = true
