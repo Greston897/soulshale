@@ -1,7 +1,9 @@
 //! The publish gate of the nightly series (#762): whether a finished run is normal enough to be
 //! published without anyone looking at it. Thresholds in `benchmarks/gate.toml`.
 
-use super::{BASE_RUNS, Better, RESULTS, SCENARIOS, baseline, comparison_base, metrics_of};
+use super::{
+    BASE_RUNS, Better, RESULTS, SCENARIOS, baseline, comparison_base, metrics_of, storm_invalid,
+};
 use super::{noise_floor, unreliable};
 use crate::Result;
 use crate::loadtest;
@@ -112,6 +114,36 @@ impl Limits {
     }
 }
 
+/// Older summaries contain even timed-out or bot-limited waves. Recheck their archived
+/// steps before they can enter either median. The archive used to omit the CPU count,
+/// so use the same hardware profile's bot allocation for those entries.
+fn check_storm_history(path: &Path, history: &mut [Value], run: &Value) -> Result<()> {
+    let hardware = run["hardware"]["baseline"].as_str().unwrap_or("");
+    for h in history
+        .iter_mut()
+        .rev()
+        .take_while(|h| baseline(h) == hardware)
+    {
+        if !h["headline"]["join-storm"].is_object() && !h["metrics"]["join-storm"].is_object() {
+            continue;
+        }
+        let stamp = h["date"]
+            .as_str()
+            .filter(|s| s.len() == 16 && !s.contains('/'))
+            .ok_or("invalid benchmark date")?;
+        let file = path.with_file_name("runs").join(format!("{stamp}.json"));
+        let archived = crate::read_json(&file)?;
+        let results = &archived["scenarios"]["join-storm"]["results"];
+        let cpus = run["hardware"]["bots"]["cpus"].as_f64();
+        for key in ["headline", "metrics"] {
+            if let Some(values) = h[key]["join-storm"].as_object_mut() {
+                values.retain(|server, _| storm_invalid(&results[server], cpus).is_none());
+            }
+        }
+    }
+    Ok(())
+}
+
 /// `cargo xtask bench gate <results.json> [--baseline <latest.json>] [--history <history.json>]
 /// [--steps <done.txt>] [--present-only | --scenarios <a,b,..>]`: checks a finished run against
 /// the last published one (and Soulshale's MSPT against the published history, see
@@ -143,7 +175,7 @@ pub(super) fn gate(root: &Path, args: &[&str]) -> Result<()> {
     let run = crate::read_json(Path::new(run_path.ok_or(crate::USAGE)?))?;
     let baseline = crate::read_json(&baseline_path)?;
     // No history yet (a new hardware profile): nothing to compare with.
-    let history = match crate::read_json(&history_path) {
+    let mut history = match crate::read_json(&history_path) {
         Ok(history) => history.as_array().cloned().unwrap_or_default(),
         Err(_) if !history_path.exists() => Vec::new(),
         Err(e) => return Err(e),
@@ -168,6 +200,13 @@ pub(super) fn gate(root: &Path, args: &[&str]) -> Result<()> {
         present_only,
         only.as_deref(),
     );
+    if run["scenarios"]["join-storm"].is_object()
+        && only
+            .as_ref()
+            .is_none_or(|names| names.contains(&"join-storm"))
+    {
+        check_storm_history(&history_path, &mut history, &run)?;
+    }
     regressions(&limits, &run, &history, only.as_deref(), &mut findings);
     if findings.is_empty() {
         println!(
@@ -330,6 +369,24 @@ fn result(
             );
         }
     }
+    if name == "join-storm" {
+        if let Some(why) = storm_invalid(r, bots.0) {
+            if status == "ok"
+                && (server.starts_with("soulshale")
+                    || r["headline"].is_number()
+                    || old["headline"].is_number())
+            {
+                findings.push(format!("{at}: invalid join time ({why})"));
+            }
+            return;
+        }
+        if old["headline"].is_number()
+            && let Some(why) = storm_invalid(old, bots.1)
+        {
+            findings.push(format!("{at}: published join time is not comparable ({why}), review the new baseline by hand"));
+            return;
+        }
+    }
     let new = r["headline"].as_f64();
     let base = old["headline"]
         .as_f64()
@@ -471,6 +528,11 @@ fn regressions(
             if r["status"] != "ok" || r["load"]["unreliable"] == true {
                 continue;
             }
+            if name == "join-storm"
+                && storm_invalid(r, run["hardware"]["bots"]["cpus"].as_f64()).is_some()
+            {
+                continue;
+            }
             let (label, unit, better) = scenario.headline;
             let mut values = vec![("headline", label, unit, better, r["headline"].as_f64())];
             values.extend(
@@ -515,4 +577,30 @@ fn regressions(
             }
         }
     }
+}
+
+#[test]
+fn storm_needs_two_complete_waves_with_bot_headroom() {
+    use serde_json::json;
+
+    let wave = |n: u64| {
+        json!({
+            "target": n, "players": n, "ramp_s": 56.03,
+            "ramp_bots_cpu_percent": 149.54, "bots_cpu_percent": 165.5
+        })
+    };
+    let mut r = json!({"bot_cpus": 2, "steps": [wave(1000), wave(2000)]});
+    let storm = SCENARIOS.iter().find(|s| s.name == "join-storm").unwrap();
+    assert_eq!(super::headline(storm, &r), 56.03);
+    r["steps"][1]["players"] = json!(1949);
+    assert!(super::headline(storm, &r).is_null());
+    r["steps"][1] = wave(2000);
+    r["steps"][1]["ramp_complete"] = json!(false);
+    assert!(super::headline(storm, &r).is_null());
+    r["steps"][1] = wave(2000);
+    r["steps"][0]["ramp_bots_cpu_percent"] = json!(180);
+    assert!(super::headline(storm, &r).is_null());
+    r["steps"][0] = wave(1000);
+    r["steps"][1]["bots_cpu_percent"] = json!(199.88);
+    assert!(super::headline(storm, &r).is_null());
 }
