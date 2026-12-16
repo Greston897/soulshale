@@ -292,15 +292,22 @@ impl Level {
     /// ([`crate::state::Entities::spawned`]); plugins read the whole level. A cancelled spawn
     /// removes the entity again. Returns whether it stays. Without listeners one branch.
     pub fn spawned(&mut self, id: EntityId, reason: u32, parent: u128) -> bool {
-        if self
-            .entities
-            .spawn_event(crate::hooks::HookWorld::of(self), id, reason, parent)
-        {
-            self.entities.added_fresh(id, reason);
-            return true;
+        if self.entities.has_hooks() {
+            let mut data = self.entities.take_spawn_data(id);
+            let keep = self.entities.spawn_event(
+                crate::hooks::HookWorld::of(self),
+                id,
+                reason,
+                parent,
+                0,
+                &mut data,
+            );
+            if !self.entities.finish_spawn_event(id, data, keep) {
+                return false;
+            }
         }
-        self.entities.despawn_unspawned(id);
-        false
+        self.entities.added_fresh(id, reason);
+        true
     }
 
     /// Runs `f` with this level's entities and their network ids. While a plugin listens to

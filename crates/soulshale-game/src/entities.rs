@@ -132,18 +132,38 @@ impl Entities {
         parent: u128,
         placer: u128,
     ) -> bool {
-        let world = crate::hooks::HookWorld {
-            level,
-            entities: Some(self),
-            player: None,
-            attributes: None,
-        };
-        if self.spawn_event_by(world, id, reason, parent, placer) {
-            self.added_fresh(id, reason);
-            return true;
+        if self.has_hooks() {
+            let mut data = self.take_spawn_data(id);
+            let world = crate::hooks::HookWorld {
+                level,
+                ..crate::hooks::HookWorld::entities(self)
+            };
+            let keep = self.spawn_event(world, id, reason, parent, placer, &mut data);
+            if !self.finish_spawn_event(id, data, keep) {
+                return false;
+            }
         }
-        self.despawn_unspawned(id);
-        false
+        self.added_fresh(id, reason);
+        true
+    }
+
+    /// Lend only this entity's plugin data while handlers read the rest of the world.
+    pub(crate) fn take_spawn_data(&mut self, id: EntityId) -> soulshale_nbt::Compound {
+        self.kinds.persistent.remove(&id).unwrap_or_default()
+    }
+
+    pub(crate) fn finish_spawn_event(
+        &mut self,
+        id: EntityId,
+        data: soulshale_nbt::Compound,
+        keep: bool,
+    ) -> bool {
+        if !keep {
+            self.despawn_unspawned(id);
+        } else if !data.is_empty() {
+            self.set_persistent_data(id, Some(data));
+        }
+        keep
     }
 
     /// Whether plugins are loaded in this world.
@@ -161,6 +181,7 @@ impl Entities {
         world: crate::hooks::HookWorld<'_>,
         id: EntityId,
         placer: u128,
+        data: &mut soulshale_nbt::Compound,
     ) -> bool {
         let Some(hooks) = self.hooks_for(crate::hooks::EventKind::VehicleCreate) else {
             return true;
@@ -174,7 +195,7 @@ impl Entities {
         {
             return true;
         }
-        crate::inventory_events::vehicle_create(&*hooks, world, e.uuid(), kind.name(), placer)
+        crate::inventory_events::vehicle_create(&*hooks, world, e.uuid(), kind.name(), placer, data)
     }
 
     /// The spawn event of [`Self::spawned`] with what plugins may read; whether the entity may
@@ -185,20 +206,10 @@ impl Entities {
         id: EntityId,
         reason: u32,
         parent: u128,
-    ) -> bool {
-        self.spawn_event_by(world, id, reason, parent, 0)
-    }
-
-    /// [`Self::spawn_event`] with the `placer` of a vehicle ([`Self::spawned_by`]).
-    fn spawn_event_by(
-        &self,
-        world: crate::hooks::HookWorld<'_>,
-        id: EntityId,
-        reason: u32,
-        parent: u128,
         placer: u128,
+        data: &mut soulshale_nbt::Compound,
     ) -> bool {
-        if !self.vehicle_created(world, id, placer) {
+        if !self.vehicle_created(world, id, placer, data) {
             return false;
         }
         let Some(hooks) = self.hooks_for(crate::hooks::EventKind::EntitySpawn) else {
@@ -219,7 +230,7 @@ impl Entities {
             to: crate::hooks::Place::looking(e.pos(), r.y_rot, r.x_rot),
             ..crate::hooks::Event::new(crate::hooks::EventKind::EntitySpawn)
         };
-        hooks.event(world, &mut ev);
+        hooks.event_spawn(world, &mut ev, data);
         !ev.cancelled
     }
 
@@ -258,18 +269,13 @@ impl Entities {
             to: crate::hooks::Place::at(e.pos()),
             ..crate::hooks::Event::new(crate::hooks::EventKind::ProjectileLaunch)
         };
+        let mut data = self.take_spawn_data(id);
         let world = crate::hooks::HookWorld {
             level,
-            entities: Some(self),
-            player: None,
-            attributes: None,
+            ..crate::hooks::HookWorld::entities(self)
         };
-        hooks.event(world, &mut ev);
-        if ev.cancelled {
-            self.despawn_unspawned(id);
-            return false;
-        }
-        true
+        hooks.event_spawn(world, &mut ev, &mut data);
+        self.finish_spawn_event(id, data, !ev.cancelled)
     }
 
     /// The transform event (`crate::hooks::EventKind::EntityTransform`, `convertTo`) of `id`
