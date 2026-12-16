@@ -518,6 +518,13 @@ impl WorldPlayers {
         self.waypoints.interval = interval;
     }
 
+    /// A plugin requests the same respawn as the client.
+    pub(crate) fn request_respawn(&mut self, id: EntityId) {
+        if !self.respawns.contains(&id) {
+            self.respawns.push(id);
+        }
+    }
+
     /// The players that asked to respawn since the last call.
     pub(crate) fn take_respawns(&mut self) -> Vec<EntityId> {
         std::mem::take(&mut self.respawns)

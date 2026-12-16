@@ -258,6 +258,9 @@ pub trait PluginPorts: WorldPorts {
     /// tick.
     fn after_explosion(&mut self);
 
+    /// Queues a respawn request for a dead player in this world.
+    fn request_respawn(&mut self, player: u128) -> bool;
+
     /// Sends `player` its world again (`respawn`: as after a respawn); false when it is not
     /// in this world.
     fn refresh_player(&mut self, player: u128, respawn: bool) -> bool;

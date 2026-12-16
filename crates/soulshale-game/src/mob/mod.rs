@@ -268,13 +268,17 @@ pub fn tempt_range(kind: EntityTypeId) -> f64 {
 }
 
 /// The `SimpleContainer` of a mob that has one (`InventoryCarrier`), as `getSlot(300 + i)`
-/// reaches it: villagers and wandering traders (8 slots), pillagers (5).
+/// reaches it: villagers and wandering traders (8 slots), pillagers (5), allays (1).
 pub fn inventory(m: &MobData) -> Option<&[crate::item::ItemStack]> {
     static EMPTY: [crate::item::ItemStack; 5] = [const { crate::item::ItemStack::EMPTY }; 5];
     match m.kind {
         Kind::Villager | Kind::WanderingTrader => {
             Some(&fam::village::state(m).merchant.inventory[..])
         }
+        Kind::Allay => match fam::mount::state(m) {
+            fam::mount::State::Allay(a) => Some(std::slice::from_ref(&a.inventory)),
+            _ => Some(&EMPTY[..1]),
+        },
         Kind::Pillager => Some(
             fam::illager::st(m)
                 .inventory
@@ -291,6 +295,9 @@ pub fn inventory_mut(m: &mut MobData) -> Option<&mut [crate::item::ItemStack]> {
         Kind::Villager | Kind::WanderingTrader => {
             Some(&mut fam::village::state_mut(m).merchant.inventory[..])
         }
+        Kind::Allay => Some(std::slice::from_mut(
+            &mut fam::mount::allay::allay_mut(m).inventory,
+        )),
         Kind::Pillager => Some(
             &mut fam::illager::st_mut(m)
                 .inventory

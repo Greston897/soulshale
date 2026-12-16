@@ -5,7 +5,8 @@
 # 51: + the function pointer type of hosting 1.2's hang report (`HangReportFn`), a C ABI
 # callback the host calls; like every callback type of the ABI it cannot be a safe `fn`.
 # 56: + the five function pointer types of slots 1.2's player data store (`PlayerData*Fn`).
-"crates/soulshale-abi" = 56
+# 55: shared byte views and the generator population callback.
+"crates/soulshale-abi" = 55
 "crates/soulshale-base" = 17
 # 4: the levels a world lends to its command blocks while they run (`LentLevels`),
 # moved from soulshale-server with command execution.

@@ -238,6 +238,21 @@ impl<'c> PlayerMut<'c> {
         raw::players::state(self.ctx, self.uuid)
     }
 
+    /// Resends the player's current menu to its client.
+    pub fn resend_inventory(&self) -> Result<()> {
+        raw::players::resend_inventory(self.ctx, self.uuid)
+    }
+
+    /// Requests a respawn as the client would after death.
+    pub fn request_respawn(&self) -> Result<()> {
+        raw::players::request_respawn(self.ctx, self.uuid)
+    }
+
+    /// The entity the player spectates.
+    pub fn spectator_target(&self) -> Result<Uuid> {
+        raw::players::spectator_target(self.ctx, self.uuid)
+    }
+
     /// A statistic (`minecraft:custom:minecraft:jump`).
     pub fn statistic(&self, name: &str) -> Result<i32> {
         raw::players::statistic(self.ctx, self.uuid, name)

@@ -224,8 +224,13 @@ impl SlotsHost for HostCall<'_> {
             destroy: spec.destroy,
             steps: spec.steps,
             run_step: spec.run_step,
-            biomes: if size >= size_of::<GeneratorSpec>() {
+            biomes: if size >= std::mem::offset_of!(GeneratorSpec, populate) {
                 spec.biomes
+            } else {
+                None
+            },
+            populate: if size >= size_of::<GeneratorSpec>() {
+                spec.populate
             } else {
                 None
             },

@@ -348,6 +348,20 @@ impl PluginPorts for ServerWorld {
         mobs.after_explosion(level, survival, &frame.global, &frame, &dimension);
     }
 
+    fn request_respawn(&mut self, player: u128) -> bool {
+        let entities = &ServerWorld::level(self).entities;
+        let Some(id) = entities.player_by_uuid(player) else {
+            return false;
+        };
+        let Some(data) = entities.player(id) else {
+            return false;
+        };
+        if data.survival.is_dead_or_dying() {
+            self.players.request_respawn(id);
+        }
+        true
+    }
+
     fn refresh_player(&mut self, player: u128, respawn: bool) -> bool {
         let frame = Arc::clone(ServerWorld::frame(self));
         ServerWorld::refresh_player(self, &frame.global, &frame, player, respawn)
