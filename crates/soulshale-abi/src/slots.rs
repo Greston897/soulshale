@@ -137,7 +137,7 @@ decl! {
             /// `generator = "plugin:<name>[:<id>]"` use it.
             REPLACE = 1,
             /// Since 1.4. The populate sink also accepts UTF-8 SNBT records with
-            /// integer chunk coordinates cx, cz of a supplied center and a block_entity
+            /// integer chunk coordinates `cx`, `cz` of a supplied center and a `block_entity`
             /// compound containing id and absolute integer x, y, z inside that area.
             /// The final block must have the given block entity type.
             BLOCK_ENTITIES = 2,

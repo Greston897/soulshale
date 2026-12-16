@@ -98,20 +98,20 @@ pub(super) fn set(w: &mut impl LevelWrite, pos: BlockPos, prop: u32, value: &Val
             match (prop, level.block_entity_mut(pos).ok_or_else(no_prop)?) {
                 (block_prop::CLEAR_CUSTOM_NAME, BlockEntity::Beacon(c)) => c.custom_name = None,
                 (block_prop::CLEAR_CUSTOM_NAME, BlockEntity::CommandBlock(c)) => {
-                    c.base.custom_name = None
+                    c.base.custom_name = None;
                 }
                 (block_prop::CLEAR_CUSTOM_NAME, BlockEntity::Container(c)) => c.custom_name = None,
                 (block_prop::CLEAR_CUSTOM_NAME, BlockEntity::Hopper(c)) => c.custom_name = None,
                 (block_prop::CLEAR_CUSTOM_NAME, BlockEntity::Furnace(c)) => c.custom_name = None,
                 (block_prop::CLEAR_CUSTOM_NAME, BlockEntity::BrewingStand(c)) => {
-                    c.custom_name = None
+                    c.custom_name = None;
                 }
                 (block_prop::CLEAR_CUSTOM_NAME, BlockEntity::Crafter(c)) => c.custom_name = None,
                 (block_prop::CLEAR_CUSTOM_NAME, BlockEntity::Skull(c)) => c.custom_name = None,
                 (block_prop::CLEAR_CUSTOM_NAME, BlockEntity::Banner(c)) => c.custom_name = None,
                 (block_prop::CLEAR_PROFILE, BlockEntity::Skull(s)) => s.profile = None,
                 (block_prop::CLEAR_NOTE_BLOCK_SOUND, BlockEntity::Skull(s)) => {
-                    s.note_block_sound = None
+                    s.note_block_sound = None;
                 }
                 (block_prop::CLEAR_EXIT_PORTAL, BlockEntity::EndGateway(g)) => g.exit = None,
                 (block_prop::CLEAR_FLOWER, BlockEntity::Beehive(h)) => h.flower_pos = None,

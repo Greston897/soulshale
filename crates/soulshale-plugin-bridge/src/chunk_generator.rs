@@ -590,9 +590,9 @@ fn prepare_tiles(
                 ox,
                 oz,
                 y / 16,
-                (at.x & 15) as usize,
+                (at.x & 15).cast_unsigned() as usize,
                 y % 16,
-                (at.z & 15) as usize,
+                (at.z & 15).cast_unsigned() as usize,
             );
             let block = BlockState(valid_state(*states.get(index)?)?).block();
             if block.info().block_entity != *kind
