@@ -181,7 +181,8 @@ impl EffectHost for BareHost<'_> {
         self.player().map_or(0.0, |p| p.health)
     }
     fn max_health(&self) -> f32 {
-        self.player().map_or(0.0, |p| p.max_health())
+        self.player()
+            .map_or(0.0, crate::survival::Survival::max_health)
     }
     fn heal(&mut self, _amount: f32, _reason: u32) {}
     fn hurt(&mut self, _kind: HurtKind, _amount: f32) -> bool {

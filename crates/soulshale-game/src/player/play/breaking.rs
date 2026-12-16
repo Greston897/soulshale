@@ -396,7 +396,7 @@ impl crate::hooks::LentPlay for PlayLoan<'_, '_> {
 
     fn entities_and_survival(
         &mut self,
-    ) -> Option<(&crate::entities::Entities, &mut crate::survival::Survival)> {
+    ) -> Option<(&crate::state::Entities, &mut crate::survival::Survival)> {
         Some((
             &self.ctx.level.level()?.entities,
             self.ctx.survival.as_deref_mut()?,
