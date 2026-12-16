@@ -28,18 +28,6 @@ use crate::state::context::Env;
 use soulshale_gamedata::enchant::slot_name;
 use soulshale_gamedata::predicate::EntityFacts;
 
-/// `EquipmentSlot.VALUES`.
-const SLOTS: [EquipmentSlot; 8] = [
-    EquipmentSlot::MainHand,
-    EquipmentSlot::OffHand,
-    EquipmentSlot::Feet,
-    EquipmentSlot::Legs,
-    EquipmentSlot::Chest,
-    EquipmentSlot::Head,
-    EquipmentSlot::Body,
-    EquipmentSlot::Saddle,
-];
-
 pub use crate::state::enchant::location::{Active, LocationState};
 
 impl LocationState {
@@ -129,7 +117,7 @@ trait Living {
 /// hold.
 fn tick_effects(game_data: Option<&soulshale_gamedata::GameData>, l: &mut dyn Living) {
     let data = crate::mob::attack::combat_data(game_data);
-    for slot in SLOTS {
+    for slot in EquipmentSlot::ALL {
         let list = in_slot(&data.enchants, l.stack(slot), slot);
         for (_, e, level) in list {
             for c in &e.tick {
@@ -200,7 +188,7 @@ fn location_changed_slot(
 
 /// `EnchantmentHelper.runLocationChangedEffects(level, entity)`: every slot.
 fn location_changed(data: Option<&soulshale_gamedata::GameData>, l: &mut dyn Living) {
-    for slot in SLOTS {
+    for slot in EquipmentSlot::ALL {
         location_changed_slot(data, l, slot);
     }
 }
@@ -220,7 +208,7 @@ fn stop_slot(l: &mut dyn Living, slot: EquipmentSlot) -> bool {
 fn equipment_changes(game_data: Option<&soulshale_gamedata::GameData>, l: &mut dyn Living) -> bool {
     let data = crate::mob::attack::combat_data(game_data);
     let mut changed = false;
-    for slot in SLOTS {
+    for slot in EquipmentSlot::ALL {
         let i = usize::from(slot.ordinal());
         let stack = l.stack(slot);
         let current = data
@@ -539,7 +527,7 @@ fn run_player_effect(
 /// whether the attributes must be synced again.
 pub fn base_tick(entity: &mut EntityMut<'_>, player: &mut PlayerData, env: &mut Env<'_>) -> bool {
     let has_any = env.data.is_some_and(|d| {
-        SLOTS.iter().any(|&s| {
+        EquipmentSlot::ALL.iter().any(|&s| {
             d.enchants
                 .has_location_effects(player.inventory.equipment(s))
         })
@@ -710,14 +698,14 @@ fn mob_has_any(t: &crate::mob::Tick<'_, '_>) -> bool {
         return true;
     }
     // Most mobs carry nothing enchanted: no look at the data packs then.
-    if SLOTS.iter().all(|&s| {
+    if EquipmentSlot::ALL.iter().all(|&s| {
         let stack = m.equipment.get(s);
         stack.is_empty() || crate::item::enchantments(stack).is_empty()
     }) {
         return false;
     }
     t.level.game_data().is_some_and(|d| {
-        SLOTS
+        EquipmentSlot::ALL
             .iter()
             .any(|&s| d.enchants.has_location_effects(m.equipment.get(s)))
     })

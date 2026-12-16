@@ -250,13 +250,4 @@ pub fn tick_set_item_slot(
 }
 
 /// The slots in `EquipmentSlot` order.
-pub const SLOTS: [EquipmentSlot; 8] = [
-    EquipmentSlot::MainHand,
-    EquipmentSlot::OffHand,
-    EquipmentSlot::Feet,
-    EquipmentSlot::Legs,
-    EquipmentSlot::Chest,
-    EquipmentSlot::Head,
-    EquipmentSlot::Body,
-    EquipmentSlot::Saddle,
-];
+pub const SLOTS: [EquipmentSlot; 8] = EquipmentSlot::ALL;

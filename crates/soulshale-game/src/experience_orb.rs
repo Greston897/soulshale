@@ -1120,18 +1120,6 @@ fn inventory_index(inv: &PlayerInventory, slot: EquipmentSlot) -> Option<usize> 
     }
 }
 
-/// `EquipmentSlot.VALUES`.
-const SLOTS: [EquipmentSlot; 8] = [
-    EquipmentSlot::MainHand,
-    EquipmentSlot::OffHand,
-    EquipmentSlot::Feet,
-    EquipmentSlot::Legs,
-    EquipmentSlot::Chest,
-    EquipmentSlot::Head,
-    EquipmentSlot::Body,
-    EquipmentSlot::Saddle,
-];
-
 /// `isDamaged`.
 fn is_damaged(stack: &ItemStack) -> bool {
     item::is_damageable(stack) && item::damage(stack) > 0
@@ -1168,7 +1156,7 @@ pub fn repair_player_items_with(
     loop {
         // `EnchantmentHelper.getRandomItemWith(REPAIR_WITH_XP, player, ItemStack::isDamaged)`.
         let mut candidates: Vec<(usize, EquipmentSlot)> = Vec::new();
-        for slot in SLOTS {
+        for slot in EquipmentSlot::ALL {
             let Some(index) = inventory_index(inv, slot) else {
                 continue;
             };
