@@ -8,6 +8,7 @@ use std::sync::mpsc::{self, Sender};
 use soulshale_abi::{Status, status};
 use soulshale_plugin_host::{GlobalWorlds, WorldCreator};
 
+mod input;
 mod persistence;
 
 use super::{Server, ServerMsg, WorldMsg, Worlds};
@@ -203,10 +204,8 @@ impl GlobalWorlds for LentWorlds<'_> {
             return status::NOT_FOUND;
         };
         let frame = Arc::clone(&self.server.frame);
-        match self.world(index) {
-            Some(world) => f(&mut PluginWorld(world, &*frame)),
-            None => status::NOT_FOUND,
-        }
+        self.visit_world(index, |world| f(&mut PluginWorld(world, &*frame)))
+            .unwrap_or(status::NOT_FOUND)
     }
 
     fn save_now(&mut self, world: soulshale_abi::WorldHandle, flush: bool) -> Result<(), Status> {
@@ -215,6 +214,14 @@ impl GlobalWorlds for LentWorlds<'_> {
 
     fn unload_now(&mut self, world: soulshale_abi::WorldHandle, save: bool) -> Result<(), Status> {
         self.unload_checked(world, save)
+    }
+
+    fn change_mode(
+        &mut self,
+        player: u128,
+        value: &soulshale_abi::Value,
+    ) -> Option<Result<(), Status>> {
+        Some(self.set_mode(player, value))
     }
 
     fn move_player_now(

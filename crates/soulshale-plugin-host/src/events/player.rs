@@ -262,27 +262,46 @@ impl PluginHost {
         from: u32,
         to: u32,
     ) -> bool {
+        self.dispatch_mode_change(bus::Scope::Local(world), player, from, to)
+    }
+
+    /// A change from a global plugin call, before borrowing either world.
+    pub fn global_mode_change(
+        &self,
+        worlds: &mut dyn crate::GlobalWorlds,
+        player: u128,
+        from: u32,
+        to: u32,
+    ) -> bool {
+        self.dispatch_mode_change(bus::Scope::Global(worlds), player, from, to)
+    }
+
+    fn dispatch_mode_change(
+        &self,
+        scope: bus::Scope<'_>,
+        player: u128,
+        from: u32,
+        to: u32,
+    ) -> bool {
         let kind = event::PLAYER_GAME_MODE_CHANGE;
-        if !self.wants(kind) {
+        let Some(list) = bus::Slot::of(kind).and_then(|slot| self.inner.events.list(slot)) else {
             return true;
-        }
-        !self.inner.fire_kind(
-            kind,
-            world,
-            false,
-            &mut |c: &mut bool, _: &mut Conv, h: bus::Handlers<'_>| {
-                record!(
-                    h,
-                    c,
-                    event::PLAYER_GAME_MODE_CHANGE,
-                    ev::GameModeEvent {
-                        player: id(player),
-                        from,
-                        to,
-                    }
-                );
-            },
-        )
+        };
+        let mut fire = |c: &mut bool, _: &mut Conv, h: bus::Handlers<'_>| {
+            record!(
+                h,
+                c,
+                kind,
+                ev::GameModeEvent {
+                    player: id(player),
+                    from,
+                    to
+                }
+            );
+        };
+        !self
+            .inner
+            .fire_list(&list, kind, scope, None, false, &mut fire)
     }
 
     /// A player uses `item` in `hand` (from [`abi::hand`]) on a block or in the air, hits a

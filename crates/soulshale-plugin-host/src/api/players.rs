@@ -28,7 +28,14 @@ impl PlayersHost for crate::api::HostCall<'_> {
         player: Uuid,
         to: &Location,
     ) -> crate::api::Result<()> {
-        ctx.exclusive()?
+        let worlds = if ctx.allow_transfer {
+            ctx.worlds
+                .as_deref_mut()
+                .ok_or_else(crate::api::Error::wrong_owner)?
+        } else {
+            ctx.exclusive()?
+        };
+        worlds
             .move_player_now(player.to_u128(), to)
             .map_err(crate::api::Error::from)
     }

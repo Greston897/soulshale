@@ -486,7 +486,11 @@ impl Inner {
         }
         let mut ctx = match scope {
             Scope::Local(world) => CallCtx::new(crate::context::reborrow(world), &plugin),
-            Scope::Global(worlds) => CallCtx::event(*worlds, &plugin),
+            Scope::Global(worlds) => {
+                let mut ctx = CallCtx::event(*worlds, &plugin);
+                ctx.allow_transfer = kind == ev::event::PLAYER_GAME_MODE_CHANGE;
+                ctx
+            }
         };
         TAKE.set(if last_plugin {
             Take::Open(std::ptr::from_mut(&mut ctx).addr())

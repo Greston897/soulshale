@@ -259,7 +259,15 @@ pub(super) fn player_set(
         }
         _ => {}
     }
-    let entities = w.0.entities_mut();
+    set_live_player(w.0.entities_mut(), id, key, value)
+}
+
+pub(super) fn set_live_player(
+    entities: &mut Entities,
+    id: EntityId,
+    key: u32,
+    value: f64,
+) -> Result<()> {
     let p = entities.player_mut(id).ok_or(status::NOT_FOUND)?;
     let s = &mut p.survival;
     // Whether the synched entity data (health, air) changed.

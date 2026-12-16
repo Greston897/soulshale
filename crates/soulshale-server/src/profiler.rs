@@ -200,6 +200,10 @@ impl WorldProfile {
     /// A world tick starts.
     pub(crate) fn begin_tick(&mut self) {
         self.ticks += 1;
+        self.resume();
+    }
+
+    pub(crate) fn resume(&mut self) {
         self.last = soulshale_platform::time::now();
     }
 

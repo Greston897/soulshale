@@ -395,32 +395,18 @@ impl WorldPlayers {
             Leave::Reconfigure => log::debug!("{name} goes back to configuration"),
         }
         drop_menus_on_leave(level, id);
-        // Bukkit's `PlayerQuitEvent` while the player is still in the world (read-only), before
-        // it is saved and removed, as Paper's `PlayerList.remove` fires it.
-        let hooks = crate::plugins::hooks(global, self.level.dimension.as_str());
+        // The player and its persistent data are still live until the save below.
         let message = player::left_message(crate::scoreboard::display_name(
             &global.parts(),
             &name,
             uuid,
         ));
-        // The player's persistent data stays writable for the event (saved with the player).
-        let mut data = level
-            .entities
-            .persistent_data_mut(id)
-            .map(std::mem::take)
-            .unwrap_or_default();
         let message = crate::plugins::player_message(&**frame, message, |json| {
-            let mut view = hooks
-                .view(soulshale_game::hooks::HookWorld::of(level))
-                .with_entity_data(uuid, &mut data);
             global
                 .plugin
                 .plugins
-                .player_leave(&mut view, uuid, &name, json)
+                .player_leave(&mut hooks.player_view(level), uuid, &name, json)
         });
-        if let Some(d) = level.entities.persistent_data_mut(id) {
-            *d = data;
-        }
         self.save_player(level, Some(global), id);
         level.remove_root_vehicle(id);
         self.store_pearls(level, global, frame, uuid);
