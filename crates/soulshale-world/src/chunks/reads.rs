@@ -108,6 +108,15 @@ impl Chunks {
         self.is_full_at(pos)
     }
 
+    /// Whether this chunk or a dependency it needs to become full is currently
+    /// refused on load. A previous refusal of an unloaded holder does not count.
+    #[inline]
+    pub fn blocked_by_refusal(&self, pos: ChunkPos) -> bool {
+        self.system
+            .as_ref()
+            .is_some_and(|s| s.blocked_by_refusal(pos))
+    }
+
     /// `ServerChunkCache.getChunkNow(x, z) != null`: whether the chunk is accessible. It
     /// touches no ticket; that it puts the chunk into Vanilla's chunk cache is not modelled
     /// ([`Chunks::unknown`]).

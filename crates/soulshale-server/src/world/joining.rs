@@ -210,21 +210,42 @@ impl ServerWorld {
         }
         let radius = i32::from(PREPARE_CHUNK_RADIUS);
         let chunks = &self.level.chunks;
-        let (ready, waiting): (Vec<_>, Vec<_>) = std::mem::take(&mut self.spawn_waiting)
-            .into_iter()
-            .partition(|(_, center, _)| {
-                (-radius..=radius).all(|dz| {
-                    (-radius..=radius)
-                        .all(|dx| chunks.is_full(ChunkPos::new(center.x + dx, center.z + dz)))
+        let mut finished = Vec::new();
+        for (ticket, center, arrival) in std::mem::take(&mut self.spawn_waiting) {
+            let mut ready = true;
+            let blocked = (-radius..=radius).any(|dz| {
+                (-radius..=radius).any(|dx| {
+                    let pos = ChunkPos::new(center.x + dx, center.z + dz);
+                    ready = ready && chunks.is_full(pos);
+                    !ready && chunks.blocked_by_refusal(pos)
                 })
             });
-        self.spawn_waiting = waiting;
-        if !ready.is_empty() {
+            if ready || blocked {
+                finished.push((ticket, arrival, blocked));
+            } else {
+                self.spawn_waiting.push((ticket, center, arrival));
+            }
+        }
+        if !finished.is_empty() {
             self.update_urgent_spawns();
         }
-        for (ticket, _, arrival) in ready {
-            self.place_player(global, frame, arrival);
-            // The player's own tickets hold the chunks now.
+        for (ticket, arrival, blocked) in finished {
+            if blocked {
+                let uuid = crate::player_list::Uuid(arrival.uuid);
+                log::warn!(
+                    "Cannot place {} in {}: unreadable spawn chunks",
+                    arrival.profile.name,
+                    self.dimension()
+                );
+                arrival.sink.kick(soulshale_protocol::text::Component::text(
+                    "Your spawn area cannot be read. Please contact the server administrator.",
+                ));
+                if let Some(entry) = global.roster.players.remove(uuid) {
+                    crate::plugins::connection_close(&**frame, &entry);
+                }
+            } else {
+                self.place_player(global, frame, arrival);
+            }
             self.level.chunks.remove_ticket(ticket);
         }
     }

@@ -29,6 +29,39 @@ enum Neighbour<'a> {
 }
 
 impl ChunkSystem {
+    #[inline]
+    pub(in crate::chunks) fn blocked_by_refusal(&self, mut pos: ChunkPos) -> bool {
+        if self.refused.is_empty() {
+            return false;
+        }
+        // Follow only the dependency where check_chunk stopped. Each step needs a
+        // strictly lower status, so the chain is bounded by the generation pyramid.
+        let mut required = ChunkStatus::Full;
+        while let Some(holder) = self.protos.get(&pos) {
+            if holder.refused {
+                return true;
+            }
+            let Some(next) = holder.status().and_then(ChunkStatus::next) else {
+                break;
+            };
+            if next > required || holder.planned != Some(next) || holder.busy {
+                break;
+            }
+            let radius = next.requirement_radius().cast_signed();
+            let side = 2 * radius + 1;
+            let index = i32::from(holder.scan_from);
+            let dx = index % side - radius;
+            let dz = index / side - radius;
+            let Some(needed) = next.direct_requirement_at(dx.unsigned_abs().max(dz.unsigned_abs()))
+            else {
+                break;
+            };
+            required = needed;
+            pos = ChunkPos::new(pos.x + dx, pos.z + dz);
+        }
+        false
+    }
+
     /// Checks the queued chunks until the queue is empty or the job budget is used up.
     pub(in crate::chunks) fn dispatch(&mut self, port: &mut impl LivePort) -> bool {
         if port.pregen().is_some()
