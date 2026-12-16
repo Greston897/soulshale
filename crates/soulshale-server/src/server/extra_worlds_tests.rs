@@ -701,6 +701,52 @@ fn global_callbacks_use_every_world_and_open_worlds_at_once() {
     }
 }
 
+#[test]
+fn exclusive_player_move_finishes_before_returning() {
+    use soulshale_plugin_host::{GlobalWorlds, api::EntitiesRead};
+
+    for (name, toml) in [
+        ("move-sequential", ""),
+        (
+            "move-parallel",
+            "[performance.tick]\nparallel-dimensions = true\n",
+        ),
+    ] {
+        let (dir, mut server) = start(name, toml);
+        let uuid = 0x1234;
+        let _inbound = server.join_unread("Traveller", uuid, None, 2);
+        for _ in 0..3 {
+            server.step_once();
+        }
+        let services = server.services();
+        let mut destination = to(&services, WorldId(1));
+        destination.pos.y = 95.0;
+        {
+            let mut worlds = lent::LentWorlds::new(&mut server);
+            worlds.lend();
+            let mut stale = destination;
+            stale.world.generation += 1;
+            assert_eq!(worlds.move_player_now(uuid, &stale), Err(status::NOT_FOUND));
+            assert_eq!(worlds.entity_world(uuid), Some(0));
+            worlds.move_player_now(uuid, &destination).unwrap();
+            assert_eq!(worlds.entity_world(uuid), Some(1));
+            let mut position = None;
+            worlds.with_world(1, &mut |world| {
+                let pos = EntitiesRead::location(&*world, Uuid::from_u128(uuid))
+                    .unwrap()
+                    .pos;
+                position = Some((pos.x, pos.y, pos.z));
+                status::OK
+            });
+            assert_eq!(position, Some((0.5, 95.0, 0.5)));
+        }
+        server.step_once();
+        assert_eq!(server.world_of(uuid), Some(WorldId(1)));
+        server.shutdown();
+        let _ = fs::remove_dir_all(&dir);
+    }
+}
+
 /// #473: RCON gets the output of commands that find a player in another dimension or run
 /// there (`execute in`, `execute as ... at @s`), in both tick modes: like Vanilla, console
 /// input runs between the ticks with every level at hand.

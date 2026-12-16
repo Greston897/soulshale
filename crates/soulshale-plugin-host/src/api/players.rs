@@ -20,3 +20,16 @@ use soulshale_abi::{
 soulshale_abi::soulshale_players!(crate::api::generate::host_interface {
     global PlayersGlobal, read PlayersRead, write PlayersWrite, host PlayersHost;
 });
+
+impl PlayersHost for crate::api::HostCall<'_> {
+    fn move_now(
+        &self,
+        ctx: &mut crate::context::CallCtx<'_, '_>,
+        player: Uuid,
+        to: &Location,
+    ) -> crate::api::Result<()> {
+        ctx.exclusive()?
+            .move_player_now(player.to_u128(), to)
+            .map_err(crate::api::Error::from)
+    }
+}

@@ -29,7 +29,7 @@ pub(crate) const CHANGES: &[(&str, &[&str])] = &[
         ],
     ),
     ("MenuTargets", &["open_remote", "close_remote"]),
-    ("Players", &["move_to", "save_data"]),
+    ("Players", &["move_to", "move_now", "save_data"]),
     ("Recipes", &["add", "remove", "clear"]),
     (
         "Scoreboard",

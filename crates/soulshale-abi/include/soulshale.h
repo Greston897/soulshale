@@ -11510,7 +11510,7 @@ struct SoulCommands {
 /* Tier: core. */
 #define SOUL_PLAYERS_NAME "soulshale.players"
 #define SOUL_PLAYERS_MAJOR 1
-#define SOUL_PLAYERS_MINOR 17
+#define SOUL_PLAYERS_MINOR 18
 struct SoulPlayers {
     uint32_t size;
     uint16_t major;
@@ -11824,6 +11824,12 @@ struct SoulPlayers {
      * Since 1.17. Entity the player spectates, `NOT_FOUND` for the player's own view.
      */
     SoulStatus (*spectator_target)(SoulContext *ctx, SoulUuid player, SoulUuid *out);
+    /**
+     * Since 1.18. Moves a player to another loaded world before returning. Requires an
+     * exclusive task. Cancellation or redirection to a different world fails without
+     * moving the player. Never queues a move.
+     */
+    SoulStatus (*move_now)(SoulContext *ctx, SoulUuid player, const SoulLocation *to);
 };
 
 /**

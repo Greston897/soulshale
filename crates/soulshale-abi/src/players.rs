@@ -375,7 +375,7 @@ output_by_pointer!(PlayerInfo, PlayerState, PlayTimes, PlayerPosition);
 
 interface! {
     /// Online players.
-    pub interface Players = "soulshale.players" (1, 17), export soulshale_players {
+    pub interface Players = "soulshale.players" (1, 18), export soulshale_players {
         /// The online players.
         fn online(plugin: PluginId) -> Each<Uuid> [global];
         /// The UUID of an online player by name (case-insensitive); [`status::NOT_FOUND`] for
@@ -580,6 +580,10 @@ interface! {
         fn request_respawn(ctx: Ctx, player: Uuid) [write(player)];
         /// Since 1.17. Entity the player spectates, `NOT_FOUND` for the player's own view.
         fn spectator_target(ctx: Ctx, player: Uuid) -> Uuid [read(player)];
+        /// Since 1.18. Moves a player to another loaded world before returning. Requires an
+        /// exclusive task. Cancellation or redirection to a different world fails without
+        /// moving the player. Never queues a move.
+        fn move_now(ctx: Ctx, player: Uuid, to: In<Location>) [host];
     }
 }
 
