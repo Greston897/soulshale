@@ -163,12 +163,7 @@ jobs:
       - run: python3 scripts/ci-lint.py
       - run: |
           if ! cargo fmt --all --check > /tmp/fmt.out 2>&1; then
-            python3 -c '
-          s = open("/tmp/fmt.out").read()
-          for i in range(0, min(len(s), 28000), 3500):
-              c = s[i:i+3500].replace("%","%25").replace("\r","%0D").replace("\n","%0A")
-              print(f"::error::{c}")
-          '
+            python3 -c 's=open("/tmp/fmt.out").read(); [print("::error::"+s[i:i+3500].replace("%","%25").replace(chr(13),"%0D").replace(chr(10),"%0A")) for i in range(0,min(len(s),28000),3500)]'
             exit 1
           fi
       - run: cargo fmt --check --manifest-path fuzz/Cargo.toml
@@ -212,16 +207,7 @@ jobs:
       # Clippy with the clean-code rules: no warning (#502).
       - run: |
           if ! cargo xtask lints > /tmp/lint.out 2>&1; then
-            python3 -c '
-          s = open("/tmp/lint.out").read()
-          lines = [l for l in s.splitlines() if "error" in l or "warning:" in l or "-->" in l or "|" in l or "note:" in l or "help:" in l]
-          t = "
-".join(lines) if lines else s
-          for i in range(0, min(len(t), 28000), 3500):
-              c = t[i:i+3500].replace("%","%25").replace("","%0D").replace("
-","%0A")
-              print(f"::error::{c}")
-          '
+            python3 -c 's=open("/tmp/lint.out").read(); ls=[l for l in s.splitlines() if any(k in l for k in ("error","warning:","-->","|","note:","help:"))]; t=chr(10).join(ls) if ls else s; [print("::error::"+t[i:i+3500].replace("%","%25").replace(chr(13),"%0D").replace(chr(10),"%0A")) for i in range(0,min(len(t),28000),3500)]'
             exit 1
           fi
 
