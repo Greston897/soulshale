@@ -55,7 +55,7 @@ impl Digging {
                 let progress = self.increment_progress(ctx, state, pos, ticks);
                 if progress >= 1.0 {
                     self.has_delayed_destroy = false;
-                    self.destroy_block(ctx, pos, sink);
+                    ctx.destroy_block(pos, Some(sink));
                     self.dig_gone(pos);
                 } else if self.fast_break_check
                     && self.game_ticks.wrapping_sub(self.delayed_deadline) > 0
@@ -172,7 +172,7 @@ impl Digging {
                     return;
                 }
                 if ctx.actor.creative() {
-                    self.destroy_and_ack(ctx, pos, sink);
+                    Self::destroy_and_ack(ctx, pos, sink);
                     return;
                 }
                 if block_action_restricted(ctx, pos) {
@@ -197,7 +197,7 @@ impl Digging {
                     progress = p;
                 }
                 if !state.is_air() && progress >= 1.0 {
-                    self.destroy_and_ack(ctx, pos, sink);
+                    Self::destroy_and_ack(ctx, pos, sink);
                 } else {
                     if self.is_destroying
                         && let Some(old) = self.destroy_pos
@@ -233,7 +233,7 @@ impl Digging {
                         if progress >= 0.7 {
                             self.is_destroying = false;
                             ctx.level.destroy_progress(ctx.actor.network_id, pos, -1);
-                            self.destroy_and_ack(ctx, pos, sink);
+                            Self::destroy_and_ack(ctx, pos, sink);
                             self.dig_gone(pos);
                             return;
                         }
@@ -282,134 +282,26 @@ impl Digging {
         ctx.level.destroy_progress(ctx.actor.network_id, pos, -1);
     }
 
-    fn destroy_and_ack(&mut self, ctx: &mut PlayContext<'_>, pos: BlockPos, sink: &dyn PacketSink) {
-        if !self.destroy_block(ctx, pos, sink) {
+    fn destroy_and_ack(ctx: &mut PlayContext<'_>, pos: BlockPos, sink: &dyn PacketSink) {
+        if !ctx.destroy_block(pos, Some(sink)) {
             block_update(sink, ctx.level, pos);
         }
-    }
-
-    /// `ServerPlayerGameMode.destroyBlock`.
-    pub fn destroy_block(
-        &mut self,
-        ctx: &mut PlayContext<'_>,
-        pos: BlockPos,
-        sink: &dyn PacketSink,
-    ) -> bool {
-        let state = ctx.level.block(pos);
-        let tool = ctx.inventory.selected_item().clone();
-        if item::item_id(&tool) == soulshale_data::item::ids::DEBUG_STICK {
-            // `DebugStickItem.canDestroyBlock`: selects the next property instead.
-            item_use::debug_stick(ctx, pos, false, Hand::MainHand, sink);
-            return false;
-        }
-        if ctx.actor.creative() && !ctx.data.tools.can_destroy_in_creative(&tool) {
-            return false;
-        }
-        if is_game_master_block(state) && !(ctx.actor.creative() && ctx.actor.permission_level >= 2)
-        {
-            block_update(sink, ctx.level, pos);
-            return false;
-        }
-        if block_action_restricted(ctx, pos) {
-            return false;
-        }
-        if !ctx
-            .hooks
-            .block_break(ctx.hook_world(), ctx.actor.uuid, pos, state)
-        {
-            block_update(sink, ctx.level, pos);
-            return false;
-        }
-        let state = player_will_destroy(ctx, pos, state, &tool);
-        // `DoublePlantBlock.playerWillDestroy`: the broken half drops while the other half is
-        // still there (the `location_check` of tall grass and large ferns); `playerDestroy`
-        // then drops nothing.
-        let double_plant = is_double_plant(state);
-        if double_plant && !ctx.actor.creative() {
-            drop_resources(ctx, state, pos, &tool, None, None);
-        }
-        will_destroy_effects(ctx, pos, state, &tool);
-        // The block entity as `playerDestroy` sees it (captured before the removal).
-        let entity = ctx
-            .level
-            .level_mut()
-            .and_then(|l| l.block_entity(pos).cloned());
-        let kept = ctx
-            .level
-            .level_mut()
-            .and_then(|l| l.block_entities.kept_components(pos).cloned());
-        if ctx.actor.creative()
-            && let Some(entity) = &entity
-            && let Some(level) = ctx.level.level_mut()
-        {
-            // `ShulkerBoxBlock.playerWillDestroy`: a creative player still gets a filled box.
-            crate::block::container::creative_shulker_drop(level, pos, state, entity);
-            // `BeehiveBlock.playerWillDestroy`: a hive with bees or honey drops as an item.
-            if crate::block::beehive::is_beehive(state.block()) {
-                crate::block::beehive::creative_drop(level, pos, state);
-            }
-        }
-        ctx.level.game_event(
-            events_ids().block_destroy,
-            pos,
-            ctx.actor.entity,
-            Some(state),
-        );
-        // `removeBlock`: the fluid of a waterlogged block stays.
-        let replacement = state.fluid_state().block_state();
-        let changed = ctx.level.set_block(pos, replacement, update::ALL);
-        // `Block.destroy`: a moving block takes an extended piston base behind it along.
-        if changed
-            && state.block() == soulshale_data::block::ids::MOVING_PISTON
-            && let Some(level) = ctx.level.level_mut()
-        {
-            crate::block::piston::moving_destroyed(level, pos, state);
-        }
-        if ctx.actor.creative() {
-            if changed {
-                empty_drop_event(ctx, state, pos);
-            }
-            return true;
-        }
-        let correct = !state.has(block_flags::REQUIRES_CORRECT_TOOL)
-            || ctx.data.tools.is_correct_for_drops(&tool, state);
-        self.mine_block(ctx, state);
-        if changed && !correct {
-            empty_drop_event(ctx, state, pos);
-        }
-        if changed && correct {
-            // `Block.playerDestroy`: the statistic, exhaustion, the drops.
-            ctx.award_stat(Stat::of(StatType::Mined, state.block().0), 1);
-            ctx.exhaust(
-                crate::gameplay_events::exhaustion_reason::BLOCK_MINED,
-                0.005,
-            );
-            if !double_plant {
-                drop_resources(ctx, state, pos, &tool, entity.as_ref(), kept.as_ref());
-            }
-            player_destroy_blocks(ctx, pos, state, &tool, entity.as_ref());
-        }
-        true
     }
 
     /// `ItemStack.mineBlock`: tools count as used and lose durability.
-    fn mine_block(&mut self, ctx: &mut PlayContext<'_>, state: BlockState) {
+    fn mine_block(ctx: &mut PlayContext<'_>, state: BlockState) {
         let tool = ctx.inventory.selected_item();
         if !ctx.data.tools.is_tool(tool) {
             return;
         }
         let used = tool.item;
         // `ItemStack.mineBlock`: the tool's durability first, then the statistic.
-        self.hurt_tool(ctx, state);
+        Self::hurt_tool(ctx, state);
         ctx.award_stat(Stat::of(StatType::Used, used), 1);
     }
 
     /// `Item.mineBlock`: a tool loses `damage_per_block` durability (not on instant blocks).
-    #[allow(
-        clippy::unused_self,
-        reason = "Vanilla instance method, kept as a method of its type like in Java"
-    )]
-    fn hurt_tool(&mut self, ctx: &mut PlayContext<'_>, state: BlockState) {
+    fn hurt_tool(ctx: &mut PlayContext<'_>, state: BlockState) {
         let damage = {
             let tool = ctx.inventory.selected_item();
             // `ShearsItem.mineBlock` skips only `#fire`, `Item.mineBlock` instant blocks.
@@ -458,20 +350,266 @@ impl Digging {
     }
 }
 
-/// Paper's `BlockDropItemEvent` of a broken block that drops nothing (a creative player, a
-/// tool not correct for drops): fired with no items, as Paper fires it after every break.
-fn empty_drop_event(ctx: &mut PlayContext<'_>, state: BlockState, pos: BlockPos) {
-    if ctx.hooks.wants(crate::hooks::EventKind::BlockDrop) {
-        let mut none = Vec::new();
-        let _ = crate::block::drops::block_drop_event(
-            ctx.hooks,
-            ctx.hook_world(),
-            ctx.actor.uuid,
-            pos,
-            state,
-            &mut none,
-            0,
+impl PlayContext<'_> {
+    /// `ServerPlayerGameMode.destroyBlock`. Packet digs also supply the sink for debug sticks.
+    pub fn destroy_block(&mut self, pos: BlockPos, sink: Option<&dyn PacketSink>) -> bool {
+        PlayLoan {
+            ctx: self,
+            active: Vec::new(),
+        }
+        .destroy_block(pos, sink)
+    }
+}
+
+pub(super) struct PlayLoan<'a, 'b> {
+    pub(super) ctx: &'a mut PlayContext<'b>,
+    pub(super) active: Vec<BlockPos>,
+}
+
+impl crate::hooks::LentPlay for PlayLoan<'_, '_> {
+    fn world(&self) -> crate::hooks::HookWorld<'_> {
+        self.ctx.hook_world()
+    }
+
+    fn level_mut(&mut self) -> Option<&mut crate::level::Level> {
+        self.ctx.level.level_mut()
+    }
+
+    fn inventory_mut(&mut self) -> &mut crate::inventory::PlayerInventory {
+        self.ctx.inventory
+    }
+
+    fn break_block(&mut self, pos: BlockPos) -> bool {
+        self.destroy_block(pos, None)
+    }
+}
+
+impl PlayLoan<'_, '_> {
+    fn destroy_block(&mut self, pos: BlockPos, sink: Option<&dyn PacketSink>) -> bool {
+        use crate::hooks::{Event, EventKind};
+        let ctx = &mut *self.ctx;
+        if self.active.contains(&pos)
+            || !ctx.level.is_loaded(pos)
+            || block_action_restricted(ctx, pos)
+        {
+            return false;
+        }
+        let state = ctx.level.block(pos);
+        if state.is_air() {
+            return false;
+        }
+        let tool = ctx.inventory.selected_item();
+        let debug = item::item_id(tool) == soulshale_data::item::ids::DEBUG_STICK;
+        let denied =
+            debug || (ctx.actor.creative() && !ctx.data.tools.can_destroy_in_creative(tool));
+        let hooks = ctx.hooks;
+        let mut xp = None;
+        let mut items = true;
+        if hooks.wants(EventKind::BlockBreak) {
+            let correct = !state.has(block_flags::REQUIRES_CORRECT_TOOL)
+                || ctx.data.tools.is_correct_for_drops(tool, state);
+            let default = if denied || ctx.actor.creative() || !correct {
+                0
+            } else {
+                ctx.level.level_mut().map_or(0, |l| {
+                    crate::block::break_hooks::break_experience(l, state, tool)
+                })
+            };
+            let mut event = Event {
+                player: ctx.actor.uuid,
+                pos,
+                state: Some(state),
+                cancelled: denied,
+                flags: 1,
+                value: i64::from(default),
+                ..Event::new(EventKind::BlockBreak)
+            };
+            self.active.push(pos);
+            hooks.event_play(self, &mut event);
+            self.active.pop();
+            if event.cancelled {
+                return false;
+            }
+            xp = Some(crate::hooks::experience_value(event.value));
+            items = event.flags != 0;
+        } else if denied {
+            if debug && let Some(sink) = sink {
+                item_use::debug_stick(ctx, pos, false, Hand::MainHand, sink);
+            }
+            return false;
+        }
+        let ctx = &mut *self.ctx;
+        let state = ctx.level.block(pos);
+        if state.is_air()
+            || !ctx.level.is_loaded(pos)
+            || block_action_restricted(ctx, pos)
+            || (is_game_master_block(state)
+                && !(ctx.actor.creative() && ctx.actor.permission_level >= 2))
+        {
+            return false;
+        }
+        remove_block(ctx, pos, state, items, xp)
+    }
+}
+
+fn remove_block(
+    ctx: &mut PlayContext<'_>,
+    pos: BlockPos,
+    state: BlockState,
+    items: bool,
+    xp: Option<i32>,
+) -> bool {
+    use crate::hooks::EventKind;
+    let tool = ctx.inventory.selected_item().clone();
+    let notify = items && ctx.hooks.wants(EventKind::BlockDrop);
+    let mut drops = crate::block::drops::BreakDrops::new(notify, !items);
+    drops.snapshot = if notify {
+        ctx.level
+            .level()
+            .and_then(|l| l.block_entity_nbt(pos))
+            .map(|c| soulshale_nbt::snbt::to_string(&soulshale_nbt::Tag::Compound(c)))
+            .unwrap_or_default()
+    } else {
+        String::new()
+    };
+    let original = state;
+    let state = player_will_destroy(ctx, pos, state, &tool);
+    let double = is_double_plant(state);
+    let creative = ctx.actor.creative();
+    if double && !creative {
+        drop_resources(ctx, state, pos, &tool, None, None, &mut drops);
+    }
+    will_destroy_effects(ctx, pos, state, &tool);
+    let entity = ctx
+        .level
+        .level_mut()
+        .and_then(|l| l.block_entity(pos).cloned());
+    let kept = ctx
+        .level
+        .level_mut()
+        .and_then(|l| l.block_entities.kept_components(pos).cloned());
+    if creative
+        && let Some(entity) = &entity
+        && let Some(level) = ctx.level.level_mut()
+    {
+        crate::block::container::creative_shulker_drop(&mut drops, level, pos, state, entity);
+        if crate::block::beehive::is_beehive(state.block()) {
+            crate::block::beehive::creative_drop(&mut drops, level, pos, state);
+        }
+    }
+    ctx.level.game_event(
+        events_ids().block_destroy,
+        pos,
+        ctx.actor.entity,
+        Some(state),
+    );
+    let replacement = state.fluid_state().block_state();
+    let changed = if drops.capturing()
+        && let Some(level) = ctx.level.level_mut()
+    {
+        level.remove_for_player(pos, replacement, &mut drops)
+    } else {
+        ctx.level.set_block(pos, replacement, update::ALL)
+    };
+    if !changed {
+        return false;
+    }
+    if state.block() == soulshale_data::block::ids::MOVING_PISTON
+        && let Some(level) = ctx.level.level_mut()
+    {
+        crate::block::piston::moving_destroyed(level, pos, state);
+    }
+    let correct = !state.has(block_flags::REQUIRES_CORRECT_TOOL)
+        || ctx.data.tools.is_correct_for_drops(&tool, state);
+    if !creative {
+        Digging::mine_block(ctx, state);
+    }
+    let harvest = !creative && correct;
+    if harvest {
+        ctx.award_stat(Stat::of(StatType::Mined, state.block().0), 1);
+        ctx.exhaust(
+            crate::gameplay_events::exhaustion_reason::BLOCK_MINED,
+            0.005,
         );
+        if !double {
+            drop_resources(
+                ctx,
+                state,
+                pos,
+                &tool,
+                entity.as_ref(),
+                kept.as_ref(),
+                &mut drops,
+            );
+        }
+    }
+    finish_drops(ctx, pos, original, &tool, harvest, xp, drops);
+    if harvest {
+        player_destroy_blocks(ctx, pos, state, &tool, entity.as_ref());
+    }
+    true
+}
+
+fn finish_drops(
+    ctx: &mut PlayContext<'_>,
+    pos: BlockPos,
+    state: BlockState,
+    tool: &item::ItemStack,
+    harvest: bool,
+    xp: Option<i32>,
+    mut drops: crate::block::drops::BreakDrops,
+) {
+    use crate::hooks::{Event, EventKind};
+    let mut xp = xp.unwrap_or_else(|| {
+        if harvest {
+            ctx.level.level_mut().map_or(0, |l| {
+                crate::block::break_hooks::break_experience(l, state, tool)
+            })
+        } else {
+            0
+        }
+    });
+    if drops.capturing() && !drops.suppressed {
+        let mut event = Event {
+            player: ctx.actor.uuid,
+            pos,
+            state: Some(state),
+            text: std::mem::take(&mut drops.snapshot),
+            item: crate::hooks::items_snbt(drops.stacks.iter()),
+            value: i64::from(xp),
+            ..Event::new(EventKind::BlockDrop)
+        };
+        ctx.hooks.event(ctx.hook_world(), &mut event);
+        if event.cancelled {
+            xp = 0;
+        } else {
+            xp = crate::hooks::experience_value(event.value);
+            if let Some(stacks) = crate::hooks::drops_out(&event) {
+                drops.stacks = stacks;
+            }
+            if let Some(level) = ctx.level.level_mut() {
+                drops.release(level, pos);
+            } else {
+                for stack in drops.stacks {
+                    super::drops::pop_resource(ctx.level, pos, stack);
+                }
+            }
+        }
+    }
+    if let Some(level) = ctx.level.level_mut() {
+        let cause = crate::output::orb_cause(
+            crate::hooks::codes::xp_orb_reason::BLOCK_BREAK,
+            0,
+            ctx.actor.uuid,
+        );
+        level.with_orb_cause(cause, |level| {
+            if harvest {
+                crate::block::break_hooks::spawn_after_break(level, state, pos, tool, false);
+            }
+            if xp > 0 {
+                crate::block::break_hooks::pop_experience(level, pos, xp);
+            }
+        });
     }
 }
 

@@ -238,7 +238,7 @@ impl PlayContext<'_> {
 
     /// `PLAYER_INTERACT` of this player's action with the item in `hand`: `false` when a
     /// plugin cancelled it. The level is lent writable to the handlers
-    /// ([`crate::hooks::LentLevel`]), so their block writes apply at once and they read them
+    /// ([`crate::hooks::LentPlay`]), so their block writes apply at once and they read them
     /// back; the action after it reads the world live.
     pub fn interact_event(
         &mut self,
@@ -246,35 +246,27 @@ impl PlayContext<'_> {
         hand: Hand,
         block: Option<crate::hooks::InteractBlock>,
     ) -> bool {
+        if !self.hooks.wants(crate::hooks::EventKind::PlayerInteract) {
+            return true;
+        }
         let item = match hand {
             Hand::MainHand => self.inventory.selected_item(),
             Hand::OffHand => &self.inventory.offhand,
         };
         let player = self.actor.uuid;
-        let attributes = self.attributes.map(|a| a.with_stats(self.stats.as_ref()));
-        let Some(level) = self.level.level_mut() else {
-            let world = self
-                .level
-                .hook_world()
-                .with_player(player, self.inventory)
-                .with_attributes(attributes);
-            return self.hooks.player_interact(
-                world,
-                player,
-                action,
-                hand_index(hand),
-                item,
-                block,
-            );
-        };
-        let mut lent = crate::hooks::LentLevel {
-            level,
-            writes: crate::hooks::LentWrites::World,
-            player: Some((player, &*self.inventory)),
-            attributes,
-        };
-        self.hooks
-            .player_interact_level(&mut lent, player, action, hand_index(hand), item, block)
+        let item = item.clone();
+        let hooks = self.hooks;
+        hooks.player_interact_level(
+            &mut breaking::PlayLoan {
+                ctx: self,
+                active: Vec::new(),
+            },
+            player,
+            action,
+            hand_index(hand),
+            &item,
+            block,
+        )
     }
 
     /// `ServerPlayer.awardStat`.

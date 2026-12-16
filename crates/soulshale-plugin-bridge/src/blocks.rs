@@ -49,7 +49,7 @@ fn state(state: BlockState) -> Result<soulshale_data::block::BlockState> {
 
 /// The `setBlock` flags of a plugin's [`set_mode`]: a mode, optionally with
 /// [`set_mode::SKIP_BLOCK_ENTITY_DROPS`]; unknown modes and bits are invalid.
-fn mode_flags(mode: u32) -> Result<u32> {
+pub(super) fn mode_flags(mode: u32) -> Result<u32> {
     let skip = mode & set_mode::SKIP_BLOCK_ENTITY_DROPS != 0;
     let flags = match mode & !set_mode::SKIP_BLOCK_ENTITY_DROPS {
         set_mode::UPDATE => set_flags(SetMode::Update),
@@ -526,6 +526,11 @@ blocks_read!(LevelView<'_>);
 macro_rules! blocks_write {
     ($ty:ty { $($own:tt)* }) => {
         impl BlocksWrite for $ty {
+            fn update_state(&mut self, _world: WorldHandle, pos: BlockPos,
+                spec: &soulshale_abi::blocks::BlockUpdate) -> Result<bool> {
+                block_data::update_state(self, pos, spec)
+            }
+
             fn set_prop(
                 &mut self,
                 _world: WorldHandle,
@@ -789,6 +794,56 @@ blocks_write!(LevelView<'_> {});
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn block_state_and_inventory_commit_together() {
+        use soulshale_abi::blocks::BlockUpdate;
+        use soulshale_data::block::ids;
+        let mut level = crate::test_level::flat_level();
+        let stacks = super::super::items::Stacks::default();
+        let world = WorldHandle {
+            index: 0,
+            generation: 0,
+        };
+        let pos = BlockPos { x: 2, y: -59, z: 2 };
+        let at = soulshale_base::BlockPos::new(2, -59, 2);
+        let before = level.block(at);
+        let chest = ids::CHEST.default_state();
+        let mut view = LevelView::new(soulshale_game::hooks::HookWorld::NONE, 0, 0, &stacks);
+        view.level_mut = Some(&mut level);
+        let write = |v: &mut LevelView<'_>, slot: i8, force: u32, identity: u32, mode: u32| {
+            let fields = snbt(&format!(r#"{{Items:[{{Slot:{slot}b,id:"minecraft:stone",count:12}}],PublicBukkitValues:{{test:1}}}}"#)).expect("fields");
+            let bytes = super::super::items::named_nbt(&fields).expect("nbt");
+            let spec = BlockUpdate {
+                size: soulshale_abi::size_of::<BlockUpdate>(),
+                state: u32::from(chest.0),
+                mode,
+                force,
+                identity,
+                nbt: soulshale_abi::Bytes::new(&bytes),
+                remove: soulshale_abi::Items::new(&[]),
+            };
+            v.update_state(world, pos, &spec).expect("update")
+        };
+        assert!(!write(&mut view, 0, 0, 0, set_mode::UPDATE));
+        assert!(!write(&mut view, 27, 1, 0, set_mode::UPDATE));
+        assert_eq!(view.level().expect("level").block(at), before);
+        assert!(write(&mut view, 0, 1, 0, set_mode::NO_PHYSICS));
+        let level = view.level().expect("level");
+        let id = level.block_entity_identity(at).expect("identity");
+        let saved = level.block_entity_nbt(at).expect("chest");
+        assert!(saved.get("PublicBukkitValues").is_some());
+        assert!(!write(&mut view, 2, 1, id + 1, set_mode::UPDATE));
+        assert!(!write(&mut view, 30, 1, id, set_mode::UPDATE));
+        assert_eq!(
+            view.level().expect("level").block_entity_nbt(at).as_ref(),
+            Some(&saved)
+        );
+        assert!(write(&mut view, 2, 0, id, set_mode::UPDATE));
+        let level = view.level().expect("level");
+        assert_eq!(level.block_entity_identity(at), Some(id));
+        assert_ne!(level.block_entity_nbt(at).as_ref(), Some(&saved));
+    }
 
     /// Block writes of an event's handlers: `WRONG_OWNER` in a read-only view; applied at once
     /// and counted on the level ([`Level::plugin_writes`]) where the hook site lends its level.

@@ -754,7 +754,7 @@ impl PlayerWalk<'_> {
             player.connection.play.is_digging() || !player.connection.paper.breaks.is_empty();
         if digging {
             std::mem::swap(&mut level.entities, ents);
-            self.dig(level, id);
+            self.dig(level, id, None);
             std::mem::swap(&mut level.entities, ents);
         } else {
             player.connection.play.tick_counters();
@@ -775,7 +775,8 @@ impl PlayerWalk<'_> {
     /// `ServerPlayerGameMode.tick` of a digging player: the dig progress and delayed breaks,
     /// before the connection tick acknowledges the block changes
     /// ([`WorldPlayers::tick_players`]), so their level events reach the client first.
-    fn dig(&self, level: &mut Level, id: EntityId) {
+    pub(crate) fn dig(&self, level: &mut Level, id: EntityId, target: Option<BlockPos>) -> bool {
+        let mut removed = false;
         let mut players = level.entities.lend_players();
         let player = (level.entities.player_row(id)).and_then(|row| players.get_mut(row));
         if let (Some(player), Some(entity)) = (player, level.entities.store.get(id)) {
@@ -801,9 +802,13 @@ impl PlayerWalk<'_> {
                 protection: self.protection,
                 hide_items: self.hide_items,
             };
-            tick_play(&ctx, level, player, &me);
+            removed = tick_play(&ctx, level, player, &me, target);
         }
         level.entities.restore_players(players);
+        if target.is_some() {
+            broadcast_inventories(level, Some(&[id]));
+        }
+        removed
     }
 }
 
@@ -827,7 +832,13 @@ struct Ticking {
 
 /// The play handlers' tick and the block breaks of Paper's API.
 #[inline]
-fn tick_play(ctx: &TickShared<'_>, level: &mut Level, player: &mut PlayerData, me: &Ticking) {
+fn tick_play(
+    ctx: &TickShared<'_>,
+    level: &mut Level,
+    player: &mut PlayerData,
+    me: &Ticking,
+    target: Option<BlockPos>,
+) -> bool {
     let Ticking {
         id,
         aabb,
@@ -872,11 +883,14 @@ fn tick_play(ctx: &TickShared<'_>, level: &mut Level, player: &mut PlayerData, m
             fall_distance: player.survival.fall_distance,
         }),
     };
+    if let Some(pos) = target {
+        return play.destroy_block(pos, None);
+    }
     player.connection.play.tick(&mut play, sink.as_ref());
     for pos in std::mem::take(&mut player.connection.paper.breaks) {
-        let dig = &mut player.connection.play;
-        dig.destroy_block(&mut play, pos, sink.as_ref());
+        play.destroy_block(pos, Some(sink.as_ref()));
     }
+    false
 }
 
 /// `LivingEntity.tick`: `detectEquipmentUpdates` (with Paper's armour and equipment change

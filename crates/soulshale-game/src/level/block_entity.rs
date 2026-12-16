@@ -27,6 +27,7 @@ mod item_components;
 mod nbt;
 mod order;
 mod pass;
+mod update;
 pub use item_components::*;
 pub use nbt::*;
 
@@ -691,6 +692,7 @@ impl Level {
         new: BlockState,
         pos: BlockPos,
         flags: u32,
+        drops: Option<&mut crate::block::drops::BreakDrops>,
     ) {
         if old.block() != new.block()
             && old.block().info().block_entity != u16::MAX
@@ -707,12 +709,16 @@ impl Level {
                     crate::block::chest_loot::unpack(self, pos, None);
                 }
                 if let Some(entity) = self.block_entities.get(pos).cloned() {
-                    crate::block::container::pre_remove_side_effects(self, pos, old, &entity);
+                    let mut immediate = crate::block::drops::BreakDrops::default();
+                    let drops = drops.unwrap_or(&mut immediate);
+                    crate::block::container::pre_remove_side_effects(
+                        drops, self, pos, old, &entity,
+                    );
                     if let BlockEntity::Lectern(lectern) = &entity {
-                        crate::block::lectern::drop_book(self, pos, old, lectern);
+                        crate::block::lectern::drop_book(drops, self, pos, old, lectern);
                     }
                     if let BlockEntity::Jukebox(_) = entity {
-                        crate::block::jukebox::pop_out_the_item(self, pos);
+                        crate::block::jukebox::eject_into(drops, self, pos);
                     }
                     if let BlockEntity::SculkShrieker(_) = entity {
                         crate::block::sculk_shrieker::pre_remove(self, pos, old);
@@ -734,11 +740,8 @@ impl Level {
                 }
             }
             // `setRemoved`, also without the side effects.
-            match self.block_entities.remove(pos) {
-                Some(BlockEntity::Jukebox(_)) => crate::block::jukebox::removed(self, pos, old),
-                Some(BlockEntity::Beacon(_)) => crate::block::beacon::removed(self, pos),
-                _ => {}
-            }
+            let removed = self.block_entities.remove(pos);
+            self.finish_removal(pos, old, removed);
         }
     }
 
@@ -928,25 +931,10 @@ impl Level {
             return false;
         }
         if modelled(state) {
-            let Some(mut entity) = load(self.game_data(), state, nbt) else {
+            let Some(entity) = load(self.game_data(), state, nbt) else {
                 return false;
             };
-            // `SignBlockEntity.loadAdditional` in a level: `resolveLines`.
-            if let BlockEntity::Sign(sign) = &mut entity {
-                crate::block::sign::resolve_lines(self, pos, sign);
-            }
-            let previous_auto = match self.block_entities.get(pos) {
-                Some(BlockEntity::CommandBlock(c)) => Some(c.auto),
-                _ => None,
-            };
-            let statue = matches!(entity, BlockEntity::CopperGolemStatue(_));
-            self.block_entities.insert(pos, entity);
-            if !statue {
-                self.block_entities
-                    .set_kept_components(pos, saved_components(nbt));
-            }
-            self.block_entities.set_kept_foreign(pos, foreign_of(nbt));
-            crate::block::technical::command_block::loaded(self, pos, previous_auto);
+            self.install_entity(pos, entity, nbt, None, state);
         } else {
             let mut data = nbt.clone();
             for key in ["id", "x", "y", "z"] {

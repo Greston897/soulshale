@@ -321,9 +321,67 @@ pub fn explosion_loot(
     *level.random() = random;
 }
 
+/// Item spawns belonging to one player break, before the drop event. No capture is
+/// installed on the world, so independent writes and neighbour drops cannot join it.
+#[derive(Default)]
+pub(crate) struct BreakDrops {
+    pub(crate) suppressed: bool,
+    pub(crate) snapshot: String,
+    notify: bool,
+    pub(crate) stacks: Vec<ItemStack>,
+    motion: Vec<(Vec3, Option<Vec3>, i16)>,
+}
+
+impl BreakDrops {
+    pub(crate) fn new(notify: bool, suppressed: bool) -> Self {
+        Self {
+            notify,
+            suppressed,
+            ..Self::default()
+        }
+    }
+
+    pub(crate) fn capturing(&self) -> bool {
+        self.notify || self.suppressed
+    }
+
+    pub(crate) fn spawn(
+        &mut self,
+        level: &mut Level,
+        at: Vec3,
+        stack: ItemStack,
+        velocity: Option<Vec3>,
+        delay: i16,
+    ) {
+        if self.suppressed {
+            return;
+        }
+        if self.notify {
+            self.motion.push((at, velocity, delay));
+            self.stacks.push(stack);
+        } else {
+            spawn_item_moving(level, at, stack, velocity, delay, None);
+        }
+    }
+
+    pub(crate) fn release(self, level: &mut Level, pos: BlockPos) {
+        for (i, stack) in self.stacks.into_iter().enumerate() {
+            if let Some(&(at, velocity, delay)) = self.motion.get(i) {
+                spawn_item_moving(level, at, stack, velocity, delay, None);
+            } else {
+                pop_resource(level, pos, stack);
+            }
+        }
+    }
+}
+
 /// `Block.popResource(level, pos, stack)`: the stack as an item entity around the block's
 /// centre.
 pub fn pop_resource(level: &mut Level, pos: BlockPos, stack: ItemStack) {
+    pop_into(level, pos, stack, &mut BreakDrops::default());
+}
+
+pub(crate) fn pop_into(level: &mut Level, pos: BlockPos, stack: ItemStack, drops: &mut BreakDrops) {
     let half_height = 0.125;
     let x = f64::from(pos.x) + 0.5 + (level.random().next_double() * 0.5 - 0.25);
     let y = f64::from(pos.y) + 0.5 + (level.random().next_double() * 0.5 - 0.25) - half_height;
@@ -333,7 +391,7 @@ pub fn pop_resource(level: &mut Level, pos: BlockPos, stack: ItemStack) {
     if stack.is_empty() || !level.settings.block_drops {
         return;
     }
-    spawn_item_moving(level, Vec3::new(x, y, z), stack, None, 10, None);
+    drops.spawn(level, Vec3::new(x, y, z), stack, None, 10);
 }
 
 /// `spawnAtLocation(level, block)`: the item of `block` as an item entity at `pos`.

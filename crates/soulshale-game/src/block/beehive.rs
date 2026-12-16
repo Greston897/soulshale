@@ -860,7 +860,12 @@ pub fn player_destroy(
 
 /// `BeehiveBlock.playerWillDestroy` of a player who gets no drops (creative): a hive with bees
 /// or honey drops as an item that keeps both.
-pub fn creative_drop(level: &mut Level, pos: BlockPos, state: BlockState) {
+pub(crate) fn creative_drop(
+    drops: &mut super::drops::BreakDrops,
+    level: &mut Level,
+    pos: BlockPos,
+    state: BlockState,
+) {
     if !level.settings.block_drops {
         return;
     }
@@ -890,7 +895,7 @@ pub fn creative_drop(level: &mut Level, pos: BlockPos, state: BlockState) {
     soulshale_protocol::codec::write_str(&mut block_state, &honey.to_string());
     stack.set_component(components::BLOCK_STATE, block_state.into_boxed_slice());
     let at = Vec3::new(f64::from(pos.x), f64::from(pos.y), f64::from(pos.z));
-    super::drops::spawn_item_moving(level, at, stack, None, 10, None);
+    drops.spawn(level, at, stack, None, 10);
 }
 
 /// `BeehiveBlock.getDrops` in an explosion: TNT, creepers, wither skulls, the wither and TNT

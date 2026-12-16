@@ -745,11 +745,23 @@ impl LevelView<'_> {
             _ => None,
         }
     }
+
+    fn acting_inventory(&mut self, player: u128) -> Result<&mut PlayerInventory> {
+        if let Some(play) = &mut self.play {
+            if play.world().player.is_some_and(|(id, _)| id == player) {
+                return Ok(play.inventory_mut());
+            }
+        } else if let Some((id, menu)) = &mut self.lent
+            && *id == player
+        {
+            return Ok(menu.inventory_mut());
+        }
+        Err(Error::code(status::WRONG_OWNER))
+    }
 }
 
-/// Writes of plugins during an event: the slots, cursor and open menu of the player whose own
-/// click it is ([`LevelView::with_lent`]) and block containers where the hook site lends its
-/// level writable ([`super::LevelWrite`]), at once; everything else is `WRONG_OWNER`.
+/// Player slots are writable during a click or an exclusive player action. Menu
+/// slots require the click's own menu loan.
 impl InventoriesWrite for LevelView<'_> {
     fn set_slot(&mut self, holder: Uuid, slot: &str, stack: Handle) -> Result<()> {
         let stack = self.stacks.get(stack)?;
@@ -761,10 +773,7 @@ impl InventoriesWrite for LevelView<'_> {
             slots.set_changed(None, i);
             return Ok(());
         }
-        let lent = self
-            .lent_menu(holder.to_u128())
-            .ok_or_else(|| Error::code(status::WRONG_OWNER))?;
-        let inventory = lent.inventory_mut();
+        let inventory = self.acting_inventory(holder.to_u128())?;
         let slot = lent_slot(inventory, slot)?;
         if items::player_slot_set(inventory, slot, stack, false) {
             Ok(())
@@ -809,13 +818,10 @@ impl InventoriesWrite for LevelView<'_> {
         let uuid = holder.entity.to_u128();
         match holder.kind {
             soulshale_abi::inventories::holder::ENTITY => {
-                let lent = self
-                    .lent_menu(uuid)
-                    .ok_or_else(|| Error::code(status::WRONG_OWNER))?;
+                let inventory = self.acting_inventory(uuid)?;
                 if end > PLAYER_INVENTORY_SLOTS {
                     return Err(Error::invalid("the slots go beyond the holder"));
                 }
-                let inventory = lent.inventory_mut();
                 for (i, stack) in (start..end).zip(new) {
                     items::player_slot_set(inventory, EntitySlot::Inventory(i), stack, false);
                 }

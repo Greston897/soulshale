@@ -29,6 +29,7 @@ pub(super) fn drop_resources(
     tool: &ItemStack,
     entity: Option<&crate::level::BlockEntity>,
     kept: Option<&soulshale_nbt::Compound>,
+    drops: &mut crate::block::drops::BreakDrops,
 ) {
     let mut stacks = Vec::new();
     {
@@ -88,44 +89,15 @@ pub(super) fn drop_resources(
                 .block_drops(Some(ctx.data), &loot, &mut rng, &mut stacks);
         }
     }
-    if ctx.hooks.wants(crate::hooks::EventKind::BlockDrop) {
-        let xp = ctx.level.level_mut().map_or(0, |level| {
-            crate::block::break_hooks::break_experience(level, state, tool)
-        });
-        let Some(xp) = crate::block::drops::block_drop_event(
-            ctx.hooks,
-            ctx.hook_world(),
-            ctx.actor.uuid,
-            pos,
-            state,
-            &mut stacks,
-            xp,
-        ) else {
-            return;
-        };
-        for stack in stacks {
+    for stack in stacks {
+        if let Some(level) = ctx.level.level_mut() {
+            crate::block::drops::pop_into(level, pos, stack, drops);
+        } else if drops.capturing() {
+            drops.stacks.push(stack);
+        } else {
             pop_resource(ctx.level, pos, stack);
         }
-        if let Some(level) = ctx.level.level_mut() {
-            level.with_orb_cause(break_cause(ctx.actor.uuid), |level| {
-                crate::block::break_hooks::spawn_after_break_with(level, state, pos, tool, xp);
-            });
-        }
-        return;
     }
-    for stack in stacks {
-        pop_resource(ctx.level, pos, stack);
-    }
-    if let Some(level) = ctx.level.level_mut() {
-        level.with_orb_cause(break_cause(ctx.actor.uuid), |level| {
-            crate::block::break_hooks::spawn_after_break(level, state, pos, tool, true);
-        });
-    }
-}
-
-/// The cause of the orbs of a block the player `player` broke.
-fn break_cause(player: u128) -> crate::output::OrbCause {
-    crate::output::orb_cause(crate::hooks::codes::xp_orb_reason::BLOCK_BREAK, 0, player)
 }
 
 /// The world's random source for loot rolls.

@@ -593,6 +593,26 @@ fn block(
     use soulshale_abi::events::event as k;
     let (world, at) = (conv.world(e.world), pos(e.pos));
     match e.kind {
+        k::BLOCK_BREAK => {
+            let r = record!(
+                h,
+                c,
+                event::BLOCK_BREAK,
+                ev::PlayerBlockEvent {
+                    world,
+                    player: u(e.player),
+                    pos: at,
+                    state: conv.state_or(e.block_state, e.state),
+                    against: at,
+                    hand: 0,
+                    item: soulshale_abi::item_stack::EMPTY,
+                    experience: int(e.value),
+                    drop_items: u32::from(e.flags != 0),
+                }
+            );
+            e.value = i64::from(r.experience);
+            e.flags = u32::from(r.drop_items != 0);
+        }
         k::BLOCK_DROP => {
             let (state, drops) = (conv.state_or(e.block_state, e.state), conv.items(e.item));
             let slot = conv.items_slot();
@@ -605,6 +625,7 @@ fn block(
                     player: u(e.player),
                     pos: at,
                     state,
+                    block_entity: soulshale_abi::Str::new(e.text),
                     drops: Items::new(&drops),
                     drops_out: slot.record(),
                     experience: int(e.value),
@@ -681,6 +702,8 @@ fn block(
                     state,
                     against: at,
                     hand: 0,
+                    experience: 0,
+                    drop_items: 1,
                     item: soulshale_abi::item_stack::EMPTY
                 }
             );

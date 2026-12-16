@@ -607,7 +607,9 @@ pub(super) fn read_nbt(nbt: &[u8]) -> Result<Compound> {
 }
 
 /// A persistent component patch (`DataComponentPatch.CODEC`) every entry of which reads.
-fn strict_patch(components: &Compound) -> Result<soulshale_protocol::item::ComponentPatch> {
+pub(super) fn strict_patch(
+    components: &Compound,
+) -> Result<soulshale_protocol::item::ComponentPatch> {
     for (key, value) in components.iter() {
         let name = key.strip_prefix('!').unwrap_or(key);
         let type_id = component_type(name)?;
