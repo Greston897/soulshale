@@ -753,27 +753,24 @@ impl LevelView<'_> {
         }
     }
 
-    fn acting_inventory(&mut self, player: u128) -> Result<&mut PlayerInventory> {
-        if self.damage.is_some() {
-            let entities = self.event_entities()?;
-            let id = entities
-                .player_by_uuid(player)
-                .ok_or_else(Error::wrong_owner)?;
-            return entities
-                .player_mut(id)
-                .map(|p| &mut p.inventory)
+    fn event_inventory(&mut self, player: u128) -> Result<&mut PlayerInventory> {
+        if self.lent.is_some() {
+            return self
+                .lent_menu(player)
+                .map(|menu| menu.inventory_mut())
                 .ok_or_else(Error::wrong_owner);
         }
-        if let Some(play) = &mut self.play {
-            if play.world().player.is_some_and(|(id, _)| id == player) {
-                return Ok(play.inventory_mut());
-            }
-        } else if let Some((id, menu)) = &mut self.lent
-            && *id == player
-        {
-            return Ok(menu.inventory_mut());
+        if self.lent_play(player).is_some() {
+            return Ok(self.acting_player(player)?.inventory_mut());
         }
-        Err(Error::code(status::WRONG_OWNER))
+        let entities = self.event_entities()?;
+        let id = entities
+            .player_by_uuid(player)
+            .ok_or_else(Error::wrong_owner)?;
+        entities
+            .player_mut(id)
+            .map(|p| &mut p.inventory)
+            .ok_or_else(Error::wrong_owner)
     }
 }
 
@@ -790,8 +787,13 @@ impl InventoriesWrite for LevelView<'_> {
             slots.set_changed(None, i);
             return Ok(());
         }
-        let inventory = self.acting_inventory(holder.to_u128())?;
+        let uuid = holder.to_u128();
+        let own = self.player_inventory(uuid).is_some();
+        let inventory = self.event_inventory(uuid)?;
         let slot = lent_slot(inventory, slot)?;
+        if !own && matches!(slot, EntitySlot::Cursor | EntitySlot::Craft(_)) {
+            return Err(Error::wrong_owner());
+        }
         if items::player_slot_set(inventory, slot, stack, false) {
             Ok(())
         } else {
@@ -835,7 +837,7 @@ impl InventoriesWrite for LevelView<'_> {
         let uuid = holder.entity.to_u128();
         match holder.kind {
             soulshale_abi::inventories::holder::ENTITY => {
-                let inventory = self.acting_inventory(uuid)?;
+                let inventory = self.event_inventory(uuid)?;
                 if end > PLAYER_INVENTORY_SLOTS {
                     return Err(Error::invalid("the slots go beyond the holder"));
                 }
