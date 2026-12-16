@@ -58,7 +58,7 @@ jobs:
     timeout-minutes: 120
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: ./.github/actions/setup-buildx
       - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
@@ -126,9 +126,9 @@ jobs:
           fetch-depth: 0
       # A rebuilt release keeps its source but takes the Dockerfile (build fixes) and the tag
       # rules (and the licence files the Dockerfile needs) of the branch the workflow runs from.
-      - name: Use this branch's Dockerfile and tag rules
+      - name: Use this branch's Dockerfile, builder and tag rules
         if: env.HAS_SECRETS == 'true' && inputs.release_tag != ''
-        run: git checkout "${{ github.sha }}" -- Dockerfile .dockerignore scripts/release/meta.sh scripts/release/third-party-licenses.py scripts/release/licenses scripts/docker/THIRD-PARTY-IMAGE.txt scripts/docker/THIRD-PARTY-IMAGE-PROXY.txt
+        run: git checkout "${{ github.sha }}" -- Dockerfile .dockerignore .github/actions/setup-buildx scripts/release/meta.sh scripts/release/third-party-licenses.py scripts/release/licenses scripts/docker/THIRD-PARTY-IMAGE.txt scripts/docker/THIRD-PARTY-IMAGE-PROXY.txt
       # release_tag must name a tag, not a branch or a commit.
       - name: The release tag exists
         if: env.HAS_SECRETS == 'true' && inputs.release_tag != ''
@@ -138,13 +138,13 @@ jobs:
       - id: source
         if: env.HAS_SECRETS == 'true'
         run: echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
-      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-        if: env.HAS_SECRETS == 'true'
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         if: env.HAS_SECRETS == 'true'
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
+      - uses: ./.github/actions/setup-buildx
+        if: env.HAS_SECRETS == 'true'
       # Docker tags cannot hold the `+` of v<version>+mc<minecraft>, so scripts/release/meta.sh
       # computes them: 0.1.0-beta.1-mc26.4, mc26.4-beta, beta and (while no stable release
       # exists) latest for a pre-release, 0.1.0-mc26.4, mc26.4, mc26.4-beta, latest and beta for a

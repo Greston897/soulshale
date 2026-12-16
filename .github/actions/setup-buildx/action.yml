@@ -1,0 +1,18 @@
+name: Set up Buildx
+description: Use the same BuildKit image from either registry if Docker Hub rate-limits the pull.
+inputs:
+  image:
+    description: BuildKit image pinned to the upstream manifest digest.
+    default: moby/buildkit@sha256:806a47f64ca083ba5729962932a9a5221cce2caf09948e20e671161835091f0c # v0.35.2
+runs:
+  using: composite
+  steps:
+    - id: hub
+      uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      continue-on-error: true
+      with:
+        driver-opts: image=docker.io/${{ inputs.image }}
+    - if: steps.hub.outcome == 'failure'
+      uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      with:
+        driver-opts: image=mirror.gcr.io/${{ inputs.image }}

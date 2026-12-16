@@ -30,6 +30,7 @@ on:
     branches: [dev]
     paths:
       - .github/workflows/release.yml
+      - .github/actions/setup-buildx/**
       - scripts/release/**
   workflow_dispatch:
 
@@ -582,13 +583,13 @@ jobs:
             done
           done
           find target/docker -type f | sort
-      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-      # Before the first build: the base images are then pulled under the account's own limits.
+      # Buildx pulls BuildKit during setup, before the first build.
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         if: env.LOGIN == 'true'
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
+      - uses: ./.github/actions/setup-buildx
       # The version tag names the archive's image and sets its version label; job publish
       # pushes it under every tag.
       - id: version
