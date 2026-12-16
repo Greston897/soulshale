@@ -626,6 +626,14 @@ fn spawn_data(spec: &SpawnSpec) -> Result<(&'static str, [f64; 3], Compound)> {
     Ok((kind, pos, nbt))
 }
 
+fn drop_data(spec: &SpawnSpec) -> Result<([f64; 3], Compound)> {
+    let (kind, pos, nbt) = spawn_data(spec)?;
+    if kind != "minecraft:item" || nbt.get("Passengers").is_some() {
+        return Err(Error::invalid("a drop must be a single item entity"));
+    }
+    Ok((pos, nbt))
+}
+
 impl EntitiesWrite for PluginWorld<'_> {
     fn teleport(&mut self, entity: Uuid, to: &Location) -> Result<()> {
         let pos = vec3(to.pos);
@@ -666,10 +674,7 @@ impl EntitiesWrite for PluginWorld<'_> {
         count: u32,
         spec: &SpawnSpec,
     ) -> Result<Uuid> {
-        let (kind, pos, nbt) = spawn_data(spec)?;
-        if kind != "minecraft:item" || nbt.get("Passengers").is_some() {
-            return Err(Error::invalid("a drop must be a single item entity"));
-        }
+        let (pos, nbt) = drop_data(spec)?;
         let expected = self.1.plugin().item_stacks.get(expected)?;
         super::slot_moves::drop_slot(self, player.to_u128(), slot, &expected, count, pos, &nbt)
             .map(Uuid::from_u128)
@@ -856,7 +861,72 @@ impl EntitiesWrite for PluginWorld<'_> {
     }
 }
 
+fn spawn_in_play(
+    level: &mut soulshale_game::level::Level,
+    kind: soulshale_data::entity::EntityTypeId,
+    [x, y, z]: [f64; 3],
+    nbt: &Compound,
+) -> Result<u128> {
+    let pos = soulshale_base::Vec3::new(x, y, z);
+    if !level.is_loaded(soulshale_base::BlockPos::containing(x, y, z)) {
+        return Err(Error::not_found("the spawn chunk is not loaded"));
+    }
+    soulshale_command_exec::execute::summon_in_level(level, kind, pos, nbt)
+        .ok_or_else(|| Error::invalid("the spawn was refused"))
+}
+
 impl EntitiesWrite for LevelView<'_> {
+    fn spawn(&mut self, _world: WorldHandle, spec: &SpawnSpec) -> Result<Uuid> {
+        use soulshale_data::entity::ids;
+        let (kind, pos, nbt) = spawn_data(spec)?;
+        let kind = match kind {
+            "minecraft:item" => ids::ITEM,
+            "minecraft:armor_stand" => ids::ARMOR_STAND,
+            _ => return Err(err(soulshale_abi::status::WRONG_OWNER)),
+        };
+        let level = self
+            .play
+            .as_deref_mut()
+            .and_then(|play| play.level_mut())
+            .ok_or_else(|| err(soulshale_abi::status::WRONG_OWNER))?;
+        spawn_in_play(level, kind, pos, &nbt).map(Uuid::from_u128)
+    }
+
+    fn drop_slot(
+        &mut self,
+        player: Uuid,
+        slot: u32,
+        expected: soulshale_abi::ItemStack,
+        count: u32,
+        spec: &SpawnSpec,
+    ) -> Result<Uuid> {
+        let (pos, nbt) = drop_data(spec)?;
+        let expected = self.stacks.get(expected)?;
+        let (level, inventory) = self
+            .play
+            .as_deref_mut()
+            .filter(|play| {
+                play.world()
+                    .player
+                    .is_some_and(|(uuid, _)| uuid == player.to_u128())
+            })
+            .and_then(|play| play.level_and_inventory())
+            .ok_or_else(|| err(soulshale_abi::status::WRONG_OWNER))?;
+        let slot = inventory
+            .get_mut(slot as usize)
+            .ok_or_else(|| Error::invalid("invalid player slot"))?;
+        let drop = super::slot_moves::SlotDrop::prepare(slot.clone(), &expected, count, &nbt)?;
+        let uuid = spawn_in_play(level, soulshale_data::entity::ids::ITEM, pos, &nbt)?;
+        drop.commit(level, uuid, |_, source, rest| {
+            if slot != source {
+                return false;
+            }
+            *slot = rest;
+            true
+        })
+        .map(Uuid::from_u128)
+    }
+
     fn set(&mut self, entity: Uuid, p: u32, value: &Value) -> Result<()> {
         let uuid = entity.to_u128();
         let play = self

@@ -80,6 +80,59 @@ fn two_slots(
     Ok((id, a, b))
 }
 
+/// The source stays intact while the spawn event runs. After it returns, both
+/// the slot and the new entity must still hold the stacks we checked.
+pub(super) struct SlotDrop {
+    source: ItemStack,
+    item: ItemStack,
+}
+
+impl SlotDrop {
+    pub(super) fn prepare(
+        source: ItemStack,
+        expected: &ItemStack,
+        count: u32,
+        nbt: &soulshale_nbt::Compound,
+    ) -> Result<Self> {
+        let n = i32::try_from(count).map_err(|_| refused())?;
+        if n <= 0
+            || n > source.count
+            || source.count != expected.count
+            || !source.same_item_same_components(expected)
+        {
+            return Err(refused());
+        }
+        let Some(soulshale_nbt::Tag::Compound(stack)) = nbt.get("Item") else {
+            return Err(refused());
+        };
+        let item = soulshale_game::inventory::stack_from_nbt(stack);
+        if item.count != n || !source.same_item_same_components(&item) {
+            return Err(refused());
+        }
+        Ok(Self { source, item })
+    }
+
+    pub(super) fn commit(
+        self,
+        level: &mut Level,
+        uuid: u128,
+        replace: impl FnOnce(&mut Level, &ItemStack, ItemStack) -> bool,
+    ) -> Result<u128> {
+        let drop = entity(&level.entities, uuid)?;
+        let rest = self.source.with_count(self.source.count - self.item.count);
+        if level
+            .entities
+            .item(drop)
+            .is_none_or(|d| d.stack != self.item)
+            || !replace(level, &self.source, rest)
+        {
+            level.entities.despawn_unspawned(drop);
+            return Err(refused());
+        }
+        Ok(uuid)
+    }
+}
+
 pub(super) fn drop_slot(
     w: &mut PluginWorld<'_>,
     player: u128,
@@ -96,33 +149,14 @@ pub(super) fn drop_slot(
     }
     let slot = EntitySlot::Inventory(slot as usize);
     let source = items::slot_get(entities, id, slot);
-    let n = i32::try_from(count).map_err(|_| refused())?;
-    if n <= 0
-        || n > source.count
-        || source.count != expected.count
-        || !source.same_item_same_components(expected)
-    {
-        return Err(refused());
-    }
-    let Some(soulshale_nbt::Tag::Compound(stack)) = nbt.get("Item") else {
-        return Err(refused());
-    };
-    let item = soulshale_game::inventory::stack_from_nbt(stack);
-    if item.count != n || !source.same_item_same_components(&item) {
-        return Err(refused());
-    }
+    let drop = SlotDrop::prepare(source, expected, count, nbt)?;
     let uuid =
         super::entity_ops::spawn_entity(w, "minecraft:item", pos, nbt).map_err(Error::code)?;
     let level = w.0.level_mut();
-    let drop = entity(&level.entities, uuid)?;
-    // The spawn event ran with the source intact. Commit only against the same slot and drop.
-    if items::slot_get(&level.entities, id, slot) != source
-        || level.entities.item(drop).is_none_or(|d| d.stack != item)
-        || !items::slot_put(level, id, slot, source.with_count(source.count - n), false)
-    {
-        level.entities.despawn_unspawned(drop);
-        return Err(refused());
-    }
+    drop.commit(level, uuid, |level, source, rest| {
+        items::slot_get(&level.entities, id, slot) == *source
+            && items::slot_put(level, id, slot, rest, false)
+    })?;
     soulshale_game::player::send_inventory(&mut level.entities, id);
     Ok(uuid)
 }
