@@ -203,6 +203,7 @@ impl ContainerMenu {
 
     fn viewed(&self) -> [Option<BlockPos>; 2] {
         match self.storage {
+            Storage::Ender(_) if self.plugin => [None, None],
             Storage::Block(p) | Storage::Ender(p) => [Some(p), None],
             Storage::Double(a, b) => [Some(a), Some(b)],
             Storage::Local | Storage::Entity(_) | Storage::Merchant(_) | Storage::Mount(_) => {

@@ -4,7 +4,7 @@
 
 use soulshale_abi::inventories::MerchantMenuInfo;
 use soulshale_abi::{BlockPos as AbiPos, Key, Uuid};
-use soulshale_game::menu::{self, MenuKind};
+use soulshale_game::menu;
 use soulshale_nbt::Tag;
 use soulshale_plugin_host::api::{Error, Result, keys};
 
@@ -60,7 +60,7 @@ pub(super) fn menu_offers(w: &impl ReadWorld, uuid: Uuid) -> Result<String> {
     )))
 }
 
-/// Opens a workstation menu bound to the block at `pos` of the player's world.
+/// Opens a menu bound to live storage or a workstation at `pos` of the player's world.
 pub(super) fn open_bound(
     w: &mut PluginWorld<'_>,
     uuid: u128,
@@ -68,22 +68,16 @@ pub(super) fn open_bound(
     title: soulshale_protocol::text::Component,
     pos: AbiPos,
 ) -> Result<u32> {
-    let kind = match menu_type {
-        "minecraft:enchantment" => Some(MenuKind::Enchantment),
-        name => menu::plugin_kind(name),
-    }
-    .filter(|k| k.is_workstation() || *k == MenuKind::Crafting)
-    .ok_or_else(|| Error::invalid(format!("{menu_type} is no workstation")))?;
     let at = soulshale_base::BlockPos::new(pos.x, pos.y, pos.z);
     let level = w.0.level_mut();
-    if level.loaded_block(at).is_none() {
-        return Err(Error::invalid("the workstation's block is not loaded"));
+    if menu_type != "minecraft:ender_chest" && level.loaded_block(at).is_none() {
+        return Err(Error::invalid("the menu's block is not loaded"));
     }
     let id = level
         .entities
         .player_by_uuid(uuid)
         .ok_or_else(|| Error::not_found("no such player in this world"))?;
-    let container = menu::open_bound(level, id, kind, title, at)
+    let container = menu::open_bound(level, id, menu_type, title, at)
         .ok_or_else(|| Error::not_found("the menu did not open"))?;
     u32::try_from(container).map_err(|_| Error::invalid("no container id"))
 }
