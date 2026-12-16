@@ -65,12 +65,7 @@ impl WorldsHost for HostCall<'_> {
                 .map(|index| world_handle(server.api(), index))
                 .map_err(Error::from);
         }
-        // Without the worlds lent: created or loaded by the server in its next phase.
-        <dyn crate::api::Server as WorldsGlobal>::create(
-            server.api(),
-            &crate::api::Caller::new(self.plugin),
-            spec,
-        )
+        Err(Error::wrong_owner())
     }
 }
 

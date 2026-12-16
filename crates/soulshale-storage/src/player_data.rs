@@ -451,6 +451,24 @@ impl PlayerDataStore {
         receipt: u128,
         change: Option<impl FnOnce(&mut PlayerData) + Send + 'static>,
     ) -> io::Result<MenuReturn> {
+        self.commit_snapshot(uuid, Some(receipt), change)
+    }
+
+    /// Write a live snapshot in order with background saves, reporting the actual write result.
+    pub fn update_now(
+        &self,
+        uuid: u128,
+        change: impl FnOnce(&mut PlayerData) + Send + 'static,
+    ) -> io::Result<()> {
+        self.commit_snapshot(uuid, None, Some(change)).map(|_| ())
+    }
+
+    fn commit_snapshot(
+        &self,
+        uuid: u128,
+        receipt: Option<u128>,
+        change: Option<impl FnOnce(&mut PlayerData) + Send + 'static>,
+    ) -> io::Result<MenuReturn> {
         const KEY: &str = "soulshale:menu_return";
         if self.writes_refused(uuid, "data") {
             return Err(io::Error::other("player data unavailable"));
@@ -469,7 +487,9 @@ impl PlayerDataStore {
                 .read_data(uuid)?
                 .map(PlayerData::from_nbt)
                 .unwrap_or_default();
-            if let Some(tag) = data.other.get(KEY) {
+            if let Some(receipt) = receipt
+                && let Some(tag) = data.other.get(KEY)
+            {
                 let last = tag
                     .as_uuid()
                     .ok_or_else(|| io::Error::other("invalid menu receipt"))?;
@@ -484,7 +504,9 @@ impl PlayerDataStore {
             if let Some((times, name)) = online {
                 data.write_play_times(keys, &times, &name, now_millis());
             }
-            data.other.insert(KEY, Tag::uuid(receipt));
+            if let Some(receipt) = receipt {
+                data.other.insert(KEY, Tag::uuid(receipt));
+            }
             records.write_data(uuid, &data.to_nbt())?;
             Ok(MenuReturn::Committed)
         };
@@ -990,6 +1012,13 @@ mod tests {
         restart.update(7, |data| {
             data.other.remove("Inventory");
         });
+        store
+            .update_now(7, |data| {
+                data.other.insert("custom", 18_i32);
+            })
+            .unwrap();
+        let committed = restart.load(7).unwrap().unwrap();
+        assert_eq!(committed.other.get("custom"), Some(&Tag::Int(18)));
         assert_eq!(
             restart.commit_menu_return(7, 42, Some(add)).unwrap(),
             MenuReturn::AlreadyCommitted

@@ -166,10 +166,14 @@ chunks_read!(LevelView<'_>);
 impl ChunksWrite for PluginWorld<'_> {
     fn load(&mut self, _world: WorldHandle, x: i32, z: i32) -> Result<()> {
         valid_chunk(x, z)?;
-        self.0
-            .level_mut()
-            .load_chunk(soulshale_base::ChunkPos::new(x, z));
-        Ok(())
+        let pos = soulshale_base::ChunkPos::new(x, z);
+        let level = self.0.level_mut();
+        level.load_chunk(pos);
+        if level.chunks.is_full(pos) {
+            Ok(())
+        } else {
+            Err(Error::new(status::NOT_LOADED, "chunk load failed"))
+        }
     }
 
     fn set_force_loaded(
