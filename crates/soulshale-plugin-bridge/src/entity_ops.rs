@@ -70,6 +70,11 @@ pub(super) fn teleport(w: &mut PluginWorld<'_>, entity: u128, to: Location) -> R
         soulshale_command_exec::local_target(w.0.entities(), world, id).ok_or(status::NOT_FOUND)?;
     if to.world == u32::from(world.0) {
         let (w_level, w_frame) = w.0.level_and_frame();
+        if target.is_player() {
+            return exec::teleport_local_player(w_level, id, pos, to.yaw, to.pitch)
+                .then_some(())
+                .ok_or(status::ERROR);
+        }
         return exec::teleport_local(
             w_level,
             &w.1.parts(),
