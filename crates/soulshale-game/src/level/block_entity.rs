@@ -741,7 +741,7 @@ impl Level {
             }
             // `setRemoved`, also without the side effects.
             let removed = self.block_entities.remove(pos);
-            self.finish_removal(pos, old, removed);
+            self.finish_removal(pos, old, removed.as_ref());
         }
     }
 

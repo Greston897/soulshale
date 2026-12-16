@@ -47,13 +47,13 @@ impl Level {
                 None
             };
             if let Some((entity, nbt)) = prepared {
-                level.install_entity(pos, entity, &nbt, removed, old);
+                level.install_entity(pos, entity, &nbt, removed.as_ref(), old);
                 level.block_entities.touch(pos.chunk());
                 crate::block::technical::structure_block::loaded(level, pos);
                 level.send_block_entity_updated(pos);
             } else if replace {
                 level.block_entity_placed(state, pos);
-                level.finish_removal(pos, old, removed);
+                level.finish_removal(pos, old, removed.as_ref());
             }
             true
         };
@@ -139,7 +139,7 @@ impl Level {
         &mut self,
         pos: BlockPos,
         old: BlockState,
-        removed: Option<BlockEntity>,
+        removed: Option<&BlockEntity>,
     ) {
         match removed {
             Some(BlockEntity::Jukebox(_)) => crate::block::jukebox::removed(self, pos, old),
@@ -153,7 +153,7 @@ impl Level {
         pos: BlockPos,
         entity: BlockEntity,
         nbt: &Compound,
-        removed: Option<BlockEntity>,
+        removed: Option<&BlockEntity>,
         old: BlockState,
     ) {
         let previous_auto = match self.block_entities.get(pos) {

@@ -335,8 +335,8 @@ pub(crate) struct BreakDrops {
 impl BreakDrops {
     pub(crate) fn new(notify: bool, suppressed: bool) -> Self {
         Self {
-            notify,
             suppressed,
+            notify,
             ..Self::default()
         }
     }

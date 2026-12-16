@@ -504,9 +504,7 @@ fn remove_block(
         Some(state),
     );
     let replacement = state.fluid_state().block_state();
-    let changed = if drops.capturing()
-        && let Some(level) = ctx.level.level_mut()
-    {
+    let changed = if let Some(level) = ctx.level.level_mut() {
         level.remove_for_player(pos, replacement, &mut drops)
     } else {
         ctx.level.set_block(pos, replacement, update::ALL)

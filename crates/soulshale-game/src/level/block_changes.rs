@@ -46,7 +46,7 @@ impl Level {
     ) -> bool {
         self.change_block(pos, state, update::ALL, UPDATE_LIMIT, |level, old| {
             level.block_entity_removed(old, state, pos, update::ALL, Some(drops));
-            false
+            true
         })
     }
 
