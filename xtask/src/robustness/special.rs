@@ -105,7 +105,7 @@ pub(crate) fn all() -> Vec<Scenario> {
 }
 
 /// One start of the scenario's server with the standard checks; returns whether it started.
-fn checked_start(
+pub(super) fn checked_start(
     ctx: &Ctx,
     srv: &Path,
     log: &Path,

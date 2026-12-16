@@ -13,6 +13,8 @@ use crate::Result;
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum Data {
     Overworld,
+    /// A damaged spawn region must stay unloaded until restored.
+    BlockedSpawn,
     Nether,
     End,
     Player,
@@ -93,6 +95,13 @@ fn edit(
 fn run_edit(ctx: &Ctx, dir: &Path, o: &mut Outcome, action: Action, e: Expect) -> Result<()> {
     let srv = dir.join("server");
     copy_base(ctx, &srv)?;
+    let recovery = if e.lost.contains(&Data::BlockedSpawn) {
+        let player = srv.join(player_file(&srv)?);
+        let original = hash(&player).ok_or("cannot hash the original player data")?;
+        Some((marker_region(&srv)?, player, original))
+    } else {
+        None
+    };
     let damaged = action(&srv)?;
     let hashes: Vec<(PathBuf, String)> = damaged
         .iter()
@@ -127,6 +136,11 @@ fn run_edit(ctx: &Ctx, dir: &Path, o: &mut Outcome, action: Action, e: Expect) -
         }
         check_run(&run, &srv, &before, label, o);
         check_kept(&srv, &hashes, label, o);
+        if let Some((_, player, original)) = &recovery
+            && hash(player).as_ref() != Some(original)
+        {
+            o.find(format!("{label}: failed join changed player data"));
+        }
         if let Some(fix) = e.fix {
             fix(&srv)?;
         } else if !started {
@@ -143,6 +157,23 @@ fn run_edit(ctx: &Ctx, dir: &Path, o: &mut Outcome, action: Action, e: Expect) -
         }
         check_run(&run, &srv, &before, label, o);
         check_kept(&srv, &hashes, label, o);
+        if let Some((region, player, original)) = recovery {
+            if hash(&player).as_ref() != Some(&original) {
+                o.find(format!("{label}: failed join changed player data"));
+            }
+            // Restore only the terrain. The player's inventory must survive both failed joins.
+            std::fs::copy(ctx.base.join(&region), srv.join(&region))
+                .map_err(|e| format!("restore {region}: {e}"))?;
+            super::special::checked_start(
+                ctx,
+                &srv,
+                &dir.join("restored.log"),
+                &opts,
+                &[],
+                "restored",
+                o,
+            )?;
+        }
         Ok(())
     })();
     unlock_tree(&srv);
@@ -448,7 +479,7 @@ pub(crate) fn all() -> Vec<Scenario> {
             "delete the overworld region file of the spawn area",
             |s| del(s, &marker_region(s)?),
             Expect {
-                lost: &[Data::Overworld],
+                lost: &[Data::BlockedSpawn],
                 ..OK
             },
         ),
@@ -560,7 +591,7 @@ pub(crate) fn all() -> Vec<Scenario> {
             "truncate the overworld region file of the spawn area",
             |s| truncate(s, &marker_region(s)?),
             Expect {
-                lost: &[Data::Overworld],
+                lost: &[Data::BlockedSpawn],
                 log: &["r.0.0", "region", "chunk"],
                 ..OK
             },
@@ -571,7 +602,7 @@ pub(crate) fn all() -> Vec<Scenario> {
             "overwrite the overworld region file of the spawn area with garbage",
             |s| garble(s, &marker_region(s)?),
             Expect {
-                lost: &[Data::Overworld],
+                lost: &[Data::BlockedSpawn],
                 log: &["r.0.0", "region", "chunk"],
                 ..OK
             },

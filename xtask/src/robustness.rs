@@ -544,6 +544,21 @@ pub(crate) fn with_player<T>(
     run: &mut Run,
     f: impl FnOnce(&mut Run) -> Result<T>,
 ) -> Result<T> {
+    with_bot(ctx, run, false, |run| {
+        run.server
+            .wait_for("logged in with entity id", Duration::from_secs(60))
+            .map_err(|_| format!("{PLAYER} did not join"))?;
+        run.server.pause(Duration::from_secs(2));
+        f(run)
+    })
+}
+
+fn with_bot<T>(
+    ctx: &Ctx,
+    run: &mut Run,
+    log_chat: bool,
+    f: impl FnOnce(&mut Run) -> Result<T>,
+) -> Result<T> {
     use std::io::Write as _;
     let bot_log = run.log.with_extension("bot");
     let mut bot = Command::new(&ctx.loadbot)
@@ -556,6 +571,7 @@ pub(crate) fn with_player<T>(
             "--view-distance",
             "4",
         ])
+        .args(log_chat.then_some("--log-chat"))
         .stdin(Stdio::piped())
         .stdout(std::fs::File::create(&bot_log).map_err(|e| e.to_string())?)
         .stderr(Stdio::null())
@@ -564,10 +580,6 @@ pub(crate) fn with_player<T>(
     let mut bot_in = bot.stdin.take().ok_or("no loadbot stdin")?;
     let r = (|| {
         writeln!(bot_in, "target 1").map_err(|e| format!("loadbot: {e}"))?;
-        run.server
-            .wait_for("logged in with entity id", Duration::from_secs(60))
-            .map_err(|_| format!("{PLAYER} did not join"))?;
-        run.server.pause(Duration::from_secs(2));
         f(run)
     })();
     let _ = writeln!(bot_in, "quit");
@@ -579,6 +591,37 @@ pub(crate) fn with_player<T>(
     let _ = bot.kill();
     let _ = bot.wait();
     r
+}
+
+/// Check the actual play disconnect, not just a warning or a closed socket.
+fn check_blocked_spawn(ctx: &Ctx, run: &mut Run) -> Result<()> {
+    const REASON: &str = "Your spawn area cannot be read. Please contact the server administrator.";
+    with_bot(ctx, run, true, |run| {
+        let until = Instant::now() + Duration::from_secs(10);
+        while Instant::now() < until {
+            run.server.pause(Duration::from_millis(100));
+            if run.server.seen_word("logged in with entity id") {
+                return Err(format!("{PLAYER} entered the damaged spawn area"));
+            }
+            for line in crate::read(&run.log.with_extension("bot"))?.lines() {
+                let Ok(msg) = serde_json::from_str::<serde_json::Value>(line) else {
+                    continue;
+                };
+                if msg["bot"] == PLAYER && msg["kind"] == "kick" {
+                    let reason = &msg["json"];
+                    if reason == REASON || reason["text"] == REASON {
+                        return Ok(());
+                    }
+                    return Err(format!("unexpected disconnect: {reason}"));
+                }
+            }
+        }
+        Err(format!("{PLAYER} received no spawn disconnect"))
+    })?;
+    if run.rc("list")?.contains(PLAYER) {
+        return Err(format!("{PLAYER} is still listed after disconnect"));
+    }
+    Ok(())
 }
 
 /// Sends `cmd` until the reply no longer says the position is not loaded.
@@ -825,6 +868,18 @@ pub(crate) fn check_data(
     o: &mut Outcome,
 ) -> Result<()> {
     for (data, dim, pos) in MARKERS {
+        if *data == Data::Overworld && lost.contains(&Data::BlockedSpawn) {
+            let [x, y, z] = pos;
+            let response = run.rc(&format!(
+                "execute in {dim} if block {x} {y} {z} minecraft:gold_block"
+            ))?;
+            if !response.contains("not loaded") {
+                o.find(format!(
+                    "{label}: damaged spawn should remain unloaded: {response}"
+                ));
+            }
+            continue;
+        }
         let present = marker_present(run, dim, *pos)?;
         if !present && !lost.contains(data) {
             o.find(format!(
@@ -846,24 +901,13 @@ pub(crate) fn check_data(
             "{label}: new seed {s} (the action removed the level data)"
         ));
     }
-    // Not `clear <player> <item> 0`: it counts nothing for players in another dimension
-    // than the command source.
-    let found = with_player(ctx, run, |run| {
-        run.rc(&format!("data get entity {PLAYER} Inventory"))
-    });
-    match found {
-        Ok(r) if r.contains(&format!("count: {DIAMONDS}")) && r.contains("minecraft:diamond") => {}
-        Ok(r) if lost.contains(&Data::Player) => {
-            o.note(format!(
-                "{label}: player data gone (the action removed it): {}",
-                r.trim()
-            ));
+    if lost.contains(&Data::BlockedSpawn) {
+        match check_blocked_spawn(ctx, run) {
+            Ok(()) => o.note(format!("{label}: received the unreadable spawn disconnect")),
+            Err(e) => o.find(format!("{label}: {e}")),
         }
-        Ok(r) => o.find(format!(
-            "{label}: the player lost the diamonds: {}",
-            r.trim()
-        )),
-        Err(e) => o.find(format!("{label}: player check failed: {e}")),
+    } else {
+        check_inventory(ctx, run, lost, label, o);
     }
     if let Some(w) = ctx
         .plugin_word
@@ -880,6 +924,47 @@ pub(crate) fn check_data(
         }
     }
     Ok(())
+}
+
+fn diamond_count(reply: &str) -> Option<i64> {
+    use soulshale_nbt::{Tag, snbt};
+    let Tag::List(items) = snbt::parse(reply.get(reply.find('[')?..)?.trim()).ok()? else {
+        return None;
+    };
+    let mut total = 0_i64;
+    for item in items.0 {
+        let stack = item.as_compound()?;
+        if stack.get("id")?.as_str()? == "minecraft:diamond" {
+            total = total.checked_add(stack.get("count").map_or(Some(1), Tag::as_i64)?)?;
+        }
+    }
+    Some(total)
+}
+
+fn check_inventory(ctx: &Ctx, run: &mut Run, lost: &[Data], label: &str, o: &mut Outcome) {
+    // Not `clear <player> <item> 0`: it counts nothing for players in another dimension
+    // than the command source.
+    let found = with_player(ctx, run, |run| {
+        run.rc(&format!("data get entity {PLAYER} Inventory"))
+    });
+    match found {
+        Ok(r) if diamond_count(&r) == Some(i64::from(DIAMONDS)) => {
+            o.note(format!(
+                "{label}: {PLAYER} joined with exactly {DIAMONDS} diamonds"
+            ));
+        }
+        Ok(r) if lost.contains(&Data::Player) => {
+            o.note(format!(
+                "{label}: player data gone (the action removed it): {}",
+                r.trim()
+            ));
+        }
+        Ok(r) => o.find(format!(
+            "{label}: expected exactly {DIAMONDS} diamonds: {}",
+            r.trim()
+        )),
+        Err(e) => o.find(format!("{label}: player check failed: {e}")),
+    }
 }
 
 /// Checks that apply to every run: no panic, no Spigot dimension folders next to a world in
