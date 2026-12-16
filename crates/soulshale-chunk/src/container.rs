@@ -290,9 +290,7 @@ impl<S: Strategy> PalettedContainer<S> {
                     check_value(value)?;
                 }
                 // Indirect data has at most 8 bits: every index has a counter.
-                bits::for_each(data, bits, S::ENTRIES, |_, index| {
-                    counts[index as usize & 255] += 1;
-                });
+                bits::histogram(data, bits, S::ENTRIES, counts);
                 if let Some(index) = counts[palette.len()..].iter().position(|&n| n > 0) {
                     return Err(DecodeError::InvalidIndex((palette.len() + index) as u32));
                 }
@@ -519,15 +517,24 @@ impl<S: Strategy> PalettedContainer<S> {
                 let needed = (palette.len().max(2) - 1).bit_width() as u8;
                 if palette.len() > 1 && S::indirect_bits(needed) == Some(*bits) {
                     // In order: each index first occurs right after all lower ones.
-                    let (mut next, mut in_order) = (0u32, true);
-                    bits::for_each(data, *bits, S::ENTRIES, |_, id| {
-                        if id >= next {
-                            in_order &= id == next;
-                            next = id + 1;
+                    let mut next = 0;
+                    let mask = (1u64 << bits) - 1;
+                    let per = bits::per_word(*bits);
+                    'words: for (i, word) in data.iter().enumerate() {
+                        let mut packed = u64::from_be_bytes(*word);
+                        for _ in 0..per.min(S::ENTRIES - i * per) {
+                            let id = (packed & mask) as usize;
+                            if id > next {
+                                break 'words;
+                            }
+                            if id == next {
+                                next += 1;
+                                if next == palette.len() {
+                                    return None;
+                                }
+                            }
+                            packed >>= bits;
                         }
-                    });
-                    if in_order && next as usize == palette.len() {
-                        return None;
                     }
                 }
             }

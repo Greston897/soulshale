@@ -180,7 +180,9 @@ impl ChunkSystem {
             match self.neighbour(other, port) {
                 // A full chunk has every status.
                 Neighbour::Full => continue,
-                Neighbour::Proto(holder) if holder.status().is_some_and(|s| s >= needed) => {
+                Neighbour::Proto(holder)
+                    if !holder.refused && holder.status().is_some_and(|s| s >= needed) =>
+                {
                     continue;
                 }
                 Neighbour::Missing => self.add_dependency(pos, other, port),

@@ -1238,7 +1238,6 @@ fn create_worlds(
         fluid_shapes: Arc::default(),
         spawn_table: parts.spawn_table,
         seed,
-        format: world_format,
     };
     let (dimensions, mut world_players) = (parts.dimensions, parts.world_players);
     let (world_gen, spawn_known) = (parts.world_gen, parts.spawn_known);

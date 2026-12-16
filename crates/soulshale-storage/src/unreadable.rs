@@ -1,5 +1,4 @@
-//! Keeps records that cannot be decoded (#142). The world generates such a chunk again and
-//! later saves it over the old record, so the original bytes are copied aside first:
+//! Keeps records that cannot be decoded (#142). The chunk stays unloaded. Keep the original bytes for diagnosis:
 //! `<dimension>/unreadable/<stream>.<x>.<z>.<content hash>.bin`, exactly as stored (Anvil: the
 //! compression byte and the compressed NBT; own format: the zstd frame). Records the region
 //! file itself cannot read (a bad length, a failed checksum) are kept the same way by the file,
@@ -16,8 +15,7 @@ use soulshale_chunk::store::{ChunkCodec, Decoded, RecordMeta, TooOldRecord};
 use crate::files;
 
 /// Copies the bytes of a record that the region file in `folder` (`<dimension>/region`,
-/// `entities` or `poi`) cannot read into `<dimension>/unreadable/`, before the chunk is
-/// generated again and saved over it.
+/// `entities` or `poi`) cannot read into `<dimension>/unreadable/`, for diagnosis.
 pub fn keep_raw(folder: &Path, pos: ChunkPos, bytes: &[u8]) {
     let stream = match folder.file_name().and_then(|n| n.to_str()) {
         Some("region") | None => "chunk",
@@ -58,13 +56,23 @@ fn write_kept(dir: &Path, stream: &str, pos: ChunkPos, bytes: &[u8], extension: 
 #[derive(Debug)]
 pub struct KeepUnreadable<C> {
     inner: C,
+    blocked: Option<Arc<crate::service::Blocked>>,
     dir: PathBuf,
 }
 
 impl<C: ChunkCodec> KeepUnreadable<C> {
     /// `inner` with unreadable records kept in `dir` (created when needed).
     pub fn new(inner: C, dir: PathBuf) -> Self {
-        KeepUnreadable { inner, dir }
+        KeepUnreadable {
+            inner,
+            dir,
+            blocked: None,
+        }
+    }
+
+    pub(crate) fn guard(mut self, blocked: Arc<crate::service::Blocked>) -> Self {
+        self.blocked = Some(blocked);
+        self
     }
 
     /// Runs `decode`; a panic in it is an error too, so its record is kept as well.
@@ -82,6 +90,11 @@ impl<C: ChunkCodec> KeepUnreadable<C> {
                     format!("chunk {pos:?}: the {stream} record cannot be decoded"),
                 ))
             });
+        if let Err(e) = &result
+            && let Some(blocked) = &self.blocked
+        {
+            blocked.chunk(pos, e);
+        }
         // A record too old to upgrade stays where it is: its chunk is never saved over it.
         if let Err(e) = &result
             && TooOldRecord::of(e).is_none()

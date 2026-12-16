@@ -35,10 +35,9 @@ use std::thread::JoinHandle;
 
 use soulshale_base::ChunkPos;
 use soulshale_base::hash::FxHashMap;
-use soulshale_chunk::slots::WorldInfo;
 use soulshale_chunk::store::{
-    ChunkStore, ChunkStoreProvider, CompletionTarget, DimensionId, Priority, RecordKey, RecordMeta,
-    StoreOp, StoreResult, Stream, Token,
+    ChunkStore, CompletionTarget, Priority, RecordKey, RecordMeta, StoreOp, StoreResult, Stream,
+    Token,
 };
 
 use crate::format::WorldFormat;
@@ -47,7 +46,10 @@ use crate::region::{self, RegionFile};
 use crate::vwr::VwrFile;
 use read_cache::ReadCache;
 
+mod blocked;
+pub(crate) use blocked::{Blocked, retry};
 mod compact;
+mod mixed;
 mod read_cache;
 
 /// Shards of the file table of one dimension.
@@ -370,23 +372,7 @@ impl OpenFile {
             WorldFormat::Anvil => {
                 RegionFile::open(path, create)?.map(|f| OpenFile::Anvil(Box::new(f)))
             }
-            WorldFormat::Soulshale => match VwrFile::open(path, create) {
-                // A damaged own-format file (#167): it is kept aside for recovery and a new
-                // one takes the writes, so the region's chunks are saved again.
-                Err(e) if create && e.kind() == io::ErrorKind::InvalidData => {
-                    let millis = soulshale_platform::time::wall()
-                        .duration_since(soulshale_platform::time::UNIX_EPOCH)
-                        .map_or(0, |d| d.as_millis());
-                    let aside = crate::files::with_suffix(path, &format!(".damaged-{millis}"));
-                    soulshale_platform::fs::rename(path, &aside)?;
-                    log::error!(
-                        "{e}; the file is kept as {} and a new one is started",
-                        aside.display()
-                    );
-                    VwrFile::open(path, true)?.map(OpenFile::Own)
-                }
-                result => result?.map(OpenFile::Own),
-            },
+            WorldFormat::Soulshale => VwrFile::open(path, create)?.map(OpenFile::Own),
         })
     }
 
@@ -496,6 +482,8 @@ struct PendingRead {
 }
 
 struct PendingWrite {
+    /// A later coalesced write still owes the first write its commit.
+    first: u64,
     seq: u64,
     /// `None` deletes.
     record: Option<Record>,
@@ -593,6 +581,8 @@ struct Counters {
 }
 
 struct StoreInner {
+    blocked: Arc<Blocked>,
+    routes: Option<Arc<mixed::Routes>>,
     dir: PathBuf,
     format: WorldFormat,
     settings: StoreSettings,
@@ -634,6 +624,16 @@ impl RegionStore {
         settings: StoreSettings,
         pool: IoPool,
     ) -> RegionStore {
+        Self::with_routes(dir, format, settings, pool, None)
+    }
+
+    fn with_routes(
+        dir: PathBuf,
+        format: WorldFormat,
+        settings: StoreSettings,
+        pool: IoPool,
+        routes: Option<Arc<mixed::Routes>>,
+    ) -> Self {
         let budget = settings.read_cache / SHARDS;
         let shards = (0..SHARDS)
             .map(|_| Shard {
@@ -646,6 +646,8 @@ impl RegionStore {
             .collect();
         RegionStore {
             inner: Arc::new(StoreInner {
+                blocked: Arc::default(),
+                routes,
                 dir,
                 format,
                 settings,
@@ -690,15 +692,31 @@ impl StoreInner {
         &self.shards[(hash >> 7) as usize % SHARDS]
     }
 
+    fn check(&self, pos: ChunkPos) -> io::Result<()> {
+        if let Some(routes) = &self.routes {
+            routes.check(pos.region())?;
+        }
+        self.blocked.check(pos)
+    }
+
+    fn format_for(&self, key: FileKey) -> WorldFormat {
+        self.routes
+            .as_ref()
+            .map_or(self.format, |r| r.format((key.1, key.2), self.format))
+    }
+
     fn path(&self, key: FileKey) -> PathBuf {
         let folder = match key.0 {
             Stream::Chunk => "region",
             Stream::Entities => "entities",
             Stream::Poi => "poi",
         };
-        self.dir
-            .join(folder)
-            .join(format!("r.{}.{}.{}", key.1, key.2, self.format.extension()))
+        self.dir.join(folder).join(format!(
+            "r.{}.{}.{}",
+            key.1,
+            key.2,
+            self.format_for(key).extension()
+        ))
     }
 
     fn submit(
@@ -714,6 +732,12 @@ impl StoreInner {
         for (index, op) in ops.into_iter().enumerate() {
             let key = op.key();
             let fk = file_key(&key);
+            if matches!(op, StoreOp::Get(_) | StoreOp::Meta(_))
+                && let Err(e) = self.check(key.pos)
+            {
+                answers.push((index, StoreResult::Failed(e)));
+                continue;
+            }
             let slot_index = region::slot(key.pos);
             let mut state = lock(&self.shard(fk).state);
             let state = &mut *state;
@@ -810,6 +834,7 @@ impl StoreInner {
                 file.writes.insert(
                     slot_index,
                     PendingWrite {
+                        first: seq,
                         seq,
                         record,
                         failed: false,
@@ -853,10 +878,15 @@ impl StoreInner {
         }
         file.busy = true;
         file.last_use = self.use_clock.fetch_add(1, Ordering::Relaxed);
-        let reads = std::mem::take(&mut file.reads);
+        let mut reads = if file.reads.len() > 128 {
+            file.reads.drain(..128).collect()
+        } else {
+            std::mem::take(&mut file.reads)
+        };
         let writes: Vec<WriteJob> = file
             .writes
             .iter()
+            .filter(|(_, w)| !w.failed)
             .map(|(&slot, w)| (slot, w.seq, w.record.clone()))
             .collect();
         let region = file.region.take();
@@ -864,7 +894,7 @@ impl StoreInner {
 
         let path = self.path(fk);
         let opened = region.is_none();
-        let region = self.open_file(region, &path, &writes);
+        let region = self.open_file(region, &path, &writes, fk);
         let (mut region, open_error) = match region {
             Ok(region) => (region, None),
             Err(e) => (None, Some(e)),
@@ -881,18 +911,13 @@ impl StoreInner {
             )
         };
 
-        let mut written: Vec<(usize, u64, io::Result<()>)> = Vec::with_capacity(writes.len());
-        for (slot, seq, record) in writes {
-            let result = match (&mut region, &record, &open_error) {
-                (_, _, Some(e)) => Err(error(e)),
-                (Some(region), Some((meta, record)), None) => {
-                    region.write(pos_of(slot), *meta, record)
-                }
-                (Some(region), None, None) => region.delete(pos_of(slot)),
-                (None, _, None) => Ok(()),
-            };
-            written.push((slot, seq, result));
-        }
+        let written = self.write_batch(&mut region, open_error.as_ref(), writes, pos_of, error);
+        let deferred = if let Some(OpenFile::Own(file)) = &region {
+            let n = file.batch_len(reads.iter().map(|r| r.slot));
+            reads.split_off(n)
+        } else {
+            Vec::new()
+        };
         let mut read: Vec<region::RecordRead> = Vec::new();
         if !reads.is_empty() {
             match (&region, &open_error) {
@@ -923,12 +948,19 @@ impl StoreInner {
             .get_mut(&fk)
             .expect("a busy file stays in the table");
         file.busy = false;
+        file.reads.extend(deferred);
         file.missing = region.is_none() && open_error.is_none();
         file.present = region.as_ref().map(|r| Box::new(r.present(base)));
         file.region = region;
         let failed = self.settle_writes(file, written, &mut answers);
         let mut found: FxHashMap<usize, ReadOutcome> = FxHashMap::default();
         for r in read {
+            if let Err(e) = &r.record
+                && !r.ahead
+                && blocked::permanent(e)
+            {
+                self.blocked.chunk(pos_of(r.slot), e);
+            }
             let meta = r.meta;
             let record = r.record.map(|r| r.map(|bytes| (meta, Arc::from(bytes))));
             if r.ahead {
@@ -984,22 +1016,42 @@ impl StoreInner {
         region: Option<OpenFile>,
         path: &std::path::Path,
         writes: &[WriteJob],
+        fk: FileKey,
     ) -> io::Result<Option<OpenFile>> {
+        if let Some(routes) = &self.routes {
+            routes.check((fk.1, fk.2))?;
+        }
+        let format = self.format_for(fk);
         if let Some(region) = region {
             Ok(Some(region))
         } else {
-            let create = writes.iter().any(|w| w.2.is_some());
+            let create = writes.iter().any(|w| {
+                w.2.is_some()
+                    && self
+                        .blocked
+                        .check(ChunkPos::new(
+                            fk.1 * 32 + jcast::len(w.0 & 31),
+                            fk.2 * 32 + jcast::len(w.0 / 32),
+                        ))
+                        .is_ok()
+            });
             if create && let Some(dir) = path.parent() {
-                let _ = soulshale_platform::fs::create_dir_all(dir);
+                soulshale_platform::fs::create_dir_all(dir)?;
             }
-            OpenFile::open(self.format, path, create).map(|mut file| {
-                if self.settings.sync
-                    && let Some(OpenFile::Anvil(region)) = &mut file
-                {
-                    region.order_writes();
-                }
-                file
-            })
+            retry(|| OpenFile::open(format, path, create))
+                .inspect_err(|e| {
+                    if blocked::permanent(e) {
+                        self.blocked.region((fk.1, fk.2), e);
+                    }
+                })
+                .map(|mut file| {
+                    if self.settings.sync
+                        && let Some(OpenFile::Anvil(region)) = &mut file
+                    {
+                        region.order_writes();
+                    }
+                    file
+                })
         }
     }
 
@@ -1205,7 +1257,7 @@ impl StoreInner {
             let mut state = lock(&shard.state);
             for file in state.files.values_mut() {
                 for write in file.writes.values_mut() {
-                    if write.failed && write.seq <= upto {
+                    if write.failed && write.first <= upto {
                         write.failed = false;
                         self.backlog.fetch_add(write.len(), Ordering::Relaxed);
                     }
@@ -1218,7 +1270,7 @@ impl StoreInner {
                 let pending = state.files.iter().find_map(|(&fk, f)| {
                     f.writes
                         .values()
-                        .any(|w| w.seq <= upto && !w.failed)
+                        .any(|w| w.first <= upto && !w.failed)
                         .then_some((fk, f.busy))
                 });
                 if let Some((fk, busy)) = pending {
@@ -1424,27 +1476,8 @@ impl ChunkStore for RegionStore {
     }
 }
 
-/// Provider of [`RegionStore`]s on one [`IoPool`].
-#[derive(Clone, Debug)]
-pub struct RegionStoreProvider {
-    /// The world format of the files.
-    pub format: WorldFormat,
-    /// The IO threads.
-    pub pool: IoPool,
-    /// Settings of every store.
-    pub settings: StoreSettings,
-}
-
-impl ChunkStoreProvider for RegionStoreProvider {
-    fn create(&self, world: &WorldInfo, _: DimensionId) -> io::Result<Arc<dyn ChunkStore>> {
-        Ok(Arc::new(RegionStore::new(
-            world.dir.clone(),
-            self.format,
-            self.settings,
-            self.pool.clone(),
-        )))
-    }
-}
+pub use mixed::RegionStoreProvider;
+pub(crate) use mixed::{INVENTORY, check_groups};
 
 #[cfg(test)]
 mod tests;

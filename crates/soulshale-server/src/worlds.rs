@@ -305,8 +305,6 @@ pub(crate) struct WorldFactory {
     /// The tree features of the default world's seed.
     pub(crate) trees: Option<Arc<soulshale_game::block::TreeFeatures>>,
     pub(crate) seed: i64,
-    /// The format of the default world.
-    pub(crate) format: WorldFormat,
 }
 
 impl WorldFactory {
@@ -342,19 +340,38 @@ impl WorldFactory {
         let info = crate::world_setup::world_info(packs, place.dir.clone(), dimension, kind, seed)?;
         global.world.dimensions.set_dir(id, &place.dir);
         let index = id.0;
-        let store = match &self.built_in_storage {
-            Some((pool, settings)) if place.format != self.format => RegionStoreProvider {
+        let (store, codec) = if let Some((pool, settings)) = &self.built_in_storage {
+            RegionStoreProvider {
                 format: place.format,
                 pool: pool.clone(),
                 settings: *settings,
             }
-            .create(&info, DimensionId(index)),
-            _ => self.storage.create(&info, DimensionId(index)),
+            .paired(
+                &info,
+                self.compression,
+                self.own_level,
+                Arc::clone(&place.upgrades),
+            )
+            .map_err(|e| StartError::io(&info.dir, &e))?
+        } else {
+            let store = self
+                .storage
+                .create(&info, DimensionId(index))
+                .map_err(|e| StartError::io(&info.dir, &e))?;
+            let codec: Arc<dyn soulshale_chunk::store::ChunkCodec> = match place.format {
+                WorldFormat::Anvil => Arc::new(KeepUnreadable::new(
+                    AnvilCodec::new(&info, self.compression),
+                    info.dir.join("unreadable"),
+                )),
+                WorldFormat::Soulshale => Arc::new(KeepUnreadable::new(
+                    OwnCodec::new(&info, self.own_level).with_upgrades(Arc::clone(&place.upgrades)),
+                    info.dir.join("unreadable"),
+                )),
+            };
+            (store, codec)
         };
         // Trims (#715) watch what the world writes while they work.
-        let (store, watch) = soulshale_storage::trim::WatchedStore::wrap(
-            store.map_err(|e| StartError::io(&info.dir, &e))?,
-        );
+        let (store, watch) = soulshale_storage::trim::WatchedStore::wrap(store);
         frame.operator.trim.register(id, watch);
         let generator = crate::generator_choice::create(
             &global.plugin.plugins,
@@ -371,18 +388,7 @@ impl WorldFactory {
         )));
         let slots = ChunkSlots {
             store,
-            // Records that fail to decode are copied aside before the chunk is generated
-            // again and saved over them (#142).
-            codec: match place.format {
-                WorldFormat::Anvil => Arc::new(KeepUnreadable::new(
-                    AnvilCodec::new(&info, self.compression),
-                    info.dir.join("unreadable"),
-                )),
-                WorldFormat::Soulshale => Arc::new(KeepUnreadable::new(
-                    OwnCodec::new(&info, self.own_level).with_upgrades(Arc::clone(&place.upgrades)),
-                    info.dir.join("unreadable"),
-                )),
-            },
+            codec,
             executor: Arc::clone(if generator.runs_plugin_code() {
                 &self.plugin_executor
             } else {

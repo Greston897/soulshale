@@ -28,6 +28,7 @@ pub use restore::{
     restore, schedule,
 };
 pub use store::OBJECTS;
+pub(crate) use store::hash_reader;
 
 /// How backups are stored (`backup.format`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]

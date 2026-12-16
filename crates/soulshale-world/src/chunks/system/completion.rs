@@ -177,61 +177,39 @@ impl ChunkSystem {
         (entities, poi): LoadedRecords,
         port: &mut impl LivePort,
     ) {
-        if let Err(e) = &result
-            && let Some(&old) = TooOldRecord::of(e)
-        {
-            self.refuse(pos, old, port);
-            return;
-        }
-        let mut upgraded = false;
-        let mut chunk = match result {
-            Ok(Some(chunk)) => {
-                upgraded = chunk.upgraded;
-                *chunk.value
-            }
-            Ok(None) => self.slots.generator.new_chunk(pos),
-            Err(e) => {
-                log::error!(
-                    "Couldn't load chunk {}, {} in {}: {e}; generating it again",
-                    pos.x,
-                    pos.z,
-                    self.info.dimension
-                );
-                self.slots.generator.new_chunk(pos)
-            }
+        let result = match result {
+            Ok(value) => value,
+            Err(e) => return self.refuse(pos, "terrain", &e, port),
         };
-        let mut entities_upgraded = false;
-        let entities_stored = match entities {
-            Ok(Some(entities)) => {
-                entities_upgraded = entities.upgraded;
-                chunk.entities = entities.value;
-                true
-            }
-            Ok(None) => false,
-            Err(e) => {
-                log::error!(
-                    "Couldn't load the entities of chunk {}, {} in {}: {e}",
-                    pos.x,
-                    pos.z,
-                    self.info.dimension
-                );
-                false
-            }
+        let entities = match entities {
+            Ok(value) => value,
+            Err(e) => return self.refuse(pos, "entities", &e, port),
         };
-        let mut poi_upgraded = false;
-        match poi {
-            Ok(poi) => {
-                let poi = poi.unwrap_or_default();
-                poi_upgraded = poi.upgraded;
-                chunk.poi = poi.value;
-            }
-            Err(e) => log::error!(
-                "Couldn't load the POI of chunk {}, {} in {}: {e}",
-                pos.x,
-                pos.z,
-                self.info.dimension
-            ),
+        let poi = match poi {
+            Ok(value) => value.unwrap_or_default(),
+            Err(e) => return self.refuse(pos, "POI", &e, port),
+        };
+        if result.is_none() && (entities.is_some() || poi.value.is_some()) {
+            return self.refuse(
+                pos,
+                "terrain",
+                &io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    "missing terrain with stored entities or POI",
+                ),
+                port,
+            );
         }
+        let upgraded = result.as_ref().is_some_and(|chunk| chunk.upgraded);
+        let mut chunk =
+            result.map_or_else(|| self.slots.generator.new_chunk(pos), |chunk| *chunk.value);
+        let entities_stored = entities.is_some();
+        let entities_upgraded = entities.as_ref().is_some_and(|e| e.upgraded);
+        if let Some(entities) = entities {
+            chunk.entities = entities.value;
+        }
+        let poi_upgraded = poi.upgraded;
+        chunk.poi = poi.value;
         let mut dirty = upgraded || chunk.status == ChunkStatus::Empty;
         // Stored light that is not trusted is computed again (Vanilla: `isLightOn`): the
         // chunk runs the light steps again, the holder keeps its stored status.
@@ -277,29 +255,39 @@ impl ChunkSystem {
         self.wake(pos, port);
     }
 
-    /// A stored chunk too old to upgrade: it is never generated again and never saved over its
+    /// A chunk with an unreadable stream: it is never generated again and never saved over its
     /// record (its entities and POI records are not taken either). The holder keeps an empty
     /// placeholder that takes no step ([`super::ProtoHolder::refused`]), so the chunk stays
     /// unloaded for players and the chunks next to it that still need generating wait, like
     /// they do while the generator failed.
     #[cold]
-    fn refuse(&mut self, pos: ChunkPos, old: TooOldRecord, port: &mut impl LivePort) {
+    fn refuse(&mut self, pos: ChunkPos, stream: &str, error: &io::Error, port: &mut impl LivePort) {
         if self.refused.insert(pos) {
-            log::error!(
-                "Chunk {}, {} of the world {} ({}) was last saved by a Minecraft version older \
+            if let Some(old) = TooOldRecord::of(error) {
+                log::error!(
+                    "Chunk {}, {} of the world {} ({}) was last saved by a Minecraft version older \
                  than 1.20 (data version {}); this server upgrades chunks from 1.20 on. The \
                  chunk stays unloaded and is neither generated again nor saved. Stop the \
                  server, open the world once with Vanilla {} (`java -jar server.jar \
                  --forceUpgrade`) and start again.",
-                pos.x,
-                pos.z,
-                self.info.dir.display(),
-                self.info.dimension,
-                old.data_version,
-                soulshale_data::version::VERSION_ID
-            );
+                    pos.x,
+                    pos.z,
+                    self.info.dir.display(),
+                    self.info.dimension,
+                    old.data_version,
+                    soulshale_data::version::VERSION_ID
+                );
+            } else {
+                log::error!(
+                    "Cannot load {stream} of chunk {}, {} in {} ({}): {error}. All streams stay unloaded and unsaved. Check storage and restore a consistent world backup if needed.",
+                    pos.x,
+                    pos.z,
+                    self.info.dir.display(),
+                    self.info.dimension
+                );
+            }
         }
-        let chunk = self.slots.generator.new_chunk(pos);
+        let chunk = ProtoChunk::empty(pos, &self.info);
         if let Some(holder) = self.protos.get_mut(&pos) {
             holder.chunk = Some(Arc::new(chunk));
             holder.busy = false;

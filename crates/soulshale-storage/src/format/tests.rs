@@ -202,7 +202,7 @@ fn convert_and_export_keep_every_chunk() {
 /// Every record of the Anvil files in `folder` (decompressed), by chunk.
 fn anvil_records(folder: &Path) -> std::collections::BTreeMap<(i32, i32), Vec<u8>> {
     let mut out = std::collections::BTreeMap::new();
-    for (path, region) in region_files(folder, WorldFormat::Anvil) {
+    for (path, region) in region_files(folder, WorldFormat::Anvil).unwrap() {
         let mut file = RegionFile::open(&path, false).unwrap().unwrap();
         for slot in 0..1024 {
             let pos = pos_of(region, slot);
@@ -629,7 +629,26 @@ fn a_committed_conversion_is_finished() {
             fs::copy(entry.path(), level.join(folder).join(entry.file_name())).unwrap();
         }
     }
+    let mut text = String::from("to=soulshale\n");
+    for folder in ["region", "entities"] {
+        for (source, region) in region_files(&level.join(folder), WorldFormat::Anvil).unwrap() {
+            let target = source.with_extension("vwr");
+            text.push_str(
+                &serde_json::to_string(&(
+                    target.strip_prefix(&server).unwrap(),
+                    journal::stamp(&source, region).unwrap(),
+                    journal::stamp(&target, region).unwrap(),
+                ))
+                .unwrap(),
+            );
+            text.push('\n');
+        }
+    }
+    text.push_str("committed\n");
     fs::write(journal_path(&level), "to=soulshale\ncommitted\n").unwrap();
+    assert!(finish_interrupted(&server, &level, std::slice::from_ref(&level), None).is_err());
+    assert_eq!(count_files(&level, WorldFormat::Anvil), 4);
+    fs::write(journal_path(&level), text).unwrap();
     assert_eq!(
         finish_interrupted(&server, &level, std::slice::from_ref(&level), None).unwrap(),
         Interrupted::Finished(WorldFormat::Soulshale)
@@ -704,7 +723,7 @@ fn older_worlds_are_exported_and_upgraded() {
         format!("format = \"vwr\"\ndata-version = {old}\n"),
     )
     .unwrap();
-    for (path, region) in region_files(&level.join("region"), WorldFormat::Soulshale) {
+    for (path, region) in region_files(&level.join("region"), WorldFormat::Soulshale).unwrap() {
         let mut records = Vec::new();
         let file = OpenFile::open(WorldFormat::Soulshale, &path, false)
             .unwrap()
@@ -741,7 +760,7 @@ fn older_worlds_are_exported_and_upgraded() {
     let upgraded = OwnCodec::new(&info, 3).with_upgrades(Upgrades::load(&level).unwrap());
     let chunks = |codec: &OwnCodec, version: u32| {
         let mut out = Vec::new();
-        for (path, region) in region_files(&level.join("region"), WorldFormat::Soulshale) {
+        for (path, region) in region_files(&level.join("region"), WorldFormat::Soulshale).unwrap() {
             let file = OpenFile::open(WorldFormat::Soulshale, &path, false)
                 .unwrap()
                 .unwrap();
@@ -787,7 +806,9 @@ fn older_worlds_are_exported_and_upgraded() {
     );
     assert_eq!(
         count_files(&server.join("backup/world"), WorldFormat::Soulshale),
-        region_files(&level.join("region"), WorldFormat::Soulshale).len()
+        region_files(&level.join("region"), WorldFormat::Soulshale)
+            .unwrap()
+            .len()
     );
     assert!(
         fs::read_dir(level.join("region")).unwrap().all(|e| !e
@@ -797,4 +818,80 @@ fn older_worlds_are_exported_and_upgraded() {
             .ends_with(".tmp"))
     );
     fs::remove_dir_all(server).unwrap();
+}
+
+#[test]
+fn mixed_groups_keep_one_owner_across_deletes_and_conflicts() {
+    use crate::{IoPool, RegionStoreProvider, StoreSettings, blocking};
+    use soulshale_chunk::store::{DimensionId, RecordKey, StoreOp, StoreResult};
+    let root = temp("mixed");
+    let level = root.join("world");
+    let (info, chunks) = anvil_world(&level);
+    let pos = ChunkPos::new(-65, 98);
+    let path = region_path(&level, "region", pos, "vwr");
+    let chunk = generated_chunk(&info, pos, ChunkStatus::Full);
+    let own = OwnCodec::new(&info, 3);
+    let (meta, bytes) = own.encode(&chunk).unwrap();
+    let mut file = crate::vwr::VwrFile::open(&path, true).unwrap().unwrap();
+    file.write_record(pos, meta, &bytes).unwrap();
+    file.flush(true).unwrap();
+    drop(file);
+    let dirs = std::slice::from_ref(&level);
+    assert_eq!(detect(&level, dirs).unwrap(), Some(WorldFormat::Soulshale));
+    let provider = RegionStoreProvider {
+        pool: IoPool::new(1).unwrap(),
+        format: WorldFormat::Soulshale,
+        settings: StoreSettings::default(),
+    };
+    let open = || {
+        provider
+            .paired(&info, Compression::Deflate, 3, Upgrades::none())
+            .unwrap()
+    };
+    let dim = DimensionId(0);
+    let old = chunks[0].0;
+    let key = RecordKey::poi(dim, old);
+    {
+        let (store, codec) = open();
+        for loaded in blocking::load(&*store, &*codec, dim, &[old, pos]) {
+            assert!(loaded.unwrap().is_some());
+        }
+        let (meta, bytes) = codec.encode_poi(&ProtoChunk::empty(old, &info)).unwrap();
+        assert!(matches!(
+            blocking::run(&*store, vec![StoreOp::Put { key, meta, bytes }])[0],
+            StoreResult::Done
+        ));
+        blocking::commit(&*store).unwrap();
+        assert!(region_path(&level, "poi", old, "mca").exists());
+        assert!(matches!(
+            blocking::run(&*store, vec![StoreOp::Delete(key)])[0],
+            StoreResult::Done
+        ));
+        blocking::commit(&*store).unwrap();
+    }
+    let conflict = region_path(&level, "entities", pos, "mca");
+    RegionFile::open(&conflict, true).unwrap();
+    let original = fs::read(&path).unwrap();
+    for _ in 0..2 {
+        let (store, codec) = open();
+        assert!(
+            blocking::get(&*store, &[key])[0]
+                .as_ref()
+                .unwrap()
+                .is_none()
+        );
+        assert!(blocking::load(&*store, &*codec, dim, &[pos])[0].is_err());
+        assert!(matches!(
+            blocking::run(&*store, vec![StoreOp::Delete(RecordKey::chunk(dim, pos))])[0],
+            StoreResult::Failed(_)
+        ));
+        assert_eq!(fs::read(&path).unwrap(), original);
+        assert!(conflict.exists());
+    }
+    fs::remove_file(&path).unwrap();
+    let (store, _) = open();
+    assert!(blocking::get(&*store, &[RecordKey::chunk(dim, pos)])[0].is_err());
+    drop(store);
+    provider.pool.shutdown();
+    fs::remove_dir_all(root).unwrap();
 }

@@ -94,14 +94,12 @@ pub(crate) fn plan_in(
     if let format::Interrupted::Pending(to) =
         format::finish_interrupted(dir, &level_dir, dimension_dirs, backup.as_deref())
             .map_err(error)?
+        && (!config.server.storage.convert_world || wanted != to)
     {
-        log::warn!(
-            "An interrupted conversion of world \"{level_name}\" to the {} format is \
-             unfinished; the world stays in its format until `soulshale convert --to {}` (or \
-             storage.convert-world) runs it again",
-            to.name(),
+        return Err(StartError::Io(format!(
+            "world {level_name}: incomplete conversion; resume with soulshale convert --to {} before opening",
             to.name()
-        );
+        )));
     }
     let found = format::detect(&level_dir, dimension_dirs).map_err(error)?;
     if found == Some(WorldFormat::Soulshale) {
@@ -162,8 +160,7 @@ pub(crate) fn plan_in(
             .sum();
         if stray > 0 {
             log::warn!(
-                "World \"{level_name}\" is in the own format but has {stray} Anvil region files \
-                 (opened by Vanilla?); they are ignored"
+                "World \"{level_name}\" is in the own format but has {stray} Anvil region files; conflicting region groups stay locked"
             );
         }
     }

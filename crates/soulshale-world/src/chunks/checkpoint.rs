@@ -170,14 +170,7 @@ impl Chunks {
         // Every encode job submits its records first, so the commit covers them.
         self.wait_until(|chunks, _| chunks.save.is_idle());
         let round = self.save.finish_round(self.tick);
-        let (tx, rx) = mpsc::channel();
-        self.save.when_committed(
-            round,
-            Box::new(move || {
-                let _ = tx.send(());
-            }),
-        );
-        self.wait_until(|_, _| rx.try_recv().is_ok());
+        self.wait_until(|chunks, _| chunks.save.finished >= round);
     }
 
     /// Applies results until `done` holds (blocking; flush and shutdown only).
