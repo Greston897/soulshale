@@ -394,6 +394,7 @@ impl WorldPlayers {
             ),
             Leave::Reconfigure => log::debug!("{name} goes back to configuration"),
         }
+        drop_menus_on_leave(level, id);
         // Bukkit's `PlayerQuitEvent` while the player is still in the world (read-only), before
         // it is saved and removed, as Paper's `PlayerList.remove` fires it.
         let hooks = crate::plugins::hooks(global, self.level.dimension.as_str());
@@ -436,7 +437,6 @@ impl WorldPlayers {
                 }
             }
         }
-        drop_menus_on_leave(level, id);
         let entities = &mut level.entities;
         entities.despawn(id);
         // Vanilla's order: the message, the entity removal (sent by the tracker this tick),
@@ -1016,26 +1016,34 @@ fn broadcast_menus(
     ),
 ) {
     let mut players = level.entities.lend_players();
-    for (id, player) in players.iter_mut() {
+    for row in 0..players.len() {
+        let Some(&id) = players.rows().0.get(row) else {
+            continue;
+        };
+        let Ok(index) = u32::try_from(row) else {
+            continue;
+        };
         if only.is_some_and(|ids| !ids.contains(&id)) {
             continue;
         }
         let Some(pos) = level.entities.store.get(id).map(|e| e.pos()) else {
             continue;
         };
-        let sink = &player.connection.sink;
-        if player.inventory.container.is_some() {
-            soulshale_game::menu::with_view(
-                &mut player.inventory,
-                level,
-                pos,
-                Some(&mut player.survival.xp),
-                Some(&mut player.survival.random),
-                |view| container(view, sink.as_ref()),
-            );
-        } else {
-            player.inventory.broadcast_changes(sink.as_ref());
-        }
+        soulshale_game::menu::with_menu_owner(level, &mut players, index, |player, level| {
+            let sink = &player.connection.sink;
+            if player.inventory.container.is_some() {
+                soulshale_game::menu::with_view(
+                    &mut player.inventory,
+                    level,
+                    pos,
+                    Some(&mut player.survival.xp),
+                    Some(&mut player.survival.random),
+                    |view| container(view, sink.as_ref()),
+                );
+            } else {
+                player.inventory.broadcast_changes(sink.as_ref());
+            }
+        });
     }
     level.entities.restore_players(players);
 }

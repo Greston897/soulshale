@@ -16,6 +16,7 @@ mod client_events;
 mod inventory;
 mod place_recipe;
 pub use client_events::{client_options, client_options_event};
+pub(crate) use place_recipe::container_grid;
 use soulshale_protocol::packets::play::serverbound::{
     ClientCommandAction, MoveFlags, PlayerAction, SeenAdvancementsAction,
 };
@@ -760,6 +761,29 @@ impl Connection {
         chat: ChatContext<'_>,
         play: &mut PlayContext<'_>,
     ) -> Result<(), Kick> {
+        if let Some(queue) = play
+            .inventory
+            .container
+            .as_mut()
+            .and_then(|m| m.remote.as_mut())
+            && matches!(
+                packet,
+                ServerboundPlay::ContainerClick(_)
+                    | ServerboundPlay::ContainerClose(_)
+                    | ServerboundPlay::ContainerButtonClick(_)
+                    | ServerboundPlay::SelectTrade(_)
+                    | ServerboundPlay::SetBeacon(_)
+                    | ServerboundPlay::ContainerSlotStateChanged(_)
+                    | ServerboundPlay::PlaceRecipe(_)
+                    | ServerboundPlay::RenameItem(_)
+                    | ServerboundPlay::SelectBundleItem(_)
+            )
+        {
+            if queue.len() < 128 {
+                queue.push(packet);
+            }
+            return Ok(());
+        }
         match packet {
             ServerboundPlay::SetCreativeModeSlot(p) => self.creative_slot(p.slot, p.item, play),
             ServerboundPlay::ContainerClick(p) => self.container_click(&p, play),

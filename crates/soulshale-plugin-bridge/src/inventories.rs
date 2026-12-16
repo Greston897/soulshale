@@ -29,7 +29,7 @@ use soulshale_game::hooks::LentMenu;
 use soulshale_game::inventory::PlayerInventory;
 
 /// The longest menu title in bytes.
-const MAX_TITLE: usize = 32 * 1024;
+pub(super) const MAX_TITLE: usize = 32 * 1024;
 /// The most containers plugins hold at once: plugins that never release theirs cannot grow
 /// the server's memory without bound.
 const MAX_CONTAINERS: usize = 1 << 16;
@@ -613,8 +613,24 @@ fn lent_menu_slot(lent: &dyn LentMenu, slot: u32) -> Result<usize> {
         .ok_or_else(|| Error::invalid("the open menu has no such slot"))
 }
 
+fn storage_slot(lent: &dyn LentMenu, uuid: u128, slot: &str) -> Option<usize> {
+    let (owner, ender) = lent.storage_owner()?;
+    if owner != uuid {
+        return None;
+    }
+    slot.strip_prefix(if ender { "enderchest." } else { "container." })?
+        .parse::<usize>()
+        .ok()
+        .filter(|&i| i < if ender { 27 } else { 36 })
+}
+
 impl InventoriesRead for LevelView<'_> {
     fn slot(&self, holder: Uuid, slot: &str) -> Result<Handle> {
+        if let Some((_, lent)) = &self.lent
+            && let Some(i) = storage_slot(&**lent, holder.to_u128(), slot)
+        {
+            return self.stacks.insert(lent.slots().item(i).clone());
+        }
         if let Some(inventory) = self.player_inventory(holder.to_u128()) {
             let slot = lent_slot(inventory, slot)?;
             return self.stacks.insert(items::player_slot_get(inventory, slot));
@@ -735,6 +751,14 @@ impl LevelView<'_> {
 impl InventoriesWrite for LevelView<'_> {
     fn set_slot(&mut self, holder: Uuid, slot: &str, stack: Handle) -> Result<()> {
         let stack = self.stacks.get(stack)?;
+        if let Some((_, lent)) = &mut self.lent
+            && let Some(i) = storage_slot(&**lent, holder.to_u128(), slot)
+        {
+            let slots = lent.slots_mut();
+            slots.set_item(None, i, stack);
+            slots.set_changed(None, i);
+            return Ok(());
+        }
         let lent = self
             .lent_menu(holder.to_u128())
             .ok_or_else(|| Error::code(status::WRONG_OWNER))?;

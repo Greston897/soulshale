@@ -71,6 +71,7 @@ mod items;
 mod loot;
 mod maps;
 mod menu_extras;
+mod menu_targets;
 mod mob_more_props;
 mod mob_props;
 mod mob_state_props;

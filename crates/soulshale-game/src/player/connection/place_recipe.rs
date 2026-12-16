@@ -11,8 +11,7 @@ impl Connection {
         p: &soulshale_protocol::packets::play::serverbound::PlaceRecipe,
         play: &mut PlayContext<'_>,
     ) {
-        use crate::menu::container::MenuKind;
-        use crate::menu::recipe_place::{self as place, Grid};
+        use crate::menu::recipe_place as place;
         use crate::recipe::book::RecipeRef;
         let sink = self.sink.as_ref();
         let actor = play.actor;
@@ -97,45 +96,24 @@ impl Connection {
                 xp.as_deref_mut(),
                 random.as_deref_mut(),
                 |view| {
-                    let (grid, matches) = match (view.menu.kind, entry.recipe) {
-                        (MenuKind::Crafting, RecipeRef::Crafting(index)) => {
-                            let cells = view.menu.local.get(1..10).unwrap_or_default();
-                            let input = crate::recipe::CraftingInput::of(3, 3, cells);
-                            let mut grid = grid_of(3, 3, 1);
-                            grid.suppress = true;
-                            (grid, recipes.crafting_matches(index, &input))
-                        }
-                        (MenuKind::Furnace(_), RecipeRef::Cooking(index)) => {
-                            let matches = recipes.cooking.get(index).is_some_and(|r| {
-                                r.ingredient.test(crate::menu::MenuSlots::item(view, 0))
-                            });
-                            let grid = Grid {
-                                width: 1,
-                                height: 1,
-                                input: vec![0],
-                                clear: vec![0, 2],
-                                clear_content: vec![0, 2],
-                                account: vec![0, 1, 2],
-                                account_full: true,
-                                suppress: false,
-                                content_direct: false,
-                            };
-                            (grid, matches)
-                        }
-                        _ => return false,
-                    };
-                    let ghost = place::place(
-                        Some(play.data),
-                        view,
-                        &grid,
-                        &placement,
-                        matches,
-                        use_max_items,
-                        creative,
-                        drops,
-                    );
-                    view.flush_result_updates(sink);
-                    ghost
+                    crate::menu::container::plugin::locked(view, |view| {
+                        let Some((grid, matches)) = container_grid(view, play.data, entry.recipe)
+                        else {
+                            return false;
+                        };
+                        let ghost = place::place(
+                            Some(play.data),
+                            view,
+                            &grid,
+                            &placement,
+                            matches,
+                            use_max_items,
+                            creative,
+                            drops,
+                        );
+                        view.flush_result_updates(sink);
+                        ghost
+                    })
                 },
             )
             .unwrap_or(false)
@@ -186,4 +164,44 @@ fn grid_of(w: usize, h: usize, first: usize) -> crate::menu::recipe_place::Grid 
         suppress: false,
         content_direct: true,
     }
+}
+
+pub(crate) fn container_grid(
+    view: &crate::menu::container::ContainerView<'_>,
+    data: &soulshale_gamedata::GameData,
+    recipe: crate::recipe::book::RecipeRef,
+) -> Option<(crate::menu::recipe_place::Grid, bool)> {
+    use crate::menu::container::MenuKind;
+    use crate::menu::recipe_place::Grid;
+    use crate::recipe::book::RecipeRef;
+    let recipes = &data.recipes;
+    let (grid, matches) = match (view.menu.kind, recipe) {
+        (MenuKind::Crafting, RecipeRef::Crafting(index)) => {
+            let cells = view.menu.local.get(1..10).unwrap_or_default();
+            let input = crate::recipe::CraftingInput::of(3, 3, cells);
+            let mut grid = grid_of(3, 3, 1);
+            grid.suppress = true;
+            (grid, recipes.crafting_matches(index, &input))
+        }
+        (MenuKind::Furnace(_), RecipeRef::Cooking(index)) => {
+            let matches = recipes
+                .cooking
+                .get(index)
+                .is_some_and(|r| r.ingredient.test(crate::menu::MenuSlots::item(view, 0)));
+            let grid = Grid {
+                width: 1,
+                height: 1,
+                input: vec![0],
+                clear: vec![0, 2],
+                clear_content: vec![0, 2],
+                account: vec![0, 1, 2],
+                account_full: true,
+                suppress: false,
+                content_direct: false,
+            };
+            (grid, matches)
+        }
+        _ => return None,
+    };
+    Some((grid, matches))
 }

@@ -27,6 +27,13 @@ impl crate::hooks::LentMenu for ContainerView<'_> {
         self
     }
 
+    fn storage_owner(&self) -> Option<(u128, bool)> {
+        let Storage::Player(id, ender) = self.menu.storage else {
+            return None;
+        };
+        Some((self.level.entities.store.get(id)?.uuid(), ender))
+    }
+
     fn level(&self) -> Option<&crate::state::Level> {
         Some(self.level)
     }
@@ -137,7 +144,8 @@ impl MenuSlots for ContainerView<'_> {
                     blocks::set_changed(self.level, a);
                     blocks::set_changed(self.level, b);
                 }
-                Storage::Ender(_)
+                Storage::Player(..)
+                | Storage::Ender(_)
                 | Storage::Local
                 | Storage::Entity(_)
                 | Storage::Merchant(_)
@@ -449,7 +457,11 @@ impl MenuSlots for ContainerView<'_> {
             | MenuKind::Jukebox
             | MenuKind::Hopper
             | MenuKind::ShulkerBox => {
-                let moved = if index < n {
+                // Both panes can name the very same player slots. Move around the source.
+                let moved = if matches!(self.menu.storage, Storage::Player(id, false) if Some(id) == self.menu.opener)
+                {
+                    self.move_around_alias(game_data, &mut stack, index, n, total)
+                } else if index < n {
                     super::super::move_to(game_data, self, &mut stack, n, total, true)
                 } else {
                     super::super::move_to(game_data, self, &mut stack, 0, n, false)
@@ -564,6 +576,32 @@ impl MenuSlots for ContainerView<'_> {
 }
 
 impl ContainerView<'_> {
+    fn move_around_alias(
+        &mut self,
+        game_data: Option<&soulshale_gamedata::GameData>,
+        stack: &mut ItemStack,
+        index: usize,
+        n: usize,
+        total: usize,
+    ) -> bool {
+        let Some(Source::Inv(i)) = self.menu.source(index) else {
+            return false;
+        };
+        let Some(alias) = self.menu.slot_of_inventory(i) else {
+            return false;
+        };
+        let (lo, mid, hi, reverse) = if index < n {
+            (n, alias, total, true)
+        } else {
+            (0, i, n, false)
+        };
+        let mut moved = super::super::move_to(game_data, self, stack, lo, mid, reverse);
+        if !stack.is_empty() {
+            moved |= super::super::move_to(game_data, self, stack, mid + 1, hi, reverse);
+        }
+        moved
+    }
+
     /// `CraftingMenu.quickMoveStack`.
     fn crafting_quick_move(
         &mut self,

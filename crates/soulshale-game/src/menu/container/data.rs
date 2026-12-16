@@ -24,6 +24,9 @@ fn block_entity<'a>(menu: &ContainerMenu, level: &'a Level) -> Option<&'a BlockE
 /// `ContainerData.get` of a menu: block-backed menus read their block entity, the others their
 /// own data slots.
 pub(super) fn data(menu: &ContainerMenu, level: &Level, index: usize) -> i32 {
+    if menu.plugin && menu.storage == Storage::Local {
+        return menu.data.get(index).copied().unwrap_or_default();
+    }
     let be = || block_entity(menu, level);
     match menu.kind {
         MenuKind::Furnace(_) => match be() {
@@ -67,6 +70,13 @@ fn decode_effect(value: i32) -> Option<MobEffect> {
 fn set_data(menu: &mut ContainerMenu, level: &mut Level, index: usize, value: i32) -> bool {
     if index >= menu.kind.data_count() {
         return false;
+    }
+    if menu.plugin
+        && menu.storage == Storage::Local
+        && let Some(slot) = menu.data.get_mut(index)
+    {
+        *slot = value;
+        return true;
     }
     let pos = match menu.storage {
         Storage::Block(pos) => Some(pos),

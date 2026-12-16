@@ -125,8 +125,8 @@ pub use fam::undead::set_baby;
 pub use fam::undead::skeletons::powder_snow_ticks;
 pub use fam::village::conversions::zombify as conversions_zombify;
 pub use fam::village::merchant::{
-    OpenTradeError, offers_of, open_for_plugin, restock as merchant_restock, set_offers_in_level,
-    set_unhappy, update_demand, update_trades,
+    OpenTradeError, offers_of, open_for_plugin, open_named_trade, restock as merchant_restock,
+    set_offers_in_level, set_unhappy, update_demand, update_trades,
 };
 pub use fam::village::state as village_state;
 pub use fam::village::trader::spawner::{

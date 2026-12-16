@@ -436,23 +436,26 @@ impl ContainerView<'_> {
                 Some(BlockEntity::Crafter(c)) => c.is_disabled(i),
                 _ => false,
             },
+            Storage::Local => self.menu.data.get(i) == Some(&1),
             _ => false,
         }
     }
 
     /// `CrafterMenu.refreshRecipeResult` when the grid changed.
     pub(super) fn crafter_changed(&mut self, data: Option<&soulshale_gamedata::GameData>) {
-        let Storage::Block(pos) = self.menu.storage else {
-            return;
+        let items = match self.menu.storage {
+            Storage::Block(pos) => match self.level.block_entity(pos) {
+                Some(BlockEntity::Crafter(c)) => &c.items[..],
+                _ => return,
+            },
+            Storage::Local if self.menu.local.len() == 9 => &self.menu.local[..],
+            _ => return,
         };
-        let Some(BlockEntity::Crafter(c)) = self.level.block_entity(pos) else {
-            return;
-        };
-        if self.menu.crafter_grid.as_slice() == &c.items[..] {
+        if self.menu.crafter_grid.as_slice() == items {
             return;
         }
-        self.menu.crafter_grid = c.items.to_vec();
-        let input = c.craft_input();
+        self.menu.crafter_grid = items.to_vec();
+        let input = crate::recipe::CraftingInput::of(3, 3, items);
         let result = data
             .and_then(|d| {
                 d.recipes
@@ -462,13 +465,24 @@ impl ContainerView<'_> {
                     .map(|r| d.recipes.assemble(data, r, &input))
             })
             .unwrap_or_default();
-        if let Some(slot) = self.menu.local.first_mut() {
+        if self.menu.plugin {
+            self.menu.preview = result;
+        } else if let Some(slot) = self.menu.local.first_mut() {
             *slot = result;
         }
     }
 
     /// `handleContainerSlotStateChanged`: a crafter slot is enabled or disabled.
     pub fn crafter_slot_state(&mut self, slot: i32, enabled: bool) {
+        if self.menu.kind == MenuKind::Crafter
+            && self.menu.storage == Storage::Local
+            && let Ok(i) = usize::try_from(slot)
+            && self.menu.local.get(i).is_some_and(ItemStack::is_empty)
+            && let Some(value) = self.menu.data.get_mut(i)
+        {
+            *value = i32::from(!enabled);
+            return;
+        }
         let (MenuKind::Crafter, Storage::Block(pos)) = (self.menu.kind, self.menu.storage) else {
             return;
         };
@@ -489,6 +503,45 @@ impl ContainerView<'_> {
 
     /// `LecternMenu.clickMenuButton`.
     pub(super) fn lectern_button(&mut self, id: i32, drops: &mut Vec<Drop>) -> bool {
+        if self.menu.storage == Storage::Local {
+            let Some(shared) = self.menu.shared.clone() else {
+                return false;
+            };
+            let Some(page) = self.menu.data.first_mut() else {
+                return false;
+            };
+            let mut items = shared.lock();
+            if items.version != self.menu.shared_version {
+                return false;
+            }
+            let Some(book) = items.items.first_mut().filter(|s| !s.is_empty()) else {
+                return false;
+            };
+            match id {
+                1 | 2 | 100.. => {
+                    let next = match id {
+                        1 => page.saturating_sub(1),
+                        2 => page.saturating_add(1),
+                        _ => id - 100,
+                    };
+                    *page = next.clamp(0, (crate::block::lectern::page_count(book) - 1).max(0));
+                }
+                3 if self.menu.may_build => {
+                    let mut taken = std::mem::take(book);
+                    items.version += 1;
+                    drop(items);
+                    super::container::plugin::pull(self.menu);
+                    if !self.inv.add(None, &mut taken, false) || !taken.is_empty() {
+                        drops.push(Drop {
+                            stack: taken,
+                            thrown: false,
+                        });
+                    }
+                }
+                _ => return false,
+            }
+            return true;
+        }
         let Storage::Block(pos) = self.menu.storage else {
             return false;
         };

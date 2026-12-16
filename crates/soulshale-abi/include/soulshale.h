@@ -302,6 +302,7 @@ typedef struct SoulSlotItem SoulSlotItem;
 typedef struct SoulMenuSpec SoulMenuSpec;
 typedef struct SoulMerchantMenuInfo SoulMerchantMenuInfo;
 typedef struct SoulAnvilState SoulAnvilState;
+typedef struct SoulMenuTarget SoulMenuTarget;
 typedef struct SoulRecipeChoice SoulRecipeChoice;
 typedef struct SoulRecipeIngredient SoulRecipeIngredient;
 typedef struct SoulPatternKey SoulPatternKey;
@@ -371,6 +372,7 @@ typedef struct SoulBlocks SoulBlocks;
 typedef struct SoulChunks SoulChunks;
 typedef struct SoulItems SoulItems;
 typedef struct SoulInventories SoulInventories;
+typedef struct SoulMenuTargets SoulMenuTargets;
 typedef struct SoulRecipes SoulRecipes;
 typedef struct SoulAdvancements SoulAdvancements;
 typedef struct SoulScheduler SoulScheduler;
@@ -9330,6 +9332,52 @@ struct SoulAnvilState {
 };
 
 /**
+ * One binding, captured when a view is built.
+ */
+struct SoulMenuTarget {
+    /**
+     * Size in bytes.
+     */
+    uint32_t size;
+    /**
+     * One of `menu_owner`.
+     */
+    uint32_t kind;
+    /**
+     * The owning world.
+     */
+    SoulWorldHandle world;
+    /**
+     * The player or merchant that owns the contents.
+     */
+    SoulUuid entity;
+    /**
+     * Block position or first half.
+     */
+    SoulBlockPos pos;
+    /**
+     * Second half of a double chest.
+     */
+    SoulBlockPos other;
+    /**
+     * First block entity identity, from `identity`.
+     */
+    uint32_t first;
+    /**
+     * Second block entity identity.
+     */
+    uint32_t second;
+    /**
+     * Require normal interaction range while open.
+     */
+    SoulBool reachable;
+    /**
+     * A nonzero session identifier chosen by the caller.
+     */
+    uint64_t session;
+};
+
+/**
  * One item or item tag an ingredient accepts.
  */
 struct SoulRecipeChoice {
@@ -13338,6 +13386,39 @@ struct SoulInventories {
 };
 
 /**
+ * Live menus with an explicit owner independent of the viewer.
+ */
+/* Tier: common. */
+#define SOUL_MENU_TARGETS_NAME "soulshale.menu_targets"
+#define SOUL_MENU_TARGETS_MAJOR 1
+#define SOUL_MENU_TARGETS_MINOR 0
+struct SoulMenuTargets {
+    uint32_t size;
+    uint16_t major;
+    uint16_t minor;
+    /**
+     * The identity of the block entity at this position. Replacement invalidates the identity.
+     */
+    SoulStatus (*identity)(SoulContext *ctx, SoulWorldHandle world, SoulBlockPos pos, uint32_t *out);
+    /**
+     * Open a validated live binding and return the window id. A trader must be free.
+     */
+    SoulStatus (*open_target)(SoulContext *ctx, SoulUuid player, const SoulMenuTarget *target, SoulStr name, SoulText title, uint32_t *out);
+    /**
+     * Close only the given session. A superseded close has no effect.
+     */
+    SoulStatus (*close_target)(SoulContext *ctx, SoulUuid player, uint64_t session, SoulBool *out);
+    /**
+     * Opens a binding across worlds in a global callback, with both worlds lent.
+     */
+    SoulStatus (*open_remote)(SoulContext *ctx, SoulUuid player, const SoulMenuTarget *target, SoulStr name, SoulText title, uint32_t *out);
+    /**
+     * Closes a cross-world session while the worlds are lent, releasing its owner immediately.
+     */
+    SoulStatus (*close_remote)(SoulContext *ctx, SoulUuid player, uint64_t session, SoulBool *out);
+};
+
+/**
  * Recipes of the data packs and of plugins. Plugin recipes go through the same recipe
  * manager; after a change every player gets the recipes and the recipe book again
  * (changes are applied together at the next tick). A plugin's recipes go when it is
@@ -16126,6 +16207,16 @@ struct SoulTrim {
 #define SOUL_HOLDER_BLOCK_ENTITY 3u
 #define SOUL_HOLDER_CONTAINER 4u
 #define SOUL_HOLDER_MENU 5u
+
+/**
+ * The owner of a live menu's top slots.
+ */
+#define SOUL_MENU_OWNER_BLOCK 1u
+#define SOUL_MENU_OWNER_DOUBLE 2u
+#define SOUL_MENU_OWNER_PLAYER 3u
+#define SOUL_MENU_OWNER_ENDER 4u
+#define SOUL_MENU_OWNER_TRADER 5u
+#define SOUL_MENU_OWNER_STATION 6u
 
 /**
  * Recipe types, as the recipe files name them.

@@ -31,6 +31,7 @@ use crate::state::advancements::trigger::Event;
 pub mod data;
 mod kind;
 pub mod plugin;
+pub mod remote;
 
 pub use data::{
     AnvilFields, anvil_fields, anvil_text, open_container, open_menu_data, set_anvil_fields,
@@ -62,6 +63,10 @@ impl ContainerMenu {
         }
         if self.kind == MenuKind::Crafter && slot == n + 36 {
             return Some(Source::CrafterResult);
+        }
+        if slot < n && matches!(self.storage, Storage::Player(id, false) if Some(id) == self.opener)
+        {
+            return Some(Source::Inv(slot));
         }
         if slot < n {
             Some(Source::Container(slot))
@@ -107,9 +112,11 @@ impl ContainerMenu {
             Storage::Ender(_) if self.plugin => [None, None],
             Storage::Block(p) | Storage::Ender(p) => [Some(p), None],
             Storage::Double(a, b) => [Some(a), Some(b)],
-            Storage::Local | Storage::Entity(_) | Storage::Merchant(_) | Storage::Mount(_) => {
-                [None, None]
-            }
+            Storage::Player(..)
+            | Storage::Local
+            | Storage::Entity(_)
+            | Storage::Merchant(_)
+            | Storage::Mount(_) => [None, None],
         }
     }
 }
@@ -144,7 +151,7 @@ fn slot_item<'a>(
         Some(Source::Container(i)) => container_item(menu, inv, level, i),
         Some(Source::Inv(i)) => inv.get(i),
         // A plugin's crafter menu has no result: its `local` slots are the grid.
-        Some(Source::CrafterResult) if menu.plugin => &ItemStack::EMPTY,
+        Some(Source::CrafterResult) if menu.plugin => &menu.preview,
         Some(Source::CrafterResult) => menu.local.first().unwrap_or(&ItemStack::EMPTY),
         None => &ItemStack::EMPTY,
     }
@@ -174,7 +181,39 @@ impl ContainerView<'_> {
             // The level is read through the lent view itself.
             world: crate::hooks::HookWorld::NONE,
         };
-        if !super::click_event(self, hooks, info, slot, button, input) {
+        let guarded = (self.menu.session != 0 || self.menu.shared.is_some())
+            && hooks.wants(
+                if input
+                    == soulshale_protocol::packets::play::serverbound::ContainerInput::QuickCraft
+                {
+                    crate::hooks::EventKind::InventoryDrag
+                } else {
+                    crate::hooks::EventKind::InventoryClick
+                },
+            );
+        let before = guarded.then(|| {
+            (
+                self.menu.state.carried.clone(),
+                (0..self.menu.slot_count())
+                    .map(|i| slot_item(self.menu, self.inv, self.level, i).clone())
+                    .collect::<Vec<_>>(),
+            )
+        });
+        let allowed = super::click_event(self, hooks, info, slot, button, input);
+        if let Some((cursor, items)) = before {
+            let version = self.menu.shared_version;
+            plugin::pull(self.menu);
+            if version != self.menu.shared_version
+                || cursor != self.menu.state.carried
+                || items
+                    .iter()
+                    .enumerate()
+                    .any(|(i, s)| s != slot_item(self.menu, self.inv, self.level, i))
+            {
+                return false;
+            }
+        }
+        if !allowed {
             return false;
         }
         if self.menu.kind != MenuKind::Crafting || slot != 0 || self.menu.plugin {
@@ -229,6 +268,7 @@ fn container_item<'a>(
                 Some(BlockEntity::Lectern(l)) if i == 0 => &l.book,
                 _ => empty,
             },
+            Storage::Local => menu.local.get(i).unwrap_or(empty),
             _ => empty,
         };
     }
@@ -245,6 +285,20 @@ fn container_item<'a>(
                 .and_then(|items| items.get(i))
                 .unwrap_or(empty)
         }
+        Storage::Player(id, ender) if level.entities.menu_slots.0 == Some((id, ender)) => {
+            level.entities.menu_slots.1.get(i).unwrap_or(empty)
+        }
+        Storage::Player(id, ender) => level
+            .entities
+            .player(id)
+            .and_then(|owner| {
+                if ender {
+                    owner.inventory.ender_chest.get(i)
+                } else {
+                    owner.inventory.items.get(i)
+                }
+            })
+            .unwrap_or(empty),
         Storage::Ender(_) => inv.ender_chest.get(i).unwrap_or(empty),
         Storage::Local | Storage::Merchant(_) => menu.local.get(i).unwrap_or(empty),
         Storage::Mount(id) => super::mount::mount_item_in(level, id, i),
@@ -269,6 +323,17 @@ impl ContainerView<'_> {
             Storage::Double(a, b) => {
                 let (pos, i) = if i < 27 { (a, i) } else { (b, i - 27) };
                 blocks::items_mut(self.level, pos)?.get_mut(i)
+            }
+            Storage::Player(id, ender) if self.level.entities.menu_slots.0 == Some((id, ender)) => {
+                self.level.entities.menu_slots.1.get_mut(i)
+            }
+            Storage::Player(id, ender) => {
+                let inv = &mut self.level.entities.player_mut(id)?.inventory;
+                if ender {
+                    inv.ender_chest.get_mut(i)
+                } else {
+                    inv.items.get_mut(i)
+                }
             }
             Storage::Ender(_) => self.inv.ender_chest.get_mut(i),
             Storage::Local | Storage::Merchant(_) => self.menu.local.get_mut(i),
@@ -371,6 +436,27 @@ impl ContainerView<'_> {
 impl ContainerView<'_> {
     /// `BeaconMenu.updateEffects`: new powers paid with the payment slot's item.
     pub fn update_beacon(&mut self, primary: Option<i32>, secondary: Option<i32>) -> bool {
+        if self.menu.kind == MenuKind::Beacon && self.menu.storage == Storage::Local {
+            use crate::block::beacon;
+            use soulshale_item::effect::MobEffect;
+            let (primary, secondary) = (
+                primary.and_then(MobEffect::from_id),
+                secondary.and_then(MobEffect::from_id),
+            );
+            let Some(payment) = self.menu.local.first_mut().filter(|s| !s.is_empty()) else {
+                return false;
+            };
+            let [levels, first, second] = self.menu.data.as_mut_slice() else {
+                return false;
+            };
+            if !beacon::validate_effects(primary, secondary, *levels) {
+                return false;
+            }
+            *first = beacon::encode_effect(beacon::filter(primary));
+            *second = beacon::encode_effect(beacon::filter(secondary));
+            payment.shrink(1);
+            return true;
+        }
         let Storage::Block(pos) = self.menu.storage else {
             return false;
         };
@@ -598,6 +684,22 @@ fn send_chest_locked(
     level.play_sound(None, x, y, z, sound, crate::output::SOUND_BLOCKS, 1.0, 1.0);
 }
 
+fn initial_slots(kind: MenuKind) -> Vec<ItemStack> {
+    match kind {
+        MenuKind::Crafting
+        | MenuKind::Stonecutter
+        | MenuKind::Anvil
+        | MenuKind::Grindstone
+        | MenuKind::Smithing
+        | MenuKind::Enchantment
+        | MenuKind::Loom
+        | MenuKind::CartographyTable => vec![ItemStack::EMPTY; kind.container_slots()],
+        MenuKind::Crafter | MenuKind::Beacon => vec![ItemStack::EMPTY],
+        MenuKind::Merchant => vec![ItemStack::EMPTY; 3],
+        _ => Vec::new(),
+    }
+}
+
 /// [`open`]; `plugin_items` makes it a plugin menu whose container slots are these (the
 /// menu's own) stacks.
 fn open_with(
@@ -681,25 +783,13 @@ fn open_with(
         }
     }
     let slots = kind.container_slots() + 36;
-    let local = match kind {
-        MenuKind::Crafting
-        | MenuKind::Stonecutter
-        | MenuKind::Anvil
-        | MenuKind::Grindstone
-        | MenuKind::Smithing
-        | MenuKind::Enchantment
-        | MenuKind::Loom
-        | MenuKind::CartographyTable => vec![ItemStack::EMPTY; kind.container_slots()],
-        MenuKind::Crafter | MenuKind::Beacon => vec![ItemStack::EMPTY],
-        MenuKind::Merchant => vec![ItemStack::EMPTY; 3],
-        _ => Vec::new(),
-    };
     let plugin = plugin_items.is_some();
-    let local = plugin_items.unwrap_or(local);
+    let local = plugin_items.unwrap_or_else(|| initial_slots(kind));
     let data = match kind {
         // `DataSlot.standalone()` starts at 0; a changed input sets -1.
         MenuKind::Stonecutter | MenuKind::Loom | MenuKind::Anvil | MenuKind::Smithing => vec![0],
         MenuKind::Enchantment => vec![0, 0, 0, 0, -1, -1, -1, -1, -1, -1],
+        _ if plugin => vec![0; kind.data_count()],
         _ => Vec::new(),
     };
     let menu = ContainerMenu {
@@ -729,6 +819,10 @@ fn open_with(
         opener: request.player,
         shared: None,
         shared_version: 0,
+        session: 0,
+        reachable: true,
+        preview: ItemStack::EMPTY,
+        remote: None,
     };
     // The menu's constructor counts the viewer (`container.startOpen`).
     for pos in menu.viewed().into_iter().flatten() {
@@ -829,11 +923,20 @@ fn with_player<R>(
     player: EntityId,
     f: impl FnOnce(&mut PlayerInventory, &mut Level, Opener, Vec3, &mut Vec<Drop>, &dyn PacketSink) -> R,
 ) -> Option<R> {
+    let target = open_container(level, player).map(|m| m.storage);
+    with_player_target(level, player, target, f)
+}
+fn with_player_target<R>(
+    level: &mut Level,
+    player: EntityId,
+    target: Option<Storage>,
+    f: impl FnOnce(&mut PlayerInventory, &mut Level, Opener, Vec3, &mut Vec<Drop>, &dyn PacketSink) -> R,
+) -> Option<R> {
     let row = level.entities.player_row(player)?;
     let pos = level.entities.store.get(player).map(|e| e.pos())?;
     let mut players = level.entities.lend_players();
     let mut drops = Vec::new();
-    let result = players.get_mut(row).map(|p| {
+    let result = plugin::with_owner(level, &mut players, row, target, |p, level| {
         let who = Opener {
             spectator: p.game_mode == soulshale_config::GameMode::Spectator,
             infinite: p.game_mode == soulshale_config::GameMode::Creative,
@@ -862,7 +965,7 @@ pub fn broadcast_container_slots(level: &mut Level, player: EntityId) {
         return;
     };
     let mut players = level.entities.lend_players();
-    if let Some(p) = players.get_mut(row) {
+    plugin::with_menu_owner(level, &mut players, row, |p, level| {
         let sink = std::sync::Arc::clone(&p.connection.sink);
         let (xp, random) = (&mut p.survival.xp, &mut p.survival.random);
         with_view(
@@ -878,7 +981,7 @@ pub fn broadcast_container_slots(level: &mut Level, player: EntityId) {
                 });
             },
         );
-    }
+    });
     level.entities.restore_players(players);
 }
 
@@ -905,6 +1008,10 @@ pub fn with_view<R>(
     f: impl FnOnce(&mut ContainerView<'_>) -> R,
 ) -> Option<R> {
     let mut menu = inv.container.take()?;
+    if menu.remote.is_some() {
+        inv.container = Some(menu);
+        return None;
+    }
     plugin::pull(&mut menu);
     let result = {
         let mut view = ContainerView {
@@ -940,7 +1047,17 @@ pub fn close(
         if sink.is_none() && !who.disconnected {
             ev.flags |= crate::hooks::codes::menu_flag::CLIENT;
         }
-        hooks.event(crate::hooks::HookWorld::of(level), &mut ev);
+        plugin::pull(&mut menu);
+        let player = menu.player;
+        let mut view = ContainerView {
+            menu: &mut menu,
+            inv,
+            level,
+            player_pos: Vec3::default(),
+            xp: None,
+            random: None,
+        };
+        hooks.event_lent(crate::hooks::HookWorld::NONE, &mut ev, player, &mut view);
     }
     if let Some(sink) = sink {
         sink.send(&ContainerCloseClientbound {
@@ -971,7 +1088,7 @@ pub fn close(
     // `MerchantMenu.removed`: the merchant stops trading, the payment goes back (drops when
     // the player left).
     if menu.kind == MenuKind::Merchant {
-        super::merchant::removed(level, menu.storage);
+        super::merchant::removed(level, menu.storage, menu.opener);
         for stack in menu.local.drain(..).take(2) {
             give_back(inv, stack, who, drops);
         }
@@ -1032,7 +1149,7 @@ fn give_back(inv: &mut PlayerInventory, stack: ItemStack, who: Opener, drops: &m
 }
 
 /// `Player.remove` of a player that left: the open menu closes and the inventory menu's
-/// carried stack and crafting grid drop (the player's data is already saved).
+/// carried stack and crafting grid drop (before the player is saved).
 pub fn close_on_leave(
     inv: &mut PlayerInventory,
     level: &mut Level,
@@ -1093,6 +1210,9 @@ pub fn menu_still_valid(
     if menu.plugin {
         return true;
     }
+    let in_range = |pos| !menu.reachable || in_range(pos);
+    let in_entity_range =
+        |bounds: &soulshale_base::Aabb| !menu.reachable || in_entity_range(bounds);
     // `getBlockEntity(pos) == this`: still the block entity it was opened on.
     let same = |pos: BlockPos, half: usize| {
         let id = level.block_entity_identity(pos);
@@ -1108,13 +1228,14 @@ pub fn menu_still_valid(
                 | BlockEntity::Crafter(_),
             ) => same(pos, half) && in_range(pos),
             // `BeaconMenu.stillValid`: any beacon block there.
-            Some(BlockEntity::Beacon(_)) => in_range(pos),
+            Some(BlockEntity::Beacon(_)) => (menu.session == 0 || same(pos, 0)) && in_range(pos),
             // `bookAccess.stillValid`: the same lectern still has its book.
             Some(BlockEntity::Lectern(l)) => same(pos, half) && !l.book.is_empty() && in_range(pos),
             _ => false,
         }
     };
     match menu.storage {
+        Storage::Player(id, _) => level.entities.player_row(id).is_some(),
         Storage::Block(pos) => block_ok(pos, 0),
         Storage::Double(a, b) => block_ok(a, 0) && block_ok(b, 1),
         Storage::Ender(pos) => {

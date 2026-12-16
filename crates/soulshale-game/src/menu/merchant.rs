@@ -60,8 +60,10 @@ pub fn open_offers(level: &Level, player: EntityId) -> Option<&MerchantOffers> {
 }
 
 /// `MerchantMenu.removed` of the merchant: a mob stops trading.
-pub(super) fn removed(level: &mut Level, storage: Storage) {
-    if let Storage::Merchant(id) = storage {
+pub(super) fn removed(level: &mut Level, storage: Storage, opener: Option<EntityId>) {
+    if let Storage::Merchant(id) = storage
+        && merchant::still_trading(level, id, opener)
+    {
         merchant::stop_trading_in_level(level, id);
     }
 }
@@ -195,7 +197,9 @@ impl ContainerView<'_> {
             return false;
         };
         let (a, b) = (self.m_local(PAYMENT_A), self.m_local(PAYMENT_B));
-        offer.satisfied_by(&a, &b) || offer.satisfied_by(&b, &a)
+        !offer.is_out_of_stock()
+            && self.m_local(RESULT) == offer.result
+            && (offer.satisfied_by(&a, &b) || offer.satisfied_by(&b, &a))
     }
 
     /// Paper's `PlayerTradeEvent` (`PLAYER_TRADE`): the player is about to take the result of
@@ -216,12 +220,21 @@ impl ContainerView<'_> {
         else {
             return Some((true, true));
         };
+        let before = offer.clone();
         let offer = soulshale_gamedata::trading::nbt::offer_snbt(offer);
         let merchant = ents.store.get(id).map_or(0, |e| e.uuid());
         let index = i32::try_from(active).unwrap_or(i32::MAX);
         let world = crate::hooks::HookWorld::of(self.level);
         let player = self.menu.player;
-        inventory_events::player_trade(&*hooks, world, player, merchant, index, &offer, true, true)
+        let flags = inventory_events::player_trade(
+            &*hooks, world, player, merchant, index, &offer, true, true,
+        )?;
+        let current = offers_ref(self.menu, self.level)?.0.get(active)?;
+        (current == &before
+            && !current.is_out_of_stock()
+            && (merchant::still_trading(self.level, id, self.menu.opener)
+                || super::remote::trading(self.level, id, self.menu.player, self.menu.session)))
+        .then_some(flags)
     }
 
     /// `MerchantResultSlot.onTake`: the price is paid and the merchant notified. A cancelled
@@ -238,6 +251,7 @@ impl ContainerView<'_> {
         let crafted = std::mem::take(&mut self.menu.merchant.remove_count);
         let decided = self.menu.merchant.trade.take();
         let Some(active) = self.menu.merchant.active_offer else {
+            *taken = ItemStack::EMPTY;
             return;
         };
         let id = self.merchant_id();
@@ -257,9 +271,18 @@ impl ContainerView<'_> {
         let (paid, result) = {
             let Some(offer) = offers_ref(self.menu, self.level).and_then(|o| o.0.get(active))
             else {
+                *taken = ItemStack::EMPTY;
                 return;
             };
+            if offer.is_out_of_stock() {
+                *taken = ItemStack::EMPTY;
+                return;
+            }
             let paid = offer.take(&mut a, &mut b) || offer.take(&mut b, &mut a);
+            if !paid {
+                *taken = ItemStack::EMPTY;
+                return;
+            }
             (paid, offer.result.clone())
         };
         // `checkTakeAchievements`: `onCraftedBy` with the count taken.
@@ -325,6 +348,24 @@ impl ContainerView<'_> {
         }
         let mut stack = original.clone();
         let moved = if index == RESULT {
+            let max = item::max_stack_size(&original).min(super::CONTAINER_MAX);
+            let room = self
+                .inv
+                .items
+                .iter()
+                .map(|s| {
+                    if s.is_empty() {
+                        max
+                    } else if s.same_item_same_components(&original) {
+                        (max - s.count).max(0)
+                    } else {
+                        0
+                    }
+                })
+                .sum::<i32>();
+            if room < original.count || !self.merchant_may_pickup_result() {
+                return ItemStack::EMPTY;
+            }
             // `PLAYER_TRADE` before the result moves: cancelled, it stays.
             if let (Some(id), Some(active)) = (self.merchant_id(), self.menu.merchant.active_offer)
             {
@@ -334,6 +375,9 @@ impl ContainerView<'_> {
                 self.menu.merchant.trade = Some(flags);
             }
             let moved = super::move_to(game_data, self, &mut stack, 3, 39, true);
+            if !moved {
+                self.menu.merchant.trade = None;
+            }
             if moved {
                 // `slot.onQuickCraft(stack, clicked)`; the trade sound is client side.
                 self.menu.merchant.remove_count += original.count - stack.count;

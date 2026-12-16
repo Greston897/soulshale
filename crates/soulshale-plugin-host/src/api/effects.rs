@@ -28,6 +28,7 @@ pub(crate) const CHANGES: &[(&str, &[&str])] = &[
             "reconfigure",
         ],
     ),
+    ("MenuTargets", &["open_remote", "close_remote"]),
     ("Players", &["move_to", "save_data"]),
     ("Recipes", &["add", "remove", "clear"]),
     (
