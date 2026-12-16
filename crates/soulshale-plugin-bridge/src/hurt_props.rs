@@ -98,10 +98,10 @@ pub(super) fn set(w: &mut PluginWorld<'_>, id: EntityId, p: u32, value: f64) -> 
     if !ours(p) {
         return None;
     }
-    let entities = w.0.entities_mut();
     if p == prop::VISIBLE_BY_DEFAULT {
-        return Some(set_visible_by_default(entities, id, value));
+        return Some(set_visible_by_default(w, id, value));
     }
+    let entities = w.0.entities_mut();
     if food_rate(p) {
         return Some(set_food_rate(entities, id, p, value));
     }
@@ -114,11 +114,23 @@ pub(super) fn set(w: &mut PluginWorld<'_>, id: EntityId, p: u32, value: f64) -> 
     Some(set_hurt(entities, id, p, value))
 }
 
-fn set_visible_by_default(entities: &mut Entities, id: EntityId, value: f64) -> Result<()> {
+fn set_visible_by_default(w: &mut PluginWorld<'_>, id: EntityId, value: f64) -> Result<()> {
+    let entities = w.0.entities_mut();
     let hidden = whole(value, 0..=1)? == 0;
     let mut e = entities.store.get_mut(id).ok_or(status::NOT_FOUND)?;
     if e.as_ref().flags().contains(EntityFlags::HIDDEN_BY_DEFAULT) == hidden {
         return Ok(());
+    }
+    if e.as_ref().kind() == soulshale_data::entity::ids::PLAYER {
+        // PlayerData may be lent to an event. The roster holds the same connection.
+        let uuid = crate::player_list::Uuid(e.as_ref().uuid());
+        let (_, presence) =
+            w.1.parts()
+                .roster
+                .players
+                .presence(uuid)
+                .ok_or(status::NOT_FOUND)?;
+        presence.set_hidden_by_default(hidden);
     }
     e.set_flags(EntityFlags::HIDDEN_BY_DEFAULT, hidden);
     for (_, player) in entities.all_players_mut() {

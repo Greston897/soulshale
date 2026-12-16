@@ -191,6 +191,13 @@ impl PlayersGlobal for Services {
         Ok(())
     }
 
+    fn hidden_by_default(&self, _caller: &Caller<'_>, out: &mut dyn FnMut(&AbiUuid)) -> Result<()> {
+        for uuid in self.live()?.parts().roster.players.hidden_by_default() {
+            out(&AbiUuid::from_u128(uuid.0));
+        }
+        Ok(())
+    }
+
     fn online(&self, _caller: &Caller<'_>, out: &mut dyn FnMut(&AbiUuid)) -> Result<()> {
         for uuid in self.live()?.parts().roster.players.uuids() {
             out(&AbiUuid::from_u128(uuid.0));

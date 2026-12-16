@@ -130,6 +130,21 @@ impl Dummy for soulshale_abi::slots::PermissionFn {
     }
 }
 
+impl Dummy for soulshale_abi::slots::PermissionWithLocationFn {
+    fn dummy() -> Self {
+        extern "C" fn no_permission_at(
+            _: *mut c_void,
+            _: Uuid,
+            _: Str,
+            _: *const Location,
+            _: *mut u32,
+        ) -> Status {
+            status::OK
+        }
+        no_permission_at
+    }
+}
+
 /// The first argument of a call: the plugin or the context.
 macro_rules! first {
     (plugin, $plugin:expr, $ctx:expr) => {

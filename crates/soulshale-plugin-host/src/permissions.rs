@@ -5,11 +5,17 @@ use std::sync::PoisonError;
 
 use soulshale_abi::{self as abi, status};
 
-use crate::Inner;
+use crate::{Inner, Location, PermissionCheck};
 
 /// The permission provider's answer, or the default (operators have every node).
-pub(crate) fn has_permission(inner: &Inner, player: u128, node: &str, operator: bool) -> bool {
-    provider_answer(inner, player, node)
+pub(crate) fn has_permission(
+    inner: &Inner,
+    player: u128,
+    node: &str,
+    operator: bool,
+    at: Option<Location>,
+) -> bool {
+    provider_answer(inner, player, node, at)
         .unwrap_or_else(|| default_permission(inner, node, operator))
 }
 
@@ -19,25 +25,36 @@ pub(crate) fn permission_answer(
     player: u128,
     node: &str,
     operator: bool,
+    at: Option<Location>,
 ) -> Option<bool> {
-    provider_answer(inner, player, node).or_else(|| registered_default(inner, node, operator))
+    provider_answer(inner, player, node, at).or_else(|| registered_default(inner, node, operator))
 }
 
 /// What the permission provider answers, if it decides the node. A `soulshale.command.<sub>`
 /// node it does not decide falls back to the node of the old name, `vanillite.command.<sub>`
 /// (#480), so existing permission setups keep working.
-pub(crate) fn provider_answer(inner: &Inner, player: u128, node: &str) -> Option<bool> {
+pub(crate) fn provider_answer(
+    inner: &Inner,
+    player: u128,
+    node: &str,
+    at: Option<Location>,
+) -> Option<bool> {
     if let Some(granted) = inner.grants.answer(player, node) {
         return Some(granted);
     }
-    provider_answer_exact(inner, player, node).or_else(|| {
+    provider_answer_exact(inner, player, node, at).or_else(|| {
         let sub = node.strip_prefix("soulshale.command.")?;
-        provider_answer_exact(inner, player, &format!("vanillite.command.{sub}"))
+        provider_answer_exact(inner, player, &format!("vanillite.command.{sub}"), at)
     })
 }
 
 /// What the permission provider answers for exactly `node`.
-pub(crate) fn provider_answer_exact(inner: &Inner, player: u128, node: &str) -> Option<bool> {
+pub(crate) fn provider_answer_exact(
+    inner: &Inner,
+    player: u128,
+    node: &str,
+    at: Option<Location>,
+) -> Option<bool> {
     // Copied out: no lock is held while the provider runs (another thread may wait for it).
     let (plugin, check, user) = {
         let provider = inner
@@ -55,14 +72,27 @@ pub(crate) fn provider_answer_exact(inner: &Inner, player: u128, node: &str) -> 
     // A pure query: it may nest into a call of the provider running on this thread (a command
     // its task dispatches for a player). A refused or failed check denies.
     let s = plugin.call_query("permission check", || {
-        // SAFETY: the provider's function and user data are valid for the life of its library.
+        let uuid = abi::Uuid::from_u128(player);
+        let node = abi::Str::new(node);
+        let location = at.and_then(|at| {
+            let [x, y, z] = at.pos;
+            Some(abi::Location {
+                world: inner.server()?.api().current_handle(at.world)?,
+                pos: abi::Vec3 { x, y, z },
+                yaw: at.yaw,
+                pitch: at.pitch,
+            })
+        });
+        let ptr = location
+            .as_ref()
+            .map_or(std::ptr::null(), std::ptr::from_ref);
+        // SAFETY: the provider owns both functions' user data. The optional location,
+        // node and output stay valid until the selected function returns.
         unsafe {
-            check(
-                user.0,
-                abi::Uuid::from_u128(player),
-                abi::Str::new(node),
-                &raw mut answer,
-            )
+            match check {
+                PermissionCheck::Plain(f) => f(user.0, uuid, node, &raw mut answer),
+                PermissionCheck::Located(f) => f(user.0, uuid, node, ptr, &raw mut answer),
+            }
         }
     });
     match (s, answer) {

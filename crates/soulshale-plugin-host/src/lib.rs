@@ -518,11 +518,17 @@ pub(crate) struct Service {
     pub(crate) table: SendPtr,
 }
 
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum PermissionCheck {
+    Plain(abi::slots::PermissionFn),
+    Located(abi::slots::PermissionWithLocationFn),
+}
+
 /// The permission provider.
 #[derive(Debug)]
 pub(crate) struct PermissionProvider {
     pub(crate) plugin: u32,
-    pub(crate) check: abi::slots::PermissionFn,
+    pub(crate) check: PermissionCheck,
     pub(crate) user: SendPtr,
 }
 
@@ -1327,13 +1333,35 @@ impl PluginHost {
     /// Whether a player has a permission node: the permission provider decides; without one
     /// or when it does not decide, operators have every node.
     pub fn has_permission(&self, player: u128, node: &str, operator: bool) -> bool {
-        permissions::has_permission(&self.inner, player, node, operator)
+        self.has_permission_at(player, node, operator, None)
+    }
+
+    /// Checks a node with the player's original command location when available.
+    pub fn has_permission_at(
+        &self,
+        player: u128,
+        node: &str,
+        operator: bool,
+        at: Option<Location>,
+    ) -> bool {
+        permissions::has_permission(&self.inner, player, node, operator, at)
     }
 
     /// The permission provider's explicit answer for a node, else the default a plugin
     /// registered for it; `None` when nobody decides it (the caller's own default applies).
     pub fn permission_answer(&self, player: u128, node: &str, operator: bool) -> Option<bool> {
-        permissions::permission_answer(&self.inner, player, node, operator)
+        self.permission_answer_at(player, node, operator, None)
+    }
+
+    /// The explicit answer with the player's original command location when available.
+    pub fn permission_answer_at(
+        &self,
+        player: u128,
+        node: &str,
+        operator: bool,
+        at: Option<Location>,
+    ) -> Option<bool> {
+        permissions::permission_answer(&self.inner, player, node, operator, at)
     }
 
     /// A plugin grants (`value`) or denies a node to a player until the server tick `until`

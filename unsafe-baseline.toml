@@ -8,7 +8,8 @@
 # 55: shared byte views and the generator population callback.
 # 61: embedding entry, root functions and three callbacks.
 # 60: one shared immutable slice view and the population data callback.
-"crates/soulshale-abi" = 60
+# 59: shared slice views and the location-aware permission callback.
+"crates/soulshale-abi" = 59
 "crates/soulshale-base" = 17
 # Embedding FFI entry, shims, validated buffer access and callbacks.
 "crates/soulshale-embed" = 14

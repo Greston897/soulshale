@@ -20,7 +20,10 @@ pub struct RemotePlayer {
 
 /// What a player's world last published of it ([`Presence::publish`]).
 #[derive(Debug, Default)]
-pub struct Presence(pub(crate) Mutex<Slots>);
+pub struct Presence {
+    pub(crate) positions: Mutex<Slots>,
+    pub(crate) hidden: std::sync::atomic::AtomicBool,
+}
 
 #[derive(Debug, Default)]
 pub(crate) struct Slots {

@@ -212,6 +212,8 @@ pub struct CommandSource {
     /// The server's handle and operator tools, for the suggestions of the operator commands.
     pub frame: Arc<dyn crate::CommandFrame>,
     pub kind: SourceKind,
+    /// The sender at creation, independent of changes by execute as, at or positioned.
+    sender_location: Option<(u128, soulshale_plugin_host::Location)>,
     /// Permission level 0..=4.
     pub level: u8,
     /// The world the command runs in.
@@ -242,6 +244,12 @@ pub struct CommandSource {
 }
 
 impl CommandSource {
+    fn player_location(&self, player: u128) -> Option<soulshale_plugin_host::Location> {
+        self.sender_location
+            .filter(|(uuid, _)| *uuid == player)
+            .map(|(_, at)| at)
+    }
+
     /// The parts of the server state this source's commands use.
     pub fn global(&self) -> crate::Parts<'_> {
         self.frame.parts()
@@ -275,7 +283,8 @@ impl soulshale_command::Source for CommandSource {
         match &self.kind {
             SourceKind::Player { uuid, .. } => {
                 let operator = self.global().roster.access.op_level(*uuid).is_some();
-                self.frame.has_permission(*uuid, node, operator)
+                self.frame
+                    .has_permission(*uuid, node, operator, self.player_location(*uuid))
             }
             SourceKind::Console
             | SourceKind::Rcon(_)
@@ -288,7 +297,8 @@ impl soulshale_command::Source for CommandSource {
         match &self.kind {
             SourceKind::Player { uuid, .. } => {
                 let operator = self.global().roster.access.op_level(*uuid).is_some();
-                self.frame.permission_answer(*uuid, node, operator)
+                self.frame
+                    .permission_answer(*uuid, node, operator, self.player_location(*uuid))
             }
             SourceKind::Console
             | SourceKind::Rcon(_)
@@ -634,8 +644,21 @@ impl CommandSource {
         rot: (f32, f32),
         entity: Option<SourceEntity>,
     ) -> CommandSource {
+        let sender_location = match &kind {
+            SourceKind::Player { uuid, .. } => Some((
+                *uuid,
+                soulshale_plugin_host::Location {
+                    world: u32::from(world.0),
+                    pos: [pos.x, pos.y, pos.z],
+                    yaw: rot.0,
+                    pitch: rot.1,
+                },
+            )),
+            _ => None,
+        };
         CommandSource {
             frame,
+            sender_location,
             kind,
             level,
             world,

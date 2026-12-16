@@ -61,6 +61,15 @@ decl! {
         /// A permission provider: writes one of [`commands::permission`] to `out`.
         pub type PermissionFn =
             unsafe extern "C" fn(user: *mut c_void, player: Uuid, node: Str, out: *mut u32) -> Status;
+        /// Since 1.6. Like `PermissionFn`, with the checked player's original location
+        /// for a command, or null outside a player command source. Valid only during the call.
+        pub type PermissionWithLocationFn = unsafe extern "C" fn(
+            user: *mut c_void,
+            player: Uuid,
+            node: Str,
+            location: *const Location,
+            out: *mut u32,
+        ) -> Status;
         /// Since 1.2. Opens the player data store for the server's world, once at startup
         /// before any other call (again after `close` when the server starts anew in the same
         /// process). A failure stops the start.
@@ -300,7 +309,7 @@ decl! {
 
 interface! {
     /// Providers of replaceable systems.
-    pub interface Slots = "soulshale.slots" (1, 5), export soulshale_slots {
+    pub interface Slots = "soulshale.slots" (1, 6), export soulshale_slots {
         /// Adds a chunk generator (`load` only); [`status::ERROR`] when the name or the slot is
         /// taken.
         fn generator(plugin: PluginId, spec: In<GeneratorSpec>) [host];
@@ -313,6 +322,8 @@ interface! {
         /// advancements are read and written through it instead of the world's files.
         /// [`status::ERROR`] when the slot is taken.
         fn player_data(plugin: PluginId, spec: In<PlayerDataSpec>) [host];
+        /// Since 1.6. Registers a location-aware provider in the same slot as `permissions`.
+        fn permissions_with_location(plugin: PluginId, provider: PermissionWithLocationFn, user: Ptr) [host];
     }
 }
 

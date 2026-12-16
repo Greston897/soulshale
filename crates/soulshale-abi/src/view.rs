@@ -8,28 +8,28 @@
 use crate::{Bytes, Items, ItemsMut, Str};
 
 macro_rules! slice_view {
-    ($method:ident, $element:ty) => {
+    ($method:ident, $element:ty, $from:ident $(, $mutable:ident)?) => {
         /// The elements.
         ///
         /// # Safety
-        /// `ptr` points to `len` initialised elements that stay valid and unchanged for `'a`, or
-        /// `len` is 0 or `ptr` null.
-        pub unsafe fn $method<'a>(self) -> &'a [$element] {
+        /// Unless `ptr` is null or `len` is zero, it points to `len` initialised elements
+        /// valid for `'a`. Shared views require unchanged data, mutable views exclusive access.
+        pub unsafe fn $method<'a>(self) -> &'a $($mutable)? [$element] {
             if self.len == 0 || self.ptr.is_null() {
-                return &[];
+                return &$($mutable)? [];
             }
             // SAFETY: guaranteed by the caller.
-            unsafe { core::slice::from_raw_parts(self.ptr, self.len) }
+            unsafe { core::slice::$from(self.ptr, self.len) }
         }
     };
 }
 
 impl Bytes {
-    slice_view!(as_slice, u8);
+    slice_view!(as_slice, u8, from_raw_parts);
 }
 
 impl Str {
-    slice_view!(as_bytes, u8);
+    slice_view!(as_bytes, u8, from_raw_parts);
 
     /// The string, or `None` when it is not UTF-8.
     ///
@@ -42,22 +42,11 @@ impl Str {
 }
 
 impl<T> Items<T> {
-    slice_view!(as_slice, T);
+    slice_view!(as_slice, T, from_raw_parts);
 }
 
 impl<T> ItemsMut<T> {
-    /// The elements, writable.
-    ///
-    /// # Safety
-    /// `ptr` points to `len` initialised elements that nothing else reads or writes during
-    /// `'a`, or `len` is 0 or `ptr` null.
-    pub unsafe fn as_mut_slice<'a>(self) -> &'a mut [T] {
-        if self.len == 0 || self.ptr.is_null() {
-            return &mut [];
-        }
-        // SAFETY: guaranteed by the caller.
-        unsafe { core::slice::from_raw_parts_mut(self.ptr, self.len) }
-    }
+    slice_view!(as_mut_slice, T, from_raw_parts_mut, mut);
 }
 
 #[cfg(test)]

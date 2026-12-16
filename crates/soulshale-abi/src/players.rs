@@ -375,7 +375,7 @@ output_by_pointer!(PlayerInfo, PlayerState, PlayTimes, PlayerPosition);
 
 interface! {
     /// Online players.
-    pub interface Players = "soulshale.players" (1, 18), export soulshale_players {
+    pub interface Players = "soulshale.players" (1, 19), export soulshale_players {
         /// The online players.
         fn online(plugin: PluginId) -> Each<Uuid> [global];
         /// The UUID of an online player by name (case-insensitive); [`status::NOT_FOUND`] for
@@ -584,6 +584,9 @@ interface! {
         /// exclusive task. Cancellation or redirection to a different world fails without
         /// moving the player. Never queues a move.
         fn move_now(ctx: Ctx, player: Uuid, to: In<Location>) [host];
+        /// Since 1.19. Online players whose `VISIBLE_BY_DEFAULT` is off, before any
+        /// viewer-specific overrides. Collected in one call without world access.
+        fn hidden_by_default(plugin: PluginId) -> Each<Uuid> [global];
     }
 }
 

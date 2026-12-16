@@ -7,15 +7,29 @@
 //! connection tick.
 
 use std::sync::PoisonError;
+use std::sync::atomic::Ordering;
 
 use soulshale_base::Vec3;
 
 pub use crate::state::presence::{Elsewhere, PlayersElsewhere, Presence, RemotePlayer};
 
 impl Presence {
+    /// The connection's default visibility, also while the player changes worlds.
+    pub fn hidden_by_default(&self) -> bool {
+        self.hidden.load(Ordering::Acquire)
+    }
+
+    /// Publishes an owner change to the entity flag immediately for command completions.
+    pub fn set_hidden_by_default(&self, hidden: bool) {
+        self.hidden.store(hidden, Ordering::Release);
+    }
+
     /// The player as it is at the end of server tick `tick`.
     pub fn publish(&self, tick: u64, player: RemotePlayer) {
-        let mut s = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut s = self
+            .positions
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
         if s.tick != tick {
             s.before = s.now;
             s.tick = tick;
@@ -25,12 +39,18 @@ impl Presence {
 
     /// The player as its world published it last.
     pub fn latest(&self) -> Option<RemotePlayer> {
-        self.0.lock().unwrap_or_else(PoisonError::into_inner).now
+        self.positions
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .now
     }
 
     /// The player as published before server tick `tick`.
     pub fn read(&self, tick: u64) -> Option<RemotePlayer> {
-        let s = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let s = self
+            .positions
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
         if s.tick >= tick { s.before } else { s.now }
     }
 }
