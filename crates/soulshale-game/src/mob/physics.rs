@@ -16,9 +16,9 @@ use soulshale_data::block::property::{BOTTOM, DISTANCE, LEVEL};
 use soulshale_data::block::{BlockState, CollisionGrid, Shape, flags, ids};
 use soulshale_data::fluid::FluidState;
 
-use crate::level::Level;
-use crate::level::border::WorldBorder;
 use crate::level::fluid_shapes::FluidShapes;
+use crate::state::Level;
+use crate::state::level::border::WorldBorder;
 
 /// `Shapes.EPSILON`.
 const EPSILON: f64 = 1.0e-7;
@@ -684,14 +684,7 @@ fn axis_max(b: &Aabb, axis: usize) -> f64 {
     }
 }
 
-/// The cell grid of a block's collision shape where it collides in the world: Vanilla's
-/// `VoxelShape` moved by the block's random offset, then to its position.
-#[derive(Clone, Copy, Debug)]
-pub struct GridAt {
-    grid: &'static CollisionGrid,
-    offset: [f64; 3],
-    pos: [f64; 3],
-}
+pub use crate::state::motion::{Collider, GridAt};
 
 impl GridAt {
     /// `get(axis, i)` of the moved shape (`OffsetDoubleList` of `OffsetDoubleList`).
@@ -756,14 +749,6 @@ impl GridAt {
         }
         delta
     }
-}
-
-/// One shape an entity collides with (`Entity.collectColliders`): a box Vanilla stores as a
-/// single cell, or a block shape of more cells.
-#[derive(Clone, Copy, Debug)]
-pub enum Collider {
-    Box(Aabb),
-    Grid(GridAt),
 }
 
 impl From<Aabb> for Collider {

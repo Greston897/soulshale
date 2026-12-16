@@ -6,11 +6,9 @@ use soulshale_base::{BlockPos, Vec3};
 use soulshale_nbt::Compound;
 use soulshale_world::entity::{Dimensions, EntityId};
 
-use super::{Goal, Melee, State, goal, level_event, state, state_mut};
+use super::{Goal, Melee, State, goal, level_event, state};
 use crate::effect as effects;
-use crate::effect::EffectInstance;
 use crate::item::{EquipmentSlot, ItemStack};
-use crate::level::Level;
 use crate::mob::animal::Interaction;
 use crate::mob::common::{self, CommonGoal};
 use crate::mob::equipment::{self, PickupRules};
@@ -18,48 +16,14 @@ use crate::mob::fam::{Hurt, Interact, SpawnContext, SpawnReason};
 use crate::mob::goals::{self, MeleeKind};
 use crate::mob::{Environment, Kind, MobData, Tick, kinds};
 use crate::player::encode::DataWriter;
-use crate::survival::rules::Difficulty;
+use crate::rules::Difficulty;
+use crate::state::Level;
+use soulshale_item::effect::EffectInstance;
 
-/// The state of a skeleton.
-#[derive(Clone, Debug, Default)]
-pub struct SkeletonState {
-    /// The powder snow conversion of the classic skeleton (`FreezingTime`,
-    /// `StrayConversionTime`, `DATA_STRAY_CONVERSION_ID`).
-    pub freeze_time: i32,
-    pub conversion_time: i32,
-    pub converting: bool,
-    /// `Bogged.isSheared`.
-    pub sheared: bool,
-    /// `reassessWeaponGoal` is due (after loading or picking up a weapon).
-    pub reassess: bool,
-}
+pub use crate::state::mob::fam::undead::skeletons::SkeletonState;
 
-/// The skeletons of this family.
-pub fn is_skeleton(kind: Kind) -> bool {
-    matches!(
-        kind,
-        Kind::Stray | Kind::Bogged | Kind::Parched | Kind::WitherSkeleton
-    )
-}
-
-/// `AbstractSkeleton.onEquipItem`: `reassessWeaponGoal`, done before the mob's next tick.
-pub fn on_equip(m: &mut MobData) {
-    if m.kind == Kind::Skeleton || is_skeleton(m.kind) {
-        ss_mut(m).reassess = true;
-    }
-}
-
-fn ss_mut(m: &mut MobData) -> &mut SkeletonState {
-    let s = state_mut(m);
-    if !matches!(s, State::Skeleton(_)) {
-        *s = State::Skeleton(SkeletonState::default());
-    }
-    match s {
-        State::Skeleton(k) => k,
-        _ => unreachable!("the skeleton state was just set"),
-    }
-}
-
+pub use crate::state::mob::fam::undead::is_skeleton;
+use crate::state::mob::fam::undead::ss_mut;
 fn ss(m: &MobData) -> Option<&SkeletonState> {
     match state(m) {
         State::Skeleton(k) => Some(k),
@@ -460,7 +424,7 @@ pub fn interact(ix: &mut Interact<'_, '_>) -> Interaction {
         ix.ents,
         ix.env,
         ix.target,
-        crate::level::game_event::events().shear,
+        crate::game_events::events().shear,
         Some(ix.player),
     );
     crate::mob::animal::hurt_held(ix.ents, ix.env, ix.player, ix.hand, 1);
@@ -474,9 +438,9 @@ pub(crate) fn ready_for_shearing(m: &MobData) -> bool {
 
 /// `Bogged.shear`: the sound, `shearing/bogged` dropped at the top, then sheared.
 pub(crate) fn shear(
-    level: &crate::level::Level,
-    ents: &mut crate::entities::Entities,
-    env: &mut crate::survival::player::Env<'_>,
+    level: &crate::state::Level,
+    ents: &mut crate::state::Entities,
+    env: &mut crate::state::survival::player::Env<'_>,
     target: soulshale_world::entity::EntityId,
     source: soulshale_protocol::packets::play::clientbound::SoundSource,
     tool: &crate::item::ItemStack,

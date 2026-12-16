@@ -5,7 +5,7 @@ use super::super::kinds::{self, Kind};
 use super::super::physics;
 use super::super::{Environment, MobData, max_local_raw_brightness};
 use super::{Category, SpawnEntry, SpawnInput, SpawnTable, mobs_at};
-use crate::level::Level;
+use crate::state::Level;
 use soulshale_base::random::{LegacyRandom, RandomSource};
 use soulshale_base::{BlockPos, ChunkPos, Vec3};
 use soulshale_chunk::{HeightmapKind, ProtoChunk};

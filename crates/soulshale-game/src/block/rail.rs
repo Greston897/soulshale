@@ -13,8 +13,8 @@ use soulshale_data::block::{BlockId, BlockState, ids};
 use soulshale_data::entity::ids as entity_ids;
 
 use super::{BlockBehaviour, drops, is_rail};
-use crate::level::Level;
 use crate::level::signal::powered;
+use crate::state::Level;
 
 /// `RailShape`, in the value order of the `shape` property.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

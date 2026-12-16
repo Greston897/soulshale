@@ -12,12 +12,12 @@ use soulshale_base::{BlockPos, Vec3};
 use soulshale_world::entity::Rotation;
 
 use super::{Goal, st, st_mut};
-use crate::effect::MobEffect;
-use crate::level::Level;
 use crate::mob::fam::{FamGoal, Hurt};
 use crate::mob::goals::{Goal as MobGoal, reduced};
 use crate::mob::kinds::Kind;
 use crate::mob::{MobData, Tick, combat, living};
+use crate::state::Level;
+use soulshale_item::effect::MobEffect;
 
 /// `Squid.registerGoals`.
 pub(super) fn register_goals(m: &mut MobData) {

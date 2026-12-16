@@ -73,8 +73,8 @@ pub fn regain(
 
 /// [`regain`] for the entity `id` of `entities` (the world of `level` lent to the plugins).
 pub fn regain_of(
-    level: &crate::level::Level,
-    entities: &crate::entities::Entities,
+    level: &crate::state::Level,
+    entities: &crate::state::Entities,
     id: soulshale_world::entity::EntityId,
     amount: f32,
     reason: u32,
@@ -109,7 +109,7 @@ pub enum Combuster {
 impl Combuster {
     /// The entity `id` of `entities` (none or gone: [`Combuster::Other`]).
     pub fn of(
-        entities: &crate::entities::Entities,
+        entities: &crate::state::Entities,
         id: Option<soulshale_world::entity::EntityId>,
     ) -> Combuster {
         id.and_then(|id| entities.store.get(id))
@@ -174,8 +174,8 @@ pub fn combust_ticks(
 
 /// [`combust_ticks`] of the entity `id` of `entities` (with `level` when the caller has it).
 pub fn combust_of(
-    level: Option<&crate::level::Level>,
-    entities: &crate::entities::Entities,
+    level: Option<&crate::state::Level>,
+    entities: &crate::state::Entities,
     id: soulshale_world::entity::EntityId,
     ticks: i32,
     by: Combuster,
@@ -239,7 +239,7 @@ pub fn shoot_bow(hooks: &dyn GameHooks, world: HookWorld<'_>, shot: &BowShot<'_>
 /// Bukkit's `EntityShootBowEvent` of `shooter` firing `weapon` (the hand that holds it, the
 /// main hand otherwise): whether the shot goes on.
 pub fn shoot_bow_of(
-    ents: &crate::entities::Entities,
+    ents: &crate::state::Entities,
     shooter: soulshale_world::entity::EntityId,
     weapon: &ItemStack,
     ammo: &ItemStack,
@@ -306,8 +306,8 @@ pub fn change_block(
 /// [`change_block`] of the entity `id` of `entities` (the world of `level` lent to the
 /// plugins).
 pub fn change_block_of(
-    level: &crate::level::Level,
-    entities: &crate::entities::Entities,
+    level: &crate::state::Level,
+    entities: &crate::state::Entities,
     id: soulshale_world::entity::EntityId,
     pos: BlockPos,
     state: BlockState,
@@ -329,7 +329,7 @@ pub fn change_block_of(
 
 /// [`change_block`] of the entity `id` of a whole `level`.
 pub fn change_block_in(
-    level: &crate::level::Level,
+    level: &crate::state::Level,
     id: soulshale_world::entity::EntityId,
     pos: BlockPos,
     state: BlockState,

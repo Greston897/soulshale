@@ -8,14 +8,14 @@ use soulshale_protocol::packets::play::clientbound::SoundSource;
 use soulshale_world::entity::{EntityId, Rotation};
 
 use super::{st, st_mut};
-use crate::effect::MobEffect;
 use crate::item::ItemStack;
-use crate::mob::MobData;
 use crate::mob::animal::{Interaction, animal_interact, fill_held, hurt_held, sound_at, use_item};
 use crate::mob::fam::{Hurt, Interact};
 use crate::mob::goals::{Goal as MobGoal, TemptItems};
 use crate::mob::kinds::Kind;
-use crate::survival::Effect;
+use crate::output::Effect;
+use crate::state::MobData;
+use soulshale_item::effect::MobEffect;
 
 /// `AbstractCow.registerGoals`.
 pub(super) fn register_goals(m: &mut MobData) {
@@ -115,7 +115,7 @@ pub(super) fn interact(ix: &mut Interact<'_, '_>) -> Interaction {
             ix.ents,
             ix.env,
             ix.target,
-            crate::level::game_event::events().shear,
+            crate::game_events::events().shear,
             Some(ix.player),
         );
         hurt_held(ix.ents, ix.env, ix.player, ix.hand, 1);
@@ -172,8 +172,8 @@ pub(super) fn interact(ix: &mut Interact<'_, '_>) -> Interaction {
     // `AbstractCow.mobInteract`: milk.
     if name == "minecraft:bucket" && !baby {
         if let Some(pos) = ix.ents.store.get(ix.player).map(|e| e.pos()) {
-            let seed = crate::survival::sound_seed(&ix.level.seeds);
-            crate::survival::play_sound(
+            let seed = crate::output::sound_seed(&ix.level.seeds);
+            crate::output::play_sound(
                 ix.env.out,
                 None,
                 pos,
@@ -198,9 +198,9 @@ pub(super) fn interact(ix: &mut Interact<'_, '_>) -> Interaction {
 
 /// `MushroomCow.shear`: the mooshroom turns into a cow and drops five mushrooms.
 pub(crate) fn shear(
-    level: &crate::level::Level,
-    ents: &mut crate::entities::Entities,
-    env: &mut crate::survival::player::Env<'_>,
+    level: &crate::state::Level,
+    ents: &mut crate::state::Entities,
+    env: &mut crate::state::survival::player::Env<'_>,
     cx: &mut crate::mob::MobContext,
     target: soulshale_world::entity::EntityId,
     source: SoundSource,
@@ -299,7 +299,7 @@ pub(crate) fn shear(
 /// `MushroomCow.thunderHit`: red and brown swap.
 /// `lastLightningBoltUUID`: whether `bolt` differs from the last bolt that struck the
 /// mooshroom; remembers it.
-pub(crate) fn new_bolt(ents: &mut crate::entities::Entities, id: EntityId, bolt: u128) -> bool {
+pub(crate) fn new_bolt(ents: &mut crate::state::Entities, id: EntityId, bolt: u128) -> bool {
     let Some(m) = ents.mob_mut(id) else {
         return false;
     };
@@ -318,7 +318,7 @@ pub(super) fn thunder_hit(h: &mut Hurt<'_, '_>) {
     let s = st_mut(m);
     s.variant = i32::from(s.variant != 1);
     let silent = m.silent;
-    let seed = crate::survival::sound_seed(&h.level.seeds);
+    let seed = crate::output::sound_seed(&h.level.seeds);
     let pos = h.ents.store.get(h.target).map(|e| e.pos());
     if let Some(mut e) = h.ents.store.get_mut(h.target) {
         e.mark_data_dirty();
@@ -326,7 +326,7 @@ pub(super) fn thunder_hit(h: &mut Hurt<'_, '_>) {
     if let Some(pos) = pos
         && !silent
     {
-        crate::survival::play_sound(
+        crate::output::play_sound(
             h.env.out,
             None,
             pos,

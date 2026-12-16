@@ -19,17 +19,7 @@ use soulshale_data::fluid::FluidState;
 use super::hook_events as he;
 use crate::level::{Level, update};
 
-/// The block tag a dimension's `infiniburn` names: blocks fire burns on forever. Vanilla's
-/// three tags read the shared block tags; any other tag is looked up in the data packs' tags.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub enum Infiniburn {
-    #[default]
-    Overworld,
-    Nether,
-    End,
-    /// Another block tag (with namespace, without `#`).
-    Tag(Box<str>),
-}
+pub use crate::state::block::fire::Infiniburn;
 
 impl Infiniburn {
     /// The dimension type's `infiniburn` tag (`#minecraft:infiniburn_overworld`, ...).
@@ -593,8 +583,8 @@ mod tests {
 
     use super::can_spread_fire_around;
     use crate::block::spawner_tests::add_player;
-    use crate::level::Level;
     use crate::level::tests::flat_level;
+    use crate::state::Level;
 
     /// The rule as Vanilla words it: any non-spectator player closer than the radius.
     fn every_player(level: &Level, pos: BlockPos) -> bool {

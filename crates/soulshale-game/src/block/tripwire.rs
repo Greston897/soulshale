@@ -79,7 +79,7 @@ pub fn wire_player_will_destroy(
             state.set(DISARMED, true),
             update::INVISIBLE | update::SKIP_BLOCK_ENTITY_SIDEEFFECTS,
         );
-        level.game_event_at(player, crate::level::game_event::events().shear, pos);
+        level.game_event_at(player, crate::game_events::events().shear, pos);
     }
 }
 
@@ -289,7 +289,7 @@ fn emit_state(
             0.4,
             0.6,
         );
-        level.game_event_at(None, crate::level::game_event::events().block_activate, pos);
+        level.game_event_at(None, crate::game_events::events().block_activate, pos);
     } else if !powered && was_powered {
         level.play_block_sound(
             None,
@@ -299,11 +299,7 @@ fn emit_state(
             0.4,
             0.5,
         );
-        level.game_event_at(
-            None,
-            crate::level::game_event::events().block_deactivate,
-            pos,
-        );
+        level.game_event_at(None, crate::game_events::events().block_deactivate, pos);
     } else if attached && !was_attached {
         level.play_block_sound(
             None,
@@ -313,7 +309,7 @@ fn emit_state(
             0.4,
             0.7,
         );
-        level.game_event_at(None, crate::level::game_event::events().block_attach, pos);
+        level.game_event_at(None, crate::game_events::events().block_attach, pos);
     } else if !attached && was_attached {
         let pitch = 1.2 / (level.random().next_float() * 0.2 + 0.9);
         level.play_block_sound(
@@ -324,7 +320,7 @@ fn emit_state(
             0.4,
             pitch,
         );
-        level.game_event_at(None, crate::level::game_event::events().block_detach, pos);
+        level.game_event_at(None, crate::game_events::events().block_detach, pos);
     }
 }
 

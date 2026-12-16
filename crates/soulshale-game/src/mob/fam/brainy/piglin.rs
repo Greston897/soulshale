@@ -33,9 +33,9 @@ use crate::mob::equipment::{self, PickupRules};
 use crate::mob::fam::Interact;
 use crate::mob::path::{MalusTable, PathType};
 use crate::mob::{Kind, MobData, Tick, randompos};
+use crate::output::Effect;
 use crate::player::encode::DataWriter;
-use crate::survival::Effect;
-use crate::survival::rules::{Difficulty, Rule};
+use crate::rules::{Difficulty, Rule};
 
 /// `AbstractPiglin`'s fire maluses.
 pub const MALUS: &MalusTable = &[(PathType::FireInNeighbor, 16.0), (PathType::Fire, -1.0)];
@@ -63,47 +63,7 @@ pub const BRUTE_SENSOR_MEMORIES: &[M] = &[
     M::NearbyAdultPiglins,
 ];
 
-/// The piglin behaviours.
-#[derive(Clone, Copy, Debug)]
-pub enum Behavior {
-    StopHoldingItemIfNoLongerAdmiring,
-    StartAdmiringItemIfSeen {
-        duration: i32,
-    },
-    StartCelebratingIfTargetDead {
-        duration: i32,
-    },
-    StartHuntingHoglin,
-    RememberIfHoglinWasKilled,
-    StopAdmiringIfItemTooFarAway {
-        distance: i32,
-    },
-    StopAdmiringIfTired {
-        max: i32,
-        disable: i32,
-    },
-    /// `babySometimesRideBabyHoglin`: `CopyMemoryWithExpiry` with its ticker.
-    BabyRideBabyHoglin {
-        ticks: i32,
-    },
-    /// `CrossbowAttack`: state 0 uncharged, 1 charging, 2 charged, 3 ready.
-    CrossbowAttack {
-        state: u8,
-        delay: i32,
-    },
-    SpearApproach {
-        speed: f64,
-        distance_sqr: f32,
-    },
-    SpearAttack {
-        charge: f64,
-        reposition: f64,
-        radius_sqr: f32,
-    },
-    SpearRetreat {
-        speed: f64,
-    },
-}
+pub use crate::state::mob::fam::brainy::piglin::Behavior;
 
 fn p(b: Behavior) -> Spec {
     spec(super::Behavior::Piglin(b))
@@ -474,7 +434,7 @@ pub fn specific_sensor(t: &mut Tick<'_, '_>) {
             let spectator = t
                 .ents
                 .player(id)
-                .is_some_and(crate::player::PlayerData::unseen);
+                .is_some_and(crate::state::PlayerData::unseen);
             if holding.is_none() && !spectator && player_holding_loved(t, id) {
                 holding = Some(id);
             }
@@ -601,7 +561,11 @@ pub fn update_activity(t: &mut Tick<'_, '_>) {
             crate::effect::living::add_to_mob(
                 t.level.game_data(),
                 m,
-                crate::effect::EffectInstance::new(crate::effect::MobEffect::NAUSEA, 200, 0),
+                soulshale_item::effect::EffectInstance::new(
+                    soulshale_item::effect::MobEffect::NAUSEA,
+                    200,
+                    0,
+                ),
             );
         }
     }
@@ -692,9 +656,9 @@ fn set_anger_target(t: &mut Tick<'_, '_>, target: EntityId) {
 /// it, with `only_if_seen`) get angry at it, or with `universal_anger` at the nearest
 /// targetable player they see. Runs outside any mob's tick.
 pub fn anger_nearby_piglins(
-    level: &crate::level::Level,
-    ents: &mut crate::entities::Entities,
-    env: &mut crate::survival::player::Env<'_>,
+    level: &crate::state::Level,
+    ents: &mut crate::state::Entities,
+    env: &mut crate::state::survival::player::Env<'_>,
     cx: &mut crate::mob::MobContext,
     player: EntityId,
     only_if_seen: bool,

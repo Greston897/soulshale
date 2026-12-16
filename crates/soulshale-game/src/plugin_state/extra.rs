@@ -6,25 +6,16 @@
 //! pays nothing.
 
 use soulshale_base::random::RandomSource;
-use soulshale_base::{BlockPos, Vec3};
-use soulshale_nbt::{Compound, List, Tag};
 use soulshale_world::entity::EntityId;
 
-use crate::entities::Entities;
+use crate::state::Entities;
 
 /// Paper's saved key of [`SpawnInfo::reason`] (a Bukkit `SpawnReason` name).
 pub const SPAWN_REASON_KEY: &str = "Paper.SpawnReason";
-/// Paper's saved key of [`SpawnInfo::origin`] (three doubles).
-pub const ORIGIN_KEY: &str = "Paper.Origin";
+use crate::state::plugin_state::{ORIGIN_KEY, load_origin, save_origin};
+use soulshale_nbt::{Compound, Tag};
 
-/// Why and where an entity was added to its world.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct SpawnInfo {
-    /// One of `crate::hooks::codes::entity::spawn_reason`.
-    pub reason: u8,
-    /// Where it was added; `None` when only the reason is known.
-    pub origin: Option<Vec3>,
-}
+pub use crate::state::plugin_state::extra::{HookMods, PaperPlayer, SpawnInfo};
 
 /// The Bukkit names of the spawn reasons, by `spawn_reason` id (as the Bukkit layer maps them).
 const REASON_NAMES: [&str; 20] = [
@@ -66,32 +57,6 @@ fn reason_of(name: &str) -> Option<u8> {
     (unique || name == "DEFAULT")
         .then(|| u8::try_from(i).ok())
         .flatten()
-}
-
-/// A fishing hook's wait times and lure angles (Paper's `FishingHook` fields); the default is
-/// Vanilla's.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct HookMods {
-    /// `minWaitTime`.
-    pub min_wait: i32,
-    /// `maxWaitTime`.
-    pub max_wait: i32,
-    /// `minLureAngle`.
-    pub min_angle: f32,
-    /// `maxLureAngle`.
-    pub max_angle: f32,
-    /// `applyLure`.
-    pub apply_lure: bool,
-    /// `minLureTime`: the shortest wait of a lured fish before it bites.
-    pub min_lure_time: i32,
-    /// `maxLureTime`.
-    pub max_lure_time: i32,
-    /// Paper's `maxFishHookDistance`: how far the hook may be from its owner, in blocks.
-    pub max_distance: f32,
-    /// Paper's `rainInfluenced`: rain may shorten the wait.
-    pub rain: bool,
-    /// Paper's `skyInfluenced`: a covered sky may lengthen the wait.
-    pub sky: bool,
 }
 
 impl Default for HookMods {
@@ -148,21 +113,6 @@ impl HookMods {
     }
 }
 
-/// A player's own settings plugins give it (Paper's per-player API); the default is Vanilla's.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct PaperPlayer {
-    /// The handshake's intent was a transfer from another server.
-    pub transferred: bool,
-    /// `setViewDistance`: an own view distance.
-    pub view_distance: Option<u8>,
-    /// `setSimulationDistance`: an own simulation distance (only the client learns it).
-    pub simulation_distance: Option<u8>,
-    /// `flyingFallDamage`: `Some(true)` takes fall damage while it may fly.
-    pub flying_fall_damage: Option<bool>,
-    /// The blocks a plugin breaks for the player at its next tick (`Player.breakBlock`).
-    pub breaks: Vec<BlockPos>,
-}
-
 impl PaperPlayer {
     /// The view distance chunks are sent with: the client's, within the player's own and the
     /// world's `server` distance.
@@ -179,35 +129,7 @@ impl PaperPlayer {
     }
 }
 
-/// `getDefaultGravity` of a type without a gravity attribute (living entities have one).
-pub fn default_gravity(kind: soulshale_data::entity::EntityTypeId) -> f64 {
-    match kind.name() {
-        "minecraft:experience_orb"
-        | "minecraft:fishing_bobber"
-        | "minecraft:snowball"
-        | "minecraft:ice_ball"
-        | "minecraft:egg"
-        | "minecraft:ender_pearl" => 0.03,
-        "minecraft:arrow"
-        | "minecraft:spectral_arrow"
-        | "minecraft:trident"
-        | "minecraft:splash_potion"
-        | "minecraft:lingering_potion" => 0.05,
-        "minecraft:experience_bottle" => 0.07,
-        "minecraft:llama_spit" => 0.06,
-        name if matches!(
-            name,
-            "minecraft:item" | "minecraft:tnt" | "minecraft:falling_block"
-        ) || name.ends_with("minecart")
-            || name.ends_with("boat")
-            || name.ends_with("raft") =>
-        {
-            0.04
-        }
-        _ => 0.0,
-    }
-}
-
+pub use crate::state::plugin_state::default_gravity;
 /// `getAirDrag` of a type that is no living entity.
 pub fn default_air_drag(kind: soulshale_data::entity::EntityTypeId) -> f32 {
     match kind.name() {
@@ -230,7 +152,7 @@ pub fn default_air_drag(kind: soulshale_data::entity::EntityTypeId) -> f32 {
 
 /// `LivingEntity.getAirDrag`: 0.91 for the mobs that move alike in all directions in the air
 /// (`omnidirectionalAirMover`), 0.98 for the others, with the `air_drag_modifier`.
-pub fn living_air_drag(mob: Option<&crate::mob::MobData>, modifier: f32) -> f32 {
+pub fn living_air_drag(mob: Option<&crate::state::MobData>, modifier: f32) -> f32 {
     let omni = mob.is_some_and(crate::mob::living::travel::omnidirectional_air_mover);
     crate::mob::living::travel::modified_friction(if omni { 0.91 } else { 0.98 }, modifier)
 }
@@ -342,27 +264,6 @@ impl Entities {
     #[inline]
     pub fn hook_mods(&self, id: EntityId) -> HookMods {
         self.paper(id).map(|p| p.hook).unwrap_or_default()
-    }
-}
-
-/// Paper's origin (`Paper.Origin`, three doubles) in saved data.
-pub(crate) fn load_origin(data: &Compound) -> Option<Vec3> {
-    match data.get(ORIGIN_KEY) {
-        Some(Tag::List(l)) => match l.0.as_slice() {
-            [Tag::Double(x), Tag::Double(y), Tag::Double(z)] => Some(Vec3::new(*x, *y, *z)),
-            _ => None,
-        },
-        _ => None,
-    }
-}
-
-/// Writes Paper's origin (`Paper.Origin`) when there is one.
-pub(crate) fn save_origin(origin: Option<Vec3>, out: &mut Compound) {
-    if let Some(o) = origin {
-        out.insert(
-            ORIGIN_KEY,
-            List(vec![Tag::Double(o.x), Tag::Double(o.y), Tag::Double(o.z)]),
-        );
     }
 }
 

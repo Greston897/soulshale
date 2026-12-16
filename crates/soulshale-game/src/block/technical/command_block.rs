@@ -19,24 +19,9 @@ use super::Editor;
 use crate::block::BlockBehaviour;
 use crate::level::{BlockEntity, Level};
 
-/// `BaseCommandBlock`: the command, its last result and output.
-#[derive(Clone, Debug, PartialEq)]
-pub struct BaseCommandBlock {
-    /// `command`.
-    pub command: String,
-    /// `successCount`.
-    pub success_count: i32,
-    /// `customName`.
-    pub custom_name: Option<Component>,
-    /// `trackOutput`.
-    pub track_output: bool,
-    /// `lastOutput`.
-    pub last_output: Option<Component>,
-    /// `updateLastExecution`.
-    pub update_last_execution: bool,
-    /// `lastExecution` (-1: none).
-    pub last_execution: i64,
-}
+pub use crate::state::block::technical::command_block::{
+    BaseCommandBlock, CommandBlock, CommandOutcome, CommandRun, CommandRunner,
+};
 
 impl Default for BaseCommandBlock {
     fn default() -> Self {
@@ -118,19 +103,6 @@ impl BaseCommandBlock {
     }
 }
 
-/// `CommandBlockEntity`.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct CommandBlock {
-    /// The command and its results.
-    pub base: BaseCommandBlock,
-    /// `powered`.
-    pub powered: bool,
-    /// `auto`.
-    pub auto: bool,
-    /// `conditionMet`.
-    pub condition_met: bool,
-}
-
 impl CommandBlock {
     /// `CommandBlock.newBlockEntity`: chain command blocks start automatic.
     pub fn new(block: BlockId) -> Self {
@@ -188,69 +160,6 @@ impl Mode {
             1 => Mode::Auto,
             _ => Mode::Redstone,
         }
-    }
-}
-
-/// What a command block or command block minecart runs (`createCommandSourceStack` of
-/// `BaseCommandBlock.performCommand`): permission level 2 (`GAMEMASTER`).
-#[derive(Clone, Debug)]
-pub struct CommandRun<'a> {
-    /// The command, with its optional `/`.
-    pub command: &'a str,
-    /// The position of the source.
-    pub pos: Vec3,
-    /// `y_rot`, `x_rot` of the source.
-    pub rot: (f32, f32),
-    /// The block's name (`getName`); a minecart's source is the minecart itself.
-    pub name: Component,
-    /// The command block minecart the command runs as.
-    pub entity: Option<EntityId>,
-    /// `trackOutput`: the source takes messages; else it is `CommandSource.NULL`.
-    pub track_output: bool,
-}
-
-/// What a command run left (`withCallback` and `CloseableCommandBlockSource`).
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct CommandOutcome {
-    /// The successful results.
-    pub successes: i32,
-    /// The last message the source took, if any.
-    pub last_message: Option<Component>,
-}
-
-/// The server's command dispatcher, for command blocks and command block minecarts
-/// (`Commands.performPrefixedCommand`).
-pub trait CommandRunner: Send + Sync {
-    /// Runs `run` on `level` (a new execution) and reports its results.
-    fn run(&self, level: &mut Level, run: &CommandRun<'_>) -> CommandOutcome;
-
-    /// `ComponentUtils.resolve` of `component` with a block's command source (a sign's
-    /// `createCommandSourceStack(null, level, pos)`: "Sign" at `pos`, game master
-    /// permissions, no entity); `None` when it fails.
-    fn resolve(
-        &self,
-        level: &mut Level,
-        component: &soulshale_protocol::text::Component,
-        pos: Vec3,
-    ) -> Option<soulshale_protocol::text::Component> {
-        let _ = (level, component, pos);
-        None
-    }
-
-    /// `ServerFunctionManager.execute` of the function `id` as the enchantment effect
-    /// `run_function` runs it: the server at game master level with suppressed output, as
-    /// `entity` at `pos` with the rotation `rot` (yaw, pitch). Returns `false` for an unknown
-    /// function.
-    fn run_function(
-        &self,
-        level: &mut Level,
-        id: &str,
-        entity: soulshale_world::entity::EntityId,
-        pos: Vec3,
-        rot: (f32, f32),
-    ) -> bool {
-        let _ = (level, id, entity, pos, rot);
-        false
     }
 }
 

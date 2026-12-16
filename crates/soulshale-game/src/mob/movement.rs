@@ -20,29 +20,10 @@ use soulshale_protocol::packets::play::clientbound::{BlockDestruction, SoundSour
 use super::common::MoveToBlock;
 use super::goals::{Goal, flag, reduced};
 use super::{MobData, Tick, WorldAction, living, nav, randompos};
-use crate::survival::Effect;
-use crate::survival::rules::{Difficulty, Rule};
+use crate::output::Effect;
+use crate::rules::{Difficulty, Rule};
 
-/// Which positions a wandering goal picks.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum WanderMode {
-    /// `RandomStrollGoal`: `DefaultRandomPos.getPos(mob, 10, 7)`.
-    Stroll,
-    /// `RandomSwimmingGoal`: `BehaviorUtils.getRandomSwimmablePos(mob, 10, 7)`.
-    Swim,
-    /// `WaterAvoidingRandomFlyingGoal`: hovering above the ground ahead, else air or water.
-    Fly,
-}
-
-/// The state of a door goal (`DoorInteractGoal`).
-#[derive(Clone, Copy, Debug)]
-pub struct DoorState {
-    pub pos: BlockPos,
-    pub has_door: bool,
-    pub passed: bool,
-    pub open_dir_x: f32,
-    pub open_dir_z: f32,
-}
+pub use crate::state::mob::movement::{DoorState, MoveGoal, RemoveSounds, WanderMode};
 
 impl DoorState {
     fn new() -> DoorState {
@@ -54,58 +35,6 @@ impl DoorState {
             open_dir_z: 0.0,
         }
     }
-}
-
-/// The sounds of a block removing goal.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum RemoveSounds {
-    /// No sounds (`RemoveBlockGoal`).
-    None,
-    /// `ZombieAttackTurtleEggGoal`: `zombie.destroy_egg` while trampling,
-    /// `turtle_egg.break` at the end.
-    ZombieEgg,
-}
-
-/// A shared movement goal with its state.
-#[derive(Clone, Copy, Debug)]
-pub enum MoveGoal {
-    /// `RandomStrollGoal(mob, speed, interval, checkNoActionTime)` and its subclasses.
-    Wander {
-        mode: WanderMode,
-        speed: f64,
-        interval: i32,
-        check_no_action_time: bool,
-        force: bool,
-        wanted: Vec3,
-    },
-    /// `TryFindLiquidGoal(mob, WATER or LAVA)`.
-    TryFindLiquid { lava: bool },
-    /// `BreathAirGoal` (not interruptable).
-    BreathAir,
-    /// `ClimbOnTopOfPowderSnowGoal`.
-    ClimbOnTopOfPowderSnow,
-    /// `OpenDoorGoal(mob, closeDoorAfter)`.
-    OpenDoor {
-        door: DoorState,
-        close: bool,
-        forget_time: i32,
-    },
-    /// `BreakDoorGoal(mob, seconds, validDifficulties)`.
-    BreakDoor {
-        door: DoorState,
-        break_time: i32,
-        last_progress: i32,
-        door_break_time: i32,
-        valid: fn(Difficulty) -> bool,
-    },
-    /// `RemoveBlockGoal(block, mob, speed, verticalSearchRange)`.
-    RemoveBlock {
-        mtb: MoveToBlock,
-        block: BlockId,
-        ticks_since_reached: i32,
-        sounds: RemoveSounds,
-        accepted_distance: f64,
-    },
 }
 
 impl MoveGoal {
@@ -818,8 +747,8 @@ fn block_sound(
         f64::from(pos.y) + 0.5,
         f64::from(pos.z) + 0.5,
     );
-    let seed = crate::survival::sound_seed(&t.level.seeds);
-    crate::survival::play_sound(t.env.out, None, at, sound, source, volume, pitch, seed);
+    let seed = crate::output::sound_seed(&t.level.seeds);
+    crate::output::play_sound(t.env.out, None, at, sound, source, volume, pitch, seed);
 }
 
 #[cfg(test)]

@@ -16,8 +16,8 @@ use super::super::super::spawn::{self, SpawnTable};
 use super::super::super::{Environment, MobData};
 use super::super::SpawnReason;
 use super::st_mut;
-use crate::level::Level;
-use crate::survival::rules::Difficulty;
+use crate::rules::Difficulty;
+use crate::state::Level;
 
 /// The state of the patrol spawner of a world.
 #[derive(Clone, Copy, Debug, Default)]

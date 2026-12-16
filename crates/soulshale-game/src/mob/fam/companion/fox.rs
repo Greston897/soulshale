@@ -17,7 +17,6 @@ use soulshale_world::entity::{EntityFlags, EntityId};
 
 use super::{G, Goal as FamGoal, MeleeKind, SpawnContext, common, fam, st, st_mut};
 use crate::item::{EquipmentSlot, ItemStack};
-use crate::level::Level;
 use crate::mob::common::{CommonGoal, MoveToBlock, TargetFilter};
 use crate::mob::equipment;
 use crate::mob::fam::{GroupData, Hurt, SpawnReason};
@@ -25,7 +24,8 @@ use crate::mob::goals::{Goal as BaseGoal, TargetState, flag, reduced};
 use crate::mob::kinds::Kind;
 use crate::mob::{MobData, Tick, nav};
 use crate::player::encode::DataWriter;
-use crate::survival::rules::Rule;
+use crate::rules::Rule;
+use crate::state::Level;
 
 const SITTING: u8 = 1;
 const CROUCHING: u8 = 4;
@@ -35,48 +35,7 @@ const SLEEPING: u8 = 32;
 const FACEPLANTED: u8 = 64;
 const DEFENDING: u8 = 128;
 
-/// The fox goals.
-#[derive(Clone, Copy, Debug)]
-pub enum Goal {
-    /// `FoxFloatGoal` (clears the states).
-    Float,
-    /// `FaceplantGoal`.
-    Faceplant { countdown: i32 },
-    /// `FoxPanicGoal` (not while defending).
-    Panic { pos: Vec3 },
-    /// `AvoidEntityGoal` while not defending.
-    Avoid(CommonGoal),
-    /// `StalkPreyGoal`.
-    StalkPrey,
-    /// `FoxPounceGoal`.
-    Pounce,
-    /// `SeekShelterGoal`.
-    SeekShelter { interval: i32, wanted: Vec3 },
-    /// `FoxMeleeAttackGoal` guard (the melee itself is the shared goal).
-    Sleep { countdown: i32 },
-    /// `FoxStrollThroughVillageGoal`: the reduced interval and the wanted village spot.
-    StrollThroughVillage {
-        interval: i32,
-        wanted: Option<BlockPos>,
-    },
-    /// `FoxEatBerriesGoal`.
-    EatBerries { base: MoveToBlock, waited: i32 },
-    /// `FoxSearchForItemsGoal`.
-    SearchForItems,
-    /// `PerchAndSearchGoal`.
-    PerchAndSearch {
-        rel_x: f64,
-        rel_z: f64,
-        look_time: i32,
-        looks_remaining: i32,
-    },
-    /// `DefendTrustedTargetGoal`.
-    DefendTrusted {
-        state: TargetState,
-        timestamp: i32,
-        found: Option<EntityId>,
-    },
-}
+pub use crate::state::mob::fam::companion::fox::Goal;
 
 pub fn flags(g: &Goal) -> u8 {
     #[allow(
@@ -146,7 +105,7 @@ pub fn is_defending(m: &MobData) -> bool {
 }
 
 /// `clearStates` of the fox `id` (`FoxBreedGoal.start` clears both parents).
-pub fn clear_states_of(ents: &mut crate::entities::Entities, id: EntityId) {
+pub fn clear_states_of(ents: &mut crate::state::Entities, id: EntityId) {
     let Some(m) = ents.mob_mut(id).filter(|m| m.kind == crate::mob::Kind::Fox) else {
         return;
     };
@@ -930,11 +889,7 @@ pub fn can_use(t: &mut Tick<'_, '_>, g: &mut Goal) -> bool {
             let panics = t
                 .mob_ref()
                 .last_damage_source(t.game_time())
-                .is_some_and(|k| {
-                    t.env
-                        .types
-                        .is(k, crate::survival::damage::tag::PANIC_CAUSES)
-                });
+                .is_some_and(|k| t.env.types.is(k, crate::state::damage::tag::PANIC_CAUSES));
             if !panics {
                 return false;
             }

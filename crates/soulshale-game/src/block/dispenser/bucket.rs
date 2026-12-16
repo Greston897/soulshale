@@ -10,7 +10,7 @@ use soulshale_world::entity::EntityId;
 
 use super::DESTROY_BLOCK;
 use crate::block::sound_id;
-use crate::level::game_event::events;
+use crate::game_events::events;
 use crate::level::{Level, SOUND_BLOCKS, SOUND_NEUTRAL, update};
 
 /// `BucketItem.emptyContents(null, level, pos, null)` of a water or lava bucket (`fluid` is
@@ -40,7 +40,7 @@ pub(crate) fn empty_bucket_contents_by(
     let kind = state.block().info().kind;
     // `canBeReplaced(state, fluid)`.
     let may_replace = !matches!(kind, BlockKind::EndGatewayBlock | BlockKind::EndPortalBlock)
-        && (crate::block::can_be_replaced(state) || !crate::block::is_solid(state));
+        && (crate::block_types::can_be_replaced(state) || !crate::block_types::is_solid(state));
     let water = fluid == ids::WATER;
     // `BarrierBlock.canPlaceLiquid`: only creative players waterlog a barrier.
     let waterloggable = state.get(WATERLOGGED).is_some()

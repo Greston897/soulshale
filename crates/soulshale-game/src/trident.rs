@@ -8,29 +8,17 @@ use soulshale_config::GameMode;
 use soulshale_protocol::packets::play::clientbound::SoundSource;
 use soulshale_world::entity::{EntityFlags, EntityId, NetworkIds};
 
-use crate::entities::Entities;
 use crate::item::{self, ItemStack};
-use crate::level::Level;
 use crate::mob::MobContext;
 use crate::mob::missile::{MissileData, MissileKind};
-use crate::survival::player::Env;
+use crate::state::Entities;
+use crate::state::Level;
+use crate::state::survival::player::Env;
 
 /// `TridentItem.THROW_THRESHOLD_TIME`.
 const THROW_THRESHOLD: i32 = 10;
 
-/// A riptide spin (`autoSpinAttackTicks`, `autoSpinAttackDmg`, `autoSpinAttackItemStack`).
-#[derive(Clone, Debug, PartialEq)]
-pub struct SpinAttack {
-    pub ticks: i32,
-    pub damage: f32,
-    pub item: ItemStack,
-    /// The inventory slot of the trident (`autoSpinAttackItemStack` is that very stack).
-    pub index: usize,
-    /// The box the player swept through in its last travel.
-    pub swept: Aabb,
-    /// `horizontalCollision` of that travel.
-    pub horizontal_collision: bool,
-}
+pub use crate::state::trident::SpinAttack;
 
 /// `AABB.minmax`.
 pub fn minmax(a: Aabb, b: Aabb) -> Aabb {
@@ -331,9 +319,7 @@ pub fn check_spin_attack(
     // `getEntities(this, box)`: no spectators.
     let mut found = Vec::new();
     ents.store.for_each_in(&spin.swept, false, |e| {
-        let spectator = ents
-            .player(e)
-            .is_some_and(crate::player::PlayerData::unseen);
+        let spectator = ents.player(e).is_some_and(crate::state::PlayerData::unseen);
         if e != player && !spectator {
             found.push(e);
         }

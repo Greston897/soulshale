@@ -15,60 +15,14 @@ use soulshale_world::entity::EntityId;
 
 use crate::item::{self, ItemStack};
 use crate::mob::supporting::on_pos;
-use crate::survival::damage::{DamageKind, DamageTypes};
+use crate::state::damage::{DamageKind, DamageTypes};
 
 /// `INFINITE_PICKUP_DELAY`.
 pub const NEVER_PICK_UP: i16 = 32767;
 /// `INFINITE_LIFETIME`.
 pub const UNLIMITED_LIFETIME: i16 = -32768;
 
-/// The kind data of an item entity.
-#[derive(Clone, Debug)]
-#[allow(
-    clippy::struct_excessive_bools,
-    reason = "independent flags of Vanilla's ItemEntity and Entity fields"
-)]
-pub struct ItemData {
-    /// The stack (`DATA_ITEM`).
-    pub stack: ItemStack,
-    /// Ticks lived.
-    pub age: i16,
-    /// Ticks until it can be picked up.
-    pub pickup_delay: i16,
-    /// Who threw it.
-    pub thrower: Option<u128>,
-    /// Only this player may pick it up (`target`).
-    pub target: Option<u128>,
-    /// `tickCount`.
-    pub tick_count: u32,
-    /// `health`: explosions and fire wear it down from 5.
-    pub health: i16,
-    /// `remainingFireTicks`.
-    pub fire_ticks: i32,
-    /// The 48-bit state of the item's own random (`Entity.random`, not saved: a loaded item
-    /// gets a fresh one).
-    pub random: i64,
-    /// `wasTouchingWater`: the item touched water at its last fluid update (not saved).
-    pub in_water: bool,
-    /// The last fluid update kept a fluid tracker (not saved; see `FluidContact::tracked`).
-    pub fluid_tracked: bool,
-    /// `stuckSpeedMultiplier`: a cobweb or powder snow slows the next move (not saved).
-    pub stuck: Vec3,
-    /// `finalMovementsThisTick`: the way of the last move, walked again while the item rests
-    /// (`applyEffectsFromBlocksForLastMovements`; not saved).
-    pub last_movement: Option<crate::survival::inside::Movement>,
-    /// `fallDistance` (not saved).
-    pub fall_distance: f64,
-    /// `noPhysics`: the item was inside a block at its last tick and moves without
-    /// collisions, also when a piston pushes it (not saved).
-    pub no_physics: bool,
-    /// `mainSupportingBlockPos`: the block the item stands on (not saved).
-    pub supporting: Option<BlockPos>,
-    /// `onGroundNoBlocks`: on the ground without a block below (not saved).
-    pub ground_no_blocks: bool,
-    /// `CustomName`, encoded as the network's text component.
-    pub custom_name: Option<Box<[u8]>>,
-}
+pub use crate::state::item_entity::ItemData;
 
 impl ItemData {
     /// A new item entity's data.
@@ -138,7 +92,7 @@ pub fn loaded_random(seed: i64) -> i64 {
 /// What the fire handling of an item entity reads of the world.
 #[derive(Clone, Copy)]
 pub struct FireWorld<'a> {
-    pub blocks: &'a dyn crate::survival::blocks::BlockAccess,
+    pub blocks: &'a dyn crate::state::survival::blocks::BlockAccess,
     pub facts: &'a crate::survival::blocks::BlockFacts,
     pub types: &'a DamageTypes,
     /// `Level.isRainingAt`.
@@ -458,7 +412,7 @@ fn bubble_column(
 }
 
 /// `Entity.doWaterSplashEffect`: the sound and the `SPLASH` game event.
-fn splash_effects(level: &mut crate::level::Level, id: EntityId, splash: Splash) {
+fn splash_effects(level: &mut crate::state::Level, id: EntityId, splash: Splash) {
     let pos = splash.pos;
     level.play_sound(
         None,
@@ -466,18 +420,18 @@ fn splash_effects(level: &mut crate::level::Level, id: EntityId, splash: Splash)
         pos.y,
         pos.z,
         crate::block::sound_id("minecraft:entity.generic.splash"),
-        crate::level::SOUND_NEUTRAL,
+        crate::output::SOUND_NEUTRAL,
         splash.volume,
         splash.pitch,
     );
     level.game_event(
-        crate::level::game_event::events().splash,
+        crate::game_events::events().splash,
         pos,
         crate::level::game_event::GameEventContext::of(Some(id)),
     );
 }
 
-pub(crate) fn snow_particles(level: &mut crate::level::Level, pos: Vec3, snowflakes: &[i32]) {
+pub(crate) fn snow_particles(level: &mut crate::state::Level, pos: Vec3, snowflakes: &[i32]) {
     for &snow_y in snowflakes {
         use soulshale_base::random::RandomSource;
         let r = level.random();
@@ -496,7 +450,7 @@ pub(crate) fn snow_particles(level: &mut crate::level::Level, pos: Vec3, snowfla
 /// Tells the world what fire, lava and water did to the item entity `id` ([`Burn`]): the
 /// splashes, the `ENTITY_DAMAGE` game events, the burn and extinguish sounds, and for a
 /// destroyed item the contents it leaves (`Item.onDestroyed`) and its removal.
-pub fn burn_effects(level: &mut crate::level::Level, id: EntityId, burn: &Burn) {
+pub fn burn_effects(level: &mut crate::state::Level, id: EntityId, burn: &Burn) {
     let Some(e) = level.entities.store.get(id) else {
         return;
     };
@@ -525,7 +479,7 @@ pub fn burn_effects(level: &mut crate::level::Level, id: EntityId, burn: &Burn) 
     }
     for _ in 0..burn.hurts {
         level.game_event(
-            crate::level::game_event::events().entity_damage,
+            crate::game_events::events().entity_damage,
             pos,
             crate::level::game_event::GameEventContext::of(None),
         );
@@ -537,7 +491,7 @@ pub fn burn_effects(level: &mut crate::level::Level, id: EntityId, burn: &Burn) 
             pos.y,
             pos.z,
             crate::block::sound_id("minecraft:entity.generic.burn"),
-            crate::level::SOUND_NEUTRAL,
+            crate::output::SOUND_NEUTRAL,
             0.4,
             pitch,
         );
@@ -549,14 +503,14 @@ pub fn burn_effects(level: &mut crate::level::Level, id: EntityId, burn: &Burn) 
             pos.y,
             pos.z,
             crate::block::sound_id("minecraft:entity.generic.extinguish_fire"),
-            crate::level::SOUND_NEUTRAL,
+            crate::output::SOUND_NEUTRAL,
             0.7,
             pitch,
         );
     }
     if burn.bounced {
         level.game_event(
-            crate::level::game_event::events().bounce,
+            crate::game_events::events().bounce,
             pos,
             crate::level::game_event::GameEventContext::of(Some(id)),
         );
@@ -577,10 +531,10 @@ pub fn burn_effects(level: &mut crate::level::Level, id: EntityId, burn: &Burn) 
         if on_state.block() == soulshale_data::block::ids::FARMLAND {
             let _ = soulshale_base::random::RandomSource::next_float(level.random());
         } else if on_state.block() == soulshale_data::block::ids::HONEY_BLOCK {
-            crate::block::contact::honey_fall_on(level, id, crate::level::SOUND_AMBIENT);
+            crate::block::contact::honey_fall_on(level, id, crate::output::SOUND_AMBIENT);
         }
         level.game_event(
-            crate::level::game_event::events().hit_ground,
+            crate::game_events::events().hit_ground,
             at,
             crate::level::game_event::GameEventContext::with_state(Some(id), on_state),
         );
@@ -861,7 +815,7 @@ pub struct TickInput {
     pub fast_lava: bool,
     /// `NoGravity`: `getGravity()` is 0.
     pub no_gravity: bool,
-    /// Paper's `frictionState` ([`crate::entities::Entities::friction`]).
+    /// Paper's `frictionState` ([`crate::state::Entities::friction`]).
     pub friction: Option<bool>,
 }
 
@@ -902,7 +856,7 @@ fn check_supporting_block(
 
 /// The boxes of the entities the item entity `id` may collide with in its next move, into
 /// `out` (empty in a world without boats, shulkers or happy ghasts).
-pub fn solid_boxes(ents: &crate::entities::Entities, id: EntityId, out: &mut Vec<Aabb>) {
+pub fn solid_boxes(ents: &crate::state::Entities, id: EntityId, out: &mut Vec<Aabb>) {
     out.clear();
     if let Some(e) = ents.store.get(id) {
         let area = solid_area(e.pos(), e.velocity());

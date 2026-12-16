@@ -19,8 +19,8 @@ use soulshale_world::entity::EntityId;
 
 use super::{MobData, Tick};
 use crate::item::{self, EquipmentSlot, ItemStack};
-use crate::survival::Effect;
-use crate::survival::rules::{Difficulty, Rule};
+use crate::output::Effect;
+use crate::rules::{Difficulty, Rule};
 
 /// `Mob.DEFAULT_EQUIPMENT_DROP_CHANCE`.
 pub const DEFAULT_DROP_CHANCE: f32 = 0.085;
@@ -44,12 +44,7 @@ const NAMES: [&str; 8] = [
     "mainhand", "offhand", "feet", "legs", "chest", "head", "body", "saddle",
 ];
 
-/// The equipment of a mob.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Equipment {
-    pub items: [ItemStack; 8],
-    pub drop_chances: [f32; 8],
-}
+pub use crate::state::mob::equipment::Equipment;
 
 impl Default for Equipment {
     fn default() -> Self {
@@ -246,7 +241,7 @@ fn approximate(
 /// (and their enchantments), clamped to `min..=max`.
 pub fn attribute(
     data: Option<&soulshale_gamedata::GameData>,
-    m: &crate::mob::MobData,
+    m: &crate::state::MobData,
     name: &str,
     base: f64,
     min: f64,
@@ -430,7 +425,7 @@ pub fn broadcast(t: &mut Tick<'_, '_>) {
 }
 
 /// The `set_equipment` of a mob for the players tracking it.
-pub fn tracking_update(ents: &crate::entities::Entities, id: EntityId) -> Option<Effect> {
+pub fn tracking_update(ents: &crate::state::Entities, id: EntityId) -> Option<Effect> {
     let entity_id = ents.store.get(id)?.network_id().0;
     let m = ents.mob(id)?;
     let slots: Vec<(u8, ItemStack)> = SLOTS
@@ -598,7 +593,7 @@ pub fn pick_up_items(
 /// thrown item triggers, the pickup animation, then the item entity loses `amount` (and is
 /// discarded when empty).
 pub fn take(t: &mut Tick<'_, '_>, item: EntityId, amount: i32) {
-    let thrown = crate::advancements::trigger::TriggerKind::THROWN_ITEM_PICKED_UP_BY_ENTITY;
+    let thrown = crate::state::advancements::trigger::TriggerKind::THROWN_ITEM_PICKED_UP_BY_ENTITY;
     let ents = &*t.ents;
     if let Some((thrower, stack)) = ents
         .item(item)

@@ -20,81 +20,20 @@ use soulshale_world::entity::{Dimensions, EntityId};
 
 use super::{FamilyHooks, Hurt, Interact, SpawnContext, SpawnReason};
 use crate::item::ItemStack;
-use crate::level::Level;
 use crate::mob::animal::Interaction;
 use crate::mob::brain::behavior::Shape;
 use crate::mob::brain::{self, MemoryStatus, MemoryType};
 use crate::mob::kinds::DefaultSound;
 use crate::mob::{Environment, Kind, MobData, Tick};
 use crate::player::encode::DataWriter;
-use crate::survival::damage::DamageSource;
+use crate::state::Level;
+use crate::state::damage::DamageSource;
 
 /// The family's hooks.
 #[derive(Debug)]
 pub struct Hooks;
 
-/// The kind state of the family's mobs (in [`super::Ext::Brainy`]); each kind uses its
-/// fields.
-#[derive(Clone, Debug, Default)]
-pub struct State {
-    /// `attackAnimationRemainingTicks` (hoglins, zoglins).
-    pub attack_anim: i32,
-    /// `timeInOverworld` (piglins, brutes, hoglins).
-    pub time_in_overworld: i32,
-    /// `DATA_IMMUNE_TO_ZOMBIFICATION`.
-    pub immune_to_zombification: bool,
-    /// `cannotBeHunted` (hoglins), `cannotHunt` (piglins).
-    pub cannot_hunt: bool,
-    /// The piglin inventory (`SimpleContainer(8)`).
-    pub inventory: Vec<ItemStack>,
-    /// `DATA_IS_CHARGING_CROSSBOW`.
-    pub charging_crossbow: bool,
-    /// The loading sounds the crossbow played (piglins).
-    pub crossbow_sounds: crate::crossbow::UseFlags,
-    /// `DATA_IS_DANCING`.
-    pub dancing: bool,
-    /// `DATA_IS_SCREAMING_GOAT`, `DATA_HAS_LEFT_HORN`, `DATA_HAS_RIGHT_HORN`.
-    pub screaming: bool,
-    pub left_horn: bool,
-    pub right_horn: bool,
-    /// `lowerHeadTick` of goats.
-    pub lower_head_tick: i32,
-    /// Variant index (axolotl variant, frog variant registry id).
-    pub variant: i32,
-    /// `DATA_PLAYING_DEAD`.
-    pub playing_dead: bool,
-    /// `FROM_BUCKET`.
-    pub from_bucket: bool,
-    /// The frog's tongue target (`DATA_TONGUE_TARGET`).
-    pub tongue_target: Option<EntityId>,
-    /// The tadpole's own age (`Tadpole.age`).
-    pub tadpole_age: i32,
-    /// Armadillo state (0 idle, 1 rolling, 2 scared, 3 unrolling) and `inStateTicks`.
-    pub armadillo_state: u8,
-    pub in_state_ticks: i64,
-    /// `scuteTime` (armadillos), `dropSeedAtTick` (sniffers).
-    pub scute_time: i32,
-    /// Sniffer state (0 idling, 1 feeling happy, 2 scenting, 3 sniffing, 4 searching, 5 digging,
-    /// 6 rising).
-    pub sniffer_state: u8,
-    pub drop_seed_at_tick: i32,
-    /// `LongJumpToRandomPos.jumpCandidates` and the not preferred ones of frogs.
-    pub jump_candidates: Vec<(BlockPos, i32)>,
-    pub not_preferred: Vec<(BlockPos, i32)>,
-    /// A frog's amphibious path search ran: `AmphibiousNodeEvaluator.prepare` set the water
-    /// path cost to 0 and `done` does not restore it. Not saved.
-    pub water_malus_cleared: bool,
-    /// The frog's tongue target as wire value (network id + 1, 0 for none).
-    pub tongue_net_id: i32,
-    /// The air supply before `baseTick` (axolotls drying out).
-    pub pre_air: i32,
-    /// A piglin's own barter currency besides gold ingots (Paper's `allowedBarterItems`,
-    /// saved as `Bukkit.BarterList` with the foreign keys).
-    pub barter_items: Vec<u16>,
-    /// A piglin's own loved items besides `#piglin_loved` (Paper's `interestItems`, saved as
-    /// `Bukkit.InterestList`).
-    pub interest_items: Vec<u16>,
-}
+pub use crate::state::mob::fam::brainy::{Behavior, Goal, Sensor, State};
 
 /// The ticking mob's family state.
 pub fn state(m: &MobData) -> &State {
@@ -114,13 +53,6 @@ pub fn state_mut(m: &mut MobData) -> &mut State {
         super::Ext::Brainy(s) => s,
         _ => unreachable!("set above"),
     }
-}
-
-/// The family's goals (brain mobs have none).
-#[derive(Clone, Copy, Debug)]
-pub enum Goal {
-    /// Never runs.
-    Idle,
 }
 
 /// Whether an item is in an item tag of the data packs.
@@ -155,8 +87,8 @@ pub fn sound_at(
         return;
     }
     let pos = t.pos();
-    let seed = crate::survival::sound_seed(&t.level.seeds);
-    crate::survival::play_sound(t.env.out, None, pos, sound, source, volume, pitch, seed);
+    let seed = crate::output::sound_seed(&t.level.seeds);
+    crate::output::play_sound(t.env.out, None, pos, sound, source, volume, pitch, seed);
 }
 
 /// `level.playSound(null, mob, sound, source, volume, pitch)`: a sound that follows the mob.
@@ -281,7 +213,7 @@ pub fn finalize_child_from_breeding(t: &mut Tick<'_, '_>, partner: EntityId) {
         }
     }
     entity_event(t, 18);
-    if t.env.rules.bool(crate::survival::rules::Rule::MOB_DROPS) {
+    if t.env.rules.bool(crate::rules::Rule::MOB_DROPS) {
         let xp = t.mob().random.next_int_bounded(7) + 1;
         let pos = t.pos();
         crate::mob::combat::award_experience(t.env, pos, xp);
@@ -339,8 +271,8 @@ pub enum InteractionParams<'a> {
 /// the table's random sequence, else `random` (the level random).
 pub fn interaction_loot(
     level: &Level,
-    ents: &crate::entities::Entities,
-    types: &crate::survival::damage::DamageTypes,
+    ents: &crate::state::Entities,
+    types: &crate::state::damage::DamageTypes,
     random: &mut LegacyRandom,
     id: EntityId,
     table: &str,
@@ -1028,34 +960,6 @@ pub fn nbt_int(tag: &Compound, key: &str, default: i32) -> i32 {
 /// The bottom centre of a block.
 pub fn bottom_center(p: BlockPos) -> Vec3 {
     crate::mob::randompos::bottom_center(p)
-}
-
-// --- Brain plug-ins (`brain::behavior::FamBehavior`, `brain::sensor::FamSensor`) ---------
-
-/// The family's brain behaviours.
-#[derive(Clone, Copy, Debug)]
-pub enum Behavior {
-    Piglin(piglin::Behavior),
-    Goat(goat::Behavior),
-    Axolotl(axolotl::Behavior),
-    Frog(frog::Behavior),
-    Armadillo(armadillo::Behavior),
-    Sniffer(sniffer::Behavior),
-}
-
-/// The family's brain sensors.
-#[derive(Clone, Copy, Debug)]
-pub enum Sensor {
-    /// `PIGLIN_SPECIFIC_SENSOR`.
-    PiglinSpecific,
-    /// `PIGLIN_BRUTE_SPECIFIC_SENSOR`.
-    PiglinBruteSpecific,
-    /// `HOGLIN_SPECIFIC_SENSOR`.
-    HoglinSpecific,
-    /// `AXOLOTL_ATTACKABLES`.
-    AxolotlAttackables,
-    /// `FROG_ATTACKABLES`.
-    FrogAttackables,
 }
 
 /// A brain behaviour spec of the family.

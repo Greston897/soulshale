@@ -33,35 +33,7 @@ pub const MALUS: &MalusTable = &[
     (PathType::OnTopOfPowderSnow, -1.0),
 ];
 
-/// Which jumper's sounds and landing rules a long jump uses.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Jumper {
-    Goat,
-    Frog,
-}
-
-/// The goat behaviours (and the long jumps frogs share).
-#[derive(Clone, Copy, Debug)]
-pub enum Behavior {
-    /// `PrepareRamNearestTarget`.
-    PrepareRam {
-        candidate: Option<(BlockPos, BlockPos, EntityId)>,
-        reached_at: Option<i64>,
-    },
-    /// `RamTarget`.
-    Ram { direction: Vec3 },
-    /// `LongJumpMidJump(timeBetween, landingSound)`.
-    MidJump { jumper: Jumper },
-    /// `LongJumpToRandomPos` / `LongJumpToPreferredBlock`.
-    LongJump {
-        jumper: Jumper,
-        initial: Option<Vec3>,
-        chosen: Option<Vec3>,
-        tries: i32,
-        prepare_start: i64,
-        wanting_preferred: bool,
-    },
-}
+pub use crate::state::mob::fam::brainy::goat::{Behavior, Jumper};
 
 fn goat(b: Behavior) -> Spec {
     spec(super::Behavior::Goat(b))
@@ -263,7 +235,9 @@ pub fn ai_step(t: &mut Tick<'_, '_>) {
     let m = t.mob();
     let expected = if m.baby { 1.0 } else { 2.0 };
     #[allow(clippy::float_cmp, reason = "Vanilla compares these floats exactly")]
-    if m.attrs.attack_damage != expected && !m.effects.has(crate::effect::MobEffect::STRENGTH) {
+    if m.attrs.attack_damage != expected
+        && !m.effects.has(soulshale_item::effect::MobEffect::STRENGTH)
+    {
         age_boundary(m);
     }
 }
@@ -280,8 +254,8 @@ pub fn interact(ix: &mut Interact<'_, '_>) -> Interaction {
             "minecraft:entity.goat.milk"
         };
         if let Some(pos) = ix.ents.store.get(ix.player).map(|e| e.pos()) {
-            let seed = crate::survival::sound_seed(&ix.level.seeds);
-            crate::survival::play_sound(
+            let seed = crate::output::sound_seed(&ix.level.seeds);
+            crate::output::play_sound(
                 ix.env.out,
                 None,
                 pos,
@@ -414,8 +388,7 @@ fn time_between_jumps(jumper: Jumper) -> (i32, i32) {
 fn ram_targetable(t: &mut Tick<'_, '_>, id: EntityId) -> bool {
     let kind = t.ents.mob(id).map(|m| m.kind);
     if kind == Some(Kind::Goat)
-        || kind == Some(Kind::ArmorStand)
-            && !t.env.rules.bool(crate::survival::rules::Rule::MOB_GRIEFING)
+        || kind == Some(Kind::ArmorStand) && !t.env.rules.bool(crate::rules::Rule::MOB_GRIEFING)
     {
         return false;
     }
@@ -585,7 +558,7 @@ pub fn tick(b: &mut Behavior, t: &mut Tick<'_, '_>, now: i64) {
                     let boost = t
                         .mob_ref()
                         .effects
-                        .amplifier(crate::effect::MobEffect::JUMP_BOOST)
+                        .amplifier(soulshale_item::effect::MobEffect::JUMP_BOOST)
                         .map_or(0.0, |a| 0.1 * (f64::from(a) + 1.0));
                     let v = jump * ((len + boost) / len);
                     t.set_velocity(v);
@@ -777,10 +750,10 @@ fn ram_tick(t: &mut Tick<'_, '_>, direction: Vec3) {
         }
         let fx = &t.mob_ref().effects;
         let speed_level = fx
-            .amplifier(crate::effect::MobEffect::SPEED)
+            .amplifier(soulshale_item::effect::MobEffect::SPEED)
             .map_or(0, |a| a + 1);
         let slow_level = fx
-            .amplifier(crate::effect::MobEffect::SLOWNESS)
+            .amplifier(soulshale_item::effect::MobEffect::SLOWNESS)
             .map_or(0, |a| a + 1);
         let boost = 0.25 * (speed_level - slow_level) as f32;
         let factor = (t.mob_ref().speed * 1.65).clamp(0.2, 3.0) + boost;
@@ -884,7 +857,7 @@ fn drop_horn(t: &mut Tick<'_, '_>) -> bool {
         t.core().uuid(),
         state(t.mob_ref()).screaming,
     );
-    t.env.out.push(crate::survival::Effect::DropItem {
+    t.env.out.push(crate::output::Effect::DropItem {
         dropper: None,
         random: item_random,
         uuid,

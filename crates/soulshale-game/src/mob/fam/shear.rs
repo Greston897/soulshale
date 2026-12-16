@@ -5,11 +5,11 @@ use soulshale_protocol::packets::play::clientbound::SoundSource;
 use soulshale_world::entity::EntityId;
 
 use super::{mount, undead, wildlife};
-use crate::entities::Entities;
 use crate::item::ItemStack;
-use crate::level::Level;
 use crate::mob::{Kind, MobContext, MobData};
-use crate::survival::player::Env;
+use crate::state::Entities;
+use crate::state::Level;
+use crate::state::survival::player::Env;
 
 /// `Shearable.readyForShearing` of a living mob; false for one that is no `Shearable`.
 pub fn ready(data: Option<&soulshale_gamedata::GameData>, m: &MobData) -> bool {

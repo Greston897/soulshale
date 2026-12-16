@@ -8,21 +8,20 @@
 //! The goals live out of line in [`PluginGoals`] of the world's entities: a mob without plugin
 //! goals keeps Vanilla's goal list, order and random draws, and a world without any costs one
 //! emptiness check per selector tick. They are dropped (freeing the plugin's data) when the
-//! mob is removed or unloaded ([`crate::entities::Entities::despawn`]).
+//! mob is removed or unloaded ([`crate::state::Entities::despawn`]).
 
 use crate::hooks::EventKind;
 use crate::hooks::codes::{goal_action, goal_clear, goal_flag, target_reason};
 use soulshale_base::Vec3;
 use std::sync::Arc;
 
-use soulshale_base::hash::FxHashMap;
 use soulshale_world::entity::{EntityFlags, EntityId};
 
 use super::{NO_SLOT, Unit, Which};
-use crate::entities::Entities;
 use crate::hooks::{GameHooks, GoalAction, GoalMob, PluginGoal};
 use crate::mob::brain::MemoryType;
 use crate::mob::{MobData, Tick, nav};
+use crate::state::Entities;
 
 /// The most plugin goals one selector of a mob takes.
 pub const MAX_GOALS: usize = 64;
@@ -33,27 +32,8 @@ const MAX_SPEED: f64 = 100.0;
 /// How far from the origin a goal may send its mob or look (the world border's limit).
 const MAX_COORD: f64 = 3.0e7;
 
-/// One plugin goal of a mob (`WrappedGoal`).
-#[derive(Debug)]
-struct Slot {
-    id: u64,
-    goal: Arc<dyn PluginGoal>,
-    running: bool,
-}
-
-/// The plugin goals of one mob and the Vanilla goals a plugin cleared.
-#[derive(Debug, Default)]
-struct MobGoals {
-    goals: Vec<Slot>,
-    targets: Vec<Slot>,
-    /// `goal_clear` bits of the Vanilla goals to remove with the mob's next selector tick
-    /// (stopping a running goal needs the tick).
-    clear: u32,
-    /// Keys of Vanilla goals of the goal selector to remove with its next tick.
-    remove_goals: Vec<String>,
-    /// Keys of Vanilla goals of the target selector to remove with its next tick.
-    remove_targets: Vec<String>,
-}
+pub use crate::state::mob::goals::plugin::PluginGoals;
+use crate::state::mob::goals::plugin::{MobGoals, Slot};
 
 impl MobGoals {
     fn list(&self, which: Which) -> &Vec<Slot> {
@@ -84,14 +64,6 @@ impl MobGoals {
             && self.remove_goals.is_empty()
             && self.remove_targets.is_empty()
     }
-}
-
-/// The plugin goals of the mobs of one world.
-#[derive(Debug, Default)]
-pub struct PluginGoals {
-    mobs: FxHashMap<EntityId, MobGoals>,
-    /// The last goal id handed out.
-    next_id: u64,
 }
 
 impl PluginGoals {

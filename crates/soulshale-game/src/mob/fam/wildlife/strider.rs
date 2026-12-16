@@ -10,13 +10,13 @@ use soulshale_world::entity::EntityFlags;
 
 use super::{Goal, block_tags, st, st_mut};
 use crate::item::EquipmentSlot;
-use crate::level::Level;
 use crate::mob::animal::{Interaction, animal_interact, use_item};
 use crate::mob::common::MoveToBlock;
 use crate::mob::fam::{ExtraMob, FamGoal, Interact, Relation, SpawnContext, SpawnReason};
 use crate::mob::goals::{Goal as MobGoal, TemptItems};
 use crate::mob::kinds::{self, Kind};
 use crate::mob::{Attrs, MobData, Tick, combat, equipment, is_lava};
+use crate::state::Level;
 
 /// `Strider.registerGoals` (`LookAtPlayerGoal(Strider.class)` looks at players only here).
 pub(super) fn register_goals(m: &mut MobData) {
@@ -271,7 +271,7 @@ fn broadcast_equipment(ix: &mut Interact<'_, '_>) {
             .map(|&s| (s.ordinal(), m.equipment.get(s).clone()))
             .collect(),
     };
-    ix.env.out.push(crate::survival::Effect::Tracking {
+    ix.env.out.push(crate::output::Effect::Tracking {
         entity: ix.target,
         with_self: false,
         packet: soulshale_protocol::SharedPacket::of(&packet),

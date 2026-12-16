@@ -3,11 +3,11 @@
 use super::super::fam::classic;
 use super::super::{Kind, MobData, kinds};
 use super::{held, use_item};
-use crate::entities::Entities;
 use crate::hooks::codes::spawn_reason;
 use crate::item::{self, ItemStack};
-use crate::level::Level;
-use crate::survival::player::Env;
+use crate::state::Entities;
+use crate::state::Level;
+use crate::state::survival::player::Env;
 use soulshale_base::{BlockPos, Vec3, random::RandomSource};
 use soulshale_data::entity::EntityTypeId;
 use soulshale_protocol::packets::play::serverbound::Hand;
@@ -153,9 +153,9 @@ pub fn use_spawn_egg_on_entity(
     if !infinite {
         stack.shrink(1);
     }
-    crate::survival::game_event(
+    crate::output::game_event(
         env.out,
-        crate::level::game_event::events().entity_place,
+        crate::game_events::events().entity_place,
         Vec3::new(
             f64::from(spawn_pos.x) + 0.5,
             f64::from(spawn_pos.y) + 0.5,
@@ -336,8 +336,7 @@ pub fn use_spawn_egg_on(
     player: EntityId,
 ) -> bool {
     // `EntityType.canSpawn`: no monsters in Peaceful (FAIL, the egg is kept).
-    if env.difficulty == crate::survival::rules::Difficulty::Peaceful && !kind.allowed_in_peaceful()
-    {
+    if env.difficulty == crate::rules::Difficulty::Peaceful && !kind.allowed_in_peaceful() {
         return false;
     }
     let state = level.block(pos);
@@ -388,9 +387,9 @@ pub fn use_spawn_egg_on(
         stack.shrink(1);
     }
     // `spawnMob`: `gameEvent(user, ENTITY_PLACE, spawnPos)`.
-    crate::survival::game_event(
+    crate::output::game_event(
         env.out,
-        crate::level::game_event::events().entity_place,
+        crate::game_events::events().entity_place,
         Vec3::new(
             f64::from(spawn_pos.x) + 0.5,
             f64::from(spawn_pos.y) + 0.5,
@@ -500,7 +499,7 @@ fn play_ambient_sound(ents: &mut Entities, env: &mut Env<'_>, id: EntityId) {
         return;
     }
     let source = m.sound_source();
-    crate::survival::play_sound(
+    crate::output::play_sound(
         env.out,
         None,
         pos,
@@ -508,7 +507,7 @@ fn play_ambient_sound(ents: &mut Entities, env: &mut Env<'_>, id: EntityId) {
         source,
         volume,
         pitch,
-        crate::survival::sound_seed(env.seeds),
+        crate::output::sound_seed(env.seeds),
     );
 }
 

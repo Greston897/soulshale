@@ -27,16 +27,16 @@ pub(super) fn use_totem(
     );
     player
         .advancements
-        .trigger(crate::advancements::trigger::Event::Item(
-            crate::advancements::trigger::TriggerKind::USED_TOTEM,
+        .trigger(crate::state::advancements::trigger::Event::Item(
+            crate::state::advancements::trigger::TriggerKind::USED_TOTEM,
             used.clone(),
         ));
     // `causeUseVibration(ITEM_INTERACT_FINISH)`.
     if soulshale_item::consumable::use_vibrations(&used) {
         let e = entity.as_ref();
-        crate::survival::game_event(
+        crate::output::game_event(
             env.out,
-            crate::level::game_event::events().item_interact_finish,
+            crate::game_events::events().item_interact_finish,
             e.pos(),
             Some(e.id()),
         );
@@ -99,7 +99,7 @@ pub(super) type Hand = Option<(
 pub(super) fn protection(
     player: &PlayerData,
     env: &Env<'_>,
-    kind: crate::survival::damage::DamageKind,
+    kind: crate::state::damage::DamageKind,
 ) -> (Hand, bool) {
     if !crate::totem::can_protect(env.types, kind) {
         return (None, false);

@@ -17,24 +17,11 @@ use super::{
 };
 use crate::inventory::Drop;
 use crate::item::ItemStack;
-use crate::level::Level;
 use crate::menu::{ClickContext, MenuSlots};
-use crate::player::PacketSink;
+use crate::sink::PacketSink;
+use crate::state::Level;
 
-/// The slots of a plugin container and their version, which every change raises.
-#[derive(Debug, Default)]
-pub struct SharedItems {
-    /// The stacks by slot.
-    pub items: Vec<ItemStack>,
-    /// Raised by every change.
-    pub version: u64,
-}
-
-/// A plugin container: slots that live outside any world, shown by the plugin menus of all its
-/// viewers. A click locks it while it runs, so two viewers (also in two worlds) never take the
-/// same stack; every viewer's menu takes the change over with its next tick.
-#[derive(Debug, Default)]
-pub struct SharedContainer(Mutex<SharedItems>);
+pub use crate::state::menu::container::plugin::{SharedContainer, SharedItems};
 
 impl SharedContainer {
     /// A container of `size` empty slots.

@@ -14,18 +14,8 @@ use soulshale_data::block::property::FACING;
 use crate::block::container::ContainerRef;
 use crate::level::{BlockEntity, Level};
 
-/// A block the last attempt read.
-#[derive(Clone, Copy, Debug)]
-struct Watched {
-    pos: BlockPos,
-    state: BlockState,
-    /// Whether it had a block entity.
-    block_entity: bool,
-    /// Whether that block entity is a container: the attempt reads its slots, so its changes
-    /// count. Of any other block entity only its presence counts (a campfire or beehive above
-    /// changes every tick, but the attempt reads none of it).
-    container: bool,
-}
+pub use crate::state::block::hopper::sleep::Sleep;
+use crate::state::block::hopper::sleep::Watched;
 
 impl Default for Watched {
     fn default() -> Self {
@@ -36,22 +26,6 @@ impl Default for Watched {
             container: false,
         }
     }
-}
-
-/// What a sleeping hopper waits for (runtime only, never saved).
-#[derive(Clone, Debug, Default)]
-pub struct Sleep {
-    /// Asleep since this [`crate::level::block_entity::BlockEntities::change_seq`].
-    since: Option<u64>,
-    /// The hopper's own state (`enabled`, `facing`).
-    state: Option<BlockState>,
-    /// The blocks in front and above, and the other halves of double chests there.
-    watched: [Watched; 4],
-    len: u8,
-    /// No block container in front: container entities there count.
-    entities_front: bool,
-    /// No block container above: container entities and items above count.
-    entities_above: bool,
 }
 
 impl Sleep {

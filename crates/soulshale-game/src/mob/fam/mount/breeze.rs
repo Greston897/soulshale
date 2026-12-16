@@ -10,18 +10,7 @@ use super::State;
 use crate::mob::fam::Hurt;
 use crate::mob::{Kind, MobData, Tick};
 
-/// The breeze part of a mob.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct Breeze {
-    /// `soundTick` of the whirl sound.
-    pub sound_tick: i32,
-    /// `jumpTrailStartedTick`.
-    pub jump_trail: i32,
-    /// `setDiscardFriction` during a long jump.
-    pub discard_friction: bool,
-    /// `positivesLeft` of the fight's `Sensor.wasEntityAttackableLastNTicks(body, 100)`.
-    pub attackable_left: i32,
-}
+pub use crate::state::mob::fam::mount::breeze::Breeze;
 
 /// `Sensor.wasEntityAttackableLastNTicks(body, 100)` (`rememberPositives`): an attackable
 /// target counts for the next 100 checks after it was last seen.

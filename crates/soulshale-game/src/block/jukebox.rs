@@ -28,18 +28,7 @@ use crate::level::{BlockEntity, Level, update};
 use soulshale_gamedata::jukebox_song::song_id;
 pub use soulshale_gamedata::jukebox_song::{JukeboxSong, is_playable, song_from_stack};
 
-/// The data of a `JukeboxBlockEntity` with its `JukeboxSongPlayer`.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct Jukebox {
-    /// The disc.
-    pub item: ItemStack,
-    /// The playing song (`song`): a registry entry or the disc's inline song.
-    pub song: Option<JukeboxSong>,
-    /// `ticksSinceSongStarted`.
-    pub ticks_since_song_started: i64,
-    /// `playlistPosition`: the chest slot the playlist last took a disc from.
-    pub playlist_position: Option<i32>,
-}
+pub use crate::state::block::jukebox::Jukebox;
 
 impl Jukebox {
     /// `loadAdditional` (on a fresh block entity).

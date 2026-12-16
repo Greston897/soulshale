@@ -1,6 +1,6 @@
 //! What the player handlers need from a world: block access with Vanilla's update flags, level
 //! events, sounds, crack progress and item drops. The server implements [`PlayLevel`] over the
-//! world's [`crate::level::Level`]; sounds, crack progress and new items are collected and sent
+//! world's [`crate::state::Level`]; sounds, crack progress and new items are collected and sent
 //! after the packets of the tick.
 
 use soulshale_base::{BlockPos, Vec3};
@@ -108,18 +108,18 @@ pub trait PlayLevel {
     fn dimension(&self) -> &str {
         "minecraft:overworld"
     }
-    fn level_mut(&mut self) -> Option<&mut crate::level::Level> {
+    fn level_mut(&mut self) -> Option<&mut crate::state::Level> {
         None
     }
     /// The level itself, read only ([`PlayLevel::level_mut`]).
-    fn level(&self) -> Option<&crate::level::Level> {
+    fn level(&self) -> Option<&crate::state::Level> {
         None
     }
     /// The seeds of new entities and sounds: the level's.
     fn seeds(&self) -> &crate::seeds::Seeds;
     /// The server's game data (loot tables, recipes, tags): the level's.
     fn game_data(&self) -> Option<&soulshale_gamedata::GameData> {
-        self.level().and_then(crate::level::Level::game_data)
+        self.level().and_then(crate::state::Level::game_data)
     }
     /// `BaseFireBlock.isPortal`: fire at `pos` would light a nether portal (`forward` is the
     /// player's horizontal facing).

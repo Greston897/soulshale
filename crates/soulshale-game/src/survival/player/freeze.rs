@@ -4,7 +4,7 @@ use soulshale_config::GameMode;
 use soulshale_world::entity::EntityMut;
 
 use super::{DamageSource, Env, hurt};
-use crate::player::PlayerData;
+use crate::state::PlayerData;
 
 /// `SPEED_MODIFIER_POWDER_SNOW_ID`.
 const POWDER_SNOW_SPEED: &str = "minecraft:powder_snow";
@@ -55,7 +55,7 @@ pub(super) fn tick_freezing(
     use crate::effect::attribute::Attribute;
     let freezes = player_can_freeze(env.data, player);
     let s = &mut player.survival;
-    let effect = s.effects.has(crate::effect::MobEffect::FREEZING);
+    let effect = s.effects.has(soulshale_item::effect::MobEffect::FREEZING);
     if (!freezes || !s.in_powder_snow && !effect) && !freeze_locked(entity) {
         s.ticks_frozen = (s.ticks_frozen - 2).max(0);
     }

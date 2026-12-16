@@ -20,7 +20,6 @@ mod recompute;
 
 pub use look::*;
 pub use move_control::*;
-pub(crate) use recompute::PathBatch;
 pub use recompute::block_shape_changed;
 use recompute::recompute_path;
 
@@ -40,121 +39,10 @@ fn rotate_towards(from: f32, to: f32, max: f32) -> f32 {
     from + degrees_difference(from, to).clamp(-max, max)
 }
 
-/// Which `PathNavigation` a mob uses.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum NavKind {
-    /// `GroundPathNavigation`.
-    #[default]
-    Ground,
-    /// `WallClimberNavigation` (spiders).
-    WallClimber,
-    /// `WaterBoundPathNavigation` (fish, squids, dolphins, guardians); `breaching` lets
-    /// dolphins path through the surface.
-    Water { breaching: bool },
-    /// `AmphibiousPathNavigation` (turtles, axolotls, frogs, drowned).
-    Amphibious,
-    /// `FlyingPathNavigation` (bees, parrots, allays, vexes).
-    Flying,
-    /// No path navigation: the mob steers itself (ghasts, phantoms, slimes).
-    None,
-}
-
-/// Which `MoveControl` a mob uses.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub enum MoveKind {
-    /// `MoveControl`.
-    #[default]
-    Default,
-    /// `FlyingMoveControl(mob, maxTurn, hoversInPlace)`.
-    Flying { max_turn: i32, hovers: bool },
-    /// `SmoothSwimmingMoveControl(mob, maxTurnX, maxTurnY, inWaterSpeedModifier,
-    /// outsideWaterSpeedModifier, applyGravity)`.
-    SmoothSwimming {
-        max_turn_x: i32,
-        max_turn_y: i32,
-        in_water_speed: f32,
-        outside_water_speed: f32,
-        apply_gravity: bool,
-    },
-    /// The family's own control (`FamilyHooks::move_control`).
-    Custom,
-}
-
-/// Which `LookControl` a mob uses.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum LookKind {
-    /// `LookControl`.
-    #[default]
-    Default,
-    /// `SmoothSwimmingLookControl(mob, maxYRotFromCenter)`.
-    SmoothSwimming { max_y_rot: i32 },
-    /// The family's own control (`FamilyHooks::look_control`).
-    Custom,
-}
-
-/// Kind specific differences of a navigation (the `PathNavigation` subclasses of single
-/// mobs).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum NavVariant {
-    #[default]
-    Default,
-    /// `TurtlePathNavigation`: while the turtle travels (`travelPos`), only water is a stable
-    /// destination.
-    Turtle,
-    /// `FrogPathNavigation` with `FrogNodeEvaluator(true)`.
-    Frog,
-    /// `StriderPathNavigation`: lava is a stable destination.
-    Strider,
-    /// The bee's flying navigation: a block below is a stable destination.
-    Bee,
-    /// The baby happy ghast's `BabyFlyingPathNavigation`: fluids do not block a direct move.
-    BabyHappyGhast,
-}
-
-/// The state of a mob's `PathNavigation` (ground by default, see [`NavKind`]).
-#[derive(Clone, Debug)]
-pub struct Navigation {
-    /// The navigation type.
-    pub kind: NavKind,
-    /// Kind specific differences.
-    pub variant: NavVariant,
-    pub path: Option<Path>,
-    pub speed_modifier: f64,
-    tick: i32,
-    last_stuck_check: i32,
-    last_stuck_check_pos: Vec3,
-    timeout_cached_node: BlockPos,
-    timeout_timer: i64,
-    last_timeout_check: i64,
-    timeout_limit: f64,
-    max_distance_to_waypoint: f32,
-    has_delayed_recomputation: bool,
-    time_last_recompute: i64,
-    target_pos: Option<BlockPos>,
-    reach_range: i32,
-    max_visited_nodes: i32,
-    required_path_length: f32,
-    /// `maxVisitedNodesMultiplier` (bees search further for their hive).
-    pub max_visited_nodes_multiplier: f32,
-    /// `WallClimberNavigation.pathToPosition`.
-    path_to_position: Option<BlockPos>,
-    pub is_stuck: bool,
-    pub avoid_sun: bool,
-    pub can_float: bool,
-    pub can_open_doors: bool,
-    pub can_pass_doors: bool,
-    /// `canWalkOverFences` (camels).
-    pub can_walk_over_fences: bool,
-    /// `canStandOnFluid(lava)` (striders).
-    pub stands_on_lava: bool,
-    /// `canPathToTargetsBelowSurface` (copper golems moving items).
-    pub can_path_below_surface: bool,
-    /// The navigation does not tick (a bee pollinating).
-    pub paused: bool,
-    /// A `moveTo` waits for the parallel path phase (`performance.mobs.parallel-pathfinding`,
-    /// [`PathQueue`]); `stop` and a newer path cancel it.
-    move_queued: bool,
-}
+pub use crate::state::mob::nav::{
+    LookKind, MoveKind, NavKind, NavVariant, Navigation, PathLane, PathQueue, PathRequest,
+};
+use crate::state::mob::nav::{PendingAnswer, PendingMove};
 
 impl Navigation {
     /// The navigation of a mob with the base follow range `follow_range`.
@@ -657,55 +545,6 @@ pub fn take_moved_path(t: &mut Tick<'_, '_>) {
     set_moved_path(t, path, m.speed);
 }
 
-/// The searches of `performance.mobs.parallel-pathfinding` of one world: queued during the
-/// entities' tick, computed in parallel lanes against the world after it, and delivered to
-/// the mobs in the order they asked. Each search is a pure function of the world and the
-/// request, so the paths do not depend on the number of lanes.
-#[derive(Debug, Default)]
-pub struct PathQueue {
-    /// Searches are queued (the rule is on and the tick phases have more than one thread).
-    pub enabled: bool,
-    requests: Vec<PathRequest>,
-    lanes: Vec<PathLane>,
-    /// The lanes of the running phase.
-    used: usize,
-    ticket: u32,
-    /// Reserved nodes the searches did not use, for the next tick's budget.
-    carry: u64,
-    /// The waiting searches and their results by the mob whose navigation asked.
-    pending: soulshale_base::hash::FxHashMap<soulshale_world::entity::EntityId, Deferred>,
-    /// The game time of the newest request.
-    now: i64,
-    /// Phases run, for the periodic sweep of old entries.
-    phases: u32,
-}
-
-/// One queued search.
-#[derive(Debug)]
-pub struct PathRequest {
-    /// The mob whose navigation asked.
-    owner: soulshale_world::entity::EntityId,
-    ticket: u32,
-    moving: bool,
-    mob: PathMob,
-    targets: Vec<BlockPos>,
-    search: Search<'static>,
-    random: soulshale_base::random::LegacyRandom,
-    /// Nodes charged to the budget (`None`: unlimited).
-    reserved: Option<u64>,
-}
-
-/// A thread's share of the searches: every `stride`th request from `first`, with its own
-/// path finder.
-#[derive(Debug, Default)]
-pub struct PathLane {
-    finder: path::PathFinder,
-    first: usize,
-    stride: usize,
-    /// The path and the visited nodes per request of the lane, in order.
-    results: Vec<(Option<Path>, u64)>,
-}
-
 impl PathLane {
     /// Runs the lane's searches against `blocks` (a pure read view).
     pub fn run(
@@ -793,45 +632,6 @@ impl PathQueue {
     pub fn take_carry(&mut self) -> u64 {
         std::mem::take(&mut self.carry)
     }
-}
-
-/// The deferred searches of one navigation.
-#[derive(Debug, Default)]
-struct Deferred {
-    moving: Option<PendingMove>,
-    answer: Option<PendingAnswer>,
-}
-
-/// A `moveTo` whose search waits for the parallel path phase.
-#[derive(Debug)]
-struct PendingMove {
-    ticket: u32,
-    /// Game time of the request.
-    at: i64,
-    speed: f64,
-    reach_range: i32,
-    climb: Option<BlockPos>,
-    /// The search's path once delivered (`Some(None)`: none found).
-    #[allow(
-        clippy::option_option,
-        reason = "None: not delivered yet; Some(None): no path found"
-    )]
-    result: Option<Option<Path>>,
-}
-
-/// A `createPath` whose answer waits for the parallel path phase.
-#[derive(Debug)]
-struct PendingAnswer {
-    ticket: u32,
-    at: i64,
-    targets: Vec<BlockPos>,
-    reach_range: i32,
-    max_path_length: Option<f32>,
-    #[allow(
-        clippy::option_option,
-        reason = "None: not delivered yet; Some(None): no path found"
-    )]
-    result: Option<Option<Path>>,
 }
 
 /// `GroundPathNavigation.findSurfacePosition`.

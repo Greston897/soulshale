@@ -7,24 +7,10 @@ use soulshale_nbt::{Compound, Tag};
 use soulshale_world::entity::EntityId;
 
 use super::trigger::{Event, Snapshot, TriggerKind};
-use crate::entities::Entities;
-use crate::player::PlayerData;
+use crate::state::Entities;
+use crate::state::PlayerData;
 
-/// A player's remembered positions.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct Tracking {
-    /// `levitationStartPos` and `levitationStartTime`.
-    pub levitation: Option<(Vec3, i32)>,
-    /// `startingToFallPosition`.
-    pub falling_from: Option<Vec3>,
-    /// `enteredNetherPosition` (saved as `entered_nether_pos`).
-    pub entered_nether: Option<Vec3>,
-    /// `enteredLavaOnVehiclePosition`.
-    pub lava_vehicle_from: Option<Vec3>,
-    /// `currentExplosionImpactPos` (saved as `last_explosion_impact_pos`); the cause is
-    /// [`super::PlayerAdvancements::explosion_cause`].
-    pub explosion: Option<Vec3>,
-}
+pub use crate::state::advancements::tracking::Tracking;
 
 fn vec3_tag(v: Vec3) -> Tag {
     Tag::List(soulshale_nbt::List(vec![

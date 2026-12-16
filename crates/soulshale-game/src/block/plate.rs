@@ -119,7 +119,7 @@ pub fn ignores_block_triggers(level: &Level, id: EntityId) -> bool {
             .is_some_and(crate::decoration::stand::is_marker),
         _ => ents
             .player(id)
-            .is_some_and(crate::player::PlayerData::unseen),
+            .is_some_and(crate::state::PlayerData::unseen),
     }
 }
 
@@ -236,18 +236,10 @@ fn check_pressed(
     }
     if !is_pressed && was_pressed {
         level.play_block_sound(None, pos, click_sound(state, false), SOUND_BLOCKS, 1.0, 1.0);
-        level.game_event_at(
-            source,
-            crate::level::game_event::events().block_deactivate,
-            pos,
-        );
+        level.game_event_at(source, crate::game_events::events().block_deactivate, pos);
     } else if is_pressed && !was_pressed {
         level.play_block_sound(None, pos, click_sound(state, true), SOUND_BLOCKS, 1.0, 1.0);
-        level.game_event_at(
-            source,
-            crate::level::game_event::events().block_activate,
-            pos,
-        );
+        level.game_event_at(source, crate::game_events::events().block_activate, pos);
     }
     if is_pressed {
         level.schedule_block_tick(pos, state.block(), pressed_time(state));

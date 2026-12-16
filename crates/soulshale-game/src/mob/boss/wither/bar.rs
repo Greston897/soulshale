@@ -7,8 +7,8 @@ use soulshale_world::entity::EntityId;
 
 use super::state;
 use crate::boss_bar::BossBar;
-use crate::entities::Entities;
 use crate::mob::{Kind, MobContext, MobData, Tick};
+use crate::state::Entities;
 
 /// `new ServerBossEvent(...)` of a wither with its bar's UUID and invulnerable ticks
 /// ([`bar_seed`]): empty while it charges up.
@@ -85,11 +85,7 @@ pub(super) fn sync_bar(t: &mut Tick<'_, '_>) {
 
 /// Removes the boss bars of entities that are gone (removed, died or unloaded) from their
 /// players. Run once per tick after the entity tick.
-pub fn sweep_boss_bars(
-    cx: &mut MobContext,
-    ents: &Entities,
-    out: &mut Vec<crate::survival::Effect>,
-) {
+pub fn sweep_boss_bars(cx: &mut MobContext, ents: &Entities, out: &mut Vec<crate::output::Effect>) {
     if cx.boss_bars.is_empty() {
         return;
     }

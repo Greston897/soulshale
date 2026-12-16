@@ -7,9 +7,9 @@ use soulshale_protocol::packets::play::clientbound::SoundSource;
 use soulshale_world::entity::EntityId;
 
 use super::physics;
-use crate::entities::Entities;
-use crate::level::Level;
-use crate::survival::player::Env;
+use crate::state::Entities;
+use crate::state::Level;
+use crate::state::survival::player::Env;
 
 /// `randomTeleport(x, y, z, showParticles, avoid)`: walks down from the target (clamped into
 /// the world border) to the first block of `#entities_can_teleport_to`; that block and the
@@ -128,7 +128,7 @@ pub fn consume_teleport(
             e.kind() == soulshale_data::entity::ids::FOX,
         );
         // `broadcastEntityEvent(this, 46)`: the teleport particles.
-        env.out.push(crate::survival::Effect::Tracking {
+        env.out.push(crate::output::Effect::Tracking {
             entity: id,
             with_self: false,
             packet: soulshale_protocol::SharedPacket::of(
@@ -138,9 +138,9 @@ pub fn consume_teleport(
                 },
             ),
         });
-        crate::survival::game_event(
+        crate::output::game_event(
             env.out,
-            crate::level::game_event::events().teleport,
+            crate::game_events::events().teleport,
             old,
             Some(id),
         );
@@ -149,7 +149,7 @@ pub fn consume_teleport(
         } else {
             ("minecraft:item.chorus_fruit.teleport", SoundSource::Players)
         };
-        crate::survival::play_sound(
+        crate::output::play_sound(
             env.out,
             None,
             at,
@@ -157,7 +157,7 @@ pub fn consume_teleport(
             source,
             1.0,
             1.0,
-            crate::survival::sound_seed(env.seeds),
+            crate::output::sound_seed(env.seeds),
         );
         if directional_particles {
             let origin = BlockPos::containing(old.x, old.y, old.z);

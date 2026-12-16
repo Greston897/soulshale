@@ -6,8 +6,8 @@ use soulshale_protocol::codec::Reader;
 use soulshale_protocol::components::ids;
 use soulshale_protocol::packets::play::clientbound::Cooldown;
 
-use super::sink::PacketSink;
 use crate::item::{self, ItemStack};
+use crate::sink::PacketSink;
 
 /// `ItemCooldowns`.
 #[derive(Clone, Debug, Default, PartialEq)]

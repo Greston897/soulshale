@@ -23,14 +23,11 @@ use super::goals::{
 use super::living::has_line_of_sight;
 use super::physics::Blocks;
 use super::{Kind, MobData, Tick, nav, randompos};
-use crate::survival::rules::{Difficulty, Rule};
+use crate::rules::{Difficulty, Rule};
 
-/// Which entities a target or avoid goal considers (`Class<T>` plus the selector).
-pub type TargetFilter = fn(&Tick<'_, '_>, EntityId) -> bool;
-
-/// The entity types a [`TargetFilter`] can accept at all (its `Class<T>`): searches skip the
-/// other entities of crowded sections without asking the filter, which would refuse them.
-pub type TargetKinds = Option<&'static KindSet>;
+pub use crate::state::mob::common::{
+    CommonGoal, MoveToBlock, RangedIntervals, TargetFilter, TargetKinds,
+};
 
 /// `AbstractVillager`.
 pub static VILLAGERS: KindSet = KindSet::of(&[ids::VILLAGER, ids::WANDERING_TRADER]);
@@ -50,66 +47,6 @@ pub static CATS: KindSet = KindSet::of(&[ids::CAT]);
 pub static ARMADILLOS: KindSet = KindSet::of(&[ids::ARMADILLO]);
 /// `Endermite`.
 pub static ENDERMITES: KindSet = KindSet::of(&[ids::ENDERMITE]);
-
-/// A shared goal with its state.
-#[derive(Clone, Copy, Debug)]
-pub enum CommonGoal {
-    /// `NearestAttackableTargetGoal(mob, type, interval, mustSee, mustReach, selector)`.
-    /// `players_only` searches the players like `Player.class` does; else the living
-    /// entities in the follow range box.
-    NearestAttackable {
-        state: TargetState,
-        interval: i32,
-        found: Option<EntityId>,
-        filter: TargetFilter,
-        /// The types `filter` accepts at most.
-        kinds: TargetKinds,
-        players_only: bool,
-        /// What a subclass checks before `super.canUse` and `super.canContinueToUse`
-        /// (`BeeBecomeAngryTargetGoal.beeCanTarget`), before the interval roll.
-        precheck: Option<fn(&Tick<'_, '_>) -> bool>,
-    },
-    /// `AvoidEntityGoal(mob, type, maxDist, walkSpeed, sprintSpeed, predicate)`.
-    Avoid {
-        filter: TargetFilter,
-        /// The types `filter` accepts at most.
-        kinds: TargetKinds,
-        max_dist: f32,
-        walk: f64,
-        sprint: f64,
-        to_avoid: Option<EntityId>,
-    },
-    /// `RangedAttackGoal(mob, speed, intervalMin, intervalMax, radius)`; the attack is the
-    /// family's `perform_ranged_attack`.
-    Ranged {
-        speed: f64,
-        intervals: RangedIntervals,
-        radius: f32,
-        /// `stopWhenInRange`: it stands still once the target is in range and seen.
-        stop_in_range: bool,
-        attack_time: i32,
-        see_time: i32,
-        target: Option<EntityId>,
-    },
-    /// `MoveTowardsRestrictionGoal(mob, speed)`.
-    MoveTowardsRestriction { speed: f64, wanted: Vec3 },
-    /// `ResetUniversalAngerTargetGoal(mob, alertOthersOfSameType)`.
-    ResetUniversalAnger {
-        alert_same_type: bool,
-        last_hurt: i32,
-    },
-    /// The movement goals (strolling, swimming, flying, doors, ...) of `movement.rs`.
-    Move(super::movement::MoveGoal),
-}
-
-/// The attack intervals of a [`CommonGoal::Ranged`] (`attackIntervalMin`/`Max`).
-#[derive(Clone, Copy, Debug)]
-pub enum RangedIntervals {
-    /// Fixed minimum and maximum.
-    Fixed(i32, i32),
-    /// Read from the mob when used (difficulty dependent intervals).
-    Of(fn(&Tick<'_, '_>) -> (i32, i32)),
-}
 
 impl RangedIntervals {
     /// The minimum and maximum now.
@@ -382,7 +319,7 @@ pub fn stop_being_angry(m: &mut MobData) {
 /// `ServerPlayer.tellNeutralMobsThatIDied` → `NeutralMob.playerDied`: with
 /// `forgive_dead_players`, the neutral mobs within 32 blocks (10 vertically) of the dead
 /// player's block that are angry at it calm down.
-pub fn tell_neutral_mobs_player_died(ents: &mut crate::entities::Entities, player: EntityId) {
+pub fn tell_neutral_mobs_player_died(ents: &mut crate::state::Entities, player: EntityId) {
     let Some(e) = ents.store.get(player) else {
         return;
     };
@@ -499,7 +436,7 @@ pub fn load_anger(m: &mut MobData, tag: &soulshale_nbt::Compound, game_time: i64
 /// The end of `readPersistentAngerSaveData` once a loaded mob `id` is in the level:
 /// `setTarget(EntityReference.getLivingEntity(angry_at, level))` when that entity is there
 /// (`Enderman.setTarget` also makes it creepy and faster).
-pub fn target_anger_on_load(ents: &mut crate::entities::Entities, id: EntityId) {
+pub fn target_anger_on_load(ents: &mut crate::state::Entities, id: EntityId) {
     let Some(uuid) = ents.mob(id).and_then(|m| m.anger_target) else {
         return;
     };
@@ -843,21 +780,6 @@ pub fn is_crouching(t: &Tick<'_, '_>, id: EntityId) -> bool {
 
 /// Whether a block is a target of a [`MoveToBlock`] goal (`isValidTarget(level, pos)`).
 pub type BlockFilter = fn(&Tick<'_, '_>, BlockPos) -> bool;
-
-/// The state of a `MoveToBlockGoal` subclass; family goals embed it and call its methods
-/// from their `canUse`, `start`, `tick` (`requiresUpdateEveryTick`, flags `MOVE | JUMP`).
-#[derive(Clone, Copy, Debug)]
-pub struct MoveToBlock {
-    pub speed: f64,
-    pub next_start_tick: i32,
-    pub try_ticks: i32,
-    pub max_stay_ticks: i32,
-    pub block_pos: BlockPos,
-    pub reached_target: bool,
-    pub search_range: i32,
-    pub vertical_search_range: i32,
-    pub vertical_search_start: i32,
-}
 
 impl MoveToBlock {
     /// `MoveToBlockGoal(mob, speed, searchRange, verticalSearchRange)`.

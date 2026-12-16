@@ -28,7 +28,7 @@ pub fn hurt_held(
     let Some(p) = ents.player_mut(player) else {
         return;
     };
-    let crate::player::PlayerData {
+    let crate::state::PlayerData {
         inventory,
         advancements,
         stats,

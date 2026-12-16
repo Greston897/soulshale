@@ -7,7 +7,7 @@
 //!   `PoiManager.checkConsistencyWithBlocks`: a missing section is scanned when its palette
 //!   may hold a POI state, an invalid one is rebuilt keeping the tickets of the records that
 //!   stay. Before a save or unload the level writes the chunk's sections back.
-//! - Block changes reach the manager through [`crate::level::Level`]
+//! - Block changes reach the manager through [`crate::state::Level`]
 //!   (`updatePOIOnBlockStateChange`).
 //! - Queries visit the records in Vanilla's order (`getInSquare`: chunks x first, then z;
 //!   sections bottom up; per section the types, then each type's `HashSet` in Java's hash

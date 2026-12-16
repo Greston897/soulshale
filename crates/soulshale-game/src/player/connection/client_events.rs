@@ -158,7 +158,7 @@ impl Connection {
 /// (`ServerPlayer.updateOptions`) for the `client_information` a player sent this tick
 /// (`PLAYER_CLIENT_OPTIONS`, `PLAYER_LOCALE_CHANGE`).
 pub fn client_options(
-    level: &crate::level::Level,
+    level: &crate::state::Level,
     player: u128,
     before: &ClientInformation,
     state: &PlayerState,

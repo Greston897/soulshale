@@ -1,6 +1,7 @@
 use super::super::is_water;
 use super::*;
 use soulshale_base::RandomSource;
+use soulshale_base::hash::FxHashMap;
 use soulshale_data::block::ids;
 use soulshale_data::block::property::DOUBLE_BLOCK_HALF;
 use soulshale_data::block::values::DoubleBlockHalf;

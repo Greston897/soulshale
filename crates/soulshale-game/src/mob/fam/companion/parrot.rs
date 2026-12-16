@@ -8,31 +8,16 @@ use soulshale_world::entity::EntityId;
 use super::{
     G, Goal as FamGoal, Interact, SpawnContext, consume, dirty, event, fam, in_tag, st_mut,
 };
-use crate::level::Level;
 use crate::mob::animal::Interaction;
 use crate::mob::fam::SpawnReason;
 use crate::mob::goals::{flag, reduced};
 use crate::mob::kinds::Kind;
 use crate::mob::nav::{MoveKind, NavKind};
 use crate::mob::{MobData, Tick, nav, randompos};
-use crate::survival::rules::Difficulty;
+use crate::rules::Difficulty;
+use crate::state::Level;
 
-/// The parrot goals.
-#[derive(Clone, Copy, Debug)]
-pub enum Goal {
-    /// `ParrotWanderGoal` (`WaterAvoidingRandomFlyingGoal` preferring trees).
-    Wander { speed: f64, wanted: Vec3 },
-    /// `FollowMobGoal(mob, 1.0, 3.0, 7.0)`.
-    FollowMob {
-        following: Option<EntityId>,
-        recalc: i32,
-    },
-    /// `LandOnOwnersShoulderGoal`.
-    LandOnShoulder {
-        /// `isSittingOnShoulder`.
-        sitting: bool,
-    },
-}
+pub use crate::state::mob::fam::companion::parrot::Goal;
 
 pub fn flags(g: &Goal) -> u8 {
     match g {
@@ -230,7 +215,7 @@ fn imitate_nearby(t: &mut Tick<'_, '_>) {
 /// with the level's `random`: the imitated sound and its pitch, `None` when it plays none
 /// (`ids` is scratch space).
 pub fn imitation(
-    ents: &crate::entities::Entities,
+    ents: &crate::state::Entities,
     area: &soulshale_base::Aabb,
     random: &mut impl RandomSource,
     ids: &mut Vec<EntityId>,
@@ -312,7 +297,11 @@ pub fn interact(ix: &mut Interact<'_, '_>) -> Interaction {
             crate::effect::living::add_to_mob(
                 ix.level.game_data(),
                 m,
-                crate::effect::EffectInstance::new(crate::effect::MobEffect::POISON, 900, 0),
+                soulshale_item::effect::EffectInstance::new(
+                    soulshale_item::effect::MobEffect::POISON,
+                    900,
+                    0,
+                ),
             );
         }
         let kind = ix.env.types.player_attack;
@@ -577,7 +566,7 @@ mod tests {
 
     use super::*;
 
-    fn spawn(ents: &mut crate::entities::Entities, kind: Kind, nid: i32, x: f64) -> EntityId {
+    fn spawn(ents: &mut crate::state::Entities, kind: Kind, nid: i32, x: f64) -> EntityId {
         let new = NewEntity::new(kind.type_id(), NetworkId(nid), 0, Vec3::new(x, 64.0, 0.0));
         ents.spawn_mob(new, MobData::new(kind, 1))
     }
@@ -586,7 +575,7 @@ mod tests {
     /// an imitable mob within the area, never of the others, then its pitch.
     #[test]
     fn imitates_only_imitable_mobs() {
-        let mut ents = crate::entities::Entities::default();
+        let mut ents = crate::state::Entities::default();
         spawn(&mut ents, Kind::Cow, 1, 2.0);
         let area = soulshale_base::Aabb::new(-20.0, 44.0, -20.0, 20.0, 84.0, 20.0);
         let mut ids = Vec::new();

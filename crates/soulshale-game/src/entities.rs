@@ -3,18 +3,15 @@
 use soulshale_base::{BlockPos, Vec3};
 use soulshale_data::block::BlockState;
 use soulshale_data::entity::{EntityTypeId, ids};
-use soulshale_world::entity::{
-    EntityId, EntityStore, NetworkId, NetworkIds, NewEntity, Removed, Rotation,
-};
+use soulshale_world::entity::{EntityId, NetworkId, NetworkIds, NewEntity, Removed, Rotation};
 
 use crate::experience_orb::ExperienceOrbData;
-use soulshale_base::hash::{FxHashMap, FxHashSet};
 
 use crate::item_entity::ItemData;
-use crate::mob::MobData;
 use crate::mob::boss::special::{SpecialData, is_special_kind};
 use crate::mob::projectile::ArrowData;
-use crate::player::PlayerData;
+use crate::state::MobData;
+use crate::state::PlayerData;
 
 mod access;
 mod kinds;
@@ -24,17 +21,10 @@ pub use access::{Riding, SplitWorld};
 pub use kinds::KindData;
 pub use membership::{EntityCallbacks, Pairing};
 
-/// A leash knot (`LeashFenceKnotEntity`).
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct KnotData {
-    /// The fence block (`BlockAttachedEntity.pos`).
-    pub pos: BlockPos,
-    /// Whether a lead was ever tied to it: only then does losing its last lead discard it
-    /// (`notifyLeasheeRemoved`); a summoned knot stays.
-    pub held: bool,
-    /// `ticksSinceLastCheck`.
-    pub since_check: i32,
-}
+use crate::state::entities::EntityHooks;
+pub use crate::state::entities::{
+    Entities, EntityExtra, FallingBlockData, KnotData, PrimedTntData,
+};
 
 impl KnotData {
     /// A new knot on the fence at `pos`.
@@ -45,42 +35,6 @@ impl KnotData {
             since_check: 0,
         }
     }
-}
-
-/// The kind data of a `falling_block` (`FallingBlockEntity`).
-#[derive(Clone, Debug, PartialEq)]
-#[allow(
-    clippy::struct_excessive_bools,
-    reason = "independent flags of `FallingBlockEntity` as Vanilla keeps them"
-)]
-pub struct FallingBlockData {
-    /// The falling block.
-    pub state: BlockState,
-    /// Ticks since it started falling.
-    pub time: i32,
-    /// Whether it drops as an item where it cannot land (`dropItem`).
-    pub drop_item: bool,
-    /// Where it started falling (`DATA_START_POS`).
-    pub start: BlockPos,
-    /// `hurtEntities`, `fallDamagePerDistance` and `fallDamageMax`: anvils and falling
-    /// stalactite tips hurt the entities they land on.
-    pub hurt_entities: bool,
-    pub fall_hurt_amount: f32,
-    pub fall_hurt_max: i32,
-    /// `cancelDrop`: an anvil broke on landing.
-    pub cancel_drop: bool,
-    /// `fallDistance`.
-    pub fall_distance: f64,
-    /// The water tracker's `touchedWhileMoving`: a falling block never updates its fluids, so
-    /// water once touched on the way keeps its fall distance multiplier at 0.
-    pub water_touched: bool,
-    /// `stuckSpeedMultiplier`: cobwebs and powder snow slow the next move.
-    pub stuck: soulshale_base::Vec3,
-    /// The seed of the entity's own random (`Entity.random`), drawn once by an anvil's chip
-    /// roll.
-    pub seed: i64,
-    /// `blockData` (`TileEntityData`): merged into the block entity of the landed block.
-    pub block_data: Option<Box<soulshale_nbt::Compound>>,
 }
 
 impl FallingBlockData {
@@ -104,167 +58,12 @@ impl FallingBlockData {
     }
 }
 
-/// The kind data of a `tnt` entity (`PrimedTnt`).
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct PrimedTntData {
-    /// Ticks until it explodes (`DATA_FUSE_ID`).
-    pub fuse: i32,
-    /// The block it shows (`DATA_BLOCK_STATE_ID`).
-    pub state: BlockState,
-    /// The entity that primed it (`owner`).
-    pub owner: Option<EntityId>,
-    /// `explosionPower`.
-    pub explosion_power: f32,
-    /// `fallDistance`.
-    pub fall_distance: f64,
-    /// The last fluid update kept a fluid tracker (not saved; see `FluidContact::tracked`).
-    pub fluid_tracked: bool,
-    /// `stuckSpeedMultiplier`: cobweb or powder snow slow the next move.
-    pub stuck: Vec3,
-    /// `usedPortal`: it came through a portal (not saved), so its explosion spares nether
-    /// portal blocks.
-    pub used_portal: bool,
-    /// `tickCount`: the ticks it lived (not saved).
-    pub tick_count: u32,
-}
-
-/// The key of the plugins' persistent data in an entity's NBT (Paper's `BukkitValues`).
-pub const PERSISTENT_DATA: &str = "BukkitValues";
-
-/// Whether a key of saved entity data is one Paper, Spigot or Bukkit adds and Vanilla never
-/// reads (`Paper.SpawnReason`, `Bukkit.Aware`, `Spigot.ticksLived`, `WorldUUIDMost`, ...) or
-/// one of a mod ([`mod_data_key`]). Soulshale keeps them on the entity and saves them again, so
-/// a world goes back to Paper or the mod's server with them (#461).
-pub fn foreign_entity_key(key: &str) -> bool {
-    key.starts_with("Paper.")
-        || key.starts_with("Bukkit.")
-        || key.starts_with("Spigot.")
-        || key == "WorldUUIDMost"
-        || key == "WorldUUIDLeast"
-        || mod_data_key(key)
-}
-
-/// Whether a root key of saved entity or block entity data holds a mod's data, which Vanilla
-/// never reads: a namespaced key (`neoforge:attachments`, `fabric:attachments`; Vanilla's keys
-/// have no namespace) or one of the mod loaders' data roots (`ForgeCaps`, `ForgeData`,
-/// `NeoForgeData`, `cardinal_components`).
-pub fn mod_data_key(key: &str) -> bool {
-    key.contains(':')
-        || matches!(
-            key,
-            "ForgeCaps" | "ForgeData" | "NeoForgeData" | "cardinal_components"
-        )
-}
-
-/// The keys of saved entity data that [`foreign_entity_key`] accepts; empty (and allocating
-/// nothing) for data without any.
-pub fn foreign_entity_data(nbt: &soulshale_nbt::Compound) -> soulshale_nbt::Compound {
-    let mut foreign = soulshale_nbt::Compound::new();
-    for (key, value) in nbt.iter() {
-        if foreign_entity_key(key) {
-            foreign.insert(key, value.clone());
-        }
-    }
-    foreign
-}
-
-/// Entity state few entities have, set by NBT.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct EntityExtra {
-    /// `Entity.customData` (the `data` tag).
-    pub data: Option<soulshale_nbt::Compound>,
-    /// `Mob.lootTable` (`DeathLootTable`): drops instead of the type's table.
-    pub death_loot_table: Option<String>,
-    /// `Mob.lootTableSeed` (`DeathLootTableSeed`); 0 = the table's random sequence.
-    pub death_loot_seed: i64,
-    /// The `attributes` a mob was given by NBT or a base value change, which its save keeps.
-    pub attributes: crate::mob::entity_nbt::NbtAttributes,
-}
-
+pub use crate::state::entities::{
+    PERSISTENT_DATA, foreign_entity_data, foreign_entity_key, mod_data_key,
+};
 /// How long [`Entities::departed_uuid`] knows a player that left: longer than the slowest
 /// boss bar player update (once a second).
 const DEPARTED_TICKS: i64 = 100;
-
-/// All entities of a world. Kinds without own data yet only live in the core store.
-///
-/// The core columns of each entity live in the store, its kind data and side state in
-/// [`KindData`]. What is not one entity's (indexes, queues, the POI and raids) is the world's.
-#[derive(Debug, Default)]
-pub struct Entities {
-    /// Whether the world has the `minecart_improvements` experiment
-    /// (`AbstractMinecart.useExperimentalMovement`): minecarts move with `NewMinecartBehavior`.
-    pub minecart_improvements: bool,
-    /// What the world hides of the items other players see (`anticheat.obfuscation.items`).
-    pub item_obfuscation: crate::item_obfuscation::ItemObfuscation,
-    /// The level's game time now, for what a mob reads of its level when it is created
-    /// (`Villager.registerBrainGoals`); the level keeps it current.
-    pub game_time: i64,
-    /// The time of the overworld day now, like [`Entities::game_time`]; the world sets it with
-    /// each tick's environment.
-    pub day_time: i64,
-    /// Core columns, tick order and section index.
-    pub store: EntityStore,
-    /// The kind data and side state.
-    pub(crate) kinds: KindData,
-    /// Network id → entity of mobs (attack and interaction packets name their target by it).
-    pub by_network_id: FxHashMap<i32, EntityId>,
-    /// The plugins' NPCs ([`Entities::npc`]); empty in a world without any.
-    pub npcs: FxHashMap<EntityId, crate::npc::Npc>,
-    /// The mobs given a `waypoint_transmit_range` (base value or modifier) since they were
-    /// added: the locator bar looks at these only and drops those gone or not transmitting.
-    pub waypoint_mobs: FxHashSet<EntityId>,
-    /// The mobs whose `waypoint_transmit_range` was updated since the last locator bar update
-    /// (`onAttributeUpdated`: `trackWaypoint` remakes their connections).
-    pub waypoint_retrack: FxHashSet<EntityId>,
-    /// Mobs whose effects changed the synched effect data (`effectsDirty`): their invisibility
-    /// and glowing flags follow after the entity tick (`ChunkMap.sendEntityChanges`, see
-    /// [`crate::effect::living::update_dirty_flags`]).
-    pub(crate) effect_flags: Vec<EntityId>,
-    /// The UUIDs of the player NPCs removed since [`Entities::take_npcs_gone`].
-    pub(crate) npcs_gone: Vec<u128>,
-    /// The cause of the orbs added now ([`Entities::with_orb_cause`]).
-    pub(crate) orb_cause: Option<crate::plugin_state::more::OrbCause>,
-    /// The UUIDs of the entities (not players) destroyed since [`Entities::take_destroyed`]
-    /// (`EntityCallbacks.onDestroyed`): their scores and team go (`Scoreboard.entityRemoved`).
-    destroyed: Vec<u128>,
-    /// Player entities by UUID (owners and leash holders are found by it).
-    pub players_by_uuid: FxHashMap<u128, EntityId>,
-    /// Players that left for another world ([`Entities::despawn_player`]) by their id here,
-    /// with their UUID and the game time they left: the world's boss bars hold the id until
-    /// their next player update and still reach the player through it, like Vanilla's
-    /// `ServerBossEvent` holding the `ServerPlayer`.
-    departed: FxHashMap<EntityId, (u128, i64)>,
-    /// The points of interest of the world's live chunks (`ServerLevel.getPoiManager`): here,
-    /// so mob ticks can claim and release tickets while the entities are out of the level.
-    pub poi: crate::poi::PoiManager,
-    /// The raids of the world (`ServerLevel.getRaids`), next to the POI for the same reason.
-    pub raids: crate::raid::Raids,
-    /// Mobs whose equipment a menu changed: the next tick sends it to the players tracking
-    /// them (`LivingEntity.detectEquipmentUpdates`).
-    pub equipment_updates: Vec<EntityId>,
-    /// Projectiles just shot whose ammo or weapon has `projectile_spawned` effects beyond an
-    /// unconditional `ignite`, with that stack (`Projectile.applyOnProjectileSpawned`; run by
-    /// [`crate::mob::projectile::run_projectile_spawned`]).
-    pub projectile_spawned: Vec<(EntityId, crate::item::ItemStack)>,
-    /// The plugin hooks of the world (a copy of the level's), so the code that only holds the
-    /// entities (mob ticks, spawning) reaches them; `None` without plugins.
-    hooks: EntityHooks,
-    /// The players of the other worlds (projectile owners that went through a portal).
-    pub elsewhere: crate::presence::Elsewhere,
-    /// Vehicles and their passengers (`Entity.vehicle`, `Entity.passengers`).
-    pub(crate) riding: Riding,
-    /// The leashed entities and what holds them (`leashHolder`): a player, mob or leash knot.
-    pub(crate) leashes: FxHashMap<EntityId, EntityId>,
-    /// The goals plugins added to mobs, out of line: mobs without any keep Vanilla's goals
-    /// (see [`crate::mob::goals::plugin`]).
-    pub plugin_goals: crate::mob::goals::plugin::PluginGoals,
-    /// The seam where entities enter and leave the level ([`membership`]).
-    membership: membership::Membership,
-}
-
-/// The plugin hooks [`Entities`] keeps ([`Entities::hooks_for`]).
-#[derive(Clone, Default)]
-struct EntityHooks(Option<std::sync::Arc<dyn crate::hooks::GameHooks + Send>>);
 
 impl std::fmt::Debug for EntityHooks {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -283,13 +82,13 @@ impl Entities {
         std::mem::take(&mut self.destroyed)
     }
 
-    /// Installs the plugin hooks of the world ([`crate::level::Level::set_hooks`]).
+    /// Installs the plugin hooks of the world ([`crate::state::Level::set_hooks`]).
     pub(crate) fn set_hooks(&mut self, hooks: std::sync::Arc<dyn crate::hooks::GameHooks + Send>) {
         self.hooks = EntityHooks(Some(hooks));
     }
 
     /// The plugin hooks when a plugin listens to `kind`, like
-    /// [`crate::level::Level::hooks_for`] for code that only holds the entities.
+    /// [`crate::state::Level::hooks_for`] for code that only holds the entities.
     #[inline]
     pub fn hooks_for(
         &self,
@@ -302,7 +101,7 @@ impl Entities {
     }
 
     /// The UUID and type of `id` as the dropper of an item it drops on its own (Bukkit's
-    /// `EntityDropItemEvent`, [`crate::survival::Effect::DropItem`]).
+    /// `EntityDropItemEvent`, [`crate::output::Effect::DropItem`]).
     pub fn dropper(&self, id: EntityId) -> Option<(u128, soulshale_data::entity::EntityTypeId)> {
         self.store.get(id).map(|e| (e.uuid(), e.kind()))
     }
@@ -310,12 +109,12 @@ impl Entities {
     /// `addFreshEntity`'s spawn event (`crate::hooks::EventKind::EntitySpawn`) of an entity just
     /// added with a reason of `crate::hooks::codes::spawn_reason`; `parent` is the parent or spawner
     /// entity (0 for none). `level` is the level these entities were taken out of (plugins
-    /// read its blocks and chunks); use [`crate::level::Level::spawned`] while they are in it.
+    /// read its blocks and chunks); use [`crate::state::Level::spawned`] while they are in it.
     /// A cancelled spawn removes the entity again (it was never sent to a client). Returns
     /// whether the entity stays. Without listeners one branch.
     pub fn spawned(
         &mut self,
-        level: Option<&crate::level::Level>,
+        level: Option<&crate::state::Level>,
         id: EntityId,
         reason: u32,
         parent: u128,
@@ -327,7 +126,7 @@ impl Entities {
     /// from its item: the placer goes with the vehicle's create event.
     pub fn spawned_by(
         &mut self,
-        level: Option<&crate::level::Level>,
+        level: Option<&crate::state::Level>,
         id: EntityId,
         reason: u32,
         parent: u128,
@@ -431,7 +230,7 @@ impl Entities {
     /// branches.
     pub fn launched(
         &mut self,
-        level: Option<&crate::level::Level>,
+        level: Option<&crate::state::Level>,
         id: EntityId,
         shooter: Option<EntityId>,
     ) -> bool {
@@ -682,7 +481,7 @@ impl Entities {
         &mut self,
         game_data: Option<&soulshale_gamedata::GameData>,
         id: EntityId,
-        effect: crate::effect::EffectInstance,
+        effect: soulshale_item::effect::EffectInstance,
         can_be_affected: bool,
     ) -> bool {
         can_be_affected && crate::effect::living::add_detached(game_data, self, id, effect)
@@ -1238,7 +1037,7 @@ impl Entities {
 
 /// The tick loop's check of an entity in the tick order (`ServerLevel.tick`): players always
 /// tick, other entities only in entity ticking range (`inEntityTickingRange`).
-pub fn in_ticking_range(level: &crate::level::Level, id: EntityId) -> bool {
+pub fn in_ticking_range(level: &crate::state::Level, id: EntityId) -> bool {
     level.entities.store.get(id).is_some_and(|entity| {
         entity.kind() == ids::PLAYER || {
             let pos = entity.pos();
@@ -1251,71 +1050,12 @@ pub fn in_ticking_range(level: &crate::level::Level, id: EntityId) -> bool {
     })
 }
 
-/// `ServerLevel.isPositionEntityTicking`: the entities of the chunk at `pos` tick
-/// (`canPositionTick`) and it is in simulation distance (`inEntityTickingRange`).
-pub fn is_position_entity_ticking(
-    chunks: &soulshale_world::chunks::Chunks,
-    store: &EntityStore,
-    pos: Vec3,
-) -> bool {
-    let (x, z) = (
-        soulshale_base::math::floor(pos.x) >> 4,
-        soulshale_base::math::floor(pos.z) >> 4,
-    );
-    store.is_chunk_ticking(x, z)
-        && chunks.in_entity_ticking_range(soulshale_base::ChunkPos::new(x, z))
-}
-
-/// `isPushable` of an entity in the mob store (`LivingEntity.isPushable` and the kinds'
-/// overrides): a living entity outside entity-ticking chunks is not pushed and pushes nobody
-/// in the others' `pushEntities`. A climbing spider (`Spider.onClimbable`) is not pushable
-/// either; a `#climbable` block at the feet is the caller's (only the ticking mob checks it).
-pub fn mob_pushable(
-    chunks: &soulshale_world::chunks::Chunks,
-    ents: &Entities,
-    id: EntityId,
-    m: &MobData,
-) -> bool {
-    use crate::mob::Kind;
-    match m.kind {
-        Kind::ArmorStand | Kind::Bat => false,
-        Kind::Parrot => true,
-        // `AbstractHorse.isPushable`: not while carrying someone.
-        k if k.is_abstract_horse() => ents.passengers_of(id).is_empty(),
-        k => {
-            m.is_alive()
-                && !(matches!(k, Kind::Spider | Kind::CaveSpider) && m.climbing)
-                && ents
-                    .store
-                    .get(id)
-                    .is_some_and(|e| is_position_entity_ticking(chunks, &ents.store, e.pos()))
-                && (k != Kind::Creaking || crate::mob::fam::mount::creaking::can_move(m))
-                && (k != Kind::Warden
-                    || !crate::mob::boss::warden::is_digging_or_emerging(ents, id))
-        }
-    }
-}
-
-/// `LivingEntity.push(Entity)` does nothing while the entity sleeps (`isSleeping`: a villager
-/// in bed, a sleeping fox, a player in bed): another's `doPush` moves neither of them.
-pub fn ignores_pushes(ents: &Entities, id: EntityId) -> bool {
-    if let Some(m) = ents.mob(id) {
-        return crate::mob::fam::village::villager::is_villager_sleeping(m)
-            || crate::mob::fam::companion::fox::is_sleeping(m);
-    }
-    ents.player(id)
-        .is_some_and(|p| p.survival.sleeping_pos.is_some())
-}
-
-/// Whether entities of `kind` keep their data in the mob store.
-#[inline]
-pub fn is_mob_kind(kind: EntityTypeId) -> bool {
-    crate::mob::Kind::of(kind).is_some()
-}
-
+pub use crate::mob::living::{ignores_pushes, mob_pushable};
+pub use crate::mob_kind::is_mob_kind;
+pub use crate::state::entities::is_position_entity_ticking;
 /// `tickNonPassenger` of the non-player entity kinds that tick: the one dispatch the world tick
 /// and the scenario world share.
-pub fn tick_entity(level: &mut crate::level::Level, id: EntityId, kind: EntityTypeId) {
+pub fn tick_entity(level: &mut crate::state::Level, id: EntityId, kind: EntityTypeId) {
     if kind == ids::FALLING_BLOCK {
         crate::block::falling::tick_entity(level, id);
     } else if kind == ids::TNT {
@@ -1347,42 +1087,9 @@ impl Entities {
     }
 }
 
-/// The iteration order of a Java `HashSet<String>` filled in the order of `items`: by the
-/// bucket of the spread `String.hashCode` in a table of the capacity the size needs (16,
-/// doubled past three quarters), then in insertion order.
-pub fn java_hash_set_order(items: &[String]) -> Vec<&String> {
-    let mut out: Vec<&String> = items.iter().collect();
-    java_hash_order_by(&mut out, |s| s.as_str());
-    out
-}
-
-/// Sorts `items` (in insertion order) into the iteration order of a Java `HashMap` or
-/// `HashSet` keyed by the string `key` gives ([`java_hash_set_order`]).
-pub fn java_hash_order_by<T>(items: &mut [T], key: impl Fn(&T) -> &str) {
-    java_hash_order_by_code(items, |item| {
-        soulshale_base::math::java_string_hash(key(item))
-    });
-}
-
-/// [`java_hash_order_by`] with the keys' `hashCode`.
-pub fn java_hash_order_by_code<T>(items: &mut [T], hash_code: impl Fn(&T) -> i32) {
-    java_hash_order_sized(items, items.len(), hash_code);
-}
-
-/// [`java_hash_order_by_code`] for `items` of a `HashMap` that held up to `entries` entries
-/// (its table never shrinks).
-pub fn java_hash_order_sized<T>(items: &mut [T], entries: usize, hash_code: impl Fn(&T) -> i32) {
-    let mut capacity: usize = 16;
-    while entries.max(items.len()) > capacity / 4 * 3 {
-        capacity *= 2;
-    }
-    let bucket = |h: i32| {
-        let h = u32::from_ne_bytes(h.to_ne_bytes());
-        usize::try_from(h ^ (h >> 16)).unwrap_or(0) & (capacity - 1)
-    };
-    items.sort_by_key(|item| bucket(hash_code(item)));
-}
-
+pub use crate::state::entities::{
+    java_hash_order_by, java_hash_order_by_code, java_hash_order_sized, java_hash_set_order,
+};
 #[cfg(test)]
 mod tests {
     use super::*;

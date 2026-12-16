@@ -5,24 +5,10 @@ use crate::item::ItemStack;
 use crate::level::{BlockEntity, Level};
 use soulshale_base::random::RandomSource;
 use soulshale_base::{BlockPos, Direction, Vec3};
-use soulshale_data::block::BlockState;
 use soulshale_data::block::property::CHEST_TYPE;
 use soulshale_data::block::values::ChestType;
 
-/// A block container as `HopperBlockEntity.getContainerAt` sees it: one block entity or a
-/// double chest (`CompoundContainer`, first half first).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ContainerRef {
-    /// One block entity.
-    Block(BlockPos),
-    /// Both halves of a double chest.
-    Double(BlockPos, BlockPos),
-    /// A container entity (chest and hopper minecarts, chest boats).
-    Entity(soulshale_world::entity::EntityId),
-    /// `ComposterBlock.getContainer`: the composter at the position with the state its
-    /// container was made for (input below level 7, bone meal output at level 8, none at 7).
-    Composter(BlockPos, BlockState),
-}
+pub use crate::state::block::container::access::ContainerRef;
 
 impl ContainerRef {
     /// `getBlockContainer`: the container of the block at `pos` (a chest with its other
@@ -273,7 +259,7 @@ impl ContainerRef {
                 super::super::shelf::set_changed(
                     level,
                     p,
-                    Some(crate::level::game_event::events().block_activate),
+                    Some(crate::game_events::events().block_activate),
                 );
             }
             ContainerRef::Block(p) => set_changed(level, p),

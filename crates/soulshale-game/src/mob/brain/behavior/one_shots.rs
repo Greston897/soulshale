@@ -386,15 +386,12 @@ fn one_shot_items_and_avoid(t: &mut Tick<'_, '_>, b: &mut Behavior, now: i64) ->
                 let dead = t
                     .ents
                     .mob(id)
-                    .map(crate::mob::MobData::is_dead_or_dying)
+                    .map(crate::state::MobData::is_dead_or_dying)
                     .or_else(|| t.ents.player(id).map(|p| p.survival.is_dead_or_dying()))
                     .unwrap_or(false);
                 let is_player = t.ents.player(id).is_some();
                 if dead
-                    && (!is_player
-                        || t.env
-                            .rules
-                            .bool(crate::survival::rules::Rule::FORGIVE_DEAD_PLAYERS))
+                    && (!is_player || t.env.rules.bool(crate::rules::Rule::FORGIVE_DEAD_PLAYERS))
                 {
                     brain(t).erase(M::AngryAt);
                 }

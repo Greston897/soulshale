@@ -7,14 +7,13 @@
 //! batch writes) move the chunk table's read key and empty the cache. So the result is always
 //! the one Vanilla computes.
 //!
-//! [`Level::set_block`]: crate::level::Level::set_block
+//! [`Level::set_block`]: crate::state::Level::set_block
 
 #![allow(
     clippy::cast_possible_truncation,
     reason = "block coordinates of finite boxes: `as` saturates like Java's casts"
 )]
 
-use soulshale_base::hash::FxHashMap;
 use soulshale_base::{Aabb, Vec3};
 
 /// Exposures one tick keeps at most (about 1 MiB).
@@ -23,21 +22,7 @@ const MAX_EXPOSURES: usize = 16_384;
 /// Changed sections one tick tracks at most; past that the cache starts over.
 const MAX_CHANGED_SECTIONS: usize = 4096;
 
-/// The exposures of this tick by centre and entity box, and the sections whose blocks changed
-/// since the first of them was computed.
-#[derive(Debug, Default)]
-pub(in crate::level) struct Exposures {
-    /// By centre and box bits: the exposure and [`Self::changes`] when it was computed.
-    seen: FxHashMap<[u64; 9], (f32, u32)>,
-    /// Per section (block coordinates `>> 4`): [`Self::changes`] at its last block change.
-    changed: FxHashMap<[i32; 3], u32>,
-    /// Block changes recorded since the cache started.
-    changes: u32,
-    /// The game time of the cache.
-    time: i64,
-    /// The chunk table's read key after the last change the cache saw.
-    key: (u64, u64),
-}
+pub(in crate::level) use crate::state::level::explosion::exposure::Exposures;
 
 impl Exposures {
     /// The cached exposure of `bb` to `center`, if it is still exact: same tick, no block

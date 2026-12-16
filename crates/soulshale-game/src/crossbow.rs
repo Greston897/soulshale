@@ -20,10 +20,10 @@ use soulshale_protocol::components::ids;
 use soulshale_protocol::packets::play::clientbound::SoundSource;
 use soulshale_world::entity::{EntityId, NetworkIds};
 
-use crate::enchant::FloatRandom;
-use crate::entities::Entities;
 use crate::item::{self, ItemStack};
-use crate::survival::Effect;
+use crate::output::Effect;
+use crate::state::Entities;
+use soulshale_gamedata::enchant::FloatRandom;
 pub use soulshale_item::components::{charged, set_charged};
 
 pub const CROSSBOW: &str = "minecraft:crossbow";
@@ -108,13 +108,7 @@ pub fn sounds(data: Option<&soulshale_gamedata::GameData>, crossbow: &ItemStack)
     }
 }
 
-/// `startSoundPlayed` and `midLoadSoundPlayed` (fields of the shared `CrossbowItem` in
-/// Vanilla; kept per user here).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct UseFlags {
-    pub start: bool,
-    pub mid: bool,
-}
+pub use crate::state::crossbow::UseFlags;
 
 /// What one `CrossbowItem.onUseTick` does.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -393,7 +387,7 @@ pub fn shoot(
     seeds: &crate::seeds::Seeds,
     data: Option<&soulshale_gamedata::GameData>,
     ents: &mut Entities,
-    level: Option<&crate::level::Level>,
+    level: Option<&crate::state::Level>,
     network_ids: &NetworkIds,
     out: &mut Vec<Effect>,
     random: &mut LegacyRandom,
@@ -489,8 +483,8 @@ pub fn shoot(
             }
         }
         let pitch = shot_pitch(random, i);
-        let seed = crate::survival::sound_seed(seeds);
-        crate::survival::play_sound(
+        let seed = crate::output::sound_seed(seeds);
+        crate::output::play_sound(
             out,
             None,
             shooter.pos,
@@ -518,7 +512,7 @@ pub fn shooting_power(projectiles: &[ItemStack]) -> f32 {
 // --- Mobs (`CrossbowAttackMob`) ---------------------------------------------------------
 
 /// `ProjectileUtil.getWeaponHoldingHand(mob, CROSSBOW)`.
-pub fn mob_hand(m: &crate::mob::MobData) -> item::EquipmentSlot {
+pub fn mob_hand(m: &crate::state::MobData) -> item::EquipmentSlot {
     if is_crossbow(m.equipment.get(item::EquipmentSlot::MainHand)) {
         item::EquipmentSlot::MainHand
     } else {
@@ -527,7 +521,7 @@ pub fn mob_hand(m: &crate::mob::MobData) -> item::EquipmentSlot {
 }
 
 /// Whether the mob's crossbow is loaded (`CrossbowItem.isCharged(getWeaponItem())`).
-pub fn mob_charged(m: &crate::mob::MobData) -> bool {
+pub fn mob_charged(m: &crate::state::MobData) -> bool {
     is_charged(m.equipment.get(mob_hand(m)))
 }
 
@@ -548,8 +542,8 @@ pub fn mob_use_tick(t: &mut crate::mob::Tick<'_, '_>, flags: &mut UseFlags, used
         (stage.mid_sound, sounds.mid.as_deref()),
     ] {
         if on && let Some(sound) = sound {
-            let seed = crate::survival::sound_seed(&t.level.seeds);
-            crate::survival::play_sound(
+            let seed = crate::output::sound_seed(&t.level.seeds);
+            crate::output::play_sound(
                 t.env.out,
                 None,
                 pos,
@@ -570,9 +564,9 @@ pub fn mob_use_tick(t: &mut crate::mob::Tick<'_, '_>, flags: &mut UseFlags, used
         let pitch = 1.0
             / (soulshale_base::random::RandomSource::next_float(&mut *t.env.random) * 0.5 + 1.0)
             + 0.2;
-        let seed = crate::survival::sound_seed(&t.level.seeds);
+        let seed = crate::output::sound_seed(&t.level.seeds);
         let source = t.mob_ref().sound_source();
-        crate::survival::play_sound(t.env.out, None, pos, sound, source, 1.0, pitch, seed);
+        crate::output::play_sound(t.env.out, None, pos, sound, source, 1.0, pitch, seed);
     }
 }
 

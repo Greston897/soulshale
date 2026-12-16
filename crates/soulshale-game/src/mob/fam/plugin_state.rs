@@ -5,8 +5,8 @@
 
 use super::companion::panda::{self, PandaState};
 use super::{brainy, classic, companion, illager, mount, wildlife};
-use crate::mob::MobData;
 use crate::mob::kinds::Kind;
+use crate::state::MobData;
 
 /// A flag state of some mob kinds.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

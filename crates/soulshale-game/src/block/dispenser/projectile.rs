@@ -6,7 +6,7 @@ use soulshale_data::item::ids as items;
 
 use super::{SOUND_BLOCKS, Source, sound_id};
 use crate::item::{self, ItemStack};
-use crate::level::Level;
+use crate::state::Level;
 use soulshale_base::random::RandomSource;
 
 /// The dispense configuration of a projectile item (`ProjectileItem.createDispenseConfig`):
@@ -61,7 +61,7 @@ pub fn spawn_projectile_item(
         return level.with_spawn_world(|entities, level, network_ids| {
             crate::mob::projectile::shoot_arrow(
                 &seeds,
-                level.and_then(crate::level::Level::game_data),
+                level.and_then(crate::state::Level::game_data),
                 entities,
                 level,
                 network_ids,

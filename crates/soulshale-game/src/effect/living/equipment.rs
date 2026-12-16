@@ -6,7 +6,7 @@ use soulshale_protocol::packets::play::clientbound::UpdateAttributes;
 
 use super::{player_attributes, slots};
 use crate::effect::attribute::{self, Attribute};
-use crate::player::PlayerData;
+use crate::state::PlayerData;
 
 /// `collectEquipmentChanges` → `ItemStack.forEachModifier`: the attribute modifiers of a
 /// player's equipment (item and enchantment modifiers per slot) with those of the active

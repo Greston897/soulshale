@@ -645,12 +645,12 @@ pub fn place_liquid(
                 None,
                 pos,
                 super::sound_id("block.fire.extinguish"),
-                crate::level::SOUND_BLOCKS,
+                crate::output::SOUND_BLOCKS,
                 1.0,
                 1.0,
             );
             // `douse`: the particles are client side.
-            level.game_event_at(None, crate::level::game_event::events().block_change, pos);
+            level.game_event_at(None, crate::game_events::events().block_change, pos);
         }
         level.set_block_and_update(pos, unlit);
     } else if kind == BlockKind::CandleBlock && lit {
@@ -663,7 +663,7 @@ pub fn place_liquid(
     // `DriedGhastBlock.placeLiquid`.
     if state.block() == ids::DRIED_GHAST {
         let sound = super::sound_id("block.dried_ghast.place_in_water");
-        level.play_block_sound(None, pos, sound, crate::level::SOUND_BLOCKS, 1.0, 1.0);
+        level.play_block_sound(None, pos, sound, crate::output::SOUND_BLOCKS, 1.0, 1.0);
     }
     true
 }
@@ -821,7 +821,7 @@ pub fn wet_sponge_on_place(
         None,
         pos,
         super::sound_id("block.wet_sponge.dries"),
-        crate::level::SOUND_BLOCKS,
+        crate::output::SOUND_BLOCKS,
         1.0,
         pitch,
     );
@@ -872,7 +872,7 @@ fn try_absorb_water(level: &mut Level, start: BlockPos) {
     if count > 1 {
         level.set_block(start, ids::WET_SPONGE.default_state(), update::CLIENTS);
         let sound = super::sound_id("block.sponge.absorb");
-        level.play_block_sound(None, start, sound, crate::level::SOUND_BLOCKS, 1.0, 1.0);
+        level.play_block_sound(None, start, sound, crate::output::SOUND_BLOCKS, 1.0, 1.0);
     }
 }
 
@@ -932,7 +932,7 @@ fn try_absorb_water_with_event(level: &mut Level, start: BlockPos) {
     if taken > 0 {
         level.set_block(start, ids::WET_SPONGE.default_state(), update::CLIENTS);
         let sound = super::sound_id("block.sponge.absorb");
-        level.play_block_sound(None, start, sound, crate::level::SOUND_BLOCKS, 1.0, 1.0);
+        level.play_block_sound(None, start, sound, crate::output::SOUND_BLOCKS, 1.0, 1.0);
     }
 }
 

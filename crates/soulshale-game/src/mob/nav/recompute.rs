@@ -4,8 +4,8 @@
 use soulshale_base::{BlockPos, Vec3};
 use soulshale_world::entity::EntityId;
 
-use crate::entities::Entities;
-use crate::level::Level;
+use crate::state::Entities;
+use crate::state::Level;
 
 use super::{Path, Tick, Want, can_update_path, create_path_to_here};
 
@@ -81,17 +81,7 @@ fn near(pos: BlockPos, middle: Vec3, distance: f64) -> bool {
     dx * dx + dy * dy + dz * dz < distance * distance
 }
 
-/// The path checks of the navigating mobs for one batch of block changes ([`Level::block_batch`]).
-/// Between the changes of a batch nothing ticks, so no mob moves and no path advances: the
-/// checks are taken once, at the batch's first shape change, and kept up to date for the mobs
-/// the changes make recompute or delay. One batch of N changes reads each mob once instead of
-/// N times (the mob data is large and cold: a read is a cache miss).
-#[derive(Debug, Default)]
-pub(crate) struct PathBatch {
-    built: bool,
-    /// The pathing mobs in the set's order, with their check (`None`: no longer checked).
-    checks: Vec<(EntityId, Option<(Vec3, f64)>)>,
-}
+pub(crate) use crate::state::mob::nav::recompute::PathBatch;
 
 impl PathBatch {
     fn build(&mut self, ents: &mut Entities) {

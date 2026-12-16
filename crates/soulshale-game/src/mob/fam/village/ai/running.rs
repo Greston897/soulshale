@@ -221,7 +221,7 @@ fn use_composter(t: &mut Tick<'_, '_>, pos: BlockPos) {
         }
     }
     let original = state;
-    let events = crate::level::game_event::events();
+    let events = crate::game_events::events();
     let center = Vec3::new(
         f64::from(pos.x) + 0.5,
         f64::from(pos.y) + 0.5,
@@ -518,7 +518,7 @@ fn harvest_tick(
                     f64::from(p.y) + 0.5,
                     f64::from(p.z) + 0.5,
                 );
-                let event = crate::level::game_event::events().block_place;
+                let event = crate::game_events::events().block_place;
                 crate::mob::living::post_game_event(t, event, center, Some(place));
                 play_block_sound(t, p, "minecraft:item.crop.plant", true);
                 let inv = &mut state_mut(t.mob()).merchant.inventory;

@@ -6,7 +6,7 @@
 //! values ([`Modifiers::set_base`], `None` for nearly every entity), the modifiers in the
 //! effects' [`Modifiers`]. The instances a command or plugin touched (`getInstance`) with their
 //! base values and permanent modifiers are kept for the save: a mob's in its
-//! [`crate::entities::EntityExtra::attributes`], a player's in
+//! [`crate::state::entities::EntityExtra::attributes`], a player's in
 //! [`crate::survival::player::Survival::attributes`]. Changes are marked dirty and reach the
 //! entity's value fields and the clients with its next effect sync.
 
@@ -16,8 +16,8 @@ use soulshale_world::entity::EntityId;
 
 use super::Operation;
 use super::attribute::{Attribute, Modifier, Modifiers};
-use crate::entities::Entities;
 use crate::mob::entity_nbt::NbtAttributes;
+use crate::state::Entities;
 
 /// The most modifiers an entity keeps (SEC: a command loop cannot grow it without bound).
 pub const MAX_MODIFIERS: usize = 256;

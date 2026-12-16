@@ -12,7 +12,7 @@ use super::State;
 use crate::mob::fam::Hurt;
 use crate::mob::{MobData, Tick};
 use crate::player::encode::DataWriter;
-use crate::survival::damage::tag;
+use crate::state::damage::tag;
 
 /// `ATTACK_ANIMATION_DURATION`.
 const ATTACK_ANIMATION_TICKS: i32 = 15;
@@ -23,39 +23,7 @@ const ACTIVATION_RANGE_SQR: f64 = 144.0;
 /// `TWITCH_DEATH_DURATION`: a creaking killed with its heart twitches this long.
 const TWITCH_DEATH_TICKS: i32 = 45;
 
-/// How the heart of a creaking was destroyed (`removeProtector(damageSource)`): the creaking
-/// dies by this source on its next tick (the level cannot run the mob's death itself).
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum HeartDeath {
-    /// `damageSources().playerAttack(player)`: a player broke the heart.
-    Player(EntityId),
-    /// `ServerExplosion.getDamageSource()`: an explosion broke it.
-    Explosion {
-        source: Option<EntityId>,
-        indirect: Option<EntityId>,
-        center: Vec3,
-    },
-}
-
-/// The creaking part of a mob.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Creaking {
-    /// `CAN_MOVE`.
-    pub can_move: bool,
-    /// `IS_ACTIVE`.
-    pub active: bool,
-    /// `IS_TEARING_DOWN`.
-    pub tearing_down: bool,
-    /// `HOME_POS`: the creaking heart it belongs to.
-    pub home: Option<BlockPos>,
-    pub attack_animation: i32,
-    pub invulnerability_animation: i32,
-    pub player_stuck_counter: i32,
-    /// The player it is activated for (`ATTACK_TARGET`).
-    pub target: Option<EntityId>,
-    /// `creakingDeathEffects` the heart asked for.
-    pub pending_death: Option<HeartDeath>,
-}
+pub use crate::state::mob::fam::mount::creaking::{Creaking, HeartDeath};
 
 impl Default for Creaking {
     fn default() -> Self {
@@ -147,7 +115,7 @@ pub fn hurt_sound(m: &MobData) -> &'static str {
 }
 
 /// Whether the creaking heart at `pos` protects this creaking (`isProtector`).
-fn heart_protects(level: &crate::level::Level, pos: BlockPos, uuid: u128) -> bool {
+fn heart_protects(level: &crate::state::Level, pos: BlockPos, uuid: u128) -> bool {
     crate::block::creaking_heart::is_protector(level, pos, uuid)
 }
 
@@ -170,7 +138,7 @@ pub fn before_tick(t: &mut Tick<'_, '_>) {
 /// `creakingDeathEffects(source)`: blamed and dead by the heart's breaker, then it twitches.
 fn death_effects(t: &mut Tick<'_, '_>, death: HeartDeath) {
     use crate::mob::combat::entity_source;
-    use crate::survival::damage::DamageSource;
+    use crate::state::damage::DamageSource;
     let types = t.env.types;
     let source = match death {
         HeartDeath::Player(p) => entity_source(t.ents, types.player_attack, p, p),
@@ -265,9 +233,9 @@ pub fn ai_step(t: &mut Tick<'_, '_>) {
     let can = check_can_move(t);
     if can != could {
         let (pos, id) = (t.pos(), t.id);
-        crate::survival::game_event(
+        crate::output::game_event(
             t.env.out,
-            crate::level::game_event::events().entity_action,
+            crate::game_events::events().entity_action,
             pos,
             Some(id),
         );
@@ -390,9 +358,9 @@ pub fn deactivate(t: &mut Tick<'_, '_>) {
 /// `gameEvent(ENTITY_ACTION)` of the ticking creaking.
 fn action_event(t: &mut Tick<'_, '_>) {
     let (pos, id) = (t.pos(), t.id);
-    crate::survival::game_event(
+    crate::output::game_event(
         t.env.out,
-        crate::level::game_event::events().entity_action,
+        crate::game_events::events().entity_action,
         pos,
         Some(id),
     );
@@ -449,7 +417,7 @@ pub fn hurt_filter(h: &mut Hurt<'_, '_>, amount: f32) -> Option<f32> {
     if let Some(pos) = h.ents.store.get(h.target).map(|e| e.pos()) {
         h.cx.actions.push(crate::mob::WorldAction::Level(
             crate::mob::boss::warden::LevelAction::GameEvent {
-                event: crate::level::game_event::events().entity_action,
+                event: crate::game_events::events().entity_action,
                 pos,
                 context: crate::level::game_event::GameEventContext::of(Some(h.target)),
             },

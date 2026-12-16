@@ -28,16 +28,7 @@ const DARKNESS_RADIUS: f64 = 40.0;
 /// `LevelEvent.PARTICLES_SCULK_SHRIEK`.
 const SHRIEK_EVENT: i32 = 3007;
 
-/// The data of a `SculkShriekerBlockEntity`.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct Shrieker {
-    /// `warningLevel` of the last shriek.
-    pub warning_level: i32,
-    /// `VibrationSystem.Data`.
-    pub vibration: VibrationData,
-    /// The entity UUIDs its `listener` data was loaded with.
-    pub loaded: Option<Box<sculk_vibration::LoadedUuids>>,
-}
+pub use crate::state::block::sculk_shrieker::{Shrieker, WardenSpawnTracker};
 
 impl Shrieker {
     /// `loadAdditional`.
@@ -69,14 +60,6 @@ impl Shrieker {
             )),
         );
     }
-}
-
-/// `WardenSpawnTracker` of a player.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct WardenSpawnTracker {
-    pub ticks_since_last_warning: i32,
-    pub warning_level: i32,
-    pub cooldown_ticks: i32,
 }
 
 impl WardenSpawnTracker {
@@ -364,7 +347,7 @@ fn play_warden_reply_sound(level: &mut Level, pos: BlockPos, warning: i32) {
         f64::from(y),
         f64::from(z),
         sound_id(sound),
-        crate::level::SOUND_HOSTILE,
+        crate::output::SOUND_HOSTILE,
         5.0,
         1.0,
     );
@@ -494,7 +477,7 @@ pub fn tick_block_entity(level: &mut Level, pos: BlockPos, _: BlockState) {
 /// `ServerPlayer.tick`: `wardenSpawnTracker.tick()`, in the entity tick before the block
 /// entities (whose shriekers warn). Players removed from the world while the credits roll are
 /// not ticked.
-pub fn tick_player_tracker(player: &mut crate::player::PlayerData) {
+pub fn tick_player_tracker(player: &mut crate::state::PlayerData) {
     if !player.survival.portal.won_game {
         player.survival.warden_spawn_tracker.tick();
     }

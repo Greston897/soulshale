@@ -309,7 +309,7 @@ mod tests {
         seeds.parity_mut().set_entity_stream(Some(5));
         crate::effect::cloud::spawn_cloud(
             &seeds,
-            &mut crate::entities::Entities::new(),
+            &mut crate::state::Entities::new(),
             None,
             &soulshale_world::entity::NetworkIds::new(),
             Vec3::default(),

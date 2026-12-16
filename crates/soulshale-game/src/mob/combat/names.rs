@@ -4,13 +4,13 @@
 use soulshale_protocol::text::{Component, HoverEvent};
 use soulshale_world::entity::EntityId;
 
-use crate::entities::Entities;
+use crate::state::Entities;
+use crate::state::damage::DamageSource;
+use crate::state::survival::player::Env;
 use crate::survival::combat::{AttackerName, SourceNames};
-use crate::survival::damage::DamageSource;
-use crate::survival::player::Env;
 
 /// `getDisplayName` of a mob without team: its custom name, else its type's name.
-pub(crate) fn mob_name(m: &crate::mob::MobData) -> Component {
+pub(crate) fn mob_name(m: &crate::state::MobData) -> Component {
     if let Some(name) = m.custom_name.as_deref().and_then(nbt_name) {
         return name;
     }
@@ -18,7 +18,7 @@ pub(crate) fn mob_name(m: &crate::mob::MobData) -> Component {
 }
 
 /// The translation key of `getTypeName`: a villager's profession, else the type's.
-pub fn type_name_key(m: &crate::mob::MobData) -> String {
+pub fn type_name_key(m: &crate::state::MobData) -> String {
     crate::mob::fam::village::villager::type_name_key(m)
         .unwrap_or_else(|| m.kind.translation_key().to_owned())
 }

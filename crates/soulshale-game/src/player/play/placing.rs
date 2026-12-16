@@ -205,7 +205,7 @@ impl Digging {
             return None;
         }
         // `EntityType.canSpawn`: monsters not in Peaceful.
-        if level.spawner_env.difficulty == crate::survival::rules::Difficulty::Peaceful
+        if level.spawner_env.difficulty == crate::rules::Difficulty::Peaceful
             && !crate::mob::spawn::allowed_in_peaceful(entity.trim_start_matches("minecraft:"))
         {
             return Some(false);
@@ -255,7 +255,7 @@ impl Digging {
             crate::block::trial_spawner::set_entity_id(level, pos, entity, &extra);
         }
         level.block_entity_changed(pos);
-        level.game_event_at(player, crate::level::game_event::events().block_change, pos);
+        level.game_event_at(player, crate::game_events::events().block_change, pos);
         if !ctx.actor.creative() {
             let mut held = item_use::held(ctx, hand);
             held.shrink(1);
@@ -507,7 +507,7 @@ fn set_placed_by(
                 "block.dried_ghast.place"
             };
             let sound = crate::block::sound_id(sound);
-            level.play_block_sound(None, target, sound, crate::level::SOUND_BLOCKS, 1.0, 1.0);
+            level.play_block_sound(None, target, sound, crate::output::SOUND_BLOCKS, 1.0, 1.0);
         }
         // `SignBlock.setPlacedBy`: the editor of the front opens unless the sign is waxed
         // or its front has text that is not plain.

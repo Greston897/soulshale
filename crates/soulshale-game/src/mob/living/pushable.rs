@@ -3,8 +3,8 @@
 
 use soulshale_world::entity::EntityId;
 
-use crate::entities::Entities;
 use crate::scoreboard::TeamPush;
+use crate::state::Entities;
 
 /// Keeps the entities of `ids` whose and `id`'s team collision rules and collidable state allow
 /// a push.

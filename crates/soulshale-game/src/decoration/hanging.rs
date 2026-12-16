@@ -16,39 +16,16 @@ use soulshale_protocol::packets::play::serverbound::Hand;
 use soulshale_world::entity::{EntityId, Rotation};
 
 use super::{Decor, DecorData, counter_clockwise, data_2d, from_3d, horizontal};
-use crate::entities::Entities;
 use crate::item::ItemStack;
-use crate::level::Level;
 use crate::mob::animal::Interaction;
 use crate::mob::{MobContext, WorldAction};
 use crate::player::encode::{DataWriter, serializer};
-use crate::survival::damage::{DamageSource, tag};
-use crate::survival::player::Env;
+use crate::state::Entities;
+use crate::state::Level;
+use crate::state::damage::{DamageSource, tag};
+use crate::state::survival::player::Env;
 
-/// What every block-attached entity keeps (`BlockAttachedEntity`, `HangingEntity`).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Attached {
-    /// `pos`: the block it hangs in.
-    pub pos: BlockPos,
-    /// `DATA_DIRECTION` (south for cushions, which have none).
-    pub direction: Direction,
-    /// `ticksSinceLastCheck`.
-    pub checks: i32,
-}
-
-/// An item frame (`ItemFrame`, `GlowItemFrame` by its type).
-#[derive(Clone, Debug)]
-pub struct Frame {
-    pub attached: Attached,
-    /// `DATA_ITEM`.
-    pub item: ItemStack,
-    /// `DATA_ROTATION` (0–7).
-    pub rotation: i32,
-    /// `dropChance`.
-    pub drop_chance: f32,
-    /// `fixed`.
-    pub fixed: bool,
-}
+pub use crate::state::decoration::hanging::{Attached, Frame, Painting};
 
 impl PartialEq for Frame {
     fn eq(&self, other: &Frame) -> bool {
@@ -89,14 +66,6 @@ impl Frame {
             self.rotation % 8 + 1
         }
     }
-}
-
-/// A painting.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Painting {
-    pub attached: Attached,
-    /// `minecraft:painting_variant` id.
-    pub variant: u32,
 }
 
 /// The rotation of a hanging entity facing `direction` (`setDirection`).
@@ -228,7 +197,7 @@ fn level_collision(level: &Level, aabb: &Aabb) -> bool {
 
 /// `isSolid() || DiodeBlock.isDiode(state)`.
 fn supporting(state: soulshale_data::block::BlockState) -> bool {
-    crate::block::is_solid(state) || crate::level::signal::is_diode(state)
+    crate::block_types::is_solid(state) || crate::level::signal::is_diode(state)
 }
 
 /// `canCoexist(allowIntersectingSameType)`: no other hanging entity in the pop box of the same
@@ -286,7 +255,7 @@ pub fn survives(
             }
             let dir = f.attached.direction;
             let state = level.block(f.attached.pos.relative(dir.opposite()));
-            let ok = crate::block::is_solid(state)
+            let ok = crate::block_types::is_solid(state)
                 || horizontal(dir) && crate::level::signal::is_diode(state);
             ok && can_coexist(ents, me, kind, dir, &pop, true)
         }
@@ -437,12 +406,12 @@ pub fn use_on(
             pos.y,
             pos.z,
             sound_id(sound),
-            crate::level::SOUND_NEUTRAL,
+            crate::output::SOUND_NEUTRAL,
             1.0,
             1.0,
         );
     }
-    let event = crate::level::game_event::events().entity_place;
+    let event = crate::game_events::events().entity_place;
     level.game_event(
         event,
         pos,
@@ -455,7 +424,7 @@ pub fn use_on(
 }
 
 pub(crate) fn sound_id(name: &str) -> u16 {
-    u16::try_from(crate::survival::sound_event(name).0).unwrap_or(0)
+    u16::try_from(crate::output::sound_event(name).0).unwrap_or(0)
 }
 
 /// The `painting/variant` component of an item: a registry variant.
@@ -650,7 +619,7 @@ pub fn drop_item(
         return;
     };
     if kind == ids::PAINTING {
-        if !env.rules.bool(crate::survival::rules::Rule::ENTITY_DROPS) {
+        if !env.rules.bool(crate::rules::Rule::ENTITY_DROPS) {
             return;
         }
         super::play_sound(ents, env, id, "minecraft:entity.painting.break", 1.0, 1.0);
@@ -668,7 +637,7 @@ pub fn drop_item(
         cx,
         ents,
         id,
-        crate::level::game_event::events().block_change,
+        crate::game_events::events().block_change,
         caused_by,
     );
 }
@@ -694,7 +663,7 @@ fn drop_frame_item(
         return;
     }
     set_item(ents, env, cx, id, &ItemStack::EMPTY);
-    if !env.rules.bool(crate::survival::rules::Rule::ENTITY_DROPS) {
+    if !env.rules.bool(crate::rules::Rule::ENTITY_DROPS) {
         if caused_by.is_none() {
             remove_framed_map(level, ents, id, &stack);
         }
@@ -797,7 +766,7 @@ pub fn hurt_frame(
             cx,
             ents,
             id,
-            crate::level::game_event::events().block_change,
+            crate::game_events::events().block_change,
             source.cause,
         );
         super::play_sound(ents, env, id, &frame_sound(kind, "remove_item"), 1.0, 1.0);
@@ -898,7 +867,7 @@ pub fn interact_frame(
             cx,
             ents,
             id,
-            crate::level::game_event::events().block_change,
+            crate::game_events::events().block_change,
             Some(player),
         );
         crate::mob::animal::use_item(ents, player, hand);
@@ -922,7 +891,7 @@ pub fn interact_frame(
         cx,
         ents,
         id,
-        crate::level::game_event::events().block_change,
+        crate::game_events::events().block_change,
         Some(player),
     );
     Interaction::Success

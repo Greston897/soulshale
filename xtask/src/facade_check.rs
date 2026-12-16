@@ -27,8 +27,8 @@ const GAME: &str = "soulshale_game::";
 /// The child modules that stay public namespaces (`top::child`), with the reason.
 const NAMESPACES: [(&str, &str); 4] = [
     (
-        "hooks::codes",
-        "the code groups of the hook events, one module per group like the plugin ABI's",
+        "event::codes",
+        "re-exported as hooks::codes, the code groups of the hook events, one module per group like the plugin ABI's",
     ),
     ("level::update", "the `Block.UPDATE_*` flags"),
     (

@@ -27,15 +27,7 @@ pub const UNSET: i64 = -1;
 /// `TURN_TO_STATUE_CHANCE`.
 const TURN_TO_STATUE_CHANCE: f32 = 0.0058;
 
-/// `WeatheringCopper.WeatherState`.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum Weather {
-    #[default]
-    Unaffected,
-    Exposed,
-    Weathered,
-    Oxidized,
-}
+pub use crate::state::mob::fam::mount::copper_golem::{CopperGolem, GolemState, Weather};
 
 impl Weather {
     #[must_use]
@@ -76,32 +68,6 @@ impl Weather {
     }
 }
 
-/// `CopperGolemState`.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum GolemState {
-    #[default]
-    Idle,
-    GettingItem,
-    GettingNoItem,
-    DroppingItem,
-    DroppingNoItem,
-}
-
-/// The copper golem part of a mob.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct CopperGolem {
-    pub weather: Weather,
-    pub state: GolemState,
-    /// `nextWeatheringTick`.
-    pub next_weathering_tick: i64,
-    /// `TRANSPORT_ITEMS_COOLDOWN_TICKS` set in the constructor.
-    pub transport_cooldown: i32,
-    /// `openedChestPos` with the container whose lid it opened.
-    pub opened_chest: Option<(BlockPos, crate::block::container::ContainerRef)>,
-    /// `lastLightningBoltUUID`, as the bolt's network id (0: none).
-    pub last_lightning_bolt: i32,
-}
-
 pub fn golem(m: &MobData) -> CopperGolem {
     match super::state(m) {
         State::CopperGolem(g) => g.clone(),
@@ -126,7 +92,7 @@ pub fn golem_mut(m: &mut MobData) -> &mut CopperGolem {
 /// `CopperGolem.thunderHit` after the plain hit: the first strike of the bolt with the
 /// network id `bolt` takes one oxidation stage off and restarts the weathering timer.
 pub fn thunder_hit(
-    ents: &mut crate::entities::Entities,
+    ents: &mut crate::state::Entities,
     id: soulshale_world::entity::EntityId,
     bolt: i32,
 ) {
@@ -343,7 +309,7 @@ pub fn interact(ix: &mut Interact<'_, '_>) -> Interaction {
             ix.ents,
             ix.env,
             ix.target,
-            crate::level::game_event::events().shear,
+            crate::game_events::events().shear,
             Some(ix.player),
         );
         animal::hurt_held(ix.ents, ix.env, ix.player, ix.hand, 1);
@@ -406,8 +372,8 @@ pub fn interact(ix: &mut Interact<'_, '_>) -> Interaction {
 
 /// `CopperGolem.shear`: the sound, then the antenna item drops 1.5 blocks up.
 pub(crate) fn shear(
-    ents: &mut crate::entities::Entities,
-    env: &mut crate::survival::player::Env<'_>,
+    ents: &mut crate::state::Entities,
+    env: &mut crate::state::survival::player::Env<'_>,
     target: EntityId,
     source: SoundSource,
 ) {
@@ -450,7 +416,7 @@ pub(crate) fn ready_for_shearing(data: Option<&soulshale_gamedata::GameData>, m:
 }
 
 fn drop_above(
-    env: &mut crate::survival::player::Env<'_>,
+    env: &mut crate::state::survival::player::Env<'_>,
     pos: soulshale_base::Vec3,
     stack: ItemStack,
 ) {
@@ -458,7 +424,7 @@ fn drop_above(
         return;
     }
     let (uuid, y_rot, velocity, item_random) = crate::seeds::new_item_entity(env.seeds);
-    env.out.push(crate::survival::Effect::DropItem {
+    env.out.push(crate::output::Effect::DropItem {
         dropper: None,
         random: item_random,
         uuid,
@@ -475,8 +441,8 @@ fn level_event(ix: &mut Interact<'_, '_>, event: i32, pos: BlockPos) {
 }
 
 fn block_sound(ix: &mut Interact<'_, '_>, pos: BlockPos, sound: &str) {
-    let seed = crate::survival::sound_seed(&ix.level.seeds);
-    crate::survival::play_sound(
+    let seed = crate::output::sound_seed(&ix.level.seeds);
+    crate::output::play_sound(
         ix.env.out,
         None,
         soulshale_base::Vec3::new(

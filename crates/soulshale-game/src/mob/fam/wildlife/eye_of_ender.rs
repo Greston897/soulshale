@@ -12,15 +12,15 @@ use soulshale_config::GameMode;
 use soulshale_protocol::packets::play::clientbound::SoundSource;
 use soulshale_world::entity::{EntityId, NetworkIds, Rotation};
 
-use crate::entities::Entities;
 use crate::item::ItemStack;
-use crate::level::Level;
 use crate::mob::WorldAction;
 use crate::mob::missile::{self, MissileData, MissileKind, MissileTick};
 use crate::mob::physics::{self, Blocks};
+use crate::output::play_sound;
 use crate::player::item_use::Used;
-use crate::survival::play_sound;
-use crate::survival::player::Env;
+use crate::state::Entities;
+use crate::state::Level;
+use crate::state::survival::player::Env;
 
 /// `EnderEyeItem.use`: nothing when the player looks at an end portal frame (the frame is
 /// filled by `useOn`), else the eye flies toward the nearest stronghold, if there is one.
@@ -94,7 +94,7 @@ pub fn use_item(
         SoundSource::Neutral,
         1.0,
         pitch,
-        crate::survival::sound_seed(env.seeds),
+        crate::output::sound_seed(env.seeds),
     );
     let creative = ents.player_mut(player).is_some_and(|p| {
         let distance_sqr = {
@@ -106,7 +106,7 @@ pub fn use_item(
             d.x * d.x + d.z * d.z
         };
         p.advancements
-            .trigger(crate::advancements::trigger::Event::UsedEnderEye(
+            .trigger(crate::state::advancements::trigger::Event::UsedEnderEye(
                 distance_sqr,
             ));
         p.game_mode == GameMode::Creative
@@ -202,7 +202,7 @@ pub(super) fn tick(t: &mut MissileTick<'_, '_>) {
         SoundSource::Neutral,
         1.0,
         1.0,
-        crate::survival::sound_seed(&t.level.seeds),
+        crate::output::sound_seed(&t.level.seeds),
     );
     if let Some(d) = t.data() {
         d.removed = true;
@@ -210,7 +210,7 @@ pub(super) fn tick(t: &mut MissileTick<'_, '_>) {
     if d.ints[1] != 0 {
         // `new ItemEntity(level, x, y, z, item)`: its own random motion, no pickup delay.
         let (uuid, y_rot, velocity, item_random) = crate::seeds::new_item_entity(&t.level.seeds);
-        t.env.out.push(crate::survival::Effect::DropItem {
+        t.env.out.push(crate::output::Effect::DropItem {
             dropper: None,
             random: item_random,
             uuid,

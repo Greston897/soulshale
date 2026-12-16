@@ -13,26 +13,7 @@ use crate::item::{self, ItemStack};
 use crate::level::{BlockEntity, Level};
 use crate::recipe::CraftingInput;
 
-/// The data of a `CrafterBlockEntity`.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Crafter {
-    /// The grid.
-    pub items: Box<[ItemStack]>,
-    /// `containerData` slots 0–8: 1 for a disabled slot.
-    pub disabled: [bool; 9],
-    /// `containerData` slot 9.
-    pub triggered: bool,
-    /// `craftingTicksRemaining`.
-    pub crafting_ticks: i32,
-    /// `CustomName`.
-    pub custom_name: Option<soulshale_protocol::text::Component>,
-    /// `LootTable` not rolled yet.
-    pub loot_table: Option<String>,
-    /// `LootTableSeed`.
-    pub loot_seed: i64,
-    /// `lock` (`LockCode`).
-    pub lock: Option<soulshale_nbt::Tag>,
-}
+pub use crate::state::block::crafter::Crafter;
 
 impl Default for Crafter {
     fn default() -> Self {
@@ -211,7 +192,7 @@ fn use_without_item(
         let title = c.custom_name.clone().unwrap_or_else(|| {
             soulshale_protocol::text::Component::translatable("container.crafter", vec![])
         });
-        level.request_menu(crate::menu::container::MenuRequest {
+        level.request_menu(crate::state::menu::container::MenuRequest {
             player: Some(ctx.player),
             menu: crate::menu::container::MenuKind::Crafter,
             storage: crate::menu::container::Storage::Block(pos),
@@ -414,7 +395,7 @@ fn dispense_item(
             for p in players {
                 level.trigger(
                     p,
-                    crate::advancements::trigger::Event::CrafterRecipeCrafted(
+                    crate::state::advancements::trigger::Event::CrafterRecipeCrafted(
                         recipe.to_owned(),
                         items.clone(),
                     ),

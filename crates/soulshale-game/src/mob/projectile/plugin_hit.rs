@@ -4,12 +4,12 @@
 use soulshale_base::Vec3;
 use soulshale_world::entity::EntityId;
 
-use crate::entities::Entities;
-use crate::level::Level;
 use crate::mob::MobContext;
 use crate::mob::boss::special::{SpecialData, SpecialTick};
 use crate::mob::missile::{HitWhat, MissileKind, MissileTick};
-use crate::survival::player::Env;
+use crate::state::Entities;
+use crate::state::Level;
+use crate::state::survival::player::Env;
 
 /// Where the data of a projectile lives.
 #[derive(Clone, Copy)]

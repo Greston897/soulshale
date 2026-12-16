@@ -19,7 +19,7 @@ use soulshale_data::block::values::DripstoneThickness;
 use soulshale_data::block::{BlockId, BlockState, ids};
 
 use super::{falling, fluid};
-use crate::level::Level;
+use crate::state::Level;
 
 /// `MAX_SEARCH_LENGTH_WHEN_CHECKING_DRIP_TYPE` and `..._BETWEEN_STALACTITE_TIP_AND_CAULDRON`.
 const SEARCH: i32 = 11;
@@ -269,7 +269,7 @@ fn maybe_transfer_fluid(level: &mut Level, state: BlockState, pos: BlockPos, val
         super::contact::push_entities_up_states(level, source, source_state, clay);
         level.set_block_and_update(source, clay);
         level.game_event_block(
-            crate::level::game_event::events().block_change,
+            crate::game_events::events().block_change,
             source,
             crate::level::game_event::GameEventContext::with_state(None, clay),
         );
@@ -481,7 +481,7 @@ pub(super) fn cauldron_tick(level: &mut Level, state: BlockState, pos: BlockPos)
     if !cauldron_receives(state, drip) {
         return;
     }
-    let block_change = crate::level::game_event::events().block_change;
+    let block_change = crate::game_events::events().block_change;
     let (new, event) = if state.is(ids::CAULDRON) {
         match drip {
             Drip::Water => (

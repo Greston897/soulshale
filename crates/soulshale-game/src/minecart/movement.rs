@@ -18,12 +18,12 @@ use soulshale_world::entity::{EntityFlags, EntityId, Rotation};
 use super::{MinecartData, MinecartKind};
 use crate::block::is_rail;
 use crate::block::rail::RailShape;
-use crate::entities::Entities;
-use crate::level::Level;
 use crate::level::signal::powered;
 use crate::mob::{MobContext, WorldAction, physics};
+use crate::state::Entities;
+use crate::state::Level;
+use crate::state::survival::player::Env;
 use crate::survival::inside::Movement;
-use crate::survival::player::Env;
 
 /// `AbstractMinecart.EXITS`: the two block offsets a rail shape connects, as (x, y, z).
 pub fn exits(shape: RailShape) -> ([i32; 3], [i32; 3]) {
@@ -714,7 +714,7 @@ impl physics::Blocks for Ignoring<'_> {
         }
     }
 
-    fn border(&self) -> Option<&crate::level::border::WorldBorder> {
+    fn border(&self) -> Option<&crate::state::level::border::WorldBorder> {
         self.inner.border()
     }
 
@@ -740,7 +740,7 @@ fn root_vehicle(ents: &Entities, id: EntityId) -> EntityId {
     root
 }
 
-/// `isPushable` of the entities minecarts meet: mobs ([`crate::entities::mob_pushable`]),
+/// `isPushable` of the entities minecarts meet: mobs ([`crate::mob::living::mob_pushable`]),
 /// live players (not spectators), boats and minecarts.
 pub(super) fn pushable(
     chunks: &soulshale_world::chunks::Chunks,
@@ -748,7 +748,7 @@ pub(super) fn pushable(
     id: EntityId,
 ) -> bool {
     if let Some(m) = ents.mob(id) {
-        return crate::entities::mob_pushable(chunks, ents, id, m);
+        return crate::mob::living::mob_pushable(chunks, ents, id, m);
     }
     if let Some(p) = ents.player(id) {
         return !p.unseen() && !p.survival.is_dead_or_dying();
@@ -845,9 +845,9 @@ pub(super) fn move_cart(
                 if effect_state.block() == block_ids::SHELF_MUSHROOM {
                     crate::survival::player::shelf_mushroom_bounce(seeds, c.env.out, new_pos);
                 }
-                crate::survival::game_event(
+                crate::output::game_event(
                     c.env.out,
-                    crate::level::game_event::events().bounce,
+                    crate::game_events::events().bounce,
                     new_pos,
                     Some(c.id),
                 );
@@ -934,8 +934,8 @@ fn cart_fall_on(c: &mut Cart<'_, '_>, new_pos: Vec3, effect_state: BlockState, f
     if let Some(distance) = distance {
         super::fall_on(c.ents, c.env, c.cx, c.id, distance);
     }
-    c.env.out.push(crate::survival::Effect::GameEvent {
-        event: crate::level::game_event::events().hit_ground,
+    c.env.out.push(crate::output::Effect::GameEvent {
+        event: crate::game_events::events().hit_ground,
         pos: new_pos,
         context: crate::level::game_event::GameEventContext::with_state(Some(c.id), effect_state),
     });

@@ -4,8 +4,8 @@
 use super::{SOUND_PLAYERS, Source};
 use crate::block::sound_id;
 use crate::item::{self, EquipmentSlot, ItemStack};
-use crate::level::Level;
 use crate::level::game_event::{GameEventContext, events};
+use crate::state::Level;
 use soulshale_base::Aabb;
 use soulshale_world::entity::EntityId;
 
@@ -136,7 +136,7 @@ pub(super) fn dispense_equipment(level: &mut Level, source: Source, stack: &mut 
 /// `canDispenserEquipIntoSlot`.
 fn mob_can_equip(
     data: Option<&soulshale_gamedata::GameData>,
-    m: &crate::mob::MobData,
+    m: &crate::state::MobData,
     stack: &ItemStack,
     slot: EquipmentSlot,
 ) -> bool {

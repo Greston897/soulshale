@@ -7,14 +7,14 @@ use soulshale_nbt::Compound;
 use soulshale_world::entity::{Dimensions, EntityId, Pose};
 
 use super::{SpawnContext, State, encode_ageable, load_ageable, long, save_ageable, spawn_time};
-use crate::entities::Entities;
 use crate::item::EquipmentSlot;
-use crate::level::Level;
 use crate::mob::animal::{self, Interaction};
 use crate::mob::fam::Interact;
 use crate::mob::{Kind, MobData, Tick};
 use crate::player::encode::{DataWriter, serializer};
-use crate::survival::player::Env;
+use crate::state::Entities;
+use crate::state::Level;
+use crate::state::survival::player::Env;
 
 /// `DASH_COOLDOWN_TICKS`.
 pub const DASH_COOLDOWN_TICKS: i32 = 55;
@@ -25,24 +25,7 @@ pub const STANDUP_DURATION_TICKS: i64 = 52;
 /// `SITTING_HEIGHT_DIFFERENCE`.
 const SITTING_HEIGHT_DIFFERENCE: f32 = 1.43;
 
-/// The camel part of a mob.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct Camel {
-    /// `DASH`.
-    pub dash: bool,
-    /// `LAST_POSE_CHANGE_TICK`: negative while sitting.
-    pub last_pose_change_tick: i64,
-    pub dash_cooldown: i32,
-    /// `AbstractHorse` flags (`DATA_ID_FLAGS`): tame 2, bred 8, eating 16.
-    pub horse_flags: u8,
-    /// `Temper`.
-    pub temper: i32,
-    /// `eatingCounter`.
-    pub eating_counter: i32,
-    /// `yHeadRotO` and `xRotO`: the head yaw and pitch at the start of the last tick, which a
-    /// new rider takes (`AbstractHorse.addPassenger`).
-    pub view_rot_o: [f32; 2],
-}
+pub use crate::state::mob::fam::mount::camel::Camel;
 
 const EATING: u8 = 16;
 
@@ -256,8 +239,8 @@ pub fn sit_down(t: &mut Tick<'_, '_>) {
 /// `gameEvent(ENTITY_ACTION)` of the ticking camel.
 fn own_game_event(t: &mut Tick<'_, '_>) {
     let (pos, id) = (t.pos(), t.id);
-    let event = crate::level::game_event::events().entity_action;
-    crate::survival::game_event(t.env.out, event, pos, Some(id));
+    let event = crate::game_events::events().entity_action;
+    crate::output::game_event(t.env.out, event, pos, Some(id));
 }
 
 /// `standUp`.
@@ -286,7 +269,7 @@ pub fn stand_up_instantly(ents: &mut Entities, env: &mut Env<'_>, id: EntityId) 
         e.set_dims(dims);
         e.mark_data_dirty();
     }
-    let event = crate::level::game_event::events().entity_action;
+    let event = crate::game_events::events().entity_action;
     crate::mob::animal::entity_game_event(ents, env, id, event, Some(id));
 }
 
@@ -325,8 +308,8 @@ pub fn after_tick(t: &mut Tick<'_, '_>) {
             let s = sound(t.mob_ref(), "dash_ready");
             let pos = t.pos();
             // `Level.playSound` seeds from `threadSafeRandom`, not the level random.
-            let seed = crate::survival::sound_seed(&t.level.seeds);
-            crate::survival::play_sound(
+            let seed = crate::output::sound_seed(&t.level.seeds);
+            crate::output::play_sound(
                 t.env.out,
                 None,
                 pos,
@@ -403,7 +386,7 @@ pub fn handle_start_jump(ents: &mut Entities, env: &mut Env<'_>, id: EntityId, s
     }
     let s = sound(m, "dash");
     crate::mob::combat::mob_sound(ents, env, id, s);
-    let event = crate::level::game_event::events().entity_action;
+    let event = crate::game_events::events().entity_action;
     crate::mob::animal::entity_game_event(ents, env, id, event, Some(id));
     if let Some(m) = ents.mob_mut(id) {
         let c = camel_mut(m);
@@ -509,7 +492,7 @@ fn fed_food(ix: &mut Interact<'_, '_>) -> Interaction {
     if let Some(s) = s {
         crate::mob::combat::mob_sound(ix.ents, ix.env, ix.target, s);
     }
-    let event = crate::level::game_event::events().eat;
+    let event = crate::game_events::events().eat;
     animal::entity_game_event(ix.ents, ix.env, ix.target, event, Some(ix.target));
     animal::use_item(ix.ents, ix.player, ix.hand);
     Interaction::Success

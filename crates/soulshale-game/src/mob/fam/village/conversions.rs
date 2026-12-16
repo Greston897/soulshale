@@ -9,7 +9,7 @@ use super::super::{SpawnContext, SpawnReason};
 use super::state;
 use super::villager::{release_all_pois, vs};
 use crate::mob::{Kind, Tick, WorldAction};
-use crate::survival::rules::Difficulty;
+use crate::rules::Difficulty;
 
 /// `Zombie.killedEntity` → `convertVillagerToZombieVillager`: a villager killed by a zombie
 /// on Normal (half of the time) or Hard. Returns whether it converted.

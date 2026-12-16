@@ -9,30 +9,13 @@ use soulshale_data::block::{BlockId, BlockState, ids};
 use soulshale_world::entity::EntityId;
 
 use super::{BlockBehaviour, Interaction, UseContext, sound_id};
-use crate::level::game_event::events;
+use crate::game_events::events;
 use crate::level::{BlockEntity, Level, SOUND_BLOCKS};
 
 /// `BellBlock.EVENT_BELL_RING`.
 const EVENT_BELL_RING: i32 = 1;
 
-/// The data of a `BellBlockEntity`.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Bell {
-    /// `lastRingTimestamp`.
-    pub last_ring: i64,
-    /// `nearbyEntities`: the living entities within 48 blocks at the last search.
-    pub nearby: Option<Vec<EntityId>>,
-    /// `resonating`.
-    pub resonating: bool,
-    /// `ticks`: ticks since the last ring while shaking.
-    pub ticks: i32,
-    /// `shaking`.
-    pub shaking: bool,
-    /// `clickDirection`.
-    pub click_direction: Option<Direction>,
-    /// `resonationTicks`.
-    pub resonation_ticks: i32,
-}
+pub use crate::state::block::bell::Bell;
 
 /// Fills the bell behaviours.
 pub(super) fn fill(block: BlockId, b: &mut BlockBehaviour) {
@@ -317,7 +300,11 @@ fn make_raiders_glow(level: &mut Level, pos: BlockPos, nearby: &[EntityId]) {
                 level_data.as_deref(),
                 &mut level.entities,
                 id,
-                crate::effect::EffectInstance::new(crate::effect::MobEffect::GLOWING, 60, 0),
+                soulshale_item::effect::EffectInstance::new(
+                    soulshale_item::effect::MobEffect::GLOWING,
+                    60,
+                    0,
+                ),
             );
         }
     }

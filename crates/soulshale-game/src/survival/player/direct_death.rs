@@ -4,8 +4,8 @@
 use soulshale_base::Vec3;
 
 use super::{Env, HurtStage, HurtTail, PlayerHurt};
-use crate::survival::damage::DamageSource;
-use crate::survival::play_sound;
+use crate::output::play_sound;
+use crate::state::damage::DamageSource;
 use soulshale_protocol::packets::play::clientbound::SoundSource;
 
 impl PlayerHurt {
@@ -40,7 +40,7 @@ pub(super) fn player_sound(
     pos: Vec3,
     sound: &str,
 ) {
-    let seed = crate::survival::sound_seed(env.seeds);
+    let seed = crate::output::sound_seed(env.seeds);
     play_sound(
         env.out,
         Some(except),

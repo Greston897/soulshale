@@ -10,7 +10,7 @@ use super::super::super::kinds::Kind;
 use super::super::super::{MobData, Tick, WorldAction, combat, living};
 use super::raider::{self, Ignore, LookFilter};
 use super::{is_illager, look_at_player, sound, st, st_mut, target_mobs, target_players};
-use crate::survival::rules::Rule;
+use crate::rules::Rule;
 
 /// `Ravager.registerGoals`.
 pub fn register_goals(m: &mut MobData) {
@@ -134,9 +134,9 @@ fn roar(t: &mut Tick<'_, '_>) {
     }
     let id = t.id;
     let at = t.pos();
-    crate::survival::game_event(
+    crate::output::game_event(
         t.env.out,
-        crate::level::game_event::events().entity_action,
+        crate::game_events::events().entity_action,
         at,
         Some(id),
     );

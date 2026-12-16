@@ -589,7 +589,7 @@ impl Digging {
                     f64::from(pos.z) + 0.5,
                 ),
                 u16::try_from(
-                    crate::survival::sound_event("minecraft:item.lodestone_compass.lock").0,
+                    crate::output::sound_event("minecraft:item.lodestone_compass.lock").0,
                 )
                 .unwrap_or(0),
                 crate::player::world::SoundSource::Players,

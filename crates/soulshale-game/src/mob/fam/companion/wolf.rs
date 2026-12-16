@@ -17,7 +17,6 @@ use super::{
     fam, guard, in_tag, item_name, owned_by, sound, st, st_mut,
 };
 use crate::item::EquipmentSlot;
-use crate::level::Level;
 use crate::mob::animal::Interaction;
 use crate::mob::common::{CommonGoal, TargetFilter};
 use crate::mob::fam::{GroupData, Hurt, SpawnReason};
@@ -26,6 +25,7 @@ use crate::mob::kinds::Kind;
 use crate::mob::variants;
 use crate::mob::{MobData, Tick};
 use crate::player::encode::{DataWriter, serializer};
+use crate::state::Level;
 
 /// `wolf_variant` registry ids (alphabetical): ashen, black, chestnut, pale, rusty, snowy,
 /// spotted, striped, woods.
@@ -38,17 +38,7 @@ pub(crate) const VARIANT_NAMES: [&str; 9] = [
     "ashen", "black", "chestnut", "pale", "rusty", "snowy", "spotted", "striped", "woods",
 ];
 
-/// The wolf goals.
-#[derive(Clone, Copy, Debug)]
-pub enum Goal {
-    /// `WolfAvoidEntityGoal` (untamed wolves flee strong llamas).
-    AvoidLlama(CommonGoal),
-    /// `BegGoal`.
-    Beg {
-        player: Option<EntityId>,
-        look_time: i32,
-    },
-}
+pub use crate::state::mob::fam::companion::wolf::Goal;
 
 pub fn flags(g: &Goal) -> u8 {
     match g {
@@ -344,7 +334,7 @@ pub fn ai_step(t: &mut Tick<'_, '_>) {
 pub fn hurt_filter(h: &mut Hurt<'_, '_>, amount: f32) -> Option<f32> {
     let bypasses = h.env.types.is(
         h.source.kind,
-        crate::survival::damage::tag::BYPASSES_WOLF_ARMOR,
+        crate::state::damage::tag::BYPASSES_WOLF_ARMOR,
     );
     let m = h.ents.mob_mut(h.target)?;
     m.order_to_sit = false;
@@ -599,10 +589,7 @@ pub fn spawn_rules(level: &Level, pos: BlockPos, reason: SpawnReason) -> bool {
 // --- Goals --------------------------------------------------------------------------------
 
 /// The things a wolf begs for: bones and its food.
-fn interesting(
-    data: Option<&soulshale_gamedata::GameData>,
-    pd: &crate::player::PlayerData,
-) -> bool {
+fn interesting(data: Option<&soulshale_gamedata::GameData>, pd: &crate::state::PlayerData) -> bool {
     super::holds(pd, |s| {
         item_name(s) == "minecraft:bone" || crate::mob::fam::is_food(data, Kind::Wolf, s.item)
     })

@@ -13,15 +13,15 @@ use super::{
     item_name, sound, st, st_mut,
 };
 use crate::item::{EquipmentSlot, ItemStack};
-use crate::level::Level;
 use crate::mob::animal::Interaction;
 use crate::mob::equipment;
 use crate::mob::fam::{ExtraMob, GroupData, Hurt, Relation, SpawnReason};
 use crate::mob::goals::flag;
 use crate::mob::kinds::Kind;
 use crate::mob::{MobData, Tick, nav, randompos};
+use crate::output::Effect;
 use crate::player::encode::DataWriter;
-use crate::survival::Effect;
+use crate::state::Level;
 
 const TAMED: u8 = 2;
 const BRED: u8 = 8;
@@ -39,16 +39,7 @@ fn gen_jump(r: f64) -> f64 {
     f64::from(0.4_f32) + r * 0.2 + r * 0.2 + r * 0.2
 }
 
-/// The horse goals.
-#[derive(Clone, Copy, Debug)]
-pub enum Goal {
-    /// `RunAroundLikeCrazyGoal`: an untamed horse with a rider bucks until tamed.
-    RunAround { speed: f64, pos: Vec3 },
-    /// `RandomStandGoal`.
-    RandomStand { next_stand: i32 },
-    /// `SkeletonTrapGoal`.
-    SkeletonTrap,
-}
+pub use crate::state::mob::fam::companion::horse::Goal;
 
 pub fn flags(g: &Goal) -> u8 {
     match g {
@@ -135,8 +126,8 @@ fn stand_if_possible(m: &mut MobData) {
 /// `PlayerRideableJumping.handleStartJump` of a horse that `canJump` (saddled): it rears
 /// where it can (`standIfPossible`) and plays its jump sound (`playJumpSound`).
 pub fn handle_start_jump(
-    ents: &mut crate::entities::Entities,
-    env: &mut crate::survival::player::Env<'_>,
+    ents: &mut crate::state::Entities,
+    env: &mut crate::state::survival::player::Env<'_>,
     id: EntityId,
 ) {
     let Some(pos) = ents.store.get(id).map(|e| e.pos()) else {
@@ -164,8 +155,8 @@ pub fn handle_start_jump(
         e.mark_data_dirty();
     }
     if !silent {
-        let seed = crate::survival::sound_seed(env.seeds);
-        crate::survival::play_sound(env.out, None, pos, sound, source, 0.4, 1.0, seed);
+        let seed = crate::output::sound_seed(env.seeds);
+        crate::output::play_sound(env.out, None, pos, sound, source, 0.4, 1.0, seed);
     }
 }
 
@@ -552,7 +543,7 @@ pub fn on_die(h: &mut Hurt<'_, '_>) {
 }
 
 /// An item entity at `pos` with the default random motion (`spawnAtLocation`).
-pub fn drop_item(env: &mut crate::survival::player::Env<'_>, pos: Vec3, stack: ItemStack) {
+pub fn drop_item(env: &mut crate::state::survival::player::Env<'_>, pos: Vec3, stack: ItemStack) {
     let (uuid, y_rot, velocity, item_random) = crate::seeds::new_item_entity(env.seeds);
     env.out.push(Effect::DropItem {
         dropper: None,
@@ -724,7 +715,7 @@ fn handle_eating(ix: &mut Interact<'_, '_>) -> bool {
         }
         // `AbstractHorse.handleEating`'s EAT game event; `Llama.handleEating` sends none.
         if !llama {
-            let event = crate::level::game_event::events().eat;
+            let event = crate::game_events::events().eat;
             crate::mob::animal::entity_game_event(
                 ix.ents,
                 ix.env,
@@ -921,7 +912,7 @@ pub fn open_inventory_screen(ix: &mut Interact<'_, '_>) {
 
 /// `AbstractChestedHorse.getSlot(499).set(chest)` of a dispenser: a tame, living chested
 /// horse without a chest takes it (no sound). Whether it did.
-pub fn dispense_chest(ents: &mut crate::entities::Entities, id: EntityId) -> Option<&'static str> {
+pub fn dispense_chest(ents: &mut crate::state::Entities, id: EntityId) -> Option<&'static str> {
     let m = ents.mob_mut(id)?;
     if !is_chested(m.kind) || !m.is_alive() || st(m).chest || !m.tame {
         return None;

@@ -20,7 +20,7 @@ use soulshale_world::entity::{EntityFlags, EntityId};
 use super::{Kind, MobData};
 use crate::effect::attribute::{Attribute, Modifier};
 use crate::effect::{MobEffect, Operation};
-use crate::entities::Entities;
+use crate::state::Entities;
 
 /// `NumericTag.doubleValue()`; `None` for other tags.
 pub fn number(tag: &Tag) -> Option<f64> {
@@ -259,14 +259,14 @@ pub fn save_base(ents: &Entities, id: EntityId, out: &mut Compound) {
 /// from a player in creative mode.
 pub fn invulnerable_to(
     ents: &Entities,
-    types: &crate::survival::damage::DamageTypes,
+    types: &crate::state::damage::DamageTypes,
     id: EntityId,
-    source: &crate::survival::damage::DamageSource,
+    source: &crate::state::damage::DamageSource,
 ) -> bool {
     is_invulnerable(ents, id)
         && !types.is(
             source.kind,
-            crate::survival::damage::tag::BYPASSES_INVULNERABILITY,
+            crate::state::damage::tag::BYPASSES_INVULNERABILITY,
         )
         && !source
             .cause
@@ -282,17 +282,7 @@ pub fn is_invulnerable(ents: &Entities, id: EntityId) -> bool {
         || ents.mob(id).is_some_and(|m| m.invulnerable_time > 0)
 }
 
-/// The `attributes` a mob was given (by NBT or a base value change), which its save keeps.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct NbtAttributes(pub Vec<NbtAttribute>);
-
-/// One `AttributeInstance.Packed`: the base value and the permanent modifiers.
-#[derive(Clone, Debug, PartialEq)]
-pub struct NbtAttribute {
-    pub attribute: Attribute,
-    pub base: f64,
-    pub modifiers: Vec<Modifier>,
-}
+pub use crate::state::mob::entity_nbt::{NbtAttribute, NbtAttributes};
 
 impl NbtAttributes {
     /// The entry of `attribute`, added with `base` if there is none.
@@ -817,7 +807,7 @@ pub fn abilities_nbt(
 /// The UUID of the mob that hurt player `p` last (its `EntityReference`): the remembered one,
 /// also while the mob is gone, else the entity's.
 pub fn last_hurt_by_mob_uuid(
-    p: &crate::player::PlayerData,
+    p: &crate::state::PlayerData,
     entities: &Entities,
     attacker: EntityId,
 ) -> Option<u128> {

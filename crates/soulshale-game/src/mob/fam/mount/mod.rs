@@ -23,42 +23,20 @@ use soulshale_protocol::packets::play::clientbound::SoundSource;
 use soulshale_world::entity::{Dimensions, EntityId};
 
 use super::{FamilyHooks, Hurt, Interact, SpawnContext, SpawnReason};
-use crate::entities::Entities;
-use crate::level::Level;
 use crate::mob::animal::Interaction;
 use crate::mob::missile::{MissileData, MissileTick};
 use crate::mob::path::{MalusTable, PathType};
 use crate::mob::{Environment, Kind, MobData, Tick};
 use crate::player::encode::DataWriter;
-use crate::survival::player::Env;
+use crate::state::Entities;
+use crate::state::Level;
+use crate::state::survival::player::Env;
 
 /// The family's hooks.
 #[derive(Debug)]
 pub struct Hooks;
 
-/// The kind state of the family's mobs (in [`super::Ext::Mount`]).
-#[derive(Clone, Debug, Default)]
-pub enum State {
-    #[default]
-    None,
-    Camel(camel::Camel),
-    HappyGhast(ghast::HappyGhast),
-    Nautilus(nautilus::Nautilus),
-    Allay(allay::Allay),
-    CopperGolem(copper_golem::CopperGolem),
-    Breeze(breeze::Breeze),
-    Creaking(creaking::Creaking),
-}
-
-/// The family's goals (the adult happy ghast is the only one with goals; the others think
-/// with their brain).
-#[derive(Clone, Copy, Debug)]
-pub enum Goal {
-    /// Never runs.
-    Idle,
-    /// A goal of the adult happy ghast.
-    Ghast(ghast::GhastGoal),
-}
+pub use crate::state::mob::fam::mount::{Behavior, Goal, Sensor, State};
 
 /// The family state of a mob.
 pub fn state(m: &MobData) -> &State {
@@ -706,45 +684,6 @@ impl FamilyHooks for Hooks {
 
 use crate::mob::brain::behavior::Shape;
 use crate::mob::brain::{MemoryStatus, MemoryType};
-
-/// The family's brain behaviours (implemented in [`ai`]).
-#[derive(Clone, Copy, Debug)]
-pub enum Behavior {
-    /// Never runs.
-    Idle,
-    /// `CamelAi.RandomSitting(minimalPoseTimeSec)`.
-    CamelSitting { min_pose_ticks: i32 },
-    /// `GoAndGiveItemsToTarget` of allays.
-    GiveItems,
-    /// `StayCloseToTarget` of allays.
-    StayClose,
-    /// `ChargeAttack` of nautiluses.
-    Charge {
-        speed: f32,
-        zombie: bool,
-        start: Vec3,
-        velocity: Vec3,
-    },
-    /// The breeze's `Shoot`.
-    BreezeShoot,
-    /// The breeze's `LongJump`.
-    BreezeLongJump,
-    /// The breeze's `ShootWhenStuck`.
-    BreezeShootWhenStuck,
-    /// The breeze's `Slide`.
-    BreezeSlide,
-    /// The copper golem's `TransportItemsBetweenContainers`.
-    GolemTransport(transport::Transport),
-}
-
-/// The family's brain sensors.
-#[derive(Clone, Copy, Debug)]
-pub enum Sensor {
-    /// Never ticks.
-    Idle,
-    /// `BreezeAttackEntitySensor`.
-    BreezeAttackEntity,
-}
 
 pub fn sensor_scan_rate(s: Sensor) -> i32 {
     ai::sensor_scan_rate(s)

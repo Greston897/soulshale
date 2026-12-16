@@ -255,7 +255,7 @@ impl PlayerHurt {
     pub fn ask(
         &mut self,
         hooks: &dyn crate::hooks::GameHooks,
-        types: &crate::survival::damage::DamageTypes,
+        types: &crate::state::damage::DamageTypes,
         world: crate::hooks::HookWorld<'_>,
     ) {
         let damage_type = &types.get(self.source.kind).id;
@@ -322,7 +322,7 @@ fn hurt_start(
         && player
             .survival
             .effects
-            .has(crate::effect::MobEffect::FIRE_RESISTANCE)
+            .has(soulshale_item::effect::MobEffect::FIRE_RESISTANCE)
     {
         return None;
     }
@@ -481,8 +481,8 @@ fn hurt_apply(
         // the damage event (an item that broke has no component left: the damage event).
         if let Some(sound) = block_sound {
             let pitch = 0.8 + env.random.next_float() * 0.4;
-            let seed = crate::survival::sound_seed(env.seeds);
-            crate::survival::play_sound(
+            let seed = crate::output::sound_seed(env.seeds);
+            crate::output::play_sound(
                 env.out,
                 None,
                 pos,
@@ -573,7 +573,7 @@ fn hurt_tail(
     if source.cause.is_some()
         || player
             .advancements
-            .listens(crate::advancements::trigger::TriggerKind::ENTITY_HURT_PLAYER)
+            .listens(crate::state::advancements::trigger::TriggerKind::ENTITY_HURT_PLAYER)
     {
         player
             .advancements
@@ -670,9 +670,9 @@ fn actually_hurt(
             player.stats.award(custom::DAMAGE_TAKEN, v);
             fire_stats(entity, player, env);
         }
-        crate::survival::game_event(
+        crate::output::game_event(
             env.out,
-            crate::level::game_event::events().entity_damage,
+            crate::game_events::events().entity_damage,
             entity.as_ref().pos(),
             Some(entity.as_ref().id()),
         );
@@ -810,17 +810,17 @@ fn apply_item_blocking(
             player.survival.using_item = None;
             player.survival.stabbed = Vec::new();
             if soulshale_item::consumable::use_vibrations(&stack) {
-                crate::survival::game_event(
+                crate::output::game_event(
                     env.out,
-                    crate::level::game_event::events().item_interact_finish,
+                    crate::game_events::events().item_interact_finish,
                     pos,
                     Some(entity.as_ref().id()),
                 );
             }
             entity.mark_data_dirty();
             if let Some(sound) = &blocks.disabled_sound {
-                let seed = crate::survival::sound_seed(env.seeds);
-                crate::survival::play_sound(
+                let seed = crate::output::sound_seed(env.seeds);
+                crate::output::play_sound(
                     env.out,
                     None,
                     pos,

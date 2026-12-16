@@ -12,15 +12,7 @@ use soulshale_config::GameMode;
 use soulshale_nbt::{Compound, Tag};
 use soulshale_world::entity::EntityId;
 
-/// `OminousItemSpawner`: drops its item (or shoots it down when it is a projectile) once its
-/// tick count reaches `spawn_item_after_ticks`, then dies.
-#[derive(Clone, Debug, PartialEq)]
-pub struct OminousItemSpawner {
-    pub item: ItemStack,
-    pub spawn_item_after_ticks: i64,
-    /// `tickCount`.
-    pub tick_count: i32,
-}
+pub use crate::state::block::trial_spawner::ominous::OminousItemSpawner;
 
 /// `TrialSpawnerStateData.getDispensingItems`: the `items_to_drop_when_ominous` table rolled
 /// once with the seed of the spawner's low resolution position, each stack weighted by its
@@ -168,7 +160,7 @@ fn position_to_spawn_item_spawner(level: &mut Level, pos: BlockPos) -> Option<Ve
             level
                 .entities
                 .mob(id)
-                .is_some_and(crate::mob::MobData::is_alive)
+                .is_some_and(crate::state::MobData::is_alive)
                 && near(id)
         })
         .collect();
@@ -219,7 +211,7 @@ pub fn tick_item_spawner(level: &mut Level, id: EntityId) {
             None,
             block,
             sound_id("block.trial_spawner.about_to_spawn_item"),
-            crate::level::SOUND_NEUTRAL,
+            crate::output::SOUND_NEUTRAL,
             1.0,
             1.0,
         );
@@ -264,7 +256,7 @@ pub fn tick_item_spawner(level: &mut Level, id: EntityId) {
             None => super::super::drops::spawn_item_moving(level, pos, item, None, 0, None),
         };
         level.level_event(None, 3021, block, 1);
-        let events = crate::level::game_event::events();
+        let events = crate::game_events::events();
         level.game_event(
             events.entity_place,
             pos,
@@ -272,7 +264,7 @@ pub fn tick_item_spawner(level: &mut Level, id: EntityId) {
         );
     }
     // `kill`: removed, then `entity_die`.
-    let events = crate::level::game_event::events();
+    let events = crate::game_events::events();
     level.game_event(
         events.entity_die,
         pos,

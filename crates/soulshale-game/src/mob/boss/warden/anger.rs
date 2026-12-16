@@ -58,28 +58,7 @@ impl AngerLevel {
     }
 }
 
-/// One suspect: the entity, its UUID (for saving) and whether it is a player.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Suspect {
-    pub id: EntityId,
-    pub uuid: u128,
-    pub player: bool,
-    pub anger: i32,
-}
-
-/// `AngerManagement`: anger per suspect, sorted with the angriest (angry players first) on top,
-/// plus the anger of suspects that are not loaded (by UUID).
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct AngerManagement {
-    /// `conversionDelay`.
-    pub conversion_delay: i32,
-    /// `highestAnger`.
-    pub highest_anger: i32,
-    /// `suspects` with `angerBySuspect`, sorted.
-    pub suspects: Vec<Suspect>,
-    /// `angerByUuid`.
-    pub by_uuid: Vec<(u128, i32)>,
-}
+pub use crate::state::mob::boss::warden::anger::{AngerManagement, Suspect};
 
 /// What [`AngerManagement::tick`] needs to know about a suspect.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

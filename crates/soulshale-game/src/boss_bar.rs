@@ -11,7 +11,7 @@ use soulshale_protocol::text::Component;
 use soulshale_protocol::types::Uuid;
 use soulshale_world::entity::EntityId;
 
-use crate::survival::Effect;
+use crate::output::Effect;
 
 /// A boss bar shown to a set of players.
 #[derive(Clone, Debug, PartialEq)]

@@ -4,7 +4,7 @@ use super::{
     Banner, Carrier, Decoration, Frame, Holder, MAX_SCALE, MapData, TRACKED_DECORATION_LIMIT,
     decoration_type, frame_key, player_types, track_count,
 };
-use crate::level::Level;
+use crate::state::Level;
 use soulshale_base::BlockPos;
 use soulshale_base::jcast;
 use soulshale_nbt::{Compound, List, Tag};

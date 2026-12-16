@@ -7,7 +7,7 @@
 use soulshale_base::{BlockPos, Vec3};
 use soulshale_world::entity::EntityId;
 
-use crate::survival::damage::DamageKind;
+use soulshale_item::damage::DamageKind;
 
 /// The kind of value a memory type holds.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -8,12 +8,12 @@ use soulshale_data::entity::ids;
 use soulshale_protocol::packets::play::serverbound::Hand;
 use soulshale_world::entity::{EntityId, NetworkIds};
 
-use crate::entities::Entities;
 use crate::item::{self, ItemStack};
-use crate::level::Level;
 use crate::mob::{MobContext, animal, attack, tame};
-use crate::survival::damage::DamageSource;
-use crate::survival::player::Env;
+use crate::state::Entities;
+use crate::state::Level;
+use crate::state::damage::DamageSource;
+use crate::state::survival::player::Env;
 
 /// The inventory index of a hand.
 pub fn hand_index(ents: &Entities, player: EntityId, hand: Hand) -> usize {
@@ -315,7 +315,7 @@ fn swing_after_use(
         return;
     }
     p.survival.attack_ticker = 0;
-    env.out.push(crate::survival::Effect::Tracking {
+    env.out.push(crate::output::Effect::Tracking {
         entity: player,
         with_self,
         packet: soulshale_protocol::SharedPacket::of(
@@ -425,9 +425,9 @@ pub fn use_item_on(
         );
         if placed {
             // `gameEvent(ENTITY_PLACE, pos, Context.of(player, blockBelow))`.
-            crate::survival::game_event(
+            crate::output::game_event(
                 env.out,
-                crate::level::game_event::events().entity_place,
+                crate::game_events::events().entity_place,
                 Vec3::new(
                     f64::from(pos.x) + 0.5,
                     f64::from(pos.y) + 0.5,
@@ -451,7 +451,7 @@ pub fn use_item_on(
         award_used(ents, player, before.item);
         after_use(ents, env, player, hand, &before);
         if let Some(p) = ents.player_mut(player) {
-            use crate::advancements::trigger::Event;
+            use crate::state::advancements::trigger::Event;
             let state = level.block(pos);
             p.advancements
                 .trigger(Event::ItemUsedOnBlock(pos, state, before.clone()));

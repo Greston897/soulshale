@@ -69,14 +69,7 @@ const IGNORED_BEE_TAGS: [&str; 25] = [
     "UUID",
 ];
 
-/// `BeehiveBlockEntity.Occupant` with its live `ticksInHive` (`BeeData`).
-#[derive(Clone, Debug, PartialEq)]
-pub struct Occupant {
-    /// `entity_data`: the saved entity, with its `id`.
-    pub entity_data: Compound,
-    pub ticks_in_hive: i32,
-    pub min_ticks_in_hive: i32,
-}
+pub use crate::state::block::beehive::{Beehive, Occupant};
 
 impl Occupant {
     /// `BeeData.hasNectar`.
@@ -105,17 +98,6 @@ impl Occupant {
         c.insert("min_ticks_in_hive", Tag::Int(self.min_ticks_in_hive));
         c
     }
-}
-
-/// The data of a `BeehiveBlockEntity`.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct Beehive {
-    /// `stored`, in the order the bees came in.
-    pub stored: Vec<Occupant>,
-    /// `savedFlowerPos`.
-    pub flower_pos: Option<BlockPos>,
-    /// Paper's `maxBees` (`Bukkit.MaxEntities`, a plugin's), `None`: [`MAX_OCCUPANTS`].
-    pub max: Option<usize>,
 }
 
 impl Beehive {
@@ -869,7 +851,7 @@ pub fn player_destroy(
     let bees = i32::try_from(hive.stored.len()).unwrap_or(i32::MAX);
     level.trigger(
         player,
-        crate::advancements::trigger::Event::BeeNestDestroyed(state, tool.clone(), bees),
+        crate::state::advancements::trigger::Event::BeeNestDestroyed(state, tool.clone(), bees),
     );
 }
 

@@ -4,7 +4,7 @@
 //! loading threads complete the chunks, so the recorder fixes that order.
 
 use super::BlockEntities;
-use crate::level::Level;
+use crate::state::Level;
 
 impl BlockEntities {
     /// Marks where the tickers stand (the first mark until [`Self::order_new_tickers`] counts).

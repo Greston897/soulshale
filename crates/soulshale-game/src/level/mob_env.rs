@@ -8,13 +8,13 @@ use soulshale_base::BlockPos;
 use soulshale_data::block::BlockState;
 
 use super::Level;
-use crate::entities::Entities;
 use crate::mob::{MobContext, WorldAction};
-use crate::survival::Effect;
+use crate::output::Effect;
+use crate::rules::GameRules;
+use crate::state::Entities;
+use crate::state::damage::DamageTypes;
+use crate::state::survival::player::Env;
 use crate::survival::blocks::{BlockAccess, BlockFacts};
-use crate::survival::damage::DamageTypes;
-use crate::survival::player::Env;
-use crate::survival::rules::GameRules;
 
 struct Blocks<'a>(&'a Level);
 

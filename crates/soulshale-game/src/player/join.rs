@@ -119,7 +119,7 @@ pub fn set_game_mode(
 /// than a block above one (`getAvailableSpaceBelow(1.0) < 1.0`). Entity colliders (boats,
 /// shulkers) and the world border are not counted.
 pub fn in_range_of_ground(
-    level: &crate::level::Level,
+    level: &crate::state::Level,
     id: soulshale_world::entity::EntityId,
 ) -> bool {
     use crate::mob::physics;
@@ -165,9 +165,9 @@ pub fn send_login(
     entity_id: i32,
     player: &PlayerData,
     enforces_secure_chat: bool,
-    rules: &crate::survival::rules::GameRules,
+    rules: &crate::rules::GameRules,
 ) {
-    use crate::survival::rules::Rule;
+    use crate::rules::Rule;
     sink.send_login(soulshale_protocol::frame::encode_body(&Login {
         entity_id,
         hardcore: level.hardcore,

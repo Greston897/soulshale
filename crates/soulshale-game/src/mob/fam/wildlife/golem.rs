@@ -24,7 +24,7 @@ use crate::mob::goals::{Goal as MobGoal, MeleeKind};
 use crate::mob::kinds::{self, Kind};
 use crate::mob::missile::{MissileData, MissileKind};
 use crate::mob::{MobData, Tick, WorldAction, combat, living, nav, randompos};
-use crate::survival::rules::Rule;
+use crate::rules::Rule;
 
 /// `IronGolem` targets: an `Enemy` that is no creeper.
 fn enemy_not_creeper(t: &Tick<'_, '_>, id: EntityId) -> bool {
@@ -109,7 +109,7 @@ pub(super) fn register_goals(m: &mut MobData) {
 }
 
 /// `EnvironmentAttributes.SNOW_GOLEM_MELTS` at `pos`: the biome's value, else the dimension's.
-fn snow_golem_melts(level: &crate::level::Level, pos: BlockPos) -> bool {
+fn snow_golem_melts(level: &crate::state::Level, pos: BlockPos) -> bool {
     crate::mob::spawn::biome_at(level, pos)
         .and_then(|b| b.snow_golem_melts)
         .unwrap_or(level.settings.snow_golem_melts)
@@ -117,7 +117,7 @@ fn snow_golem_melts(level: &crate::level::Level, pos: BlockPos) -> bool {
 
 /// `ENTITY_BLOCK_FORM` (Bukkit's `EntityBlockFormEvent`) for a snow golem's snow at `pos`.
 fn snow_form_allowed(t: &Tick<'_, '_>, pos: BlockPos) -> bool {
-    let level: &crate::level::Level = t.level;
+    let level: &crate::state::Level = t.level;
     crate::block::hook_events::passes(level, crate::hooks::EventKind::EntityBlockForm, |base| {
         crate::hooks::Event {
             pos,
@@ -134,7 +134,7 @@ fn snow_form_allowed(t: &Tick<'_, '_>, pos: BlockPos) -> bool {
 pub(super) fn snow_ai_step(t: &mut Tick<'_, '_>) {
     let at = t.pos();
     if snow_golem_melts(t.level, BlockPos::containing(at.x, at.y, at.z)) {
-        let source = crate::survival::damage::DamageSource::of(t.env.types.on_fire);
+        let source = crate::state::damage::DamageSource::of(t.env.types.on_fire);
         let id = t.id;
         crate::mob::combat::hurt(t.level, t.ents, t.env, t.cx, id, source, 1.0);
         if !t.exists() {
@@ -159,7 +159,7 @@ pub(super) fn snow_ai_step(t: &mut Tick<'_, '_>) {
                 f64::from(pos.y) + 0.5,
                 f64::from(pos.z) + 0.5,
             );
-            let place = crate::level::game_event::events().block_place;
+            let place = crate::game_events::events().block_place;
             crate::mob::living::post_game_event(t, place, at, Some(snow));
         }
     }
@@ -213,7 +213,7 @@ pub(super) fn snow_interact(ix: &mut Interact<'_, '_>) -> Interaction {
         ix.ents,
         ix.env,
         ix.target,
-        crate::level::game_event::events().shear,
+        crate::game_events::events().shear,
         Some(ix.player),
     );
     hurt_held(ix.ents, ix.env, ix.player, ix.hand, 1);
@@ -223,9 +223,9 @@ pub(super) fn snow_interact(ix: &mut Interact<'_, '_>) -> Interaction {
 /// `SnowGolem.shear`: the sound, no pumpkin any more, and `shearing/snow_golem` (the carved
 /// pumpkin) dropped at the eyes.
 pub(crate) fn snow_shear(
-    level: &crate::level::Level,
-    ents: &mut crate::entities::Entities,
-    env: &mut crate::survival::player::Env<'_>,
+    level: &crate::state::Level,
+    ents: &mut crate::state::Entities,
+    env: &mut crate::state::survival::player::Env<'_>,
     target: EntityId,
     source: SoundSource,
     tool: &crate::item::ItemStack,
@@ -775,5 +775,5 @@ fn defend_can_use(t: &mut Tick<'_, '_>, candidate: &mut Option<EntityId>) -> boo
     };
     !t.ents
         .player(c)
-        .is_some_and(crate::player::PlayerData::unseen_or_creative)
+        .is_some_and(crate::state::PlayerData::unseen_or_creative)
 }

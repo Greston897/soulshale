@@ -21,26 +21,7 @@ use crate::level::{BlockEntity, Level, update};
 mod plugin_write_tests;
 mod sleep;
 
-/// A hopper block entity: its stacks and the transfer timing.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Hopper {
-    /// The five stacks.
-    pub items: [crate::item::ItemStack; 5],
-    /// `CustomName`.
-    pub custom_name: Option<soulshale_protocol::text::Component>,
-    /// `cooldownTime`: ticks until the next transfer attempt (`TransferCooldown`).
-    pub cooldown_time: i32,
-    /// `tickedGameTime`: the game time of the last tick.
-    pub ticked_game_time: i64,
-    /// `LootTable` not rolled yet.
-    pub loot_table: Option<String>,
-    /// `LootTableSeed`.
-    pub loot_seed: i64,
-    /// `lock` (`LockCode`).
-    pub lock: Option<soulshale_nbt::Tag>,
-    /// What the hopper waits for while it sleeps (runtime only).
-    pub sleep: sleep::Sleep,
-}
+pub use crate::state::block::hopper::Hopper;
 
 impl Default for Hopper {
     fn default() -> Self {

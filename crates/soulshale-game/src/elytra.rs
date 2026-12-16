@@ -14,12 +14,12 @@ use soulshale_config::GameMode;
 use soulshale_protocol::packets::play::clientbound::SoundSource;
 use soulshale_world::entity::{EntityFlags, EntityId, EntityMut, EntityRef, Pose};
 
-use crate::entities::Entities;
 use crate::item::{self, EquipmentSlot, ItemStack};
-use crate::player::PlayerData;
+use crate::output::play_sound;
 use crate::player::item_use::Used;
-use crate::survival::play_sound;
-use crate::survival::player::Env;
+use crate::state::Entities;
+use crate::state::PlayerData;
+use crate::state::survival::player::Env;
 
 /// Whether the stack has the `glider` component (elytras).
 pub fn is_glider(stack: &ItemStack) -> bool {
@@ -57,7 +57,7 @@ pub fn can_glide(entity: &EntityRef<'_>, player: &PlayerData) -> bool {
     !player
         .survival
         .effects
-        .has(crate::effect::MobEffect::LEVITATION)
+        .has(soulshale_item::effect::MobEffect::LEVITATION)
         && !glider_slots(player).is_empty()
 }
 
@@ -65,7 +65,7 @@ pub fn can_glide(entity: &EntityRef<'_>, player: &PlayerData) -> bool {
 /// `level`: the level whose blocks plugins read in the event (its entities are `ents`).
 pub fn start_fall_flying(
     ents: &mut Entities,
-    level: Option<&crate::level::Level>,
+    level: Option<&crate::state::Level>,
     player: EntityId,
 ) {
     // Bukkit's `EntityToggleGlideEvent` before the glide starts or a glide stops.
@@ -157,9 +157,9 @@ pub fn update_fall_flying(entity: &mut EntityMut<'_>, player: &mut PlayerData, e
         }
     }
     let e = entity.as_ref();
-    crate::survival::game_event(
+    crate::output::game_event(
         env.out,
-        crate::level::game_event::events().elytra_glide,
+        crate::game_events::events().elytra_glide,
         e.pos(),
         Some(e.id()),
     );
@@ -206,7 +206,7 @@ pub(crate) fn hurt_slot(
         )
     }) {
         let e = entity.as_ref();
-        env.out.push(crate::survival::Effect::Tracking {
+        env.out.push(crate::output::Effect::Tracking {
             entity: e.id(),
             with_self: true,
             packet: crate::durability::break_packet(e.network_id().0, slot),
@@ -399,7 +399,7 @@ pub fn swap_with_equipment(
             SoundSource::Players,
             1.0,
             1.0,
-            crate::survival::sound_seed(env.seeds),
+            crate::output::sound_seed(env.seeds),
         );
     }
     Used::Success

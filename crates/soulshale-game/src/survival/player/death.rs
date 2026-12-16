@@ -39,9 +39,9 @@ pub(super) fn die_start(
 ) -> DeathStart {
     let uuid = entity.as_ref().uuid();
     let id = entity.as_ref().id();
-    crate::survival::game_event(
+    crate::output::game_event(
         env.out,
-        crate::level::game_event::events().entity_die,
+        crate::game_events::events().entity_die,
         entity.as_ref().pos(),
         Some(id),
     );
@@ -200,7 +200,7 @@ pub(super) fn die_end(
         let (pos, dead) = (entity.as_ref().pos(), entity.as_ref().uuid());
         throw_drops(drops, &mut player.survival.random, from, env);
         if amount > 0 && !consumed {
-            crate::plugin_state::more::player_death_orbs(env, pos, amount, dead, source.cause);
+            crate::gameplay_events::player_death_orbs(env, pos, amount, dead, source.cause);
         }
     }
     // `getKillCredit`: `ENTITY_KILLED_BY`, `awardKillScore` (`entity_killed_player`).

@@ -32,7 +32,7 @@ pub(super) fn simulate_travel(
 
 /// `move(SELF, (0, dy, 0))` of a player the server moves itself (the riptide lift).
 pub fn lift_player(
-    ents: &mut crate::entities::Entities,
+    ents: &mut crate::state::Entities,
     env: &mut Env<'_>,
     player: EntityId,
     dy: f64,
@@ -76,8 +76,8 @@ fn travel_fall_flying(entity: &mut EntityMut<'_>, player: &mut PlayerData, env: 
             } else {
                 "minecraft:entity.player.small_fall"
             };
-            let seed = crate::survival::sound_seed(env.seeds);
-            crate::survival::play_sound(
+            let seed = crate::output::sound_seed(env.seeds);
+            crate::output::play_sound(
                 env.out,
                 None,
                 entity.as_ref().pos(),
@@ -155,7 +155,7 @@ fn travel_in_air(entity: &mut EntityMut<'_>, player: &mut PlayerData, env: &mut 
     if let Some(a) = player
         .survival
         .effects
-        .amplifier(crate::effect::MobEffect::LEVITATION)
+        .amplifier(soulshale_item::effect::MobEffect::LEVITATION)
     {
         y += (0.05 * f64::from(a + 1) - movement.y) * 0.2;
     } else {
@@ -254,7 +254,7 @@ pub(super) fn player_water_slow_down(player: &PlayerData, flags: EntityFlags) ->
     if player
         .survival
         .effects
-        .has(crate::effect::MobEffect::DOLPHINS_GRACE)
+        .has(soulshale_item::effect::MobEffect::DOLPHINS_GRACE)
     {
         slow_down = 0.96;
     }
@@ -264,7 +264,7 @@ pub(super) fn player_water_slow_down(player: &PlayerData, flags: EntityFlags) ->
 /// The world's blocks for [`crate::mob::physics`] (air where nothing is loaded).
 pub(super) struct MoveBlocks<'a>(
     pub(super) &'a dyn BlockAccess,
-    pub(super) Option<&'a crate::level::border::WorldBorder>,
+    pub(super) Option<&'a crate::state::level::border::WorldBorder>,
 );
 
 impl crate::mob::physics::Blocks for MoveBlocks<'_> {
@@ -288,7 +288,7 @@ impl crate::mob::physics::Blocks for MoveBlocks<'_> {
         });
     }
 
-    fn border(&self) -> Option<&crate::level::border::WorldBorder> {
+    fn border(&self) -> Option<&crate::state::level::border::WorldBorder> {
         self.1
     }
 
@@ -482,7 +482,7 @@ pub(super) fn restitute_after_collisions(
         player
             .survival
             .game_events
-            .push((crate::level::game_event::events().bounce, pos, None));
+            .push((crate::game_events::events().bounce, pos, None));
     }
     entity.set_velocity(v);
 }

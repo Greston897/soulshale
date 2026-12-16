@@ -9,7 +9,7 @@ use soulshale_data::block::{BlockId, BlockState, ids};
 use soulshale_world::entity::EntityId;
 
 use super::{BlockBehaviour, sound_id};
-use crate::level::game_event::events;
+use crate::game_events::events;
 use crate::level::{Level, SOUND_BLOCKS, update};
 
 pub(super) fn fill(block: BlockId, b: &mut BlockBehaviour) {

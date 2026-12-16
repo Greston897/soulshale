@@ -15,13 +15,13 @@ use soulshale_world::entity::{EntityId, NewEntity};
 
 use crate::block::redstone::{is_lightning_rod, strike_lightning_rod};
 use crate::block::{fire, place, weather};
-use crate::entities::Entities;
-use crate::level::Level;
 use crate::level::game_event::{GameEventContext, events};
 use crate::mob::{Kind, MobContext, combat};
-use crate::survival::damage::DamageSource;
+use crate::rules::Difficulty;
+use crate::state::Entities;
+use crate::state::Level;
+use crate::state::damage::DamageSource;
 use crate::survival::player::{self, Env};
-use crate::survival::rules::Difficulty;
 
 /// `ServerLevel.tickThunder`: one strike in `1 / THUNDER_CHANCE` per spawning chunk and tick.
 const THUNDER_CHANCE: i32 = 100_000;
@@ -29,26 +29,7 @@ const THUNDER_CHANCE: i32 = 100_000;
 /// `findLightningRod`: the search radius of the `lightning_rod` points of interest.
 const ROD_RADIUS: i32 = 128;
 
-/// The kind data of a `lightning_bolt` (`LightningBolt`).
-#[derive(Clone, Debug)]
-pub struct LightningData {
-    /// Ticks of the current flash left (`life`).
-    pub life: i32,
-    /// The seed of the bolt's shape on clients (`seed`).
-    pub seed: i64,
-    /// Flashes left after the current one.
-    pub flashes: i32,
-    /// Neither fire nor damage (the bolt of a skeleton trap).
-    pub visual_only: bool,
-    /// The entity's own random (`Entity.random`).
-    pub random: LegacyRandom,
-    /// `blocksSetOnFire`.
-    pub blocks_set_on_fire: i32,
-    /// `hitEntities`: every entity a flash struck.
-    pub hit_entities: Vec<EntityId>,
-    /// `cause`: the player whose Channeling summoned the bolt.
-    pub cause: Option<EntityId>,
-}
+pub use crate::state::lightning::LightningData;
 
 /// What a strike needs to know about the world besides the level.
 #[derive(Clone, Copy, Debug)]
@@ -97,7 +78,7 @@ pub fn strike(level: &mut Level, column: BlockPos, input: StrikeInput) -> Option
     if trap {
         // `SkeletonHorse` (`setTrap(true)`, `setAge(0)`) at the block corner, without
         // `finalizeSpawn`: its `SkeletonTrapGoal` springs when a player comes near.
-        let mut horse = crate::mob::MobData::new(
+        let mut horse = crate::state::MobData::new(
             Kind::SkeletonHorse,
             crate::seeds::new_entity_seed(&level.seeds),
         );
@@ -390,9 +371,9 @@ pub fn tick(level: &mut Level, id: EntityId, hits: &mut Vec<EntityId>) {
     }
     // `CHANNELED_LIGHTNING` of the player who caused the bolt, with the entities of this flash.
     if let Some(player) = cause {
-        let kind = crate::advancements::trigger::TriggerKind::CHANNELED_LIGHTNING;
+        let kind = crate::state::advancements::trigger::TriggerKind::CHANNELED_LIGHTNING;
         crate::advancements::view::fire(&mut level.entities, player, kind, |ents| {
-            crate::advancements::trigger::Event::ChanneledLightning(
+            crate::state::advancements::trigger::Event::ChanneledLightning(
                 crate::advancements::view::snapshots(level_data.as_deref(), ents, hits.as_slice()),
             )
         });
@@ -622,12 +603,12 @@ pub fn thunder_hit(
         let Some(pos) = ents.store.get(target).map(|e| e.pos()) else {
             return;
         };
-        crate::survival::game_event(env.out, events().entity_damage, pos, None);
+        crate::output::game_event(env.out, events().entity_damage, pos, None);
         if destroyed {
             // `Item.onDestroyed`: a bundle's or a shulker box's contents drop.
             for stack in contents {
                 let (uuid, y_rot, velocity, random) = crate::seeds::new_item_entity(env.seeds);
-                env.out.push(crate::survival::Effect::DropItem {
+                env.out.push(crate::output::Effect::DropItem {
                     dropper: None,
                     random,
                     uuid,

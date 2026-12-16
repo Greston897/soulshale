@@ -145,22 +145,14 @@ pub fn plains() -> u16 {
 }
 
 /// The biome name at `pos` (`level.getBiome(pos)`).
-pub fn biome_at(level: &crate::level::Level, pos: BlockPos) -> String {
+pub fn biome_at(level: &crate::state::Level, pos: BlockPos) -> String {
     level.climate().map_or_else(
         || "minecraft:plains".to_owned(),
         |c| c.biomes.get(level.biome(pos)).name.clone(),
     )
 }
 
-// --- State -------------------------------------------------------------------------------
-
-/// `AcquirePoi.JitteredLinearRetry`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Retry {
-    pub previous: i64,
-    pub next: i64,
-    pub delay: i32,
-}
+pub use crate::state::mob::fam::village::villager::{Lobotomy, Retry, Villager};
 
 impl Retry {
     pub fn new(random: &mut impl RandomSource, at: i64) -> Retry {
@@ -180,62 +172,6 @@ impl Retry {
         self.delay = suggested.min(400);
         self.next = at + i64::from(self.delay);
     }
-}
-
-/// The villager state (`Villager` fields besides the merchant ones), with what its
-/// behaviours keep between ticks that does not fit their `Copy` values.
-#[derive(Clone, Debug)]
-pub struct Villager {
-    /// `VillagerData`: type and profession registry ids, level (1 to 5).
-    pub villager_type: u16,
-    pub profession: u16,
-    pub level: i32,
-    /// `DATA_VILLAGER_DATA_FINALIZED`.
-    pub data_finalized: bool,
-    /// `foodLevel`.
-    pub food_level: i32,
-    pub gossips: Gossips,
-    /// `lastGossipTime` and `lastGossipDecayTime`.
-    pub last_gossip_time: i64,
-    pub last_gossip_decay: i64,
-    /// `SLEEPING_POS`.
-    pub sleeping_pos: Option<BlockPos>,
-    /// Was a baby when the brain was built (`ageBoundaryReached` rebuilds it).
-    pub brain_baby: bool,
-    /// `AcquirePoi` batch caches of the job site, bed and meeting point behaviours.
-    pub acquire_cache: [Vec<(BlockPos, Retry)>; 3],
-    /// `NearestBedSensor` and `SetClosestHomeAsWalkTarget` caches (position, expiry).
-    pub bed_cache: Vec<(BlockPos, i64)>,
-    pub bed_tried: i32,
-    pub bed_last_update: i64,
-    pub home_cache: Vec<(BlockPos, i64)>,
-    pub home_last_update: i64,
-    /// `HarvestFarmland.validFarmlandAroundVillager`.
-    pub farmland: Vec<BlockPos>,
-    /// `ShowTradesToPlayer`: the player's stack and the offers shown.
-    pub shown_player_stack: Option<ItemStack>,
-    pub display_items: Vec<ItemStack>,
-    /// `TradeWithVillager.trades`.
-    pub willing_trades: Vec<u16>,
-    /// `SetHiddenState.ticksHidden`.
-    pub ticks_hidden: i32,
-    /// A player used the bed this villager sleeps in (`kickVillagerOutOfBed`): it wakes at
-    /// its next tick.
-    pub kicked_out: bool,
-    /// `performance.mobs.villager-lobotomy`: whether the villager is trapped and skips its
-    /// brain.
-    pub lobotomy: Lobotomy,
-}
-
-/// The state of `performance.mobs.villager-lobotomy` (not saved: checked again after a load).
-#[derive(Clone, Copy, Debug, Default)]
-pub struct Lobotomy {
-    /// The villager could not walk away at the last check.
-    pub trapped: bool,
-    /// Game time of the next check.
-    pub next_check: i64,
-    /// Game time a trapped villager last tried to work at its job site.
-    pub last_work: i64,
 }
 
 impl Default for Villager {
@@ -661,7 +597,7 @@ pub fn on_reputation_event(m: &mut MobData, ev: ReputationEvent, source: u128) {
 
 /// `ServerLevel.onReputationEvent(type, source, target)` for a target entity.
 pub fn reputation_event(
-    ents: &mut crate::entities::Entities,
+    ents: &mut crate::state::Entities,
     ev: ReputationEvent,
     source: EntityId,
     target: EntityId,
@@ -1057,7 +993,7 @@ pub fn release_all_pois(t: &mut Tick<'_, '_>) {
 /// `Villager.getBreedOffspring(level, this)` of a spawn egg used on `parent` at `pos`: the
 /// biome's type, else the parent's.
 pub fn egg_offspring(
-    level: &crate::level::Level,
+    level: &crate::state::Level,
     parent: &mut MobData,
     pos: BlockPos,
     seed: i64,
@@ -1159,7 +1095,7 @@ pub fn throw_item(t: &mut Tick<'_, '_>, stack: ItemStack, target: Vec3) {
     let velocity = Vec3::new(d.x * v, d.y * v, d.z * v);
     let (uuid, y_rot, _, item_random) = crate::seeds::new_item_entity(&t.level.seeds);
     let dropper = Some((t.core().uuid(), t.core().kind()));
-    t.env.out.push(crate::survival::Effect::DropItem {
+    t.env.out.push(crate::output::Effect::DropItem {
         dropper,
         random: item_random,
         uuid,

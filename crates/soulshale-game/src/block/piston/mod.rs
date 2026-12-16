@@ -25,7 +25,6 @@ use soulshale_block::{PosExt, StateExt};
 use soulshale_data::block::property::{EXTENDED, FACING, PISTON_TYPE};
 use soulshale_data::block::values::PistonType;
 use soulshale_data::block::{BlockId, BlockState, PushReaction, flags, ids};
-use soulshale_world::entity::EntityId;
 
 use super::{BlockBehaviour, Interaction, UseContext, sound_id};
 use crate::level::game_event::{GameEventContext, events};
@@ -42,27 +41,7 @@ const TRIGGER_EXTEND: i32 = 0;
 const TRIGGER_CONTRACT: i32 = 1;
 const TRIGGER_DROP: i32 = 2;
 
-/// Buffers the piston code reuses between moves (taken while in use, so a piston moved from
-/// inside another move gets fresh ones).
-#[derive(Debug, Default)]
-pub struct Scratch {
-    structure: Structure,
-    /// `deleteAfterMove`: position, old state, still to delete.
-    delete: Vec<(BlockPos, BlockState, bool)>,
-    /// `toPushShapes`.
-    shapes: Vec<BlockState>,
-    /// `toUpdate`.
-    to_update: Vec<BlockState>,
-    /// Entities near a moving block.
-    entities: Vec<EntityId>,
-    /// Depth of running `finalTick`s (their landing removes a `moving_piston` legitimately).
-    in_final_tick: u32,
-    /// `Entity.pistonDeltas` of the entities pistons moved in game tick `deltas_time`.
-    deltas: soulshale_base::hash::FxHashMap<EntityId, [f64; 3]>,
-    deltas_time: i64,
-    /// Collision boxes of a pushed entity's move.
-    boxes: Vec<crate::mob::physics::Collider>,
-}
+pub use crate::state::block::piston::Scratch;
 
 /// Fills the piston behaviours of `block`.
 pub(super) fn fill(block: BlockId, b: &mut BlockBehaviour) {

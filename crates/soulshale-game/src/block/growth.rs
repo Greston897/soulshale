@@ -344,7 +344,7 @@ pub(super) fn sweet_berry_random_tick(level: &mut Level, state: BlockState, pos:
         let grown = state.set(AGE, age + 1);
         if he::set_block(level, EventKind::BlockGrow, pos, grown, update::CLIENTS) {
             level.game_event_block(
-                crate::level::game_event::events().block_change,
+                crate::game_events::events().block_change,
                 pos,
                 crate::level::game_event::GameEventContext::with_state(None, grown),
             );
@@ -407,7 +407,7 @@ fn turn_to_dirt(level: &mut Level, pos: BlockPos) {
     super::contact::push_entities_up(level, pos, 15.0 / 16.0);
     level.set_block_and_update(pos, dirt);
     level.game_event_block(
-        crate::level::game_event::events().block_change,
+        crate::game_events::events().block_change,
         pos,
         crate::level::game_event::GameEventContext {
             source: None,

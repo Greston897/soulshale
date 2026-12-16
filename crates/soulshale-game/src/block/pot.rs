@@ -20,18 +20,7 @@ const EVENT_WOBBLE: i32 = 1;
 const WOBBLE_POSITIVE: i32 = 0;
 const WOBBLE_NEGATIVE: i32 = 1;
 
-/// The data of a `DecoratedPotBlockEntity`.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct DecoratedPot {
-    /// `sherds` (a `minecraft:pot_decorations` value; `None` for no decorations).
-    pub sherds: Option<Box<[u8]>>,
-    /// The stack inside.
-    pub item: ItemStack,
-    /// `LootTable` not rolled yet.
-    pub loot_table: Option<String>,
-    /// `LootTableSeed`.
-    pub loot_seed: i64,
-}
+pub use crate::state::block::pot::DecoratedPot;
 
 impl DecoratedPot {
     /// `loadAdditional`.

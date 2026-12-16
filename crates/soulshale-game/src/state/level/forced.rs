@@ -201,7 +201,7 @@ impl ForcedChunks {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::level::Level;
+    use crate::state::Level;
 
     fn ticket(pos: Tag, kind: &str, level: i32) -> Compound {
         Compound::with_capacity(3)

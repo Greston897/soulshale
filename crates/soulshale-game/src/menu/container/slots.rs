@@ -3,11 +3,11 @@
 use super::super::{ClickContext, MenuSlots, MenuState};
 use super::{ContainerView, MenuKind, Source, Storage, data, is_shulker_box, slot_item};
 use crate::advancements::award::Award;
-use crate::advancements::trigger::Event;
 use crate::block::container as blocks;
 use crate::inventory::{Drop, PlayerInventory};
 use crate::item::{self, ItemStack};
 use crate::level::BlockEntity;
+use crate::state::advancements::trigger::Event;
 use soulshale_data::item::ids as items;
 
 impl crate::hooks::LentMenu for ContainerView<'_> {
@@ -27,11 +27,11 @@ impl crate::hooks::LentMenu for ContainerView<'_> {
         self
     }
 
-    fn level(&self) -> Option<&crate::level::Level> {
+    fn level(&self) -> Option<&crate::state::Level> {
         Some(self.level)
     }
 
-    fn level_mut(&mut self) -> Option<&mut crate::level::Level> {
+    fn level_mut(&mut self) -> Option<&mut crate::state::Level> {
         Some(self.level)
     }
 }

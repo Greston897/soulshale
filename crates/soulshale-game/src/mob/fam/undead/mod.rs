@@ -19,16 +19,15 @@ use soulshale_protocol::packets::play::clientbound::SoundSource;
 use soulshale_world::entity::{Dimensions, EntityId, Rotation};
 
 use super::{FamilyHooks, Hurt, Interact, SpawnContext, SpawnReason};
-use crate::level::Level;
 use crate::mob::animal::Interaction;
-use crate::mob::common::CommonGoal;
 use crate::mob::goals::{self, TargetState};
 use crate::mob::missile::{MissileData, MissileTick};
 use crate::mob::path::{MalusTable, PathType};
 use crate::mob::{Environment, Kind, MobData, Tick};
 use crate::player::encode::DataWriter;
-use crate::survival::damage::DamageSource;
-use crate::survival::player::Env;
+use crate::state::Level;
+use crate::state::damage::DamageSource;
+use crate::state::survival::player::Env;
 
 pub use skeletons::skeleton_arrow;
 
@@ -36,31 +35,9 @@ pub use skeletons::skeleton_arrow;
 #[derive(Debug)]
 pub struct Hooks;
 
-/// The kind state of the family's mobs (in [`super::Ext::Undead`]).
-#[derive(Clone, Debug, Default)]
-pub enum State {
-    #[default]
-    None,
-    /// Boxed: the largest record of the family, it would size every mob's [`super::Ext`].
-    Zombie(Box<zombies::ZombieState>),
-    Skeleton(skeletons::SkeletonState),
-    Arthropod(arthropods::ArthropodState),
-    Cube(cubes::CubeState),
-    Phantom(phantom::PhantomState),
-}
+pub use crate::state::mob::fam::undead::{Goal, HurtBy, Melee, State};
 
-/// The state of a family mob, created on first use (the classic zombie and skeleton get theirs
-/// when they first need it).
-pub fn state_mut(m: &mut MobData) -> &mut State {
-    if !matches!(m.ext, super::Ext::Undead(_)) {
-        m.ext = super::Ext::Undead(State::None);
-    }
-    match &mut m.ext {
-        super::Ext::Undead(s) => s,
-        _ => unreachable!("the undead state was just set"),
-    }
-}
-
+pub use crate::state::mob::fam::undead::state_mut;
 /// The state of a family mob, read only.
 pub fn state(m: &MobData) -> &State {
     static NONE: State = State::None;
@@ -68,22 +45,6 @@ pub fn state(m: &MobData) -> &State {
         super::Ext::Undead(s) => s,
         _ => &NONE,
     }
-}
-
-/// The fields of a `MeleeAttackGoal` a family goal carries (a family goal can not hold a
-/// [`goals::Goal`] itself).
-#[derive(Clone, Copy, Debug)]
-pub struct Melee {
-    pub kind: goals::MeleeKind,
-    pub speed: f64,
-    pub follow_unseen: bool,
-    /// `attackInterval`.
-    pub interval: i32,
-    pathed: Vec3,
-    recalc: i32,
-    attack_in: i32,
-    last_can_use: i64,
-    raise_arm: i32,
 }
 
 impl Melee {
@@ -139,14 +100,6 @@ impl Melee {
     }
 }
 
-/// The fields of a `HurtByTargetGoal`.
-#[derive(Clone, Copy, Debug)]
-pub struct HurtBy {
-    state: TargetState,
-    timestamp: i32,
-    alert: bool,
-}
-
 impl HurtBy {
     pub fn new(alert: bool) -> HurtBy {
         HurtBy {
@@ -177,74 +130,6 @@ impl HurtBy {
         }
         r
     }
-}
-
-/// The family's goals.
-#[derive(Clone, Copy, Debug)]
-pub enum Goal {
-    /// Never runs.
-    Idle,
-    /// `Drowned.DrownedAttackGoal`: the zombie attack while the target is fine to attack.
-    DrownedMelee(Melee),
-    /// `Drowned.DrownedTridentAttackGoal`.
-    DrownedTrident(CommonGoal),
-    /// `RangedZombie.RangedZombieRangedAttackGoal` of frostbites.
-    FrostbiteRanged(CommonGoal),
-    /// `Drowned.DrownedGoToWaterGoal`.
-    DrownedGoToWater { speed: f64, wanted: Vec3 },
-    /// `Drowned.DrownedGoToBeachGoal`.
-    DrownedGoToBeach(crate::mob::common::MoveToBlock),
-    /// `Drowned.DrownedSwimUpGoal`.
-    DrownedSwimUp { speed: f64, stuck: bool },
-    /// `HurtByTargetGoal(this, Drowned.class)`: damage by drowned does not count.
-    HurtByIgnoringDrowned(HurtBy),
-    /// `SpearUseGoal(mob, 1.0, 1.0, 10.0F, 2.0F)` of the zombies.
-    SpearUse(zombies::SpearUse),
-    /// `MoveThroughVillageGoal(mob, 1.0, true, 4, canBreakDoors)` of the zombies.
-    MoveThroughVillage { poi: BlockPos },
-    /// The melee goal of a skeleton without a bow (`AbstractSkeleton.meleeGoal`).
-    SkeletonMelee(Melee),
-    /// `Spider.SpiderTargetGoal` for other targets than players.
-    SpiderTarget(CommonGoal),
-    /// `Silverfish.SilverfishWakeUpFriendsGoal`.
-    SilverfishWakeUpFriends,
-    /// `Silverfish.SilverfishMergeWithStoneGoal`.
-    SilverfishMergeWithStone {
-        wanted: Vec3,
-        direction: u8,
-        do_merge: bool,
-    },
-    /// `CubeMobFloatGoal`.
-    CubeFloat,
-    /// `CubeMobAttackGoal`.
-    CubeAttack { grow_tired: i32 },
-    /// `CubeMobRandomDirectionGoal`.
-    CubeRandomDirection { chosen: f32, next: i32 },
-    /// `CubeMobKeepOnJumpingGoal`.
-    CubeKeepOnJumping,
-    /// `SulfurCube.SulfurCubeTemptGoal`.
-    SulfurTempt {
-        player: Option<EntityId>,
-        calm_down: i32,
-    },
-    /// `SulfurCube.SulfurCubeSearchForItemsGoal`.
-    SulfurCubeSearchForItems { item: Option<EntityId> },
-    /// `Phantom.PhantomAttackStrategyGoal`.
-    PhantomAttackStrategy { next_sweep: i32 },
-    /// `Phantom.PhantomSweepAttackGoal`.
-    PhantomSweep {
-        scared_of_cat: bool,
-        cat_search: i32,
-    },
-    /// `Phantom.PhantomCircleAroundAnchorGoal`.
-    PhantomCircle {
-        angle: f32,
-        distance: f32,
-        height: f32,
-        clockwise: f32,
-    },
-    /// `Phantom.PhantomAttackPlayerTargetGoal`.
-    PhantomTargetPlayer { next_scan: i32 },
 }
 
 /// The goal as a common goal of the selector.
@@ -392,7 +277,7 @@ pub fn convert_to(
 
 /// Adds the mobs spawned with `id` (`addFreshEntityWithPassengers` from a tick).
 pub fn spawn_extras(
-    ents: &mut crate::entities::Entities,
+    ents: &mut crate::state::Entities,
     level: &Level,
     id: EntityId,
     pos: Vec3,
@@ -446,7 +331,7 @@ pub fn drop_item(
         return;
     }
     let (uuid, y_rot, velocity, item_random) = crate::seeds::new_item_entity(env.seeds);
-    env.out.push(crate::survival::Effect::DropItem {
+    env.out.push(crate::output::Effect::DropItem {
         dropper,
         random: item_random,
         uuid,
@@ -837,9 +722,9 @@ pub fn living_cause(h: &Hurt<'_, '_>, source: &DamageSource) -> Option<EntityId>
 /// Adds an effect to a living target (mob or player) from `source`.
 pub fn add_effect(
     data: Option<&soulshale_gamedata::GameData>,
-    ents: &mut crate::entities::Entities,
+    ents: &mut crate::state::Entities,
     target: EntityId,
-    effect: crate::effect::EffectInstance,
+    effect: soulshale_item::effect::EffectInstance,
     source: Option<EntityId>,
 ) {
     crate::effect::living::add_detached_by(

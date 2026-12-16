@@ -31,9 +31,9 @@ use soulshale_world::chunks::Visibility;
 use soulshale_world::entity::{EntityFlags, EntityId, NetworkIds, NewEntity, Rotation};
 
 use super::Level;
-use crate::entities::PERSISTENT_DATA;
-use crate::entities::{FallingBlockData, PrimedTntData};
 use crate::item_entity::ItemData;
+use crate::state::entities::PERSISTENT_DATA;
+use crate::state::entities::{FallingBlockData, PrimedTntData};
 
 impl Level {
     /// Applies the visibility changes of the chunk runtime
@@ -284,7 +284,7 @@ impl Level {
     }
 
     /// The spawn event of an entity just added to this level's entities
-    /// ([`crate::entities::Entities::spawned`]); plugins read the whole level. A cancelled spawn
+    /// ([`crate::state::Entities::spawned`]); plugins read the whole level. A cancelled spawn
     /// removes the entity again. Returns whether it stays. Without listeners one branch.
     pub fn spawned(&mut self, id: EntityId, reason: u32, parent: u128) -> bool {
         if self
@@ -300,10 +300,10 @@ impl Level {
 
     /// Runs `f` with this level's entities and their network ids. While a plugin listens to
     /// spawn or launch events the entities are taken out and `f` gets the level for the
-    /// plugins' reads ([`crate::entities::Entities::spawned`]); else `None`, at no cost.
+    /// plugins' reads ([`crate::state::Entities::spawned`]); else `None`, at no cost.
     pub fn with_spawn_world<R>(
         &mut self,
-        f: impl FnOnce(&mut crate::entities::Entities, Option<&Level>, &NetworkIds) -> R,
+        f: impl FnOnce(&mut crate::state::Entities, Option<&Level>, &NetworkIds) -> R,
     ) -> R {
         let ents = &self.entities;
         if ents
@@ -686,7 +686,7 @@ impl Level {
         let entity = self.entities.store.get(id)?;
         let kind = entity.kind();
         let ents = &self.entities;
-        if crate::entities::is_mob_kind(kind) {
+        if crate::mob_kind::is_mob_kind(kind) {
             let leash = self.leash_of(id);
             return ents.mob(id).filter(|m| m.is_alive()).map(|m| {
                 if leash.is_some() {
@@ -1053,7 +1053,7 @@ impl Base {
 fn load_one(
     seeds: &crate::seeds::Seeds,
     data: Option<&soulshale_gamedata::GameData>,
-    ents: &mut crate::entities::Entities,
+    ents: &mut crate::state::Entities,
     network_ids: &NetworkIds,
     nbt: Compound,
     seed: i64,
@@ -1072,7 +1072,7 @@ fn load_one(
         Some(Tag::Compound(c)) => Some(c.clone()),
         _ => None,
     };
-    let foreign = crate::entities::foreign_entity_data(&nbt);
+    let foreign = crate::state::entities::foreign_entity_data(&nbt);
     let base = crate::mob::entity_nbt::base_keys(&nbt);
     let Some(vehicle) = create_entity_in(seeds, data, ents, network_ids, nbt, seed, next, raw)?
     else {
@@ -1092,7 +1092,7 @@ fn load_one(
 pub fn load_detached(
     seeds: &crate::seeds::Seeds,
     data: Option<&soulshale_gamedata::GameData>,
-    ents: &mut crate::entities::Entities,
+    ents: &mut crate::state::Entities,
     network_ids: &NetworkIds,
     nbt: Compound,
 ) -> Option<EntityId> {
@@ -1124,7 +1124,7 @@ pub fn load_detached(
 fn create_entity_in(
     seeds: &crate::seeds::Seeds,
     game_data: Option<&soulshale_gamedata::GameData>,
-    ents: &mut crate::entities::Entities,
+    ents: &mut crate::state::Entities,
     network_ids: &NetworkIds,
     nbt: Compound,
     seed: i64,

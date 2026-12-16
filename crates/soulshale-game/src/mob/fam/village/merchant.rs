@@ -19,13 +19,13 @@ use soulshale_protocol::packets::play::clientbound::MerchantOffers as OffersPack
 use soulshale_world::entity::{EntityId, Pose};
 
 use super::{Merchant, state, state_mut};
-use crate::entities::Entities;
 use crate::item::ItemStack;
-use crate::level::Level;
 use crate::mob::animal::Interaction;
 use crate::mob::fam::Interact;
 use crate::mob::{Kind, MobData, Tick};
-use crate::survival::player::Env;
+use crate::state::Entities;
+use crate::state::Level;
+use crate::state::survival::player::Env;
 use soulshale_gamedata::trading::MerchantOffers;
 
 /// `getAmbientSoundInterval` of villagers and wandering traders (the `Mob` default).
@@ -148,7 +148,7 @@ fn add_offers_from_set(
     offers: &mut MerchantOffers,
     random: &mut LegacyRandom,
 ) {
-    static TYPES: std::sync::OnceLock<crate::survival::damage::DamageTypes> =
+    static TYPES: std::sync::OnceLock<crate::state::damage::DamageTypes> =
         std::sync::OnceLock::new();
     let Some(data) = level.game_data() else {
         return;
@@ -157,7 +157,7 @@ fn add_offers_from_set(
         log::debug!("Missing expected trade set {key}");
         return;
     };
-    let types = TYPES.get_or_init(|| crate::survival::damage::DamageTypes::new(Vec::new()));
+    let types = TYPES.get_or_init(|| crate::state::damage::DamageTypes::new(Vec::new()));
     let facts = soulshale_gamedata::predicate::EntityFacts {
         kind: Some(m.kind.type_id()),
         baby: m.baby,
@@ -487,7 +487,7 @@ fn player_facts(ents: &Entities, player: EntityId) -> Option<(u128, Option<i32>)
     let hero = ents.player(player).and_then(|p| {
         p.survival
             .effects
-            .amplifier(crate::effect::MobEffect::HERO_OF_THE_VILLAGE)
+            .amplifier(soulshale_item::effect::MobEffect::HERO_OF_THE_VILLAGE)
     });
     Some((uuid, hero))
 }
@@ -679,7 +679,7 @@ fn sound_in_level(level: &mut Level, id: EntityId, sound: &str) {
         pos.y,
         pos.z,
         sound,
-        crate::level::SOUND_NEUTRAL,
+        crate::output::SOUND_NEUTRAL,
         volume,
         pitch,
     );
@@ -781,7 +781,11 @@ pub fn notify_trade_in_level(
             crate::effect::living::add_to_mob(
                 level.game_data(),
                 m,
-                crate::effect::EffectInstance::new(crate::effect::MobEffect::REGENERATION, 200, 0),
+                soulshale_item::effect::EffectInstance::new(
+                    soulshale_item::effect::MobEffect::REGENERATION,
+                    200,
+                    0,
+                ),
             );
         }
         level.entities = ents;
@@ -795,7 +799,7 @@ pub fn notify_trade_in_level(
 
 /// `addFreshEntity(new ExperienceOrb(level, x, y, z, popXp))`: one orb of the whole value, not
 /// split or merged like `ExperienceOrb.award`.
-fn pop_orb(level: &mut Level, pos: Vec3, value: i32, cause: crate::plugin_state::more::OrbCause) {
+fn pop_orb(level: &mut Level, pos: Vec3, value: i32, cause: crate::output::OrbCause) {
     let seeds = level.seeds.clone();
     level.with_spawn_world(|entities, level, network_ids| {
         entities.with_orb_cause(cause, |entities| {
@@ -813,13 +817,13 @@ fn pop_orb(level: &mut Level, pos: Vec3, value: i32, cause: crate::plugin_state:
 }
 
 /// The cause of a trade's orbs: the merchant and its trading player.
-fn trade_orb_cause(ents: &Entities, id: EntityId) -> crate::plugin_state::more::OrbCause {
+fn trade_orb_cause(ents: &Entities, id: EntityId) -> crate::output::OrbCause {
     let uuid = |e: EntityId| ents.store.get(e).map_or(0, |e| e.uuid());
     let player = ents
         .mob(id)
         .and_then(|m| state(m).merchant.trading_player)
         .map_or(0, uuid);
-    crate::plugin_state::more::orb_cause(
+    crate::output::orb_cause(
         crate::hooks::codes::xp_orb_reason::VILLAGER_TRADE,
         uuid(id),
         player,
@@ -915,14 +919,16 @@ pub fn interact(ix: &mut Interact<'_, '_>) -> Interaction {
         .store
         .get(target)
         .map_or(Vec3::default(), |e| e.pos());
-    ix.cx.menus.push(crate::menu::container::MenuRequest {
-        player: Some(player),
-        menu: crate::menu::container::MenuKind::Merchant,
-        storage: crate::menu::container::Storage::Merchant(target),
-        title,
-        pos: soulshale_base::BlockPos::containing(pos.x, pos.y, pos.z),
-        block: soulshale_data::block::BlockId(0),
-    });
+    ix.cx
+        .menus
+        .push(crate::state::menu::container::MenuRequest {
+            player: Some(player),
+            menu: crate::menu::container::MenuKind::Merchant,
+            storage: crate::menu::container::Storage::Merchant(target),
+            title,
+            pos: soulshale_base::BlockPos::containing(pos.x, pos.y, pos.z),
+            block: soulshale_data::block::BlockId(0),
+        });
     Interaction::Success
 }
 
@@ -978,7 +984,7 @@ pub fn open_for_plugin(
         .store
         .get(target)
         .map_or(Vec3::default(), |e| e.pos());
-    let request = crate::menu::container::MenuRequest {
+    let request = crate::state::menu::container::MenuRequest {
         player: Some(player),
         menu: crate::menu::container::MenuKind::Merchant,
         storage: crate::menu::container::Storage::Merchant(target),

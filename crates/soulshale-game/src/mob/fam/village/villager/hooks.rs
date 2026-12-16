@@ -14,7 +14,7 @@ use crate::mob::brain;
 use crate::mob::path::MalusTable;
 use crate::mob::{Kind, MobData, Tick};
 use crate::player::encode::{DataWriter, serializer};
-use crate::survival::damage::DamageSource;
+use crate::state::damage::DamageSource;
 use soulshale_base::BlockPos;
 use soulshale_base::random::RandomSource;
 use soulshale_nbt::{Compound, Tag};
@@ -107,7 +107,7 @@ impl FamilyHooks for Hooks {
 
     fn walk_target_value(
         _kind: Kind,
-        _level: &crate::level::Level,
+        _level: &crate::state::Level,
         _env: &crate::mob::Environment,
         _pos: BlockPos,
     ) -> f64 {

@@ -1190,7 +1190,7 @@ impl BlockReader for Overlay<'_> {
         self.level.max_y()
     }
 
-    fn level(&self) -> Option<&crate::level::Level> {
+    fn level(&self) -> Option<&crate::state::Level> {
         self.level.level()
     }
 }

@@ -14,27 +14,9 @@ use super::{
     Goal, avoid_creaking, dirty, fam, look_at_player, st, st_mut, target_mobs, target_players,
 };
 use crate::item::EquipmentSlot;
-use crate::survival::rules::Difficulty;
+use crate::rules::Difficulty;
 
-/// The crossbow state of `RangedCrossbowAttackGoal`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum CrossbowState {
-    Uncharged,
-    Charging,
-    Charged,
-    ReadyToAttack,
-}
-
-/// `RangedCrossbowAttackGoal(mob, speed, radius)`.
-#[derive(Clone, Copy, Debug)]
-pub struct Crossbow {
-    pub speed: f64,
-    pub radius_sqr: f32,
-    pub state: CrossbowState,
-    pub see_time: i32,
-    pub attack_delay: i32,
-    pub update_path_delay: i32,
-}
+pub use crate::state::mob::fam::illager::pillager::{Crossbow, CrossbowState};
 
 /// `Pillager.registerGoals`.
 pub fn register_goals(m: &mut MobData) {

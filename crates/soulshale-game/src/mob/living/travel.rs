@@ -54,7 +54,7 @@ pub fn on_climbable(t: &Tick<'_, '_>) -> bool {
 }
 
 pub(super) fn climbable_at(
-    level: &crate::level::Level,
+    level: &crate::state::Level,
     facts: &crate::survival::blocks::BlockFacts,
     pos: BlockPos,
 ) -> bool {
@@ -187,7 +187,7 @@ fn travel_in_air(t: &mut Tick<'_, '_>, input: Vec3) {
     // `onClimbable() || wasInPowderSnow && PowderSnowBlock.canEntityWalkOnPowderSnow(this)`.
     let snow_climb = t.mob_ref().was_in_powder_snow && {
         let m = t.mob_ref();
-        crate::effect::entity_in_tag(
+        crate::status::entity_in_tag(
             t.level.game_data(),
             m.kind.type_id(),
             soulshale_data::tags::entity_type::POWDER_SNOW_WALKABLE_MOBS,
@@ -201,7 +201,7 @@ fn travel_in_air(t: &mut Tick<'_, '_>, input: Vec3) {
     if let Some(a) = t
         .mob_ref()
         .effects
-        .amplifier(crate::effect::MobEffect::LEVITATION)
+        .amplifier(soulshale_item::effect::MobEffect::LEVITATION)
     {
         y += (0.05 * f64::from(a + 1) - movement.y) * 0.2;
     } else if t.level.is_loaded(below) {
@@ -273,7 +273,7 @@ fn travel_in_fluid(t: &mut Tick<'_, '_>, input: Vec3) {
         }
         if t.mob_ref()
             .effects
-            .has(crate::effect::MobEffect::DOLPHINS_GRACE)
+            .has(soulshale_item::effect::MobEffect::DOLPHINS_GRACE)
         {
             slow_down = 0.96;
         }
@@ -547,7 +547,7 @@ fn restitute_after_collisions(
         // `bounceOn` (the shelf mushroom's sound) and the `bounce` game event.
         if effect_state.block() == soulshale_data::block::ids::SHELF_MUSHROOM {
             let pos = pos_below_affecting_movement(t);
-            crate::survival::play_sound(
+            crate::output::play_sound(
                 t.env.out,
                 None,
                 Vec3::new(
@@ -559,11 +559,11 @@ fn restitute_after_collisions(
                 soulshale_protocol::packets::play::clientbound::SoundSource::Blocks,
                 1.0,
                 1.0,
-                crate::survival::sound_seed(&t.level.seeds),
+                crate::output::sound_seed(&t.level.seeds),
             );
         }
         let pos = t.pos();
-        post_game_event(t, crate::level::game_event::events().bounce, pos, None);
+        post_game_event(t, crate::game_events::events().bounce, pos, None);
     }
     t.set_velocity(after);
 }

@@ -4,7 +4,7 @@ use super::super::memory::MemoryType as M;
 use super::super::{MemoryStatus, MemoryType, Tick};
 use super::{Behavior, Cond, EntityPred, FamBehavior, Finder, PanicMode, Spec, StrollMode};
 use crate::mob::Kind;
-use crate::survival::damage::tag;
+use crate::state::damage::tag;
 
 impl Spec {
     /// A behaviour with Vanilla's default duration (60 ticks).

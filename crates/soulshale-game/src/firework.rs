@@ -24,15 +24,15 @@ use soulshale_protocol::packets::play::clientbound::{EntityEvent, SoundSource};
 use soulshale_protocol::packets::play::serverbound::Hand;
 use soulshale_world::entity::{EntityFlags, EntityId, NetworkIds, Rotation};
 
-use crate::entities::Entities;
 use crate::item::ItemStack;
 use crate::mob::missile::{self, MissileData, MissileKind, MissileTick};
 use crate::mob::physics::{self, Blocks};
+use crate::output::play_sound;
 use crate::player::encode::DataWriter;
 use crate::player::item_use::Used;
-use crate::survival::damage::DamageSource;
-use crate::survival::play_sound;
-use crate::survival::player::Env;
+use crate::state::Entities;
+use crate::state::damage::DamageSource;
+use crate::state::survival::player::Env;
 
 const LIFETIME: usize = 0;
 const ATTACHED: usize = 1;
@@ -493,7 +493,7 @@ pub fn tick(t: &mut MissileTick<'_, '_>) {
             SoundSource::Ambient,
             3.0,
             1.0,
-            crate::survival::sound_seed(&t.level.seeds),
+            crate::output::sound_seed(&t.level.seeds),
         );
     }
     if !exploded && d.life > d.ints[LIFETIME] {
@@ -588,7 +588,7 @@ fn explode(t: &mut MissileTick<'_, '_>, d: &MissileData) {
         let network_id = e.network_id().0;
         let id = t.id;
         // The rocket is discarded right after: the packet goes where it was.
-        t.env.out.push(crate::survival::Effect::TrackingAt {
+        t.env.out.push(crate::output::Effect::TrackingAt {
             entity: id,
             pos: e.pos(),
             packet: soulshale_protocol::SharedPacket::of(&EntityEvent {
@@ -599,9 +599,9 @@ fn explode(t: &mut MissileTick<'_, '_>, d: &MissileData) {
     }
     // `gameEvent(EXPLODE, owner)`.
     if let Some(pos) = t.core().map(|e| e.pos()) {
-        crate::survival::game_event(
+        crate::output::game_event(
             t.env.out,
-            crate::level::game_event::events().explode,
+            crate::game_events::events().explode,
             pos,
             d.owner,
         );

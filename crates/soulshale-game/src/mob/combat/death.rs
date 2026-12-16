@@ -6,18 +6,18 @@ use super::{
     attacker_name, blame, entity_source, equipment_drop_chances, mob_experience, named_table_loot,
     names, source_names, table_loot,
 };
-use crate::advancements::predicate::EntityView;
 use crate::advancements::trigger::{Event, TriggerKind};
 use crate::advancements::view;
-use crate::entities::Entities;
-use crate::level::Level;
-use crate::survival::Effect;
-use crate::survival::damage::DamageSource;
-use crate::survival::player::Env;
-use crate::survival::rules::Rule;
+use crate::output::Effect;
+use crate::rules::Rule;
+use crate::state::Entities;
+use crate::state::Level;
+use crate::state::damage::DamageSource;
+use crate::state::survival::player::Env;
 use names::mob_name;
 use soulshale_base::Vec3;
 use soulshale_base::random::RandomSource;
+use soulshale_gamedata::advancements::predicate::EntityView;
 use soulshale_protocol::SharedPacket;
 use soulshale_protocol::packets::play::clientbound::EntityEvent;
 use soulshale_world::entity::{EntityId, Pose};
@@ -30,7 +30,7 @@ pub(super) fn mob_totem(
     env: &mut Env<'_>,
     cx: &mut MobContext,
     target: EntityId,
-    kind: crate::survival::damage::DamageKind,
+    kind: crate::state::damage::DamageKind,
 ) -> bool {
     use crate::item::EquipmentSlot;
     let env_data = env.data;
@@ -231,7 +231,7 @@ pub(super) fn die(
     }
     cx.actions.push(super::super::WorldAction::Level(
         super::super::boss::warden::LevelAction::GameEvent {
-            event: crate::level::game_event::events().entity_die,
+            event: crate::game_events::events().entity_die,
             pos,
             context: crate::level::game_event::GameEventContext::of(Some(target)),
         },
@@ -544,7 +544,7 @@ fn spawn_death_drops(
     if experience > 0 {
         let uuid =
             |id: Option<EntityId>| id.and_then(|i| ents.store.get(i)).map_or(0, |e| e.uuid());
-        let cause = crate::plugin_state::more::orb_cause(
+        let cause = crate::output::orb_cause(
             crate::hooks::codes::xp_orb_reason::ENTITY_DEATH,
             uuid(Some(target)),
             uuid(killer),
@@ -606,6 +606,6 @@ pub fn create_wither_rose(
 
 /// `ExperienceOrb.award`: the world splits `amount` into orbs from the [`Effect::Experience`].
 pub fn award_experience(env: &mut Env<'_>, pos: Vec3, amount: i32) {
-    let cause = crate::plugin_state::more::OrbCause::default();
+    let cause = crate::output::OrbCause::default();
     env.out.push(Effect::Experience { pos, amount, cause });
 }

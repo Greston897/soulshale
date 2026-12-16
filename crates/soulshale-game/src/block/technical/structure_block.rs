@@ -31,15 +31,7 @@ const MAX_SIZE: i32 = 48;
 /// `SCAN_CORNER_BLOCKS_RANGE`.
 const SCAN_RANGE: i32 = 80;
 
-/// `StructureMode`.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum Mode {
-    Save,
-    #[default]
-    Load,
-    Corner,
-    Data,
-}
+pub use crate::state::block::technical::structure_block::{Mode, StructureBlock};
 
 impl Mode {
     const ALL: [Mode; 4] = [Mode::Save, Mode::Load, Mode::Corner, Mode::Data];
@@ -147,41 +139,6 @@ pub(super) fn try_parse_identifier(text: &str) -> Option<String> {
     soulshale_protocol::types::Identifier::new(text)
         .ok()
         .map(|id| id.as_str().to_owned())
-}
-
-/// `StructureBlockEntity`.
-#[derive(Clone, Debug, PartialEq)]
-pub struct StructureBlock {
-    /// `structureName`.
-    pub name: Option<String>,
-    /// `author`.
-    pub author: String,
-    /// `metaData`.
-    pub metadata: String,
-    /// `structurePos`: the offset of the area from the block.
-    pub offset: BlockPos,
-    /// `structureSize`.
-    pub size: BlockPos,
-    /// `mirror`.
-    pub mirror: Mirror,
-    /// `rotation`.
-    pub rotation: Rotation,
-    /// `mode`.
-    pub mode: Mode,
-    /// `ignoreEntities`.
-    pub ignore_entities: bool,
-    /// `strict`.
-    pub strict: bool,
-    /// `powered`.
-    pub powered: bool,
-    /// `showAir`.
-    pub show_air: bool,
-    /// `showBoundingBox`.
-    pub show_bounding_box: bool,
-    /// `integrity`.
-    pub integrity: f32,
-    /// `seed`.
-    pub seed: i64,
 }
 
 impl Default for StructureBlock {

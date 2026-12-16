@@ -3,25 +3,25 @@
 //! dance and duplicate with amethyst shards. Their brain is in [`super::ai`].
 
 use soulshale_base::jcast;
-use soulshale_base::{BlockPos, SectionPos, Vec3};
+use soulshale_base::{BlockPos, Vec3};
 use soulshale_nbt::{Compound, List, Tag};
 use soulshale_world::entity::EntityId;
 
 use super::State;
 use crate::block::sculk_vibration::{self, Listenable, Vibration, VibrationData};
-use crate::entities::Entities;
 use crate::item::{EquipmentSlot, ItemStack};
-use crate::level::Level;
 use crate::level::game_event::{EntityListener, GameEventContext, Listener, events};
 use crate::mob::animal::{self, Interaction};
 use crate::mob::boss::warden::LevelAction;
 use crate::mob::fam::{Hurt, Interact};
 use crate::mob::nav::{MoveKind, NavKind};
 use crate::mob::{Kind, MobData, Tick};
+use crate::output::Effect;
 use crate::player::encode::DataWriter;
-use crate::survival::Effect;
-use crate::survival::player::Env;
-use crate::survival::rules::Rule;
+use crate::rules::Rule;
+use crate::state::Entities;
+use crate::state::Level;
+use crate::state::survival::player::Env;
 
 /// `VibrationUser.VIBRATION_EVENT_LISTENER_RANGE`.
 const VIBRATION_RANGE: i32 = 16;
@@ -30,25 +30,7 @@ const DUPLICATION_COOLDOWN_TICKS: i64 = 6000;
 /// `GameEvent.JUKEBOX_PLAY.notificationRadius`.
 const JUKEBOX_RADIUS: f64 = 10.0;
 
-/// The allay part of a mob.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct Allay {
-    /// The one slot inventory (`SimpleContainer(1)`).
-    pub inventory: ItemStack,
-    /// `duplicationCooldown`.
-    pub duplication_cooldown: i64,
-    /// `DATA_DANCING`.
-    pub dancing: bool,
-    pub jukebox_pos: Option<BlockPos>,
-    /// Paper's `forceDancing`: dances without a jukebox until a plugin stops it.
-    pub force_dancing: bool,
-    /// `vibrationData`.
-    pub vibration: VibrationData,
-    /// The source and projectile owner UUIDs of its vibrations (`VibrationInfo`).
-    pub vibration_uuids: Option<Box<sculk_vibration::LoadedUuids>>,
-    /// The section its two game event listeners are registered in.
-    pub listener_section: Option<SectionPos>,
-}
+pub use crate::state::mob::fam::mount::allay::Allay;
 
 /// The allay state of a mob.
 pub fn allay(m: &MobData) -> Allay {
@@ -641,8 +623,8 @@ fn duplicate(ix: &mut Interact<'_, '_>) {
 /// `duplicateAllay`: a persistent copy at the allay's position; both start their duplication
 /// cooldown. Returns the new allay (Paper's spawn reason `DUPLICATION`, here `BREEDING`).
 pub fn duplicate_allay(
-    level: &crate::level::Level,
-    ents: &mut crate::entities::Entities,
+    level: &crate::state::Level,
+    ents: &mut crate::state::Entities,
     target: EntityId,
 ) -> Option<EntityId> {
     let pos = ents.store.get(target).map(|e| e.pos())?;

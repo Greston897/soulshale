@@ -9,10 +9,12 @@ use soulshale_base::random::RandomSource;
 use soulshale_protocol::packets::play::clientbound::{SoundEvent, SoundSource};
 use soulshale_world::entity::EntityId;
 
+use crate::game_events::events;
 use crate::item::{self, EquipmentSlot, Equippable, ItemStack};
-use crate::level::Level;
-use crate::level::game_event::{GameEventContext, events};
-use crate::mob::{Kind, MobData};
+use crate::mob_kind::Kind;
+use crate::output::GameEventContext;
+use crate::state::Level;
+use crate::state::MobData;
 use soulshale_item::consumable::Sound;
 
 #[cfg(test)]
@@ -66,7 +68,7 @@ pub(crate) fn player_equip_effects(
     seed: Option<i64>,
 ) {
     if let Some(sound) = equip_sound(slot, new) {
-        let players = crate::level::SOUND_PLAYERS;
+        let players = crate::output::SOUND_PLAYERS;
         match seed {
             Some(seed) => {
                 level.play_seeded_sound(None, at.x, at.y, at.z, sound, players, 1.0, 1.0, seed);
@@ -104,7 +106,7 @@ pub fn mob_on_equip(
     old: &ItemStack,
     new: &ItemStack,
 ) -> MobEquipped {
-    crate::mob::fam::undead::skeletons::on_equip(m);
+    crate::state::mob::fam::undead::on_equip(m);
     if old.same_item_same_components(new) || m.tick_count == 0 {
         return MobEquipped::default();
     }
@@ -175,7 +177,7 @@ impl MobEquipped {
             return;
         };
         if let Some((sound, source, seed)) = self.sound {
-            let sound = crate::block::sound_id(&sound);
+            let sound = crate::output::sound_id(&sound);
             level.play_seeded_sound(
                 None,
                 pos.x,
@@ -196,19 +198,19 @@ impl MobEquipped {
     /// Plays the sound and posts the game event at the mob, into a tick's effects.
     pub fn emit_to(
         self,
-        ents: &crate::entities::Entities,
-        out: &mut Vec<crate::survival::Effect>,
+        ents: &crate::state::Entities,
+        out: &mut Vec<crate::output::Effect>,
         id: EntityId,
     ) {
         let Some(pos) = ents.store.get(id).map(|e| e.pos()) else {
             return;
         };
         if let Some((sound, source, seed)) = self.sound {
-            let sound = SoundEvent(i32::from(crate::block::sound_id(&sound)));
-            crate::survival::play_sound_event(out, None, pos, sound, source, 1.0, 1.0, seed);
+            let sound = SoundEvent(i32::from(crate::output::sound_id(&sound)));
+            crate::output::play_sound_event(out, None, pos, sound, source, 1.0, 1.0, seed);
         }
         if let Some(event) = self.event {
-            crate::survival::game_event(out, event, pos, Some(id));
+            crate::output::game_event(out, event, pos, Some(id));
         }
     }
 }
@@ -238,7 +240,11 @@ pub fn mob_set_item_slot(
 
 /// `setItemSlot(slot, stack)` of the mob a tick runs: [`mob_on_equip`] into the tick's
 /// effects.
-pub fn tick_set_item_slot(t: &mut crate::mob::Tick<'_, '_>, slot: EquipmentSlot, stack: ItemStack) {
+pub fn tick_set_item_slot(
+    t: &mut crate::state::mob::Tick<'_, '_>,
+    slot: EquipmentSlot,
+    stack: ItemStack,
+) {
     let equipped = mob_set_slot(t.mob(), slot, stack);
     equipped.emit_to(t.ents, t.env.out, t.id);
 }

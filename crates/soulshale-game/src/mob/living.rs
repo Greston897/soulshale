@@ -19,10 +19,10 @@ use soulshale_world::entity::{EntityFlags, EntityId};
 
 use super::physics::{self, Blocks};
 use super::{Tick, combat, goals, kinds, nav};
-use crate::survival::Effect;
+use crate::output::Effect;
+use crate::rules::Rule;
+use crate::state::damage::DamageSource;
 use crate::survival::blocks::{Landing, is_in_wall};
-use crate::survival::damage::DamageSource;
-use crate::survival::rules::Rule;
 mod wear;
 pub use wear::hurt_equipment;
 mod air;
@@ -427,7 +427,7 @@ pub fn hurt_self(t: &mut Tick<'_, '_>, source: DamageSource, amount: f32) -> boo
 #[inline]
 fn tick_equipment_compasses(t: &mut Tick<'_, '_>) {
     let (level, dimension) = (t.level, t.env.dimension);
-    let crate::entities::Entities {
+    let crate::state::Entities {
         poi, kinds, store, ..
     } = &mut *t.ents;
     if let Some(m) = store
@@ -589,8 +589,9 @@ fn ai_step(t: &mut Tick<'_, '_>) {
     {
         // Slow Falling and Levitation reset the fall distance before travelling.
         let m = t.mob();
-        if m.effects.has(crate::effect::MobEffect::SLOW_FALLING)
-            || m.effects.has(crate::effect::MobEffect::LEVITATION)
+        if m.effects
+            .has(soulshale_item::effect::MobEffect::SLOW_FALLING)
+            || m.effects.has(soulshale_item::effect::MobEffect::LEVITATION)
         {
             m.fall_distance = 0.0;
         }
@@ -952,7 +953,7 @@ pub(super) fn check_fall_damage(
             let pos = t.pos();
             post_game_event(
                 t,
-                crate::level::game_event::events().hit_ground,
+                crate::game_events::events().hit_ground,
                 pos,
                 Some(on_state),
             );
@@ -1179,7 +1180,7 @@ fn server_ai_step(t: &mut Tick<'_, '_>) {
 
 /// `Mob.shouldDespawnInPeaceful` with Paper's `despawnInPeacefulOverride`.
 pub fn despawns_in_peaceful(
-    ents: &crate::entities::Entities,
+    ents: &crate::state::Entities,
     id: EntityId,
     kind: super::Kind,
 ) -> bool {
@@ -1199,9 +1200,9 @@ pub fn check_despawn(t: &mut Tick<'_, '_>) {
 /// Without it such mobs never despawn and fill the natural spawn caps. Returns whether the mob
 /// was removed.
 pub fn check_despawn_idle(
-    ents: &mut crate::entities::Entities,
+    ents: &mut crate::state::Entities,
     cx: &super::MobContext,
-    difficulty: crate::survival::rules::Difficulty,
+    difficulty: crate::rules::Difficulty,
     id: EntityId,
 ) -> bool {
     despawn(ents, cx, difficulty, id);
@@ -1209,9 +1210,9 @@ pub fn check_despawn_idle(
 }
 
 fn despawn(
-    ents: &mut crate::entities::Entities,
+    ents: &mut crate::state::Entities,
     cx: &super::MobContext,
-    difficulty: crate::survival::rules::Difficulty,
+    difficulty: crate::rules::Difficulty,
     id: EntityId,
 ) {
     let (Some(m), Some(e)) = (ents.mob(id), ents.store.get(id)) else {
@@ -1222,9 +1223,7 @@ fn despawn(
         return;
     }
     let (kind, pos) = (e.kind(), e.pos());
-    if difficulty == crate::survival::rules::Difficulty::Peaceful
-        && despawns_in_peaceful(ents, id, m.kind)
-    {
+    if difficulty == crate::rules::Difficulty::Peaceful && despawns_in_peaceful(ents, id, m.kind) {
         remove_despawned(ents, id);
         return;
     }
@@ -1294,7 +1293,7 @@ fn despawn(
     }
 }
 
-fn remove_despawned(ents: &mut crate::entities::Entities, id: EntityId) {
+fn remove_despawned(ents: &mut crate::state::Entities, id: EntityId) {
     if let Some(m) = ents.mob_mut(id) {
         m.removed = true;
         m.despawned = true;

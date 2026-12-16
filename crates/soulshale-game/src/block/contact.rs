@@ -6,8 +6,8 @@ use soulshale_block::StateExt;
 use soulshale_data::block::{BlockId, BlockState, ids};
 use soulshale_world::entity::EntityId;
 
-use crate::level::Level;
 use crate::level::game_event::{GameEventContext, events};
+use crate::state::Level;
 
 /// Whether `stepOn` of the block changes the world (the mob tick queues a
 /// [`crate::mob::WorldAction::StepOn`] for it): sculk sensors and shriekers, redstone ore.
@@ -121,7 +121,7 @@ pub fn honey_slide_effects(level: &mut Level, entity: EntityId) {
             p.y,
             p.z,
             super::sound_id("block.honey_block.slide"),
-            crate::level::SOUND_NEUTRAL,
+            crate::output::SOUND_NEUTRAL,
             1.0,
             1.0,
         );
@@ -135,17 +135,17 @@ pub fn honey_slide_effects(level: &mut Level, entity: EntityId) {
 /// event (`HoneyBlock.fallOn`: both with event 54; `maybeDoSlideEffects`: either, the
 /// particles are event 53).
 ///
-/// [`Env`]: crate::survival::player::Env
+/// [`Env`]: crate::state::survival::player::Env
 pub fn honey_effect(
-    ents: &crate::entities::Entities,
-    env: &mut crate::survival::player::Env<'_>,
+    ents: &crate::state::Entities,
+    env: &mut crate::state::survival::player::Env<'_>,
     entity: EntityId,
     pos: Vec3,
     sound: bool,
     event: Option<i8>,
 ) {
     if sound {
-        crate::survival::play_sound(
+        crate::output::play_sound(
             env.out,
             None,
             pos,
@@ -153,7 +153,7 @@ pub fn honey_effect(
             soulshale_protocol::packets::play::clientbound::SoundSource::Neutral,
             1.0,
             1.0,
-            crate::survival::sound_seed(env.seeds),
+            crate::output::sound_seed(env.seeds),
         );
     }
     let Some(event) = event else {
@@ -162,7 +162,7 @@ pub fn honey_effect(
     let Some(network_id) = ents.store.get(entity).map(|e| e.network_id().0) else {
         return;
     };
-    env.out.push(crate::survival::Effect::Tracking {
+    env.out.push(crate::output::Effect::Tracking {
         entity,
         with_self: false,
         packet: soulshale_protocol::SharedPacket::of(
@@ -178,10 +178,10 @@ pub fn honey_effect(
 /// honey block `block`: the slide, then `maybeDoSlideEffects` from the level random. Returns
 /// whether it slid (the caller resets its fall distance).
 ///
-/// [`Env`]: crate::survival::player::Env
+/// [`Env`]: crate::state::survival::player::Env
 pub fn vehicle_honey_inside(
-    ents: &mut crate::entities::Entities,
-    env: &mut crate::survival::player::Env<'_>,
+    ents: &mut crate::state::Entities,
+    env: &mut crate::state::survival::player::Env<'_>,
     entity: EntityId,
     block: BlockPos,
 ) -> bool {

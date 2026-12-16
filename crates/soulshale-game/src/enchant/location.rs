@@ -20,9 +20,9 @@ use super::{EnchantContext, Enchantment, Enchantments, EntityEffect};
 use crate::effect::Operation;
 use crate::effect::attribute::Attribute;
 use crate::item::{EquipmentSlot, ItemStack};
-use crate::level::Level;
-use crate::player::PlayerData;
-use crate::survival::player::Env;
+use crate::state::Level;
+use crate::state::PlayerData;
+use crate::state::survival::player::Env;
 use soulshale_gamedata::enchant::slot_name;
 use soulshale_gamedata::predicate::EntityFacts;
 
@@ -38,27 +38,7 @@ const SLOTS: [EquipmentSlot; 8] = [
     EquipmentSlot::Saddle,
 ];
 
-/// An active location based effect: the slot, the enchantment (registry id) and the index of
-/// the effect in its `location_changed` list, with the level it became active with.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Active {
-    pub slot: EquipmentSlot,
-    pub enchantment: u32,
-    pub effect: usize,
-    pub level: i32,
-}
-
-/// The tracked state of a living entity's location based enchantments.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct LocationState {
-    /// `lastPos` of `LivingEntity.baseTick`.
-    pub last_pos: Option<BlockPos>,
-    /// The equipment with location based effects as last seen (`collectEquipmentChanges`),
-    /// by slot ordinal.
-    pub last: [Option<ItemStack>; 8],
-    /// `activeLocationDependentEnchantments`.
-    pub active: Vec<Active>,
-}
+pub use crate::state::enchant::location::{Active, LocationState};
 
 impl LocationState {
     /// The attribute modifiers of the active `attribute` effects for `attribute`:
@@ -370,7 +350,7 @@ impl Living for PlayerLiving<'_, '_, '_> {
 fn player_apply_mob_effect(
     data: Option<&soulshale_gamedata::GameData>,
     l: &mut PlayerLiving<'_, '_, '_>,
-    effects: &[crate::effect::MobEffect],
+    effects: &[soulshale_item::effect::MobEffect],
     [min_duration, max_duration]: [&super::LevelBased; 2],
     [min_amplifier, max_amplifier]: [&super::LevelBased; 2],
     level: i32,
@@ -400,7 +380,7 @@ fn player_apply_mob_effect(
     ) + 0.5)
         .floor() as i32)
         .max(0);
-    let instance = crate::effect::EffectInstance::new(kind, ticks, amp);
+    let instance = soulshale_item::effect::EffectInstance::new(kind, ticks, amp);
     let entity_kind = l.entity.as_ref().kind();
     let mut host = crate::effect::living::PlayerHost {
         entity: &mut *l.entity,
@@ -462,10 +442,10 @@ fn run_player_effect(
             let Some(kind) = l.env.types.kind(damage_type) else {
                 return;
             };
-            let source = crate::survival::damage::DamageSource {
+            let source = crate::state::damage::DamageSource {
                 cause: Some(id),
                 direct: Some(id),
-                ..crate::survival::damage::DamageSource::of(kind)
+                ..crate::state::damage::DamageSource::of(kind)
             };
             crate::survival::player::hurt(l.entity, l.player, l.env, source, amount);
         }
@@ -492,7 +472,7 @@ fn run_player_effect(
             };
             let r = &mut l.player.survival.random;
             let (volume, pitch) = (volume.sample(r), pitch.sample(r));
-            crate::survival::play_sound(
+            crate::output::play_sound(
                 l.env.out,
                 None,
                 pos,
@@ -500,7 +480,7 @@ fn run_player_effect(
                 SoundSource::Players,
                 volume,
                 pitch,
-                crate::survival::sound_seed(l.env.seeds),
+                crate::output::sound_seed(l.env.seeds),
             );
         }
         EntityEffect::SpawnParticles(p) => {

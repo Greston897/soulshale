@@ -11,11 +11,11 @@ use soulshale_world::entity::EntityId;
 
 use super::container::{ContainerView, MenuKind, MenuRequest, Storage};
 use super::{ClickContext, MenuSlots};
-use crate::entities::Entities;
 use crate::inventory::Drop;
 use crate::item::{self, EquipmentSlot, ItemStack};
 use crate::mob::kinds::Kind;
 use crate::mob::{MobData, fam::companion};
+use crate::state::Entities;
 
 /// `SLOT_SADDLE`, `SLOT_BODY_ARMOR`, `SLOT_INVENTORY_START`.
 const SADDLE: usize = 0;
@@ -121,7 +121,7 @@ fn equipment_slot(i: usize) -> Option<EquipmentSlot> {
 
 /// `LivingEntity.onEquipItem(slot, old, new)` of a mount ([`crate::equip::mob_on_equip`]).
 fn on_equip(
-    level: &mut crate::level::Level,
+    level: &mut crate::state::Level,
     id: EntityId,
     slot: EquipmentSlot,
     old: &ItemStack,
@@ -133,7 +133,7 @@ fn on_equip(
 }
 
 /// The stack in a slot of a mount's inventory menu.
-pub(super) fn mount_item_in(level: &crate::level::Level, id: EntityId, i: usize) -> &ItemStack {
+pub(super) fn mount_item_in(level: &crate::state::Level, id: EntityId, i: usize) -> &ItemStack {
     let empty = &ItemStack::EMPTY;
     let Some(m) = level.entities.mob(id) else {
         return empty;

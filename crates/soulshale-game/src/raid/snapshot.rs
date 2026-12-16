@@ -5,7 +5,7 @@ use soulshale_base::BlockPos;
 use soulshale_world::entity::EntityId;
 
 use super::{Raids, VALID_RAID_RADIUS_SQR};
-use crate::level::Level;
+use crate::state::Level;
 
 /// The raids of the level while one of them ticks: id, center and activity in list order.
 pub(super) struct RaidSnapshot {

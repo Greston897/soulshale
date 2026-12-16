@@ -90,7 +90,7 @@ pub(super) fn can_still_use(t: &mut Tick<'_, '_>, b: &mut Behavior, now: i64) ->
             let spectator = walk
                 .and_then(|w| w.target.entity_id())
                 .and_then(|id| t.ents.player(id))
-                .is_some_and(crate::player::PlayerData::unseen);
+                .is_some_and(crate::state::PlayerData::unseen);
             !t.nav_ref().is_done() && walk.is_some_and(|w| !reached_target(t, &w)) && !spectator
         }
         Behavior::CountDownCooldown(m) => brain_ref(t).int(*m).is_some_and(|v| v > 0),

@@ -15,7 +15,7 @@ use soulshale_block::PosExt;
 use soulshale_data::block::property::{CHEST_TYPE, FACING, LEVEL, OPEN};
 use soulshale_data::block::values::ChestType;
 use soulshale_data::block::{BlockId, BlockKind, BlockState};
-use soulshale_nbt::{Compound, List, Tag};
+use soulshale_nbt::Compound;
 use soulshale_protocol::text::Component;
 use soulshale_world::entity::EntityId;
 
@@ -38,45 +38,7 @@ mod access_tests;
 /// `SoundSource.BLOCKS`.
 const BLOCKS: u8 = 4;
 
-/// The stacks and name of a container block entity (`RandomizableContainerBlockEntity`).
-#[derive(Clone, Debug, PartialEq)]
-pub struct Container {
-    /// The stacks.
-    pub items: Box<[ItemStack]>,
-    /// `CustomName`.
-    pub custom_name: Option<Component>,
-    /// `LootTable`: the loot table that fills the container when it is first opened.
-    pub loot_table: Option<String>,
-    /// `LootTableSeed`.
-    pub loot_seed: i64,
-    /// Players that have it open (`ContainerOpenersCounter.openCount`).
-    pub openers: i32,
-    /// `lock` (`LockCode`).
-    pub lock: Option<soulshale_nbt::Tag>,
-    /// The lid of a shulker box (`ShulkerBoxBlockEntity`); `None` for every other container.
-    pub lid: Option<ShulkerLid>,
-    /// A plugin keeps the lid open (Paper's `openersCounter.opened`; not saved): it counts
-    /// as one more viewer.
-    pub plugin_open: bool,
-}
-
-/// `ShulkerBoxBlockEntity.AnimationStatus`.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum LidStatus {
-    #[default]
-    Closed,
-    Opening,
-    Opened,
-    Closing,
-}
-
-/// The lid animation of a shulker box: its status and `progress` / `progressOld`.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct ShulkerLid {
-    pub status: LidStatus,
-    pub progress: f32,
-    pub progress_old: f32,
-}
+pub use crate::state::block::container::{Container, LidStatus, ShulkerLid};
 
 impl Container {
     /// An empty container with `size` slots.
@@ -647,7 +609,7 @@ pub fn chest_blocked(level: &Level, pos: BlockPos) -> bool {
 /// [`chest_blocked`] with the entities `ents` (a mob's tick holds them).
 pub(crate) fn chest_blocked_with(
     level: &Level,
-    ents: &crate::entities::Entities,
+    ents: &crate::state::Entities,
     pos: BlockPos,
 ) -> bool {
     let above = pos.above();
@@ -655,7 +617,7 @@ pub(crate) fn chest_blocked_with(
 }
 
 /// `isCatSittingOnChest`: a cat in its sitting pose in the block above.
-fn cat_sitting_on(ents: &crate::entities::Entities, pos: BlockPos) -> bool {
+fn cat_sitting_on(ents: &crate::state::Entities, pos: BlockPos) -> bool {
     let (x, y, z) = (f64::from(pos.x), f64::from(pos.y), f64::from(pos.z));
     let above = soulshale_base::Aabb::new(x, y + 1.0, z, x + 1.0, y + 2.0, z + 1.0);
     let mut sitting = false;
@@ -1086,7 +1048,7 @@ fn openers_changed(
     };
     let opened = previous == 0 && current > 0;
     let closed = previous > 0 && current == 0;
-    let events = crate::level::game_event::events();
+    let events = crate::game_events::events();
     if opened {
         level.game_event_at(source, events.container_open, pos);
         // `ContainerOpenersCounter.scheduleRecheck`.
@@ -1311,48 +1273,7 @@ pub fn creative_shulker_drop(
 
 // --- Persistence -----------------------------------------------------------------------------
 
-/// `ContainerHelper.saveAllItems`: the non-empty stacks with their slot.
-pub fn save_items(items: &[ItemStack], out: &mut Compound) {
-    let mut list = List::new();
-    for (i, stack) in items.iter().enumerate() {
-        if stack.is_empty() {
-            continue;
-        }
-        let mut c = crate::inventory::stack_to_nbt(stack);
-        c.insert("Slot", i8::try_from(i).unwrap_or(0));
-        list.0.push(Tag::Compound(c));
-    }
-    if !list.0.is_empty() {
-        out.insert("Items", list);
-    }
-}
-
-/// `ContainerHelper.saveAllItems(output, items, true)`: `Items` even when empty.
-pub fn save_items_always(items: &[ItemStack], out: &mut Compound) {
-    save_items(items, out);
-    if out.get("Items").is_none() {
-        out.insert("Items", List::new());
-    }
-}
-
-/// `ContainerHelper.loadAllItems`.
-pub fn load_items(nbt: &Compound, items: &mut [ItemStack]) {
-    let Some(Tag::List(list)) = nbt.get("Items") else {
-        return;
-    };
-    for tag in &list.0 {
-        let Some(c) = tag.as_compound() else {
-            continue;
-        };
-        let slot = c.get("Slot").and_then(Tag::as_i64).unwrap_or(-1);
-        // `Slot` is an unsigned byte.
-        let slot = slot & 255;
-        if let Some(target) = usize::try_from(slot).ok().and_then(|s| items.get_mut(s)) {
-            *target = crate::inventory::stack_from_nbt(c);
-        }
-    }
-}
-
+pub use crate::inventory::{load_items, save_items, save_items_always};
 /// Reads `CustomName`.
 pub fn load_name(nbt: &Compound) -> Option<Component> {
     nbt.get("CustomName").map(Component::from_nbt)

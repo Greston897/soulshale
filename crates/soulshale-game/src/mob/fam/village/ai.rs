@@ -41,149 +41,7 @@ pub use triggers::*;
 
 const SPEED: f32 = 0.5;
 
-/// Which `AcquirePoi` of the core package.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Acquire {
-    /// A job site into `POTENTIAL_JOB_SITE` (adults without a job site).
-    Job,
-    /// A free bed into `HOME` (event 14).
-    Home,
-    /// A bell into `MEETING_POINT` (adults, event 14).
-    Meeting,
-}
-
-/// The villager behaviours.
-#[derive(Clone, Copy, Debug)]
-pub enum Behavior {
-    /// Never runs.
-    Idle,
-    /// `InteractWithDoor`.
-    Door {
-        last_node: Option<BlockPos>,
-        cooldown: i32,
-    },
-    /// `VillagerPanicTrigger`.
-    PanicTrigger,
-    /// `WakeUp`.
-    WakeUp,
-    /// `ReactToBell`.
-    ReactToBell,
-    /// `SetRaidStatus`.
-    SetRaidStatus,
-    /// `ValidateNearbyPoi(predicate of the memory, memory)`.
-    ValidatePoi { memory: M },
-    /// `PoiCompetitorScan`.
-    PoiCompetitorScan,
-    /// `LookAndFollowTradingPlayerSink(speed)`.
-    FollowTradingPlayer,
-    /// `AcquirePoi`.
-    AcquirePoi { which: Acquire, next_start: i64 },
-    /// `GoToPotentialJobSite(speed)`.
-    GoToPotentialJobSite,
-    /// `YieldJobSite(speed)`.
-    YieldJobSite,
-    /// `AssignProfessionFromJobSite`.
-    AssignProfession,
-    /// `ResetProfession`.
-    ResetProfession,
-    /// `WorkAtPoi` / `WorkAtComposter`.
-    WorkAtPoi { composter: bool, last_check: i64 },
-    /// `StrollToPoiList(SECONDARY_JOB_SITE, speed, 1, 6, JOB_SITE)`.
-    StrollToPoiList { next_ok: i64 },
-    /// `HarvestFarmland`.
-    HarvestFarmland {
-        target: Option<BlockPos>,
-        next_ok: i64,
-        worked: i32,
-    },
-    /// `UseBonemeal`.
-    UseBonemeal {
-        crop: Option<BlockPos>,
-        next_cycle: i64,
-        last_session: i32,
-        worked: i32,
-    },
-    /// `ShowTradesToPlayer(400, 1600)`.
-    ShowTrades {
-        cycle: i32,
-        index: i32,
-        look_time: i32,
-    },
-    /// `SetWalkTargetFromBlockMemory(memory, speed, closeEnough, tooFar, tooLong)`.
-    WalkToMemory {
-        memory: M,
-        speed: f32,
-        close: i32,
-        too_far: i32,
-        too_long: i64,
-    },
-    /// `GiveGiftToHero(100)`.
-    GiveGift {
-        until_next: i32,
-        given: bool,
-        since: i64,
-    },
-    /// `UpdateActivityFromSchedule`.
-    UpdateSchedule,
-    /// `PlayTagWithOtherKids`.
-    PlayTag,
-    /// `VillageBoundRandomStroll(speed, xz, y)`.
-    VillageStroll { speed: f32, xz: i32, y: i32 },
-    /// `JumpOnBed(speed)`.
-    JumpOnBed {
-        bed: Option<BlockPos>,
-        time_to_reach: i32,
-        jumps: i32,
-        cooldown: i32,
-    },
-    /// `SleepInBed`.
-    SleepInBed { next_ok: i64 },
-    /// `SetClosestHomeAsWalkTarget(speed)`.
-    ClosestHome,
-    /// `InsideBrownianWalk(speed)`.
-    InsideBrownian,
-    /// `GoToClosestVillage(speed, 4)`.
-    ClosestVillage,
-    /// `SocializeAtBell`.
-    SocializeAtBell,
-    /// `TradeWithVillager`.
-    TradeWithVillager,
-    /// `VillagerMakeLove`.
-    MakeLove { birth: i64 },
-    /// `VillagerCalmDown`.
-    CalmDown,
-    /// `RingBell`.
-    RingBell,
-    /// `MoveToSkySeeingSpot(speed)`.
-    SkySeeingSpot { speed: f32 },
-    /// `CelebrateVillagersSurvivedRaid(600, 600)`.
-    Celebrate,
-    /// `LocateHidingPlace(radius, speed, closeEnough)`.
-    LocateHiding { radius: i32, speed: f32, close: i32 },
-    /// `ResetRaidStatus`.
-    ResetRaidStatus,
-    /// `SetHiddenState(seconds, closeEnough)`.
-    HiddenState { stay_ticks: i32, close: i32 },
-    /// `InteractWith.of(VILLAGER, 8, canBreed, canBreed, BREED_TARGET, speed, 2)`.
-    InteractBreed,
-}
-
-/// The villager sensors.
-#[derive(Clone, Copy, Debug)]
-pub enum Sensor {
-    /// Never ticks.
-    Idle,
-    /// `NearestBedSensor`.
-    NearestBed,
-    /// `VillagerHostilesSensor`.
-    Hostiles,
-    /// `VillagerBabiesSensor`.
-    Babies,
-    /// `SecondaryPoiSensor`.
-    SecondaryPois,
-    /// `GolemSensor`.
-    Golem,
-}
+pub use crate::state::mob::fam::village::ai::{Acquire, Behavior, Sensor};
 
 fn spec(b: Behavior) -> Spec {
     Spec::fam(FamBehavior::Village(b))
@@ -1185,8 +1043,8 @@ fn play_block_sound(t: &mut Tick<'_, '_>, pos: BlockPos, sound: &str, corner: bo
     } else {
         randompos::bottom_center(pos) + Vec3::new(0.0, 0.5, 0.0)
     };
-    let seed = crate::survival::sound_seed(&t.level.seeds);
-    crate::survival::play_sound(
+    let seed = crate::output::sound_seed(&t.level.seeds);
+    crate::output::play_sound(
         t.env.out,
         None,
         at,

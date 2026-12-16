@@ -91,14 +91,7 @@ impl Affliction {
     }
 }
 
-/// The state of a `ConversionTracker`: the affliction time, the conversion countdown and
-/// whether it converts (its synched boolean).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct Conversion {
-    pub affliction: i32,
-    pub time: i32,
-    pub converting: bool,
-}
+pub use crate::state::mob::fam::undead::zombies::conversion::Conversion;
 
 /// `Zombie.tick`'s trackers after `Monster.tick`: drowning, then freezing.
 pub fn conversion_tick(t: &mut Tick<'_, '_>) {
@@ -254,7 +247,7 @@ fn finish_curing(t: &mut Tick<'_, '_>) {
             crate::advancements::view::listens(
                 t.ents,
                 player,
-                crate::advancements::trigger::TriggerKind::CURED_ZOMBIE_VILLAGER,
+                crate::state::advancements::trigger::TriggerKind::CURED_ZOMBIE_VILLAGER,
             )
         })
         .and_then(|_| crate::advancements::view::snapshot(t.level.game_data(), t.ents, t.id));
@@ -289,7 +282,7 @@ fn finish_curing(t: &mut Tick<'_, '_>) {
     // The dropped equipment (`spawnAtLocation`, created after the villager).
     for stack in dropped {
         let (uuid, y_rot, velocity, item_random) = crate::seeds::new_item_entity(&t.level.seeds);
-        t.env.out.push(crate::survival::Effect::DropItem {
+        t.env.out.push(crate::output::Effect::DropItem {
             dropper: None,
             random: item_random,
             uuid,
@@ -328,10 +321,9 @@ fn finish_curing(t: &mut Tick<'_, '_>) {
                 crate::advancements::view::snapshot(t.level.game_data(), t.ents, id)
             && let Some(p) = t.ents.player_mut(player)
         {
-            p.advancements
-                .trigger(crate::advancements::trigger::Event::CuredZombieVillager(
-                    zombie, villager,
-                ));
+            p.advancements.trigger(
+                crate::state::advancements::trigger::Event::CuredZombieVillager(zombie, villager),
+            );
         }
         crate::mob::fam::village::villager::reputation_event(
             t.ents,

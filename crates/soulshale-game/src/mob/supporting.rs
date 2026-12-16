@@ -7,14 +7,7 @@ use soulshale_base::{Aabb, BlockPos, Vec3};
 
 use super::physics::{Blocks, supporting_block};
 
-/// `mainSupportingBlockPos` with `onGroundNoBlocks`.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct SupportingBlock {
-    /// `mainSupportingBlockPos`.
-    pub pos: Option<BlockPos>,
-    /// `onGroundNoBlocks`: on the ground without a block below the last time (on an entity).
-    pub no_blocks: bool,
-}
+pub use crate::state::motion::SupportingBlock;
 
 impl SupportingBlock {
     /// `checkSupportingBlock(onGround, movement)` of an entity with the box `aabb` at `at`:

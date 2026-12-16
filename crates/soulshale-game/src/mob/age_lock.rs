@@ -10,9 +10,9 @@ use soulshale_world::entity::EntityId;
 
 use super::animal::Interaction;
 use super::{MobData, Tick};
-use crate::entities::Entities;
 use crate::item::ItemStack;
-use crate::survival::player::Env;
+use crate::state::Entities;
+use crate::state::survival::player::Env;
 
 /// `AGE_LOCK_COOLDOWN_TICKS`.
 const COOLDOWN: u8 = 40;
@@ -27,7 +27,7 @@ pub fn can_use(
     Some(stack.item) == soulshale_data::registry::ITEM.id("minecraft:golden_dandelion")
         && baby
         && m.age_lock_timer == 0
-        && !crate::effect::entity_in_tag(
+        && !crate::status::entity_in_tag(
             data,
             m.kind.type_id(),
             soulshale_data::tags::entity_type::CANNOT_BE_AGE_LOCKED,
@@ -73,8 +73,8 @@ pub fn toggle(
     } else {
         "minecraft:item.golden_dandelion.unuse"
     };
-    let seed = crate::survival::sound_seed(env.seeds);
-    crate::survival::play_sound(
+    let seed = crate::output::sound_seed(env.seeds);
+    crate::output::play_sound(
         env.out,
         None,
         at,

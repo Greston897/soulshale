@@ -198,7 +198,7 @@ pub struct PlayContext<'a> {
     /// The player's inventory.
     pub inventory: &'a mut PlayerInventory,
     /// The player's experience (`None` in tests).
-    pub xp: Option<&'a mut crate::survival::player::Experience>,
+    pub xp: Option<&'a mut crate::state::survival::player::Experience>,
     /// The player's own random (`Entity.random`; `None` in tests: the level random).
     pub random: Option<&'a mut soulshale_base::random::LegacyRandom>,
     /// The player's food (`None` in tests).
@@ -513,7 +513,7 @@ impl BlockReader for LevelReader<'_> {
         self.0.within_border(pos)
     }
 
-    fn level(&self) -> Option<&crate::level::Level> {
+    fn level(&self) -> Option<&crate::state::Level> {
         self.0.level()
     }
 }
@@ -530,52 +530,7 @@ pub enum Swing {
     Attack,
 }
 
-/// `ServerPlayerGameMode`: the digging state of a player.
-#[derive(Clone, Debug, Default)]
-pub struct Digging {
-    /// The scenario harness sent a direct game mode action through the packet handler.
-    #[cfg(feature = "test-support")]
-    pub direct_block_use: bool,
-    game_ticks: i32,
-    is_destroying: bool,
-    destroy_progress_start: i32,
-    destroy_pos: Option<BlockPos>,
-    destroy_direction: u8,
-    has_delayed_destroy: bool,
-    delayed_destroy_pos: BlockPos,
-    delayed_tick_start: i32,
-    /// Last game tick at which a delayed destroy may still complete (`fast_break_check`).
-    delayed_deadline: i32,
-    last_sent_state: i32,
-    /// The world rule `anticheat.digging.fast-break-check`: stops are checked against the real
-    /// time spent digging instead of Vanilla's start tick, too-fast breaks are rejected.
-    pub fast_break_check: bool,
-    /// Highest block change sequence to acknowledge this tick (`ackBlockChangesUpTo`).
-    pub ack_up_to: i32,
-    /// `dropSpamThrottler` for creative drops.
-    drop_spam: i32,
-    /// Whether the last `use_item_on` reached the item's own use on entities (spawn eggs,
-    /// leads, minecarts): no block reacted and the item has no block use of its own.
-    pub entity_item_use: bool,
-    /// `FenceBlock.useWithoutItem` of the last `use_item_on`: the fence the player's leashed
-    /// mobs get tied to (the world runs it next).
-    pub bind_fence: Option<BlockPos>,
-    /// The block a survival player started to break with its state then: the world runs the
-    /// `hit_block` enchantment effects of the main hand next (`EnchantmentHelper.onHitBlock`).
-    pub hit_block: Option<(BlockPos, BlockState)>,
-    /// `BlockItem.useOn` fell back to `Item.use` of a consumable block item (carrots, berries)
-    /// that could not be placed: the world starts using it with this hand next.
-    pub start_using: Option<Hand>,
-    /// The use on a block was an item interaction (`ItemStack.useOn` succeeded).
-    item_used: bool,
-    /// The use on a block succeeded with `SUCCESS_SERVER`: the player sees its own swing.
-    swing_server: bool,
-    /// The item of the stack in the hand when the use on a block started.
-    use_before: u16,
-    /// A plugin cancelled the use or the placement the client already predicted: the
-    /// inventory is sent again so the client shows the stack the use left untouched.
-    plugin_denied: bool,
-}
+pub use crate::state::player::play::Digging;
 
 /// `getDestroyProgress` of `state` for the actor.
 fn destroy_progress(ctx: &PlayContext<'_>, state: BlockState) -> f32 {
@@ -599,31 +554,6 @@ pub fn equipment_attribute(
         .map(crate::effect::attribute::Attribute);
     let value = item::attribute_value(base, &modifiers, f64::MIN, f64::MAX);
     attribute.map_or(value, |a| a.sanitize(value))
-}
-
-/// `Player.getDestroySpeed`'s effect part: Haste / Conduit Power speed it up by 20 % per level,
-/// Mining Fatigue slows it to `0.3^(level)`.
-pub fn dig_effects(speed: f32, dig_speed: Option<i32>, fatigue: Option<i32>) -> f32 {
-    let mut speed = speed;
-    if let Some(amplification) = dig_speed {
-        #[allow(
-            clippy::cast_precision_loss,
-            clippy::as_conversions,
-            reason = "Java's primitive cast"
-        )]
-        let factor = 1.0 + (amplification as f32 + 1.0) * 0.2;
-        speed *= factor;
-    }
-    if let Some(amplifier) = fatigue {
-        #[allow(
-            clippy::cast_possible_truncation,
-            clippy::as_conversions,
-            reason = "Java's primitive cast"
-        )]
-        let scale = soulshale_base::jmath::pow(0.3, f64::from(amplifier.saturating_add(1))) as f32;
-        speed *= scale;
-    }
-    speed
 }
 
 /// Ticks beyond the dig time seen so far within which a delayed destroy must complete under
@@ -761,7 +691,7 @@ fn open_stat(block: soulshale_data::block::BlockId) -> Option<Stat> {
 /// `ServerPlayer.openMenu` for a menu a block asked for.
 fn open_menu(
     ctx: &mut PlayContext<'_>,
-    request: crate::menu::container::MenuRequest,
+    request: crate::state::menu::container::MenuRequest,
     sink: &dyn PacketSink,
 ) {
     let Some(level) = ctx.level.level_mut() else {
@@ -877,6 +807,6 @@ fn is_double_plant(state: BlockState) -> bool {
 mod tests;
 
 /// The Vanilla game event ids.
-fn events_ids() -> &'static crate::level::game_event::GameEvents {
-    crate::level::game_event::events()
+fn events_ids() -> &'static crate::game_events::GameEvents {
+    crate::game_events::events()
 }

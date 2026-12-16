@@ -54,30 +54,7 @@ const CREAKING_ORANGE: i32 = 16_545_810;
 /// `Creaking.CREAKING_GRAY`.
 const CREAKING_GRAY: i32 = 6_250_335;
 
-/// The creaking a heart knows (`creakingInfo`): its UUID and, once resolved
-/// (`Either.left`), the live entity.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Link {
-    pub uuid: u128,
-    pub entity: Option<EntityId>,
-}
-
-/// The data of a `CreakingHeartBlockEntity`.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct CreakingHeart {
-    /// `creakingInfo`.
-    pub creaking: Option<Link>,
-    /// `ticksExisted`.
-    pub ticks_existed: i64,
-    /// `ticker`: ticks until the next state and creaking check.
-    pub ticker: i32,
-    /// `emitter`: ticks left of the hurt effect.
-    pub emitter: i32,
-    /// `emitterTarget`.
-    pub emitter_target: Option<Vec3>,
-    /// `outputSignal`.
-    pub output_signal: i32,
-}
+pub use crate::state::block::creaking_heart::{CreakingHeart, Link};
 
 impl CreakingHeart {
     /// `loadAdditional`: the creaking's UUID, unresolved.
@@ -338,7 +315,7 @@ pub fn server_tick(level: &mut Level, pos: BlockPos, state: BlockState) {
         if heart_state(updated) == CreakingHeartState::Awake
             && env.spawn_mobs
             && env.spawn_monsters
-            && env.difficulty != crate::survival::rules::Difficulty::Peaceful
+            && env.difficulty != crate::rules::Difficulty::Peaceful
             && nearest_player_near(level, pos)
             && let Some(id) = spawn_protector(level, pos)
         {
@@ -581,7 +558,7 @@ fn spawn_protector(level: &mut Level, pos: BlockPos) -> Option<EntityId> {
         }
         // `EntityType.create`: the yaw, then `finalizeSpawn(SPAWNER)`.
         let mut mob =
-            crate::mob::MobData::new(Kind::Creaking, crate::seeds::new_entity_seed(&level.seeds));
+            crate::state::MobData::new(Kind::Creaking, crate::seeds::new_entity_seed(&level.seeds));
         let y_rot = soulshale_base::math::wrap_degrees_f(level.random().next_float() * 360.0);
         let extra = super::spawner::finalize_spawner_mob(
             level,

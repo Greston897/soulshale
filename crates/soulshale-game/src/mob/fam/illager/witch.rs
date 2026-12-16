@@ -10,10 +10,10 @@ use super::super::super::{MobData, Tick, living, missile, projectile};
 use super::potion::{self, Potion};
 use super::raider::{self, Ignore};
 use super::{Gate, Goal, dirty, fam, is_raider, look_at_player, sound, st, st_mut};
-use crate::effect::MobEffect;
 use crate::item::EquipmentSlot;
 use crate::mob::Kind;
-use crate::survival::damage::{DamageSource, DamageTypes, tag};
+use crate::state::damage::{DamageSource, DamageTypes, tag};
+use soulshale_item::effect::MobEffect;
 
 /// `Witch.registerGoals`.
 pub fn register_goals(m: &mut MobData) {
@@ -84,7 +84,7 @@ pub fn ai_step_start(t: &mut Tick<'_, '_>) {
                 }
             }
             let at = t.pos();
-            let drink = crate::level::game_event::events().drink;
+            let drink = crate::game_events::events().drink;
             crate::mob::living::post_game_event(t, drink, at, None);
             if let Some(speed) = speed {
                 t.mob().attrs.movement_speed = speed;
@@ -186,10 +186,7 @@ pub fn drink(t: &mut Tick<'_, '_>, stack: crate::item::ItemStack) -> bool {
 pub fn absorb(source: &DamageSource, types: &DamageTypes, damage: f32) -> f32 {
     // `source.getEntity() == this` (its own potions) is checked where the damage is dealt.
     let mut damage = damage;
-    if types.is(
-        source.kind,
-        crate::survival::damage::tag::WITCH_RESISTANT_TO,
-    ) {
+    if types.is(source.kind, crate::state::damage::tag::WITCH_RESISTANT_TO) {
         damage *= 0.15;
     }
     damage

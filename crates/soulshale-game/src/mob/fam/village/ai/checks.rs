@@ -6,7 +6,6 @@ use super::{
     Behavior, closer_to_center, crop_at_max, crop_growing, global_pos, is_farmland, is_player,
     no_blocks_above, prof, same_dimension, target_is_villager,
 };
-use crate::effect::MobEffect;
 use crate::mob::Tick;
 use crate::mob::brain::behavior::{self as bh};
 use crate::mob::brain::{Activity, MemoryType as M, brain_ref};
@@ -14,6 +13,7 @@ use soulshale_base::BlockPos;
 use soulshale_base::random::RandomSource;
 use soulshale_data::block::property::OCCUPIED;
 use soulshale_data::item::ids as items;
+use soulshale_item::effect::MobEffect;
 use soulshale_world::entity::EntityId;
 
 pub fn behavior_check(t: &mut Tick<'_, '_>, b: &mut Behavior) -> bool {
@@ -34,7 +34,7 @@ pub fn behavior_check(t: &mut Tick<'_, '_>, b: &mut Behavior) -> bool {
             near_job_site(t)
         }
         Behavior::HarvestFarmland { target, .. } => {
-            if !t.env.rules.bool(crate::survival::rules::Rule::MOB_GRIEFING) {
+            if !t.env.rules.bool(crate::rules::Rule::MOB_GRIEFING) {
                 return false;
             }
             if prof(t) != profession::FARMER {

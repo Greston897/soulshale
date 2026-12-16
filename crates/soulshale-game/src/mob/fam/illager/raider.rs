@@ -18,64 +18,11 @@ use super::{
     target_mobs, target_players,
 };
 use crate::item::{EquipmentSlot, ItemStack};
-use crate::survival::rules::{Difficulty, Rule};
+use crate::rules::{Difficulty, Rule};
 
-/// `LongDistancePatrolGoal` state.
-#[derive(Clone, Copy, Debug)]
-pub struct Patrol {
-    pub speed: f64,
-    pub leader_speed: f64,
-    pub cooldown_until: i64,
-}
-
-/// Whose hits a [`HurtBy`] ignores.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Ignore {
-    /// `Raider.class`.
-    Raiders,
-    /// Mobs of one kind (`this.getClass()`).
-    Kind(Kind),
-}
-
-/// `HurtByTargetGoal(mob, ignore...)`.
-#[derive(Clone, Copy, Debug)]
-pub struct HurtBy {
-    pub state: TargetState,
-    pub timestamp: i32,
-    pub alert: bool,
-    pub ignore: Ignore,
-}
-
-/// Which mobs a [`LookAt`] looks at.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum LookFilter {
-    /// `Mob.class`.
-    AnyMob,
-    /// `Guardian.class`.
-    Guardian,
-    /// One kind (`Strider.class`).
-    Kind(Kind),
-}
-
-/// `LookAtPlayerGoal(mob, Mob.class or Guardian.class, distance, probability)`.
-#[derive(Clone, Copy, Debug)]
-pub struct LookAt {
-    pub distance: f32,
-    pub probability: f32,
-    pub filter: LookFilter,
-    pub look_at: Option<EntityId>,
-    pub time: i32,
-}
-
-/// `RandomStrollGoal(mob, speed, interval)`.
-#[derive(Clone, Copy, Debug)]
-pub struct Stroll {
-    pub speed: f64,
-    pub interval: i32,
-    pub wanted: Vec3,
-    /// Also locks looking (the guardian's stroll).
-    pub look: bool,
-}
+pub use crate::state::mob::fam::illager::raider::{
+    HurtBy, Ignore, LookAt, LookFilter, MoveThroughVillage, Patrol, Stroll,
+};
 
 /// `LongDistancePatrolGoal(mob, 0.7, 0.595)`.
 pub fn patrol() -> MobGoal {
@@ -756,7 +703,7 @@ pub fn pick_up_item(t: &mut Tick<'_, '_>, item: EntityId) -> bool {
             let pos = t.pos();
             let (uuid, y_rot, velocity, item_random) =
                 crate::seeds::new_item_entity(&t.level.seeds);
-            t.env.out.push(crate::survival::Effect::DropItem {
+            t.env.out.push(crate::output::Effect::DropItem {
                 dropper: None,
                 random: item_random,
                 uuid,
@@ -959,15 +906,6 @@ pub fn pathfind_tick(t: &mut Tick<'_, '_>, recruitment_tick: &mut i32) {
             nav::move_to_pos(t, p, 1.0);
         }
     }
-}
-
-/// `RaiderMoveThroughVillageGoal` state: the home it walks to and the last homes it reached.
-#[derive(Clone, Copy, Debug)]
-pub struct MoveThroughVillage {
-    pub poi: BlockPos,
-    pub visited: [BlockPos; 3],
-    pub visited_len: u8,
-    pub stuck: bool,
 }
 
 impl MoveThroughVillage {

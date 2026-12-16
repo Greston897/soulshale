@@ -25,7 +25,7 @@ use crate::mob::nav::{LookKind, MoveKind, NavKind};
 use crate::mob::path::{MalusTable, PathType};
 use crate::mob::{MobData, Tick};
 use crate::player::encode::DataWriter;
-use crate::survival::damage::DamageSource;
+use crate::state::damage::DamageSource;
 
 /// Water is no obstacle.
 pub const MALUS: &MalusTable = &[(PathType::Water, 0.0)];
@@ -37,12 +37,7 @@ pub const SENSOR_MEMORIES: &[M] = &[
     M::HasHuntingCooldown,
 ];
 
-/// The axolotl behaviours.
-#[derive(Clone, Copy, Debug)]
-pub enum Behavior {
-    PlayDead,
-    ValidatePlayDead,
-}
+pub use crate::state::mob::fam::brainy::axolotl::Behavior;
 
 fn ax(b: Behavior) -> Spec {
     spec(super::Behavior::Axolotl(b))
@@ -500,8 +495,8 @@ pub fn bucket_or_feed(ix: &mut Interact<'_, '_>) -> Interaction {
             return Interaction::Consume;
         }
         if let Some(pos) = ix.ents.store.get(ix.target).map(|e| e.pos()) {
-            let seed = crate::survival::sound_seed(&ix.level.seeds);
-            crate::survival::play_sound(
+            let seed = crate::output::sound_seed(&ix.level.seeds);
+            crate::output::play_sound(
                 ix.env.out,
                 None,
                 pos,
@@ -634,7 +629,11 @@ pub fn start(b: &mut Behavior, t: &mut Tick<'_, '_>, _now: i64) {
         crate::effect::living::add_to_mob(
             t.level.game_data(),
             t.mob(),
-            crate::effect::EffectInstance::new(crate::effect::MobEffect::REGENERATION, 200, 0),
+            soulshale_item::effect::EffectInstance::new(
+                soulshale_item::effect::MobEffect::REGENERATION,
+                200,
+                0,
+            ),
         );
     }
 }

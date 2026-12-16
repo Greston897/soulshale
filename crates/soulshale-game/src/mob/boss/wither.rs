@@ -25,20 +25,20 @@ use soulshale_world::entity::{EntityId, NewEntity, Rotation};
 
 use super::data;
 use super::special::SpecialData;
-use crate::entities::Entities;
 use crate::level::explosion::BlockResistance;
 use crate::level::{Level, update};
 use crate::mob::goals::{Goal, flag};
 use crate::mob::nav;
 use crate::mob::path::{malus_of, path_type_static};
+use crate::state::Entities;
 
 mod skull;
 pub use skull::*;
 
 use crate::mob::{ExplosionRequest, Kind, MobContext, MobData, Tick, WorldAction, kinds, living};
-use crate::survival::damage::{DamageSource, tag};
-use crate::survival::player::Env;
-use crate::survival::rules::{Difficulty, Rule};
+use crate::rules::{Difficulty, Rule};
+use crate::state::damage::{DamageSource, tag};
+use crate::state::survival::player::Env;
 
 /// `INVULNERABLE_TICKS`: the charge-up after summoning.
 pub const INVULNERABLE_TICKS: i32 = 220;
@@ -51,22 +51,7 @@ mod event {
     pub const BLOCK_DESTROY: i32 = 2001;
 }
 
-/// The kind state.
-#[derive(Clone, Debug, Default)]
-pub struct State {
-    /// `DATA_ID_INV`: ticks of the charge-up left.
-    pub invulnerable_ticks: i32,
-    /// `DATA_TARGET_A/B/C`: the heads' targets (entity and its network id).
-    pub targets: [Option<(EntityId, i32)>; 3],
-    /// `nextHeadUpdate`.
-    pub next_head_update: [i32; 2],
-    /// `idleHeadUpdates`.
-    pub idle_head_updates: [i32; 2],
-    /// `destroyBlocksTick`.
-    pub destroy_blocks_tick: i32,
-    /// The boss bar's UUID (`Mth.createInsecureUUID(random)`).
-    pub bar_id: u128,
-}
+pub use crate::state::mob::boss::wither::{State, WitherGoal};
 
 impl State {
     /// `isPowered` needs the health; see [`is_powered`].
@@ -347,28 +332,6 @@ pub fn make_invulnerable(m: &mut MobData) {
     if let Some(s) = state_mut(m) {
         s.invulnerable_ticks = INVULNERABLE_TICKS;
     }
-}
-
-// --- Goals ----------------------------------------------------------------------------------
-
-/// The wither's own goals.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum WitherGoal {
-    /// `WitherDoNothingGoal`: nothing during the charge-up.
-    DoNothing,
-    /// `RangedAttackGoal(this, 1.0, 40, 20.0F)`.
-    RangedAttack {
-        target: Option<EntityId>,
-        attack_time: i32,
-        see_time: i32,
-    },
-    /// `WaterAvoidingRandomFlyingGoal(this, 1.0)`.
-    RandomFly { wanted: Vec3 },
-    /// `NearestAttackableTargetGoal(LivingEntity, 0, false, false, LIVING_ENTITY_SELECTOR)`.
-    NearestLiving {
-        found: Option<EntityId>,
-        target_mob: Option<EntityId>,
-    },
 }
 
 const ATTACK_INTERVAL: i32 = 40;
@@ -1162,7 +1125,7 @@ pub fn filter_hurt(
     let _ = (level, cx);
     if env
         .types
-        .is(source.kind, crate::survival::damage::tag::WITHER_IMMUNE_TO)
+        .is(source.kind, crate::state::damage::tag::WITHER_IMMUNE_TO)
     {
         return None;
     }

@@ -24,7 +24,7 @@ use crate::mob::goals::{flag, reduced};
 use crate::mob::kinds::Kind;
 use crate::mob::{MobData, Tick, nav};
 use crate::player::encode::DataWriter;
-use crate::survival::rules::Rule;
+use crate::rules::Rule;
 
 const SNEEZING: u8 = 2;
 const ROLLING: u8 = 4;
@@ -51,24 +51,7 @@ pub mod gene {
     ];
 }
 
-/// The panda goals.
-#[derive(Clone, Copy, Debug)]
-pub enum Goal {
-    /// `PandaPanicGoal` (environmental causes; ends when sitting).
-    Panic { pos: Vec3 },
-    /// `PandaBreedGoal`'s bamboo check before the shared breed goal.
-    BreedCheck { unhappy_cooldown: i32 },
-    /// `PandaAvoidGoal` (worried pandas).
-    Avoid(CommonGoal),
-    /// `PandaSitGoal`.
-    Sit { cooldown: i32 },
-    /// `PandaLieOnBackGoal`.
-    LieOnBack { cooldown: i32 },
-    /// `PandaSneezeGoal`.
-    Sneeze,
-    /// `PandaRollGoal`.
-    Roll,
-}
+pub use crate::state::mob::fam::companion::panda::Goal;
 
 pub fn flags(g: &Goal) -> u8 {
     match g {
@@ -449,7 +432,7 @@ fn handle_eating(t: &mut Tick<'_, '_>) {
                 .set(EquipmentSlot::MainHand, ItemStack::default());
             crate::mob::equipment::broadcast(t);
             let at = t.pos();
-            let eat = crate::level::game_event::events().eat;
+            let eat = crate::game_events::events().eat;
             crate::mob::living::post_game_event(t, eat, at, None);
             set(t, SITTING, false);
         }
@@ -745,7 +728,7 @@ pub fn can_use(t: &mut Tick<'_, '_>, g: &mut Goal) -> bool {
                 .is_some_and(|k| {
                     t.env
                         .types
-                        .is(k, crate::survival::damage::tag::PANIC_ENVIRONMENTAL_CAUSES)
+                        .is(k, crate::state::damage::tag::PANIC_ENVIRONMENTAL_CAUSES)
                 });
             if !env {
                 return false;

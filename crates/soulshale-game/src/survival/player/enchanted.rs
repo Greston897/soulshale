@@ -4,8 +4,8 @@
 use soulshale_world::entity::{EntityFlags, EntityMut};
 
 use super::Env;
-use crate::player::PlayerData;
-use crate::survival::damage::{DamageSource, tag};
+use crate::state::PlayerData;
+use crate::state::damage::{DamageSource, tag};
 
 /// `EnchantmentHelper.getDamageProtection` of a player's equipment.
 pub(super) fn protection(
@@ -73,10 +73,10 @@ fn with_damage_context<R>(
     env: &mut Env<'_>,
     source: &DamageSource,
     f: impl FnOnce(
-        &crate::enchant::Enchantments,
+        &soulshale_gamedata::enchant::Enchantments,
         &[(crate::item::EquipmentSlot, &crate::item::ItemStack)],
         &crate::enchant::EnchantContext<'_>,
-        &mut dyn crate::enchant::FloatRandom,
+        &mut dyn soulshale_gamedata::enchant::FloatRandom,
     ) -> R,
 ) -> Option<R> {
     let data = env.data?;

@@ -18,12 +18,7 @@ const EMPTY: &str = "minecraft:empty";
 /// values from modified clients would only cost the server time.
 const MAX_LEVELS: i32 = 20;
 
-/// `JigsawBlockEntity.JointType`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Joint {
-    Rollable,
-    Aligned,
-}
+pub use crate::state::block::technical::jigsaw::{Jigsaw, Joint};
 
 impl Joint {
     fn name(self) -> &'static str {
@@ -48,27 +43,6 @@ impl Joint {
             _ => Joint::Aligned,
         }
     }
-}
-
-/// `JigsawBlockEntity`.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Jigsaw {
-    /// `name`.
-    pub name: String,
-    /// `target`.
-    pub target: String,
-    /// `pool`.
-    pub pool: String,
-    /// `finalState`.
-    pub final_state: String,
-    /// `joint`.
-    pub joint: Joint,
-    /// `placementPriority`.
-    pub placement_priority: i32,
-    /// `selectionPriority`.
-    pub selection_priority: i32,
-    /// The joint of the block's orientation, what loading data without a joint gives.
-    state_joint: Joint,
 }
 
 impl Default for Jigsaw {

@@ -25,41 +25,14 @@ use super::super::special::SpecialData;
 use super::{height, live};
 use crate::block::portal;
 use crate::boss_bar::BossBar;
-use crate::level::Level;
 use crate::level::explosion::BlockInteraction;
 use crate::mob::{Kind, MobContext};
+use crate::rules::Rule;
 use crate::seeds::random_uuid;
-use crate::survival::damage::DamageSource;
-use crate::survival::player::Env;
-use crate::survival::rules::Rule;
+use crate::state::Level;
+use crate::state::survival::player::Env;
 
-/// What the dragon reads of its fight.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct FightView {
-    pub dragon_uuid: Option<u128>,
-    pub alive_crystals: i32,
-    pub previously_killed: bool,
-}
-
-/// What the dragon and the crystals tell the fight (handled right after their tick).
-#[derive(Clone, Debug, PartialEq)]
-pub enum DragonEvent {
-    /// `updateDragon`: the bar's progress (and the custom name), the dragon was seen.
-    Update {
-        uuid: u128,
-        progress: f32,
-        name: Option<soulshale_protocol::text::Component>,
-    },
-    /// `setDragonKilled`.
-    Killed { uuid: u128 },
-    /// `onCrystalDestroyed`.
-    CrystalDestroyed {
-        crystal: EntityId,
-        uuid: u128,
-        pos: BlockPos,
-        source: DamageSource,
-    },
-}
+pub use crate::state::mob::boss::dragon::fight::{DragonEvent, FightView};
 
 /// `DragonRespawnStage`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1034,7 +1007,7 @@ pub fn use_end_crystal(
     {
         return false;
     }
-    let place = crate::level::game_event::events().entity_place;
+    let place = crate::game_events::events().entity_place;
     level.game_event_at(player, place, above);
     level.output().try_dragon_respawn = true;
     true

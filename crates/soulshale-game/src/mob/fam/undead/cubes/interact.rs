@@ -6,12 +6,12 @@ use super::{
     register_goals, set_speed, sulfur_is_food, swallowable,
 };
 use crate::item::{EquipmentSlot, ItemStack};
-use crate::level::Level;
 use crate::mob::animal::Interaction;
 use crate::mob::equipment;
 use crate::mob::fam::Interact;
 use crate::mob::goals;
 use crate::mob::{Kind, MobData, Tick};
+use crate::state::Level;
 use soulshale_base::random::RandomSource;
 use soulshale_base::{Aabb, BlockPos, Vec3};
 use soulshale_world::entity::EntityId;
@@ -36,8 +36,8 @@ pub fn interact(ix: &mut Interact<'_, '_>) -> Interaction {
                 crate::mob::animal::age_up(m, secs, true);
             }
             let pos = ix.ents.store.get(ix.target).map_or(Vec3::ZERO, |e| e.pos());
-            let seed = crate::survival::sound_seed(&ix.level.seeds);
-            crate::survival::play_sound(
+            let seed = crate::output::sound_seed(&ix.level.seeds);
+            crate::output::play_sound(
                 ix.env.out,
                 None,
                 pos,
@@ -82,8 +82,8 @@ pub fn interact(ix: &mut Interact<'_, '_>) -> Interaction {
             let source = soulshale_protocol::packets::play::clientbound::SoundSource::Blocks;
             ("minecraft:item.firecharge.use", source, (a - b) * 0.2 + 1.0)
         };
-        let seed = crate::survival::sound_seed(&ix.level.seeds);
-        crate::survival::play_sound(ix.env.out, None, at, sound, source, 1.0, pitch, seed);
+        let seed = crate::output::sound_seed(&ix.level.seeds);
+        crate::output::play_sound(ix.env.out, None, at, sound, source, 1.0, pitch, seed);
         if name == "minecraft:flint_and_steel" {
             crate::mob::animal::hurt_held(ix.ents, ix.env, ix.player, ix.hand, 1);
         } else {
@@ -99,7 +99,7 @@ pub fn interact(ix: &mut Interact<'_, '_>) -> Interaction {
         .map_or(0.0, |e| f64::from(e.dims().height));
     if name == "minecraft:shears" && has_body_item(m) && crate::gameplay_actions::shear_ok(ix) {
         // `shear`: the block pops out at the passenger point.
-        let sheared = crate::advancements::trigger::TriggerKind::PLAYER_SHEARED_EQUIPMENT;
+        let sheared = crate::state::advancements::trigger::TriggerKind::PLAYER_SHEARED_EQUIPMENT;
         let award = crate::advancements::view::listens(ix.ents, ix.player, sheared)
             .then(|| m.equipment.get(EquipmentSlot::Body).clone());
         shear(ix.ents, ix.env, ix.target);
@@ -107,14 +107,14 @@ pub fn interact(ix: &mut Interact<'_, '_>) -> Interaction {
             ix.ents,
             ix.env,
             ix.target,
-            crate::level::game_event::events().shear,
+            crate::game_events::events().shear,
             Some(ix.player),
         );
         crate::mob::animal::hurt_held(ix.ents, ix.env, ix.player, ix.hand, 1);
         if let Some(stack) = award {
             let target = ix.target;
             crate::advancements::view::fire(ix.ents, ix.player, sheared, |ents| {
-                crate::advancements::trigger::Event::EntityItem(
+                crate::state::advancements::trigger::Event::EntityItem(
                     sheared,
                     crate::advancements::view::snapshot(ix.level.game_data(), ents, target),
                     stack,
@@ -199,8 +199,8 @@ pub fn dispense_swallow(level: &mut Level, pos: BlockPos, stack: &mut ItemStack)
                 m.equipment.set(EquipmentSlot::Body, stack.with_count(1));
                 m.equipment.set_guaranteed_drop(EquipmentSlot::Body);
             }
-            let seed = crate::survival::sound_seed(env.seeds);
-            crate::survival::play_sound(
+            let seed = crate::output::sound_seed(env.seeds);
+            crate::output::play_sound(
                 env.out,
                 None,
                 pos,
@@ -239,8 +239,8 @@ pub fn dispense_ignite(level: &mut Level, pos: BlockPos) -> bool {
 /// `SulfurCube.shear`: the swallowed block pops out at the passenger point, then the eject
 /// sound; no pickup for 100 ticks.
 pub(crate) fn shear(
-    ents: &mut crate::entities::Entities,
-    env: &mut crate::survival::player::Env<'_>,
+    ents: &mut crate::state::Entities,
+    env: &mut crate::state::survival::player::Env<'_>,
     target: soulshale_world::entity::EntityId,
 ) {
     let Some((pos, height)) = ents
@@ -257,8 +257,8 @@ pub(crate) fn shear(
     let block = std::mem::take(&mut m.equipment.items[usize::from(EquipmentSlot::Body.ordinal())]);
     cs_mut(m).pickup_timer = 100;
     super::super::drop_item(env, pos + Vec3::new(0.0, height, 0.0), block, dropper);
-    let seed = crate::survival::sound_seed(env.seeds);
-    crate::survival::play_sound(
+    let seed = crate::output::sound_seed(env.seeds);
+    crate::output::play_sound(
         env.out,
         None,
         pos,
@@ -271,8 +271,8 @@ pub(crate) fn shear(
 }
 
 fn play(ix: &mut Interact<'_, '_>, pos: Vec3, s: &str) {
-    let seed = crate::survival::sound_seed(&ix.level.seeds);
-    crate::survival::play_sound(
+    let seed = crate::output::sound_seed(&ix.level.seeds);
+    crate::output::play_sound(
         ix.env.out,
         None,
         pos,
@@ -336,7 +336,7 @@ pub fn pick_up_items(t: &mut Tick<'_, '_>) {
     if cs(m).is_some_and(|c| c.pickup_timer > 0) {
         return;
     }
-    if !t.env.rules.bool(crate::survival::rules::Rule::MOB_GRIEFING) {
+    if !t.env.rules.bool(crate::rules::Rule::MOB_GRIEFING) {
         return;
     }
     let area = t.aabb().inflate(1.0, 0.0, 1.0);

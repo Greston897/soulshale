@@ -52,26 +52,7 @@ pub const SENSOR_MEMORIES: &[M] = &[
 /// The frog variants by `minecraft:frog_variant` id.
 pub const VARIANTS: [&str; 3] = ["cold", "temperate", "warm"];
 
-/// The frog behaviours.
-#[derive(Clone, Copy, Debug)]
-pub enum Behavior {
-    /// `Croak`.
-    Croak { counter: i32 },
-    /// `ShootTongue`: state 0 move to target, 1 catch, 2 eat, 3 done.
-    ShootTongue {
-        state: u8,
-        eat_timer: i32,
-        path_counter: i32,
-    },
-    /// `TryLaySpawnOnFluidNearLand(FROGSPAWN)`.
-    LaySpawn,
-    /// `TryFindLandNearLiquid.create(range, speed, FROG_TRIES_TO_FIND_LAND_NEAR)`.
-    FindLandNearWater {
-        range: i32,
-        speed: f32,
-        next_ok: i64,
-    },
-}
+pub use crate::state::mob::fam::brainy::frog::Behavior;
 
 fn fr(b: Behavior) -> Spec {
     spec(super::Behavior::Frog(b))
@@ -460,7 +441,7 @@ pub fn tadpole_ai_step(t: &mut Tick<'_, '_>) {
                 t.env,
                 t.cx,
                 id,
-                crate::survival::damage::DamageSource::of(kind),
+                crate::state::damage::DamageSource::of(kind),
                 2.0,
             );
             if !t.exists() {
@@ -841,7 +822,7 @@ fn eat_entity(t: &mut Tick<'_, '_>) {
             if let Some(p) = bh::entity_pos(t, target) {
                 let (uuid, y_rot, velocity, item_random) =
                     crate::seeds::new_item_entity(&t.level.seeds);
-                t.env.out.push(crate::survival::Effect::DropItem {
+                t.env.out.push(crate::output::Effect::DropItem {
                     dropper: None,
                     random: item_random,
                     uuid,

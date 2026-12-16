@@ -279,7 +279,7 @@ impl ContainerView<'_> {
             let pos = self.menu.pos;
             let sound = crate::block::sound_id(sound);
             self.level
-                .play_block_sound(None, pos, sound, crate::level::SOUND_BLOCKS, 1.0, 1.0);
+                .play_block_sound(None, pos, sound, crate::output::SOUND_BLOCKS, 1.0, 1.0);
             self.menu.last_sound = time;
         }
     }

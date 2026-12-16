@@ -19,28 +19,7 @@ const BEACON_EFFECTS: [&[MobEffect]; 4] = [
     &[MobEffect::REGENERATION],
 ];
 
-/// The live data of a beacon.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Beacon {
-    /// `primaryPower`.
-    pub primary: Option<MobEffect>,
-    /// `secondaryPower`.
-    pub secondary: Option<MobEffect>,
-    /// `levels`: the pyramid tiers below it (0–4).
-    pub levels: i32,
-    /// `lastCheckY`.
-    last_check_y: i32,
-    /// Sections of the beam being checked (only whether the beam is clear matters here).
-    checking_sections: u32,
-    /// `beamSections`: the sections of the last full check.
-    beam_sections: u32,
-    /// `CustomName`.
-    pub custom_name: Option<soulshale_protocol::text::Component>,
-    /// `lock` (`LockCode`).
-    pub lock: Option<Tag>,
-    /// Paper's effect range (`Paper.Range`, a plugin's), `None`: Vanilla's by the levels.
-    pub range: Option<f64>,
-}
+pub use crate::state::block::beacon::{Beacon, Conduit};
 
 impl Default for Beacon {
     fn default() -> Beacon {
@@ -270,7 +249,7 @@ pub fn tick(level: &mut Level, pos: BlockPos, _state: BlockState) {
             for p in players {
                 level.trigger(
                     p,
-                    crate::advancements::trigger::Event::ConstructBeacon(b.levels),
+                    crate::state::advancements::trigger::Event::ConstructBeacon(b.levels),
                 );
             }
         } else if was_active && !active {
@@ -474,23 +453,6 @@ pub fn removed(level: &mut Level, pos: BlockPos) {
     play(level, pos, "minecraft:block.beacon.deactivate");
 }
 
-/// The live data of a conduit.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct Conduit {
-    /// `isActive`.
-    pub active: bool,
-    /// `isHunting`.
-    pub hunting: bool,
-    /// `effectBlocks`: the frame blocks found by the last shape check.
-    pub frame: u32,
-    /// `destroyTarget`: the UUID of the hunted mob.
-    pub target: Option<u128>,
-    /// `nextAmbientSoundActivation`.
-    next_ambient: i64,
-    /// `tickCount`.
-    tick_count: i32,
-}
-
 impl Conduit {
     /// `loadAdditional`.
     pub fn load(&mut self, nbt: &Compound) {
@@ -665,7 +627,7 @@ fn conduit_attack(level: &mut Level, pos: BlockPos, c: &mut Conduit) {
         level
             .entities
             .mob(id)
-            .is_some_and(crate::mob::MobData::is_alive)
+            .is_some_and(crate::state::MobData::is_alive)
             || level
                 .entities
                 .player(id)

@@ -12,7 +12,7 @@ use soulshale_base::{BlockPos, Vec3};
 use soulshale_data::block::BlockState;
 
 /// The world's random source as the enchantment effects draw from it.
-impl crate::enchant::FloatRandom for LevelRandom<'_> {
+impl soulshale_gamedata::enchant::FloatRandom for LevelRandom<'_> {
     fn next_float(&mut self) -> f32 {
         self.0.random_float()
     }
@@ -124,8 +124,8 @@ pub(super) fn drop_resources(
 }
 
 /// The cause of the orbs of a block the player `player` broke.
-fn break_cause(player: u128) -> crate::plugin_state::more::OrbCause {
-    crate::plugin_state::more::orb_cause(crate::hooks::codes::xp_orb_reason::BLOCK_BREAK, 0, player)
+fn break_cause(player: u128) -> crate::output::OrbCause {
+    crate::output::orb_cause(crate::hooks::codes::xp_orb_reason::BLOCK_BREAK, 0, player)
 }
 
 /// The world's random source for loot rolls.
@@ -191,7 +191,7 @@ pub fn throw_item(
 /// (Bukkit's `PlayerDropItemEvent`): the item entity is made and the plugins see it before it
 /// joins the world. Cancelled, the entity goes again and the stack comes back (`Err`).
 pub fn throw_item_event(
-    level: &mut crate::level::Level,
+    level: &mut crate::state::Level,
     hooks: &dyn crate::hooks::GameHooks,
     inventory: &crate::inventory::PlayerInventory,
     actor: &Actor,

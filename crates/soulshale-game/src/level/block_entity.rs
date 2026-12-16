@@ -6,7 +6,7 @@
 //! [`Level::tick_block_entities`] in Vanilla's order: in the order their tickers were added,
 //! tickers added during a tick run from the next tick on.
 
-use soulshale_base::hash::{FxHashMap, FxHashSet};
+use soulshale_base::hash::FxHashMap;
 use soulshale_base::{BlockPos, ChunkPos};
 use soulshale_block::StateExt;
 use soulshale_chunk::slots::BlockEntityData;
@@ -15,14 +15,11 @@ use soulshale_data::block::property::TRIGGERED;
 use soulshale_nbt::{Compound, Tag};
 
 use super::Level;
-use super::game_event::{GameEventListeners, Listener};
+use super::game_event::Listener;
 use super::timings::{BlockCost, Timer, Untimed};
 use crate::block::bell::Bell;
 use crate::block::lectern::Lectern;
-use crate::block::piston::MovingPiston;
 use crate::block::sculk::SculkSensor;
-use crate::item::ItemStack;
-use soulshale_protocol::text::Component;
 
 mod item_components;
 mod nbt;
@@ -31,111 +28,8 @@ mod pass;
 pub use item_components::*;
 pub use nbt::*;
 
-/// The data of one block entity, by kind. Kinds whose behaviour does not exist yet have no
-/// variant; their blocks simply have no live block entity.
-#[derive(Clone, Debug, PartialEq)]
-pub enum BlockEntity {
-    /// `ComparatorBlockEntity`: the output signal.
-    Comparator {
-        /// `output`.
-        output: i32,
-    },
-    /// `PistonMovingBlockEntity`.
-    MovingPiston(Box<MovingPiston>),
-    /// `DaylightDetectorBlockEntity` (no data; it ticks).
-    DaylightDetector,
-    /// `BellBlockEntity`.
-    Bell(Bell),
-    /// `LecternBlockEntity`.
-    Lectern(Lectern),
-    /// `SculkSensorBlockEntity` and `CalibratedSculkSensorBlockEntity`.
-    SculkSensor(Box<SculkSensor>),
-    /// `HopperBlockEntity`: its stacks and the transfer timing.
-    Hopper(Box<crate::block::hopper::Hopper>),
-    /// Chests, trapped chests, barrels, shulker boxes, dispensers and droppers.
-    Container(Box<crate::block::container::Container>),
-    /// `EnderChestBlockEntity`: the viewers of the lid (the stacks are the player's).
-    EnderChest {
-        /// Players that have it open.
-        openers: i32,
-        /// A plugin keeps the lid open (Paper's `openersCounter.opened`; not saved).
-        plugin_open: bool,
-    },
-    /// Furnaces, blast furnaces and smokers.
-    Furnace(Box<crate::block::furnace::Furnace>),
-    /// Brewing stands.
-    BrewingStand(Box<crate::block::brewing::BrewingStand>),
-    /// Signs and hanging signs.
-    Sign(Box<crate::block::sign::Sign>),
-    /// Heads and skulls.
-    Skull(Box<crate::block::decor::Skull>),
-    /// Banners.
-    Banner(Box<crate::block::decor::Banner>),
-    /// Decorated pots.
-    DecoratedPot(Box<crate::block::pot::DecoratedPot>),
-    /// Chiseled bookshelves.
-    ChiseledBookshelf(Box<crate::block::bookshelf::Bookshelf>),
-    /// Campfires and soul campfires.
-    Campfire(Box<crate::block::campfire::Campfire>),
-    /// Suspicious sand and gravel.
-    Brushable(Box<crate::block::brushable::Brushable>),
-    /// Crafters.
-    Crafter(Box<crate::block::crafter::Crafter>),
-    /// Beacons.
-    Beacon(Box<crate::block::beacon::Beacon>),
-    /// Conduits.
-    Conduit(Box<crate::block::beacon::Conduit>),
-    /// `SpawnerBlockEntity` (`BaseSpawner`).
-    Spawner(Box<crate::block::spawner::MobSpawner>),
-    /// `TrialSpawnerBlockEntity`.
-    TrialSpawner(Box<crate::block::trial_spawner::TrialSpawner>),
-    /// `VaultBlockEntity`.
-    Vault(Box<crate::block::vault::Vault>),
-    /// `SculkShriekerBlockEntity`.
-    SculkShrieker(Box<crate::block::sculk_shrieker::Shrieker>),
-    /// `SculkCatalystBlockEntity` with its `SculkSpreader`.
-    SculkCatalyst(Box<crate::block::sculk_catalyst::Catalyst>),
-    /// `TheEndPortalBlockEntity` (no data; clients render the portal from it).
-    EndPortal,
-    /// `TheEndGatewayBlockEntity`.
-    EndGateway(crate::block::portal::Gateway),
-    /// `CommandBlockEntity` (impulse, chain and repeating command blocks).
-    CommandBlock(Box<crate::block::technical::command_block::CommandBlock>),
-    /// `StructureBlockEntity`.
-    StructureBlock(Box<crate::block::technical::structure_block::StructureBlock>),
-    /// `JigsawBlockEntity`.
-    Jigsaw(Box<crate::block::technical::jigsaw::Jigsaw>),
-    /// `TestBlockEntity`.
-    TestBlock(Box<crate::block::technical::test_block::TestBlock>),
-    /// `TestInstanceBlockEntity`.
-    TestInstance(Box<crate::block::technical::test_instance::TestInstance>),
-    /// `BeehiveBlockEntity` (beehives and bee nests).
-    Beehive(Box<crate::block::beehive::Beehive>),
-    /// `CreakingHeartBlockEntity`.
-    CreakingHeart(Box<crate::block::creaking_heart::CreakingHeart>),
-    /// `JukeboxBlockEntity`.
-    Jukebox(Box<crate::block::jukebox::Jukebox>),
-    /// `EnchantingTableBlockEntity`: its custom name.
-    EnchantingTable(Option<Box<Component>>),
-    /// `ShelfBlockEntity`.
-    Shelf(Box<Shelf>),
-    /// `CopperGolemStatueBlockEntity`: the components it keeps for the golem (its name).
-    CopperGolemStatue(Option<Box<Compound>>),
-    /// `PotentSulfurBlockEntity`: the eruption countdown.
-    PotentSulfur {
-        /// `countdown` (`waitingCountdown`).
-        countdown: i32,
-    },
-}
-
-/// `ShelfBlockEntity`: three stacks.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct Shelf {
-    /// `Items`.
-    pub items: [ItemStack; 3],
-    /// `align_items_to_bottom`.
-    pub align_items_to_bottom: bool,
-}
+pub use crate::state::level::block_entity::{BlockEntities, BlockEntity, Shelf};
+use crate::state::level::block_entity::{Entry, Kept};
 
 impl Shelf {
     fn load(&mut self, nbt: &Compound) {
@@ -157,33 +51,6 @@ impl Shelf {
 /// `pos`.
 pub type TickerFn = fn(&mut Level, BlockPos, BlockState);
 
-#[derive(Debug)]
-struct Entry {
-    entity: BlockEntity,
-    /// Which block entity instance this is: kept while the entry is replaced in place, new
-    /// when one is added where there was none (what Vanilla compares by object identity).
-    id: u32,
-    /// The ticker slot of this block entity, if it ticks.
-    ticker: Option<u32>,
-    /// What the block entity keeps without using it; boxed, so a block entity without any costs
-    /// one pointer.
-    kept: Option<Box<Kept>>,
-    /// [`BlockEntities::change_seq`] of the last mutable access or replacement.
-    changed: u64,
-}
-
-/// The saved data a live block entity keeps without using it.
-#[derive(Debug, Default)]
-struct Kept {
-    /// `BlockEntity.components`: the item components the block entity keeps without using them
-    /// (`item_name`, `lore`, `custom_data`, ...), in their saved form (`"components"`).
-    components: Compound,
-    /// Keys other servers and mods add to block entity data ([`foreign_key`]): Bukkit's
-    /// persistent data (`PublicBukkitValues`), Paper's own keys and mod data, kept as they were
-    /// loaded and saved again.
-    foreign: Compound,
-}
-
 impl Kept {
     /// `kept` without what is empty, `None` when nothing is left.
     fn pruned(kept: Kept) -> Option<Box<Kept>> {
@@ -193,14 +60,14 @@ impl Kept {
 
 /// Whether a key of saved block entity data is one another server or a mod adds and Vanilla
 /// never reads: Bukkit's persistent data (`PublicBukkitValues`), keys with a `Bukkit.`, `Paper.`
-/// or `Spigot.` prefix and mod data ([`crate::entities::mod_data_key`]). Soulshale keeps them
+/// or `Spigot.` prefix and mod data ([`crate::state::entities::mod_data_key`]). Soulshale keeps them
 /// on the block entity and saves them again.
 pub fn foreign_key(key: &str) -> bool {
     key == "PublicBukkitValues"
         || key.starts_with("Bukkit.")
         || key.starts_with("Paper.")
         || key.starts_with("Spigot.")
-        || crate::entities::mod_data_key(key)
+        || crate::state::entities::mod_data_key(key)
 }
 
 /// The foreign keys ([`foreign_key`]) of saved block entity data; empty compounds are dropped.
@@ -212,42 +79,6 @@ fn foreign_of(nbt: &Compound) -> Compound {
         }
     }
     out
-}
-
-/// The block entities of a level, per chunk.
-#[derive(Debug, Default)]
-pub struct BlockEntities {
-    chunks: FxHashMap<ChunkPos, FxHashMap<BlockPos, Entry>>,
-    /// Chunks whose block entities changed in a way the stored list does not show yet
-    /// (removed or added ones); written back on save.
-    touched: FxHashSet<ChunkPos>,
-    /// `blockEntityTickers`: positions and slot ids in tick order; a slot is live while the
-    /// entry at its position still holds its id.
-    tickers: Vec<(BlockPos, u32)>,
-    /// `pendingBlockEntityTickers`.
-    pending: Vec<(BlockPos, u32)>,
-    /// Where [`Self::pending`] stood when chunks were held back from ticking (`order.rs`).
-    order_mark: Option<usize>,
-    /// Ticker slots that died (block entity removed or replaced by one that does not tick)
-    /// since the last pass that looked up every slot.
-    ticker_deaths: usize,
-    next_ticker: u32,
-    /// The next [`Entry::id`].
-    next_id: u32,
-    /// Game event listeners, of block entities and (later) entities.
-    pub(super) listeners: GameEventListeners,
-    /// The number of loaded End gateways: entities look for gateways around them only while
-    /// there are any.
-    gateways: usize,
-    /// The number of moving pistons (`PistonMovingBlockEntity`), whose collision boxes change
-    /// without a block change.
-    moving_pistons: usize,
-    /// Bumped whenever a shulker box lid moves, which changes the box's collision shape
-    /// without a block change.
-    lid_epoch: u64,
-    /// Bumped by every mutable access to a block entity and every replacement: sleeping
-    /// hoppers wake when a block entity they depend on has a newer [`Entry::changed`].
-    change_seq: u64,
 }
 
 impl BlockEntities {
@@ -889,7 +720,7 @@ impl Level {
                     }
                     if let BlockEntity::Furnace(_) = entity {
                         let at = crate::block::furnace::center(pos);
-                        let cause = crate::plugin_state::more::orb_cause(
+                        let cause = crate::output::orb_cause(
                             crate::hooks::codes::xp_orb_reason::FURNACE,
                             0,
                             0,

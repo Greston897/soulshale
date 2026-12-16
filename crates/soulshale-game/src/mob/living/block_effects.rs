@@ -3,13 +3,14 @@
 use super::super::{Tick, kinds};
 use super::{check_fall_damage, entity_event, hurt_self, ignite_self, on_pos, trample_turtle_egg};
 use crate::hook_events::Combuster;
+use crate::rules::Rule;
+use crate::state::damage::DamageSource;
 use crate::survival::blocks::inside_walk;
-use crate::survival::damage::DamageSource;
-use crate::survival::rules::Rule;
 use soulshale_base::random::RandomSource;
 use soulshale_base::{BlockPos, Vec3};
 use soulshale_data::block::BlockState;
 use soulshale_data::block::property::DRAG;
+use soulshale_item::effect::{EffectInstance, MobEffect};
 
 /// `applyEffectsFromBlocks` / `checkInsideBlocks`: `stepOn` of the block below, the contact
 /// blocks (cactus, berry bushes, campfires, wither roses, powder snow, honey, crops under
@@ -52,7 +53,7 @@ pub(super) fn apply_effects_from_blocks(t: &mut Tick<'_, '_>) {
     let dims = t.core().dims();
     let fast_fall = t.mob_ref().fall_distance > 2.5;
     // `WebBlock.entityInside`: Weaving halves the slowdown.
-    let web = if t.mob_ref().effects.has(crate::effect::MobEffect::WEAVING) {
+    let web = if t.mob_ref().effects.has(MobEffect::WEAVING) {
         Vec3::new(0.5, 0.25, 0.5)
     } else {
         Vec3::new(0.25, f64::from(0.05_f32), 0.25)
@@ -301,12 +302,9 @@ fn immediate_effects(
         let source = DamageSource::of(t.env.types.campfire);
         hurt_self(t, source, damage);
     }
-    if inside.wither_rose
-        && t.exists()
-        && t.env.difficulty != crate::survival::rules::Difficulty::Peaceful
-    {
+    if inside.wither_rose && t.exists() && t.env.difficulty != crate::rules::Difficulty::Peaceful {
         // `WitherRoseBlock.entityInside`.
-        let effect = crate::effect::EffectInstance::new(crate::effect::MobEffect::WITHER, 40, 0);
+        let effect = EffectInstance::new(MobEffect::WITHER, 40, 0);
         let type_id = kind.type_id();
         crate::effect::consume::add_effect(
             t.level.game_data(),
@@ -317,11 +315,11 @@ fn immediate_effects(
     }
     if eyeblossom
         && t.exists()
-        && t.env.difficulty != crate::survival::rules::Difficulty::Peaceful
-        && !t.mob_ref().effects.has(crate::effect::MobEffect::POISON)
+        && t.env.difficulty != crate::rules::Difficulty::Peaceful
+        && !t.mob_ref().effects.has(MobEffect::POISON)
     {
         // `EyeblossomBlock.entityInside`: a bee in an open eyeblossom is poisoned.
-        let effect = crate::effect::EffectInstance::new(crate::effect::MobEffect::POISON, 25, 0);
+        let effect = EffectInstance::new(MobEffect::POISON, 25, 0);
         let type_id = kind.type_id();
         crate::effect::consume::add_effect(
             t.level.game_data(),
@@ -475,7 +473,7 @@ pub fn wears_freeze_immune(
 pub(super) fn tick_freezing(t: &mut Tick<'_, '_>) {
     use crate::effect::Operation;
     use crate::effect::attribute::Attribute;
-    let effect = t.mob_ref().effects.has(crate::effect::MobEffect::FREEZING);
+    let effect = t.mob_ref().effects.has(MobEffect::FREEZING);
     if (!can_freeze(t.level.game_data(), t.mob_ref()) || !t.mob_ref().in_powder_snow && !effect)
         && !freeze_locked(t)
     {

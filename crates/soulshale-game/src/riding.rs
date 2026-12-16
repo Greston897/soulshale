@@ -14,10 +14,10 @@ use soulshale_protocol::types::VarIntList;
 use soulshale_world::entity::{EntityFlags, EntityId, Pose, Rotation, TickCursor};
 
 use crate::advancements::trigger::{Event, TriggerKind};
-use crate::entities::Entities;
 use crate::mob::Kind;
-use crate::survival::Effect;
-use crate::survival::player::Env;
+use crate::output::Effect;
+use crate::state::Entities;
+use crate::state::survival::player::Env;
 
 mod dismount;
 mod steer;
@@ -62,7 +62,7 @@ fn vehicle_attachment(ents: &Entities, passenger: EntityId, vehicle_width: f32) 
 
 /// The y of the vehicle point of a mob's dimensions (`EntityAttachment.VEHICLE`, extracted):
 /// a baby's own `BABY_DIMENSIONS`, else the type's at the age scale.
-fn unscaled_vehicle_attachment(m: &crate::mob::MobData) -> f64 {
+fn unscaled_vehicle_attachment(m: &crate::state::MobData) -> f64 {
     let info = m.kind.type_id().info();
     match (&info.baby, m.baby) {
         (Some(b), true) => b.vehicle_attachment[1],
@@ -72,7 +72,7 @@ fn unscaled_vehicle_attachment(m: &crate::mob::MobData) -> f64 {
 }
 
 /// `getAgeScale` (of the kinds without own `BABY_DIMENSIONS` and of camels).
-fn age_scale(m: &crate::mob::MobData) -> f32 {
+fn age_scale(m: &crate::state::MobData) -> f32 {
     match m.kind {
         _ if !m.baby => 1.0,
         Kind::Camel | Kind::CamelHusk => 0.6,
@@ -84,7 +84,7 @@ fn age_scale(m: &crate::mob::MobData) -> f32 {
 /// `getClamped`), unrotated: the extracted points of a baby's own `BABY_DIMENSIONS`, else the
 /// type's at the age scale, then at the `minecraft:scale` attribute. `height` is the box height
 /// now: a fallback point (the top of the box) follows a box that changes with the mob's state.
-pub(crate) fn mob_passenger_point(m: &crate::mob::MobData, index: usize, height: f32) -> Vec3 {
+pub(crate) fn mob_passenger_point(m: &crate::state::MobData, index: usize, height: f32) -> Vec3 {
     let info = m.kind.type_id().info();
     let attr = crate::effect::attribute_map::scale_of(&m.effects.modifiers);
     #[allow(
@@ -132,7 +132,7 @@ fn turn_point(p: Vec3, y_rot: f32) -> Vec3 {
 /// `Camel.getPassengerAttachmentPoint`: the front seat (the driver) half a block ahead, a
 /// second rider 0.7 behind (animals 0.2 further ahead), at the body anchor's height.
 fn camel_passenger_point(
-    m: &crate::mob::MobData,
+    m: &crate::state::MobData,
     index: usize,
     count: usize,
     animal: bool,
@@ -372,8 +372,8 @@ pub fn start_riding(
         crate::mob::fam::mount::ghast::passenger_added(ents, vehicle);
     }
     if let Some(at) = ents.store.get(vehicle).map(|e| e.pos()) {
-        let event = crate::level::game_event::events().entity_mount;
-        crate::survival::game_event(env.out, event, at, Some(passenger));
+        let event = crate::game_events::events().entity_mount;
+        crate::output::game_event(env.out, event, at, Some(passenger));
     }
     // `STARTED_RIDING` of every player riding the vehicle, directly or not
     // (`getIndirectPassengersStream`).
@@ -386,7 +386,7 @@ pub fn start_riding(
     for &rider in riders.iter().skip(1) {
         if let Some(p) = ents.player_mut(rider) {
             p.advancements
-                .trigger_player(crate::advancements::trigger::TriggerKind::STARTED_RIDING);
+                .trigger_player(crate::state::advancements::trigger::TriggerKind::STARTED_RIDING);
         }
     }
     if let Some(p) = ents.player_mut(passenger) {
@@ -438,7 +438,7 @@ pub fn start_riding(
 /// `level`: the level whose blocks plugins read meanwhile (its entities are `ents`).
 fn riding_event(
     ents: &Entities,
-    level: Option<&crate::level::Level>,
+    level: Option<&crate::state::Level>,
     kind: crate::hooks::EventKind,
     passenger: EntityId,
     vehicle: EntityId,
@@ -469,7 +469,7 @@ fn riding_event(
 /// `stopRiding` from block code without the survival environment (a player lying down in a
 /// bed): `passenger` gets off where it is and the players near the vehicle see it. The exit
 /// event cannot be cancelled here.
-pub fn stop_riding_in_level(level: &mut crate::level::Level, passenger: EntityId) {
+pub fn stop_riding_in_level(level: &mut crate::state::Level, passenger: EntityId) {
     if let Some(vehicle) = level.entities.vehicle_of(passenger) {
         riding_event(
             &level.entities,
@@ -505,7 +505,7 @@ pub fn stop_riding_in_level(level: &mut crate::level::Level, passenger: EntityId
                 .collect(),
         ),
     };
-    let event = crate::level::game_event::events().entity_dismount;
+    let event = crate::game_events::events().entity_dismount;
     level.game_event(
         event,
         at,
@@ -536,7 +536,7 @@ pub fn passenger_removed(ents: &mut Entities, passenger: EntityId) {
 pub fn dismount_underwater(ents: &mut Entities, env: &mut Env<'_>, passenger: EntityId) {
     if let Some(v) = ents.vehicle_of(passenger)
         && ents.store.get(v).is_some_and(|e| {
-            crate::effect::entity_in_tag(
+            crate::status::entity_in_tag(
                 env.data,
                 e.kind(),
                 soulshale_data::tags::entity_type::DISMOUNTS_UNDERWATER,
@@ -588,8 +588,8 @@ fn dismount_from(
         crate::mob::fam::mount::ghast::passenger_removed(ents, env, vehicle);
     }
     if let Some(at) = ents.store.get(vehicle).map(|e| e.pos()) {
-        let event = crate::level::game_event::events().entity_dismount;
-        crate::survival::game_event(env.out, event, at, Some(passenger));
+        let event = crate::game_events::events().entity_dismount;
+        crate::output::game_event(env.out, event, at, Some(passenger));
     }
     if let Some(mut e) = ents.store.get_mut(passenger) {
         e.set_flags(EntityFlags::PASSENGER, false);
@@ -795,7 +795,7 @@ fn boat_turn_mob(
     };
     let kind = e.kind();
     if ents.mob(p).is_none()
-        || crate::effect::entity_in_tag(
+        || crate::status::entity_in_tag(
             data,
             kind,
             soulshale_data::tags::entity_type::CAN_TURN_IN_BOATS,

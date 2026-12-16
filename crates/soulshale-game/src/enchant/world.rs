@@ -8,8 +8,8 @@
 
 pub use soulshale_gamedata::enchant::world::*;
 
-use crate::level::Level;
 use crate::level::explosion::{BlockInteraction, CustomExplosion, ExplosionStyle};
+use crate::state::Level;
 use soulshale_base::random::{LegacyRandom, RandomSource};
 use soulshale_base::{BlockPos, Direction, Vec3};
 use soulshale_data::block::BlockState;
@@ -353,7 +353,7 @@ fn apply_explode(level: &mut Level, a: &EnchantAction, e: &Explode) {
 /// the level: a mob's or player's own, else the shared entity random.
 pub fn with_ents_random<T>(
     seeds: &crate::seeds::Seeds,
-    ents: &mut crate::entities::Entities,
+    ents: &mut crate::state::Entities,
     id: EntityId,
     f: impl FnOnce(&mut LegacyRandom) -> T,
 ) -> T {
@@ -370,7 +370,7 @@ pub fn with_ents_random<T>(
 /// the entity's random now.
 pub fn spawn_particles(
     seeds: &crate::seeds::Seeds,
-    ents: &mut crate::entities::Entities,
+    ents: &mut crate::state::Entities,
     effect: &ParticleSpawn,
     entity: EntityId,
     pos: Vec3,
@@ -386,7 +386,7 @@ pub fn spawn_particles(
 /// its source, volume and pitch (drawn from the entity's random now).
 pub fn sound(
     seeds: &crate::seeds::Seeds,
-    ents: &mut crate::entities::Entities,
+    ents: &mut crate::state::Entities,
     sounds: &[String],
     volume: &FloatProvider,
     pitch: &FloatProvider,
@@ -423,7 +423,7 @@ pub fn action(
     entity: EntityId,
     pos: Vec3,
     owner: Option<EntityId>,
-    types: &crate::survival::damage::DamageTypes,
+    types: &crate::state::damage::DamageTypes,
 ) -> EnchantAction {
     let damage = match effect {
         WorldEffect::Explode(e) => e.damage_type.as_deref().and_then(|t| types.kind(t)),
@@ -461,11 +461,11 @@ impl BlockTestExt for BlockTest {
                 level.block(offset(pos, *o)).fluid_state().info().fluid,
             ),
             BlockTest::HasSturdyFace(o, d) => {
-                crate::block::is_face_sturdy(level.block(offset(pos, *o)), *d)
+                crate::block_types::is_face_sturdy(level.block(offset(pos, *o)), *d)
             }
-            BlockTest::Solid(o) => crate::block::is_solid(level.block(offset(pos, *o))),
+            BlockTest::Solid(o) => crate::block_types::is_solid(level.block(offset(pos, *o))),
             BlockTest::Replaceable(o) => {
-                crate::block::can_be_replaced(level.block(offset(pos, *o)))
+                crate::block_types::can_be_replaced(level.block(offset(pos, *o)))
             }
             BlockTest::WouldSurvive(o, state) => level.can_survive(*state, offset(pos, *o)),
             BlockTest::InsideWorldBounds(o) => {

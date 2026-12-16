@@ -25,14 +25,14 @@ use soulshale_nbt::{Compound, Tag};
 use soulshale_world::entity::{EntityFlags, EntityId};
 
 use super::data;
-use crate::entities::Entities;
-use crate::level::Level;
 use crate::mob::{MobContext, Tick, WorldAction, combat};
-use crate::survival::damage::{DamageSource, tag};
-use crate::survival::player::Env;
-use crate::survival::rules::Rule;
+use crate::rules::Rule;
+use crate::state::Entities;
+use crate::state::Level;
+use crate::state::damage::{DamageSource, tag};
+use crate::state::survival::player::Env;
 
-pub use crystal::{Crystal, Fireball, tick_crystal, tick_fireball};
+pub use crystal::{Crystal, tick_crystal, tick_fireball};
 pub use fight::{DragonEvent, FightView};
 pub use phase::Phase;
 
@@ -56,12 +56,7 @@ pub const BODY: usize = 2;
 pub const WING1: usize = 6;
 pub const WING2: usize = 7;
 
-/// `DragonFlightHistory`: the last 64 heights and yaws.
-#[derive(Clone, Debug, PartialEq)]
-pub struct FlightHistory {
-    samples: [(f64, f32); 64],
-    head: i32,
-}
+pub use crate::state::mob::boss::dragon::{FlightHistory, State};
 
 impl Default for FlightHistory {
     fn default() -> Self {
@@ -89,34 +84,6 @@ impl FlightHistory {
     pub fn get(&self, delay: i32) -> (f64, f32) {
         self.samples[jcast::index((self.head - delay) & 63)]
     }
-}
-
-/// The dragon's state.
-#[derive(Clone, Debug)]
-pub struct State {
-    pub phase: Phase,
-    pub phases: phase::Phases,
-    pub history: FlightHistory,
-    /// Part positions (feet).
-    pub parts: [Vec3; 8],
-    pub flap_time: f32,
-    pub o_flap_time: f32,
-    pub in_wall: bool,
-    pub death_time: i32,
-    pub y_rot_a: f32,
-    pub nearest_crystal: Option<EntityId>,
-    /// `fightOrigin`.
-    pub fight_origin: BlockPos,
-    /// Paper's podium override (`setPodium`; not saved): the dragon lands there instead.
-    pub podium: Option<BlockPos>,
-    /// `dragonFight != null`: this dragon belongs to the world's fight.
-    pub in_fight: bool,
-    pub sitting_damage_received: f32,
-    pub graph: Option<path::Graph>,
-    /// The part the next hit lands on (`hurt(part, ...)`); the body when unset.
-    pub hit_part: Option<usize>,
-    /// Health before the current hit, for the sitting damage.
-    health_before: f32,
 }
 
 impl Default for State {
@@ -827,7 +794,7 @@ pub fn kill(ents: &mut Entities, cx: &mut MobContext, id: EntityId) -> bool {
     cx.discarded.push(id);
     cx.actions
         .push(WorldAction::Level(super::warden::LevelAction::GameEvent {
-            event: crate::level::game_event::events().entity_die,
+            event: crate::game_events::events().entity_die,
             pos,
             context: crate::level::game_event::GameEventContext::of(Some(id)),
         }));
@@ -1053,8 +1020,8 @@ pub fn on_crystal_destroyed(
 }
 
 /// A fresh dragon of the fight at `origin` (`EnderDragonFight.createNewDragon`).
-pub fn new_dragon(seed: i64, origin: BlockPos) -> crate::mob::MobData {
-    let mut m = crate::mob::MobData::new(crate::mob::Kind::EnderDragon, seed);
+pub fn new_dragon(seed: i64, origin: BlockPos) -> crate::state::MobData {
+    let mut m = crate::state::MobData::new(crate::mob::Kind::EnderDragon, seed);
     if let Some(s) = m.boss.dragon_mut() {
         s.fight_origin = origin;
         s.in_fight = true;

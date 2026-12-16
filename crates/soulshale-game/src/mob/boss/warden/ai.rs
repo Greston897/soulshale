@@ -42,12 +42,7 @@ const SONIC_BOOM_DURATION: i32 = 60;
 /// `SonicBoom.TICKS_BEFORE_PLAYING_SOUND`.
 const SONIC_BOOM_SOUND_DELAY: i64 = 34;
 
-/// The warden's sensors (`SensorType.NEAREST_PLAYERS` is the brain's own).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Sensor {
-    /// `SensorType.WARDEN_ENTITY_SENSOR`.
-    WardenEntity,
-}
+pub use crate::state::mob::boss::warden::ai::{Behavior, Sensor};
 
 pub fn sensor_scan_rate(_s: Sensor) -> i32 {
     20
@@ -73,41 +68,6 @@ pub fn sensor_tick(t: &mut Tick<'_, '_>, _s: Sensor) {
     };
     let nearest = pick(true).or_else(|| pick(false));
     brain(t).set_opt(M::NearestAttackable, nearest.map(MemValue::Entity));
-}
-
-/// The warden's own behaviours.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Behavior {
-    /// `SetWardenLookTarget`.
-    SetWardenLookTarget,
-    /// `Emerging(EMERGE_DURATION)`.
-    Emerging,
-    /// `ForceUnmount` (wardens never ride).
-    ForceUnmount,
-    /// `Digging(DIGGING_DURATION)`.
-    Digging,
-    /// `SetRoarTarget(Warden::getEntityAngryAt)`.
-    SetRoarTarget,
-    /// `TryToSniff`.
-    TryToSniff,
-    /// `Roar`.
-    Roar,
-    /// `DIG_COOLDOWN_SETTER`.
-    DigCooldownSetter,
-    /// `StopAttackingIfTargetInvalid` of the fight activity.
-    StopAttackingIfTargetInvalid,
-    /// `SetEntityLookTarget(isTarget, followRange)`.
-    SetEntityLookTarget,
-    /// `SetWalkTargetFromAttackTargetIfTargetOutOfReach(1.2)`.
-    SetWalkTargetFromAttackTarget,
-    /// `SonicBoom`.
-    SonicBoom,
-    /// `MeleeAttack(18)`.
-    MeleeAttack,
-    /// `GoToTargetLocation(DISTURBANCE_LOCATION, 2, 0.7)`.
-    GoToTargetLocation,
-    /// `Sniffing(SNIFFING_DURATION)`.
-    Sniffing,
 }
 
 fn fam(b: Behavior) -> Spec {
@@ -625,7 +585,7 @@ fn sonic_boom_tick(t: &mut Tick<'_, '_>) {
         t.cx.send_particles(boom, at, 1, Vec3::ZERO, 0.0);
     }
     sound(t, "minecraft:entity.warden.sonic_boom", 3.0, 1.0);
-    let damage = crate::survival::damage::DamageSource {
+    let damage = crate::state::damage::DamageSource {
         kind: t.env.types.sonic_boom,
         cause: Some(id),
         direct: Some(id),

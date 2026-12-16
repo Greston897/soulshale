@@ -15,11 +15,11 @@ use soulshale_base::{Aabb, BlockPos, Vec3};
 use soulshale_data::entity::ids as entity_ids;
 use soulshale_world::entity::{EntityFlags, EntityId, NetworkIds, NewEntity, Rotation};
 
-use crate::enchant::Enchanting;
-use crate::entities::Entities;
 use crate::inventory::PlayerInventory;
 use crate::item::{self, EquipmentSlot, ItemStack};
-use crate::level::Level;
+use crate::state::Entities;
+use crate::state::Level;
+use soulshale_gamedata::enchant::Enchanting;
 
 /// `LIFETIME`: ticks until an orb despawns.
 pub const LIFETIME: i32 = 6000;
@@ -34,38 +34,7 @@ const DEFAULT_HEALTH: i32 = 5;
 /// `takeXpDelay` after a pickup.
 pub const TAKE_XP_DELAY: i32 = 2;
 
-/// The kind data of an experience orb.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct ExperienceOrbData {
-    /// `DATA_VALUE`: experience per orb.
-    pub value: i32,
-    /// `count`: orbs merged into this one.
-    pub count: i32,
-    /// `age`.
-    pub age: i32,
-    /// `health`.
-    pub health: i32,
-    /// `followingPlayer`.
-    pub following: Option<EntityId>,
-    /// `tickCount`.
-    pub tick_count: u32,
-    /// `remainingFireTicks`: lava and fire set orbs burning.
-    pub fire_ticks: i32,
-    /// The state of the orb's own random (`Entity.random`).
-    pub random_state: i64,
-    /// `fallDistance`.
-    pub fall_distance: f64,
-    /// The last fluid update kept a fluid tracker (not saved; see `FluidContact::tracked`).
-    pub fluid_tracked: bool,
-    /// Made by `new ExperienceOrb(level, pos, roughly, value)` and not ticked yet: its
-    /// `unstuckIfPossible` is due (see [`unstuck_if_possible`]).
-    pub fresh: bool,
-    /// `stuckSpeedMultiplier`: cobweb or powder snow slow the next move.
-    pub stuck: Vec3,
-    /// `mainSupportingBlockPos` (not saved): friction, speed factor and `stepOn` look at its
-    /// column.
-    pub supporting: crate::mob::supporting::SupportingBlock,
-}
+pub use crate::state::experience_orb::ExperienceOrbData;
 
 impl ExperienceOrbData {
     /// A fresh orb of `value`.
@@ -143,7 +112,7 @@ pub fn award_with_direction(level: &mut Level, pos: Vec3, direction: Vec3, amoun
 pub fn award_in<R: RandomSource>(
     seeds: &crate::seeds::Seeds,
     entities: &mut Entities,
-    level: Option<&crate::level::Level>,
+    level: Option<&crate::state::Level>,
     network_ids: &NetworkIds,
     random: &mut R,
     pos: Vec3,
@@ -206,7 +175,7 @@ fn can_merge(entities: &Entities, orb: EntityId, group: i32, value: i32) -> bool
 pub(crate) fn spawn(
     seeds: &crate::seeds::Seeds,
     entities: &mut Entities,
-    level: Option<&crate::level::Level>,
+    level: Option<&crate::state::Level>,
     network_ids: &NetworkIds,
     pos: Vec3,
     direction: Vec3,
@@ -532,7 +501,13 @@ pub fn tick_entity(level: &mut Level, id: EntityId) {
     }
     // The landing after the blocks acted (26.4).
     if landed && level.entities.store.contains(id) {
-        crate::block::contact::non_living_land(level, id, new_pos, on, crate::level::SOUND_AMBIENT);
+        crate::block::contact::non_living_land(
+            level,
+            id,
+            new_pos,
+            on,
+            crate::output::SOUND_AMBIENT,
+        );
     }
     if expired {
         level.entities.despawn(id);

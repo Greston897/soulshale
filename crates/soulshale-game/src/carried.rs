@@ -7,9 +7,9 @@ use soulshale_protocol::codec::Reader;
 use soulshale_protocol::components::ids;
 
 use crate::item::{EquipmentSlot, ItemStack};
-use crate::level::Level;
 use crate::map::{self, Carrier};
-use crate::player::PlayerData;
+use crate::state::Level;
+use crate::state::PlayerData;
 
 /// The armour slots (`EquipmentSlot` values that are no hands).
 const ARMOR: [EquipmentSlot; 4] = [
@@ -34,7 +34,7 @@ pub struct Owner<'a> {
 /// `hasMapInvisibilityItemEquipped`.
 pub(crate) fn map_invisible(
     game_data: Option<&soulshale_gamedata::GameData>,
-    inventory: &crate::inventory::PlayerInventory,
+    inventory: &crate::state::inventory::PlayerInventory,
 ) -> bool {
     let Some(data) = game_data else {
         return false;
@@ -101,7 +101,7 @@ pub fn tick_mob_compasses(
     level: &Level,
     poi: &crate::poi::PoiManager,
     dimension: &str,
-    m: &mut crate::mob::MobData,
+    m: &mut crate::state::MobData,
 ) {
     for stack in &mut m.equipment.items {
         if stack.item == soulshale_data::item::ids::COMPASS.0

@@ -223,7 +223,7 @@ impl Level {
         if style.damages_entities
             && (player.is_some()
                 || crystal
-                || mob.is_some_and(crate::mob::MobData::is_alive)
+                || mob.is_some_and(crate::state::MobData::is_alive)
                 || is_boat
                 || decor)
         {
@@ -342,7 +342,7 @@ impl Level {
         }) {
             // `gameEvent(ENTITY_DAMAGE, source.getEntity())`.
             self.game_event(
-                crate::level::game_event::events().entity_damage,
+                crate::game_events::events().entity_damage,
                 pos,
                 crate::level::game_event::GameEventContext::of(indirect),
             );

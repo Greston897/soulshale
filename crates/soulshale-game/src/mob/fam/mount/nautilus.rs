@@ -8,30 +8,21 @@ use soulshale_nbt::Compound;
 use soulshale_world::entity::EntityId;
 
 use super::{SpawnContext, State, encode_ageable, load_ageable, save_ageable};
-use crate::entities::Entities;
 use crate::item::EquipmentSlot;
-use crate::level::Level;
 use crate::mob::animal::{self, Interaction};
 use crate::mob::fam::{Hurt, Interact};
 use crate::mob::nav::{LookKind, MoveKind, NavKind};
 use crate::mob::{Environment, Kind, MobData, Tick};
 use crate::player::encode::{DataWriter, serializer};
-use crate::survival::damage::DamageSource;
-use crate::survival::player::Env;
+use crate::state::Entities;
+use crate::state::Level;
+use crate::state::damage::DamageSource;
+use crate::state::survival::player::Env;
 
 /// `DASH_COOLDOWN_TICKS`.
 const DASH_COOLDOWN_TICKS: i32 = 40;
 
-/// The nautilus part of a mob.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct Nautilus {
-    /// `DASH`.
-    pub dash: bool,
-    pub dash_cooldown: i32,
-    /// The zombie nautilus variant (`minecraft:zombie_nautilus_variant` id: 0 temperate,
-    /// 1 warm).
-    pub variant: i32,
-}
+pub use crate::state::mob::fam::mount::nautilus::Nautilus;
 
 pub(crate) fn nautilus(m: &MobData) -> Nautilus {
     match super::state(m) {
@@ -296,7 +287,7 @@ pub fn handle_start_jump(ents: &mut Entities, env: &mut Env<'_>, id: EntityId, s
     }
     let s = sound(m, "dash");
     crate::mob::combat::mob_sound(ents, env, id, s);
-    let event = crate::level::game_event::events().entity_action;
+    let event = crate::game_events::events().entity_action;
     crate::mob::animal::entity_game_event(ents, env, id, event, Some(id));
     if let Some(m) = ents.mob_mut(id) {
         let n = nautilus_mut(m);

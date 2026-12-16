@@ -11,16 +11,16 @@
 //! vector with an index table, so a lookup is one array read.
 
 pub mod behavior;
-pub mod memory;
+pub(crate) use crate::state::mob::brain::memory;
 pub mod sensing;
 pub mod sensor;
 
 use soulshale_base::BlockPos;
-use soulshale_base::random::{LegacyRandom, RandomSource};
+use soulshale_base::random::RandomSource;
 use soulshale_data::registry::qualify;
 use soulshale_world::entity::EntityId;
 
-pub use behavior::{Behavior, Spec, Status};
+pub use behavior::{Spec, Status};
 pub use memory::{
     GlobalPos, MEMORY_COUNT, MemValue, MemoryStatus, MemoryType, Slot, Tracker, ValueKind, Visible,
     WalkTarget,
@@ -29,50 +29,13 @@ pub use sensor::{SensorKind, SensorState};
 
 use super::Tick;
 
-/// `Activity`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-#[repr(u8)]
-pub enum Activity {
-    Core,
-    Idle,
-    Work,
-    Play,
-    Rest,
-    Meet,
-    Panic,
-    Raid,
-    PreRaid,
-    Hide,
-    Fight,
-    Celebrate,
-    AdmireItem,
-    Avoid,
-    Ride,
-    PlayDead,
-    LongJump,
-    Ram,
-    Tongue,
-    Swim,
-    LaySpawn,
-    Sniff,
-    Investigate,
-    Roar,
-    Emerge,
-    Dig,
-}
+use crate::state::mob::brain::ActivityData;
+pub use crate::state::mob::brain::{Activity, Brain, Child, Node, Schedule};
 
 impl Activity {
     fn bit(self) -> u32 {
         1 << (self as u32)
     }
-}
-
-/// A schedule: the activity of each part of the day (`Timeline` keyframes of the
-/// `villager_activity` attribute).
-#[derive(Clone, Debug, PartialEq)]
-pub struct Schedule {
-    /// `(day time, activity)` sorted by time.
-    pub keyframes: Vec<(i32, Activity)>,
 }
 
 impl Schedule {
@@ -118,61 +81,6 @@ impl Schedule {
 
 /// The most children a gate or sequence has (`getFullLookBehavior` has ten).
 pub const MAX_CHILDREN: usize = 16;
-
-/// One behaviour in the brain's arena.
-#[derive(Clone, Debug)]
-pub struct Node {
-    pub behavior: Behavior,
-    /// `endTimestamp` of timed behaviours.
-    pub end: i64,
-    pub min_duration: i32,
-    pub max_duration: i32,
-    /// Children of gates and sequences: node index, weight and the shuffle key.
-    pub children: Vec<Child>,
-    /// The own random of a shuffled gate (`ShufflingList.random`), seeded at its first
-    /// shuffle ([`crate::seeds::Seeds::shuffle_seed`]): nothing draws from it before.
-    pub random: Option<Box<LegacyRandom>>,
-}
-
-/// A child of a gate (`ShufflingList.WeightedEntry`).
-#[derive(Clone, Copy, Debug)]
-pub struct Child {
-    pub node: u16,
-    pub weight: i32,
-    pub rand_weight: f64,
-}
-
-/// An activity's requirements and the memories erased when it stops.
-#[derive(Clone, Debug)]
-struct ActivityData {
-    activity: Activity,
-    requirements: Vec<(MemoryType, MemoryStatus)>,
-    erase_when_stopped: Vec<MemoryType>,
-}
-
-/// `Brain`.
-#[derive(Clone, Debug)]
-pub struct Brain {
-    /// Memory type → slot index (`u8::MAX`: not registered).
-    index: [u8; MEMORY_COUNT],
-    pub slots: Vec<Slot>,
-    pub sensors: Vec<SensorState>,
-    pub nodes: Vec<Node>,
-    /// The status of each node, apart from the nodes: the scans over all behaviours of a tick
-    /// read one small array instead of one cache line per node (#592).
-    status: Vec<Status>,
-    /// `availableBehaviorsByPriority`: `(priority, activity, node)` sorted by priority.
-    by_priority: Vec<(i32, Activity, u16)>,
-    activities: Vec<ActivityData>,
-    core: u32,
-    active: u32,
-    default_activity: Activity,
-    pub schedule: Option<Schedule>,
-    last_schedule_update: i64,
-    running: Vec<u16>,
-    /// Whether the behaviour being stopped timed out (`Behavior.timedOut` in `stop`).
-    pub stop_timed_out: bool,
-}
 
 impl Default for Brain {
     fn default() -> Self {

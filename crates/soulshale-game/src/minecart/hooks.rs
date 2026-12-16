@@ -7,12 +7,12 @@ use crate::hooks::codes::vehicle_collision;
 use soulshale_base::{BlockPos, Vec3};
 use soulshale_world::entity::EntityId;
 
-use crate::entities::Entities;
 use crate::hooks::{GameHooks, HookWorld, Place};
 use crate::inventory_events as events;
-use crate::level::Level;
-use crate::survival::damage::DamageSource;
-use crate::survival::player::Env;
+use crate::state::Entities;
+use crate::state::Level;
+use crate::state::damage::DamageSource;
+use crate::state::survival::player::Env;
 
 /// The UUID and type name of entity `id`.
 fn ident(ents: &Entities, id: EntityId) -> Option<(u128, &'static str)> {

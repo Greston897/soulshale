@@ -32,13 +32,13 @@ pub fn is_lightning_rod(state: BlockState) -> bool {
 }
 
 /// `LightningRodBlock.onLightningStrike` if `pos` holds a lightning rod.
-pub fn strike_lightning_rod(level: &mut crate::level::Level, pos: BlockPos) {
+pub fn strike_lightning_rod(level: &mut crate::state::Level, pos: BlockPos) {
     let state = level.block(pos);
     if is_lightning_rod(state) {
         components::lightning_rod_strike(level, state, pos);
     }
 }
-use crate::level::Level;
+use crate::state::Level;
 
 pub use components::{
     button_explosion_hit, door_explosion_hit, fence_gate_explosion_hit, lever_pull, set_door_open,
@@ -271,7 +271,7 @@ pub(crate) fn direction_from_yaw(yaw: f32) -> Direction {
 /// `level.gameEvent(entity, event, pos)`: the vibration of a redstone component
 /// (`block_activate`, `block_deactivate`, `block_open` or `block_close`).
 pub(crate) fn game_event(level: &mut Level, event: &str, pos: BlockPos, source: Option<EntityId>) {
-    let events = crate::level::game_event::events();
+    let events = crate::game_events::events();
     let id = match event {
         "block_activate" => events.block_activate,
         "block_deactivate" => events.block_deactivate,

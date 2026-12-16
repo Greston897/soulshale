@@ -44,7 +44,7 @@ pub fn ignite_self(t: &mut Tick<'_, '_>, ticks: i32, by: Combuster) {
 /// `igniteForTicks` of `id` set by the entity `by` (Bukkit's `EntityCombustByEntityEvent`).
 pub fn ignite_by(
     data: Option<&soulshale_gamedata::GameData>,
-    ents: &mut crate::entities::Entities,
+    ents: &mut crate::state::Entities,
     id: EntityId,
     ticks: i32,
     by: Option<EntityId>,
@@ -57,8 +57,8 @@ pub fn ignite_by(
 
 /// `heal` of the living entity `id` outside its tick, after Bukkit's `EntityRegainHealthEvent`.
 pub fn heal_entity(
-    level: &crate::level::Level,
-    ents: &mut crate::entities::Entities,
+    level: &crate::state::Level,
+    ents: &mut crate::state::Entities,
     id: EntityId,
     amount: f32,
     reason: u32,

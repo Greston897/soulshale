@@ -7,8 +7,6 @@ use soulshale_world::entity::{Dimensions, EntityId};
 
 use super::{Goal, State, goal, state, state_mut};
 use crate::effect as effects;
-use crate::effect::EffectInstance;
-use crate::level::Level;
 use crate::mob::animal::Interaction;
 use crate::mob::common::{self, CommonGoal};
 use crate::mob::fam::{Hurt, Interact, SpawnContext, SpawnReason};
@@ -16,16 +14,11 @@ use crate::mob::goals::{self, MeleeKind};
 use crate::mob::nav::{self, NavKind};
 use crate::mob::{Environment, Kind, MobData, Tick, WorldAction, kinds, randompos};
 use crate::player::encode::DataWriter;
-use crate::survival::rules::{Difficulty, Rule};
+use crate::rules::{Difficulty, Rule};
+use crate::state::Level;
+use soulshale_item::effect::EffectInstance;
 
-/// The state of a silverfish or endermite.
-#[derive(Clone, Debug, Default)]
-pub struct ArthropodState {
-    /// `SilverfishWakeUpFriendsGoal.lookForFriends`.
-    pub look_for_friends: i32,
-    /// `Endermite.life`.
-    pub life: i32,
-}
+pub use crate::state::mob::fam::undead::arthropods::ArthropodState;
 
 fn st_mut(m: &mut MobData) -> &mut ArthropodState {
     let s = state_mut(m);
@@ -326,7 +319,7 @@ pub fn hurt_filter(h: &mut Hurt<'_, '_>, amount: f32) -> Option<f32> {
         && (source.cause.is_some()
             || h.env.types.is(
                 source.kind,
-                crate::survival::damage::tag::ALWAYS_TRIGGERS_SILVERFISH,
+                crate::state::damage::tag::ALWAYS_TRIGGERS_SILVERFISH,
             ))
     {
         let s = st_mut(m);

@@ -48,50 +48,12 @@ pub enum Grant {
     Revoke,
 }
 
-/// Asked before a criterion is granted (Paper's `PlayerAdvancementCriterionGrantEvent`) with
-/// the advancement's id and the criterion's name; `false` keeps the criterion open.
-#[derive(Clone)]
-pub struct GrantGate(pub Arc<GrantFn>);
-
-/// The function of a [`GrantGate`].
-pub type GrantFn = dyn Fn(&str, &str) -> bool + Send + Sync;
+pub use crate::state::advancements::progress::{GrantFn, GrantGate, PlayerAdvancements};
 
 impl std::fmt::Debug for GrantGate {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str("GrantGate")
     }
-}
-
-/// A player's advancement progress.
-#[derive(Debug)]
-pub struct PlayerAdvancements {
-    set: Arc<Advancements>,
-    /// Obtained times (epoch milliseconds) of the criteria of advancements with progress.
-    progress: FxHashMap<u32, Box<[Option<i64>]>>,
-    visible: Vec<bool>,
-    changed: BTreeSet<u32>,
-    roots_to_update: BTreeSet<u32>,
-    first_packet: bool,
-    selected_tab: Option<u32>,
-    /// Unfinished criteria by trigger type (`activeTriggers`).
-    listeners: Vec<BTreeSet<(u32, u16)>>,
-    /// The most criteria each trigger type's `HashMap` held since it was made: its table size,
-    /// which orders the awards of one trigger.
-    listener_peak: Vec<usize>,
-    /// Events fired by the game since the last [`process`](Self::process).
-    events: Vec<Event>,
-    /// Advancements completed since the last [`take_completed`](Self::take_completed).
-    completed: Vec<u32>,
-    /// The inventory as the listener last saw it (`lastSlots` of its slots).
-    seen_inventory: Vec<ItemStack>,
-    /// Damage and deaths of the player whose triggers need the world's entities
-    /// ([`super::view::resolve_combat`]).
-    pub combat: Vec<super::view::PendingCombat>,
-    /// `currentExplosionCause`: the view of what caused the last explosion that hit the
-    /// player, kept until the player starts to fall.
-    pub explosion_cause: Option<super::trigger::Snapshot>,
-    /// The plugins' say on granted criteria; `None` grants them all.
-    pub grant_gate: Option<GrantGate>,
 }
 
 impl PlayerAdvancements {
@@ -527,7 +489,7 @@ impl PlayerAdvancements {
                 .get(event.kind().index())
                 .copied()
                 .unwrap_or(0);
-            crate::entities::java_hash_order_sized(&mut matched, peak, |&(a, c)| {
+            crate::state::entities::java_hash_order_sized(&mut matched, peak, |&(a, c)| {
                 set.get(a).map_or(0, |a| {
                     let name = a
                         .criteria
@@ -577,7 +539,7 @@ impl PlayerAdvancements {
             .map(|(c, criterion)| (criterion.name.clone(), self.criterion_time(index, c)))
             .collect();
         // `AdvancementProgress.criteria` is a `HashMap` filled in the requirements' order.
-        crate::entities::java_hash_order_by(&mut criteria, |(name, _)| name.as_str());
+        crate::state::entities::java_hash_order_by(&mut criteria, |(name, _)| name.as_str());
         Some(AdvancementProgress {
             id: Identifier::new(&a.id).ok()?,
             criteria,
@@ -626,9 +588,9 @@ impl PlayerAdvancements {
                 .filter_map(|i| self.progress_entry(i))
                 .collect();
             // The packet's lists are a `HashMap` and `HashSet`s by `Identifier`.
-            crate::entities::java_hash_order_by_code(&mut progress, |p| id_hash(&p.id));
-            crate::entities::java_hash_order_by_code(&mut added, |a| id_hash(&a.id));
-            crate::entities::java_hash_order_by_code(&mut removed, id_hash);
+            crate::state::entities::java_hash_order_by_code(&mut progress, |p| id_hash(&p.id));
+            crate::state::entities::java_hash_order_by_code(&mut added, |a| id_hash(&a.id));
+            crate::state::entities::java_hash_order_by_code(&mut removed, id_hash);
             if !progress.is_empty() || !added.is_empty() || !removed.is_empty() {
                 packet = Some(UpdateAdvancements {
                     reset: self.first_packet,

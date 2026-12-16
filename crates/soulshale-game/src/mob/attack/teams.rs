@@ -2,8 +2,8 @@
 
 use soulshale_world::entity::EntityId;
 
-use crate::entities::Entities;
-use crate::survival::player::Env;
+use crate::state::Entities;
+use crate::state::survival::player::Env;
 
 /// `Entity.getTeam`: the scoreboard team of a player (its name holds the score) or of another
 /// entity (its UUID).
@@ -115,7 +115,7 @@ pub fn can_harm_player(
     attacker: EntityId,
     target: EntityId,
 ) -> bool {
-    if !env.rules.bool(crate::survival::rules::Rule::PVP) {
+    if !env.rules.bool(crate::rules::Rule::PVP) {
         return false;
     }
     let Some(team) = team_of(ents, env, attacker) else {

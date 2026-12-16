@@ -6,39 +6,11 @@
 //! threads) the worlds tick in, as Vanilla's levels see the players after the previous
 //! connection tick.
 
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::PoisonError;
 
 use soulshale_base::Vec3;
 
-/// An online player as another world sees it.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct RemotePlayer {
-    /// `getEyePosition()`.
-    pub eye: Vec3,
-    /// `position()` (feet).
-    pub pos: Vec3,
-    /// `getYRot()` and `getXRot()` in degrees.
-    pub rot: (f32, f32),
-    /// `isAlive()`.
-    pub alive: bool,
-    /// `isSpectator()`.
-    pub spectator: bool,
-    /// The world the player is in (the server's world number).
-    pub world: u16,
-}
-
-/// What a player's world last published of it ([`Presence::publish`]).
-#[derive(Debug, Default)]
-pub struct Presence(Mutex<Slots>);
-
-#[derive(Debug, Default)]
-struct Slots {
-    /// The server tick of `now`.
-    tick: u64,
-    now: Option<RemotePlayer>,
-    /// The value of the tick before `tick`.
-    before: Option<RemotePlayer>,
-}
+pub use crate::state::presence::{Elsewhere, PlayersElsewhere, Presence, RemotePlayer};
 
 impl Presence {
     /// The player as it is at the end of server tick `tick`.
@@ -62,18 +34,6 @@ impl Presence {
         if s.tick >= tick { s.before } else { s.now }
     }
 }
-
-/// The online players of the other worlds, by UUID.
-pub trait PlayersElsewhere: Send + Sync {
-    /// The player `uuid` when it is online in another world.
-    fn find(&self, uuid: u128) -> Option<RemotePlayer>;
-    /// The server tick the world runs now (what [`Self::find`] reads is from before it).
-    fn set_tick(&self, _tick: u64) {}
-}
-
-/// The [`PlayersElsewhere`] of a world's entities; none without other worlds.
-#[derive(Clone, Default)]
-pub struct Elsewhere(pub Option<Arc<dyn PlayersElsewhere>>);
 
 impl std::fmt::Debug for Elsewhere {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -100,7 +60,7 @@ impl Elsewhere {
 }
 
 /// Publishes where every player of world `world` is at the end of server tick `tick`.
-pub fn publish(entities: &crate::entities::Entities, world: u16, tick: u64) {
+pub fn publish(entities: &crate::state::Entities, world: u16, tick: u64) {
     for (id, p) in entities.all_players() {
         let Some(e) = entities.store.get(id) else {
             continue;

@@ -102,9 +102,9 @@ pub fn use_boat_item(
         return false;
     }
     // `gameEvent(player, ENTITY_PLACE, hitLocation)`.
-    crate::survival::game_event(
+    crate::output::game_event(
         env.out,
-        crate::level::game_event::events().entity_place,
+        crate::game_events::events().entity_place,
         hit,
         Some(player),
     );

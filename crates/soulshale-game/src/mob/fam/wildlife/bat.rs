@@ -14,9 +14,9 @@ use soulshale_data::block::flags;
 use soulshale_world::entity::Rotation;
 
 use super::{block_tags, closer_to_center, mob_spawn_rules, st, st_mut};
-use crate::level::Level;
 use crate::mob::fam::SpawnReason;
 use crate::mob::{Environment, Tick};
+use crate::state::Level;
 
 /// `isRedstoneConductor`.
 fn conductor(level: &Level, pos: BlockPos) -> bool {

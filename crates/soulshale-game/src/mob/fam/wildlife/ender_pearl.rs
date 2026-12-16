@@ -23,15 +23,15 @@ use soulshale_protocol::packets::play::serverbound::Hand;
 use soulshale_world::entity::{EntityFlags, EntityId, NetworkIds, Rotation};
 
 use super::snowball::{Flight, fly, thrown_source};
-use crate::entities::Entities;
 use crate::item::ItemStack;
 use crate::mob::WorldAction;
 use crate::mob::missile::{self, MissileData, MissileKind, MissileTick};
+use crate::output::play_sound;
 use crate::portal::{PearlArrival, TravelRequest};
-use crate::survival::damage::DamageSource;
-use crate::survival::play_sound;
-use crate::survival::player::Env;
-use crate::survival::rules::{Difficulty, Rule};
+use crate::rules::{Difficulty, Rule};
+use crate::state::Entities;
+use crate::state::damage::DamageSource;
+use crate::state::survival::player::Env;
 
 /// The item's cooldown group.
 pub const ITEM: &str = "minecraft:ender_pearl";
@@ -45,7 +45,7 @@ pub const TICKET_RADIUS: i32 = 2;
 /// player has infinite materials, and the cooldown. Returns `false` while the item cools down.
 pub fn throw(
     ents: &mut Entities,
-    level: Option<&crate::level::Level>,
+    level: Option<&crate::state::Level>,
     env: &mut Env<'_>,
     network_ids: &NetworkIds,
     player: EntityId,
@@ -80,7 +80,7 @@ pub fn throw(
         SoundSource::Neutral,
         0.5,
         pitch,
-        crate::survival::sound_seed(env.seeds),
+        crate::output::sound_seed(env.seeds),
     );
     // The pearl's own random (its constructor), then `shootFromRotation` draws from it.
     let mut own = LegacyRandom::new(crate::seeds::new_entity_seed(env.seeds));
@@ -203,7 +203,7 @@ fn pearl_hit(
 /// [`WorldAction::PearlLanding`]: the owner's teleport of `pearl` after the explosion its hit
 /// made; the owner is looked up again (the explosion may have killed it).
 pub fn land_after(
-    level: &crate::level::Level,
+    level: &crate::state::Level,
     ents: &mut Entities,
     env: &mut Env<'_>,
     cx: &mut crate::mob::MobContext,
@@ -352,7 +352,7 @@ fn on_hit(t: &mut MissileTick<'_, '_>, owner: Owner) {
             if let Some(to) = landing {
                 let endermite = random.next_float() < 0.05 && spawn_monsters;
                 if endermite && let Some(e) = t.ents.store.get(id) {
-                    t.env.out.push(crate::survival::Effect::SpawnMob {
+                    t.env.out.push(crate::output::Effect::SpawnMob {
                         kind: entity_ids::ENDERMITE,
                         pos: e.pos(),
                         y_rot: e.rot().y_rot,
@@ -382,7 +382,7 @@ fn on_hit(t: &mut MissileTick<'_, '_>, owner: Owner) {
             teleport_sound(t, to);
         }
         Owner::Entity(id) => {
-            let alive = t.ents.mob(id).is_none_or(crate::mob::MobData::is_alive);
+            let alive = t.ents.mob(id).is_none_or(crate::state::MobData::is_alive);
             if alive {
                 if let Some(mut e) = t.ents.store.get_mut(id) {
                     e.set_pos(to);
@@ -470,7 +470,7 @@ fn teleport_sound(t: &mut MissileTick<'_, '_>, pos: Vec3) {
         SoundSource::Players,
         1.0,
         1.0,
-        crate::survival::sound_seed(&t.level.seeds),
+        crate::output::sound_seed(&t.level.seeds),
     );
 }
 
@@ -495,7 +495,7 @@ pub fn take_owned(ents: &mut Entities, owner: u128, dimension: &str) -> Vec<Comp
                 tag.insert("Tags", tags);
             }
             if let Some(data) = ents.persistent_data(id) {
-                tag.insert(crate::entities::PERSISTENT_DATA, data.clone());
+                tag.insert(crate::state::entities::PERSISTENT_DATA, data.clone());
             }
             if let Some(foreign) = ents.foreign_data(id) {
                 for (key, value) in foreign.iter() {
@@ -540,10 +540,10 @@ pub fn spawn_saved(
         let tags = tags.0.iter().filter_map(|t| t.as_str().map(str::to_owned));
         ents.set_tags(id, tags.collect());
     }
-    if let Some(Tag::Compound(data)) = tag.get(crate::entities::PERSISTENT_DATA) {
+    if let Some(Tag::Compound(data)) = tag.get(crate::state::entities::PERSISTENT_DATA) {
         ents.set_persistent_data(id, Some(data.clone()));
     }
-    ents.set_foreign_data(id, crate::entities::foreign_entity_data(tag));
+    ents.set_foreign_data(id, crate::state::entities::foreign_entity_data(tag));
     let pos = ents.store.get(id)?.pos();
     Some(ChunkPos::new(
         soulshale_base::math::floor(pos.x) >> 4,

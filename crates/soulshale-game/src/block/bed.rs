@@ -21,16 +21,7 @@ use crate::level::explosion::{BlockInteraction, BlockResistance, ExplosionStyle}
 use crate::level::game_event::{GameEventContext, events};
 use crate::level::{Level, SOUND_BLOCKS};
 
-/// `BedRule.Rule`: when a bed rule holds.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum When {
-    /// `always`.
-    Always,
-    /// `when_dark`: `Level.isDarkOutside`.
-    WhenDark,
-    /// `never`.
-    Never,
-}
+pub use crate::state::block::bed::{BedRule, PlayerBlockUse, When};
 
 impl When {
     fn parse(v: Option<&Value>) -> Option<When> {
@@ -50,21 +41,6 @@ impl When {
             When::Never => false,
         }
     }
-}
-
-/// `BedRule`: the `gameplay/bed_rule` (`gameplay/straw_bed_rule`) attribute of a dimension.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct BedRule {
-    /// `can_sleep`.
-    pub can_sleep: When,
-    /// `can_set_spawn`.
-    pub can_set_spawn: When,
-    /// `destroy_on_use`: the bed explodes (straw beds break) when used.
-    pub destroy_on_use: bool,
-    /// `destroy_on_leave`: the bed breaks when its sleeper leaves (straw beds).
-    pub destroy_on_leave: bool,
-    /// `error_message`: shown when sleeping is not possible.
-    pub error_message: Option<Component>,
 }
 
 impl BedRule {
@@ -413,15 +389,6 @@ pub fn anchor_stand_up_position(level: &Level, pos: BlockPos, dims: Dimensions) 
             .find_map(|&(x, y, z)| safe_dismount(level, pos.offset(x, y, z), safe, dims, true))
     };
     find(true).or_else(|| find(false))
-}
-
-/// What a player's click on a bed or anchor asks of the player's side.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum PlayerBlockUse {
-    /// `AbstractBedBlock.useWithoutItem` on the bed whose head is at the position.
-    Bed,
-    /// A charged, working respawn anchor sets the player's respawn point.
-    AnchorSpawn,
 }
 
 /// Fills the bed and respawn anchor behaviours.

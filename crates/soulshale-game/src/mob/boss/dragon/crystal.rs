@@ -20,27 +20,14 @@ use super::fight::DragonEvent;
 use crate::effect::cloud::CloudData;
 use crate::effect::potion::PotionContents;
 use crate::effect::{EffectInstance, MobEffect};
-use crate::entities::Entities;
-use crate::level::Level;
 use crate::mob::physics::{self, Blocks};
 use crate::mob::{MobContext, WorldAction};
-use crate::survival::damage::{DamageSource, tag};
-use crate::survival::player::Env;
+use crate::state::Entities;
+use crate::state::Level;
+use crate::state::damage::{DamageSource, tag};
+use crate::state::survival::player::Env;
 
-/// The kind data of an `end_crystal`.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Crystal {
-    /// `DATA_BEAM_TARGET`.
-    pub beam_target: Option<BlockPos>,
-    /// `DATA_SHOW_BOTTOM`.
-    pub show_bottom: bool,
-    /// `time` (client animation; counted like Vanilla).
-    pub time: i32,
-    /// `invulnerable` (`setPermanentlyInvulnerable`).
-    pub invulnerable: bool,
-    /// Removed during this tick (`isRemoved`).
-    pub removed: bool,
-}
+pub use crate::state::mob::boss::dragon::crystal::{Crystal, Fireball};
 
 impl Default for Crystal {
     fn default() -> Self {
@@ -52,20 +39,6 @@ impl Default for Crystal {
             removed: false,
         }
     }
-}
-
-/// The kind data of a `dragon_fireball`.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct Fireball {
-    pub owner: Option<EntityId>,
-    pub owner_uuid: Option<u128>,
-    /// `accelerationPower`.
-    pub acceleration_power: f64,
-    /// `leftOwner`.
-    pub left_owner: bool,
-    /// `hasBeenShot`.
-    pub has_been_shot: bool,
-    pub tick_count: i32,
 }
 
 /// The cloud of the sitting flame phase: dragon's breath, instant damage, radius 5 for 200
@@ -312,7 +285,7 @@ pub fn kill_crystal(ents: &mut Entities, env: &Env<'_>, cx: &mut MobContext, id:
     cx.discarded.push(id);
     cx.actions.push(WorldAction::Level(
         crate::mob::boss::warden::LevelAction::GameEvent {
-            event: crate::level::game_event::events().entity_die,
+            event: crate::game_events::events().entity_die,
             pos,
             context: crate::level::game_event::GameEventContext::of(Some(id)),
         },
@@ -487,7 +460,7 @@ fn fireball_hit(t: &mut SpecialTick<'_, '_>, pos: Vec3) {
         if found.is_some() {
             return;
         }
-        let living = ents.mob(other).is_some_and(crate::mob::MobData::is_alive)
+        let living = ents.mob(other).is_some_and(crate::state::MobData::is_alive)
             || ents.player(other).is_some();
         if !living {
             return;

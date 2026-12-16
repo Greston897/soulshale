@@ -1,5 +1,6 @@
 //! Gameplay: the Vanilla level tick, block behaviours, entities, physics, items, inventories and players.
 //!
+//! - [`state`]: world data, entity stores and callback contracts shared by the mechanics.
 //! - [`advancements`] and [`stats`]: advancements and statistics of the players.
 //! - [`block`]: block behaviours: fluids, falling blocks, growth and spreading; placement rules.
 //! - [`level`]: the game state of a world and Vanilla's level operations (`setBlock`, neighbour
@@ -25,10 +26,12 @@
 
 pub mod advancements;
 pub mod block;
+mod block_types;
 pub mod blocking;
 pub mod book;
 pub mod boss_bar;
 pub mod carried;
+mod cooldowns;
 pub mod crossbow;
 pub mod decoration;
 pub mod durability;
@@ -37,9 +40,11 @@ pub mod elytra;
 pub mod enchant;
 pub mod entities;
 pub mod equip;
+mod event;
 pub mod experience_orb;
 pub mod firework;
 pub mod fishing;
+mod game_events;
 pub mod gameplay_actions;
 pub mod gameplay_events;
 pub mod hook_events;
@@ -51,12 +56,15 @@ pub mod item_entity;
 pub mod item_obfuscation;
 pub mod level;
 pub mod lightning;
+mod locate;
 pub mod loot;
 pub mod map;
 pub mod menu;
 pub mod minecart;
 pub mod mob;
+mod mob_kind;
 pub mod npc;
+mod output;
 pub mod player;
 pub mod plugin_state;
 pub mod poi;
@@ -66,10 +74,15 @@ pub mod raid;
 pub mod random_sequences;
 pub mod recipe;
 pub mod riding;
+mod rules;
 pub mod scoreboard;
 pub mod seeds;
+mod sink;
+mod slots;
 pub mod spear;
+mod state;
 pub mod stats;
+mod status;
 pub mod survival;
 pub mod tags;
 pub mod totem;

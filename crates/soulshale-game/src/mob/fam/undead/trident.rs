@@ -21,8 +21,8 @@ use crate::mob::missile::{MissileData, MissileKind, MissileTick};
 use crate::mob::physics::{self, Blocks};
 use crate::mob::projectile::{lerp_rotation, segment_box, shoot};
 use crate::mob::{Tick, atan2_deg, combat};
+use crate::output::play_sound;
 use crate::player::encode::DataWriter;
-use crate::survival::play_sound;
 
 const DEALT: i32 = 1;
 pub(crate) const RETURNING: i32 = 2;
@@ -71,7 +71,7 @@ fn set_in_ground_time(d: &mut MissileData, v: i32) {
 }
 
 fn sound(t: &mut MissileTick<'_, '_>, pos: Vec3, s: &str, volume: f32, pitch: f32) {
-    let seed = crate::survival::sound_seed(&t.level.seeds);
+    let seed = crate::output::sound_seed(&t.level.seeds);
     play_sound(
         t.env.out,
         None,
@@ -94,7 +94,7 @@ fn returns_to(
     match owner {
         Some(o) => t.ents.store.get(o).map(|oe| {
             // `isAcceptibleReturnOwner`: alive, and no spectator.
-            let alive = t.ents.mob(o).is_some_and(crate::mob::MobData::is_alive)
+            let alive = t.ents.mob(o).is_some_and(crate::state::MobData::is_alive)
                 || t.ents
                     .player(o)
                     .is_some_and(|p| !p.survival.is_dead_or_dying() && !p.unseen());
@@ -113,7 +113,7 @@ fn returns_to(
 /// `spawnAtLocation(getPickupItem(), 0.1)` of a trident whose owner is gone.
 fn drop_pickup_item(t: &mut MissileTick<'_, '_>, d: &MissileData, pos: Vec3) {
     let (uuid, y_rot, velocity, item_random) = crate::seeds::new_item_entity(&t.level.seeds);
-    t.env.out.push(crate::survival::Effect::DropItem {
+    t.env.out.push(crate::output::Effect::DropItem {
         dropper: None,
         random: item_random,
         uuid,
@@ -485,7 +485,7 @@ fn hit_entity(
     if !d.item.is_empty() {
         let combat = crate::mob::attack::combat_data(t.level.game_data());
         let (enchants, tags): (
-            &crate::enchant::Enchantments,
+            &soulshale_gamedata::enchant::Enchantments,
             &dyn soulshale_gamedata::predicate::EntityTags,
         ) = (&combat.enchants, combat);
         let cx = crate::enchant::EnchantContext {
@@ -580,9 +580,9 @@ fn hit_block_effects(t: &mut MissileTick<'_, '_>, d: &MissileData, block: BlockP
 /// its owner (or anybody, for one without owner) takes it once it is in the ground or
 /// returning. Returns whether it was taken.
 pub fn try_pickup(
-    ents: &mut crate::entities::Entities,
+    ents: &mut crate::state::Entities,
     trident: EntityId,
-    player: &mut crate::player::PlayerData,
+    player: &mut crate::state::PlayerData,
     player_id: EntityId,
 ) -> bool {
     let Some(d) = ents.missile(trident) else {

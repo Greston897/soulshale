@@ -24,9 +24,9 @@ use soulshale_data::entity::ids as entity_ids;
 use soulshale_world::entity::{EntityFlags, EntityId, NewEntity};
 
 use super::{can_be_replaced, drops, fluid, is_fire};
-use crate::entities::FallingBlockData;
-use crate::level::Level;
 use crate::level::view::LevelView;
+use crate::state::Level;
+use crate::state::entities::FallingBlockData;
 
 /// `LevelEvent.SOUND_ANVIL_LAND`.
 const ANVIL_LAND: i32 = 1031;
@@ -161,27 +161,7 @@ pub fn set_hurts_entities(level: &mut Level, id: EntityId, per_distance: f32, ma
     }
 }
 
-/// What a falling block's damage is (`Fallable.getFallDamageSource`).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum FallingDamage {
-    /// `falling_block`.
-    Block,
-    /// `falling_anvil`.
-    Anvil,
-    /// `falling_stalactite`.
-    Stalactite,
-}
-
-/// A living entity a landing falling block hurts, for the mob system to apply.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct FallingHurt {
-    pub target: EntityId,
-    /// The falling block (the direct and causing entity) and where it was.
-    pub source: EntityId,
-    pub pos: Vec3,
-    pub kind: FallingDamage,
-    pub amount: f32,
-}
+pub use crate::state::block::falling::{FallingDamage, FallingHurt};
 
 fn aabb_center_bottom(aabb: &Aabb) -> Vec3 {
     Vec3::new(
@@ -195,8 +175,8 @@ fn aabb_center_bottom(aabb: &Aabb) -> Vec3 {
 /// `damageSources().anvil(this)` and the like).
 pub fn apply_falling_hurts(
     level: &Level,
-    ents: &mut crate::entities::Entities,
-    env: &mut crate::survival::player::Env<'_>,
+    ents: &mut crate::state::Entities,
+    env: &mut crate::state::survival::player::Env<'_>,
     cx: &mut crate::mob::MobContext,
     hurts: Vec<FallingHurt>,
 ) {
@@ -206,7 +186,7 @@ pub fn apply_falling_hurts(
             FallingDamage::Anvil => env.types.falling_anvil,
             FallingDamage::Stalactite => env.types.falling_stalactite,
         };
-        let mut source = crate::survival::damage::DamageSource::of(kind);
+        let mut source = crate::state::damage::DamageSource::of(kind);
         source.cause = Some(hurt.source);
         source.direct = Some(hurt.source);
         source.position = Some(hurt.pos);
@@ -285,7 +265,7 @@ fn falling_block_fall_damage(level: &mut Level, id: EntityId, distance: f64) {
                 soulshale_config::GameMode::Creative | soulshale_config::GameMode::Spectator
             ) && p.survival.health > 0.0
         } else {
-            ents.mob(e).is_some_and(crate::mob::MobData::is_alive)
+            ents.mob(e).is_some_and(crate::state::MobData::is_alive)
         };
         if alive {
             targets.push(e);
@@ -489,13 +469,13 @@ fn tick_move(level: &mut Level, id: EntityId) -> Option<Resume> {
                 crate::gameplay_actions::entity_land(level, &level.entities, id, on_pos, distance)
         {
             if on_state.is(ids::HONEY_BLOCK) {
-                super::contact::honey_fall_on(level, id, crate::level::SOUND_NEUTRAL);
+                super::contact::honey_fall_on(level, id, crate::output::SOUND_NEUTRAL);
             }
             if let Some(distance) = falling_block_fall_on(level, on_state, distance) {
                 falling_block_fall_damage(level, id, distance);
             }
             level.game_event(
-                crate::level::game_event::events().hit_ground,
+                crate::game_events::events().hit_ground,
                 new_pos,
                 crate::level::game_event::GameEventContext {
                     source: Some(id),
@@ -912,7 +892,7 @@ fn on_broken_after_fall(
             let at = BlockPos::containing(centre.x, centre.y, centre.z);
             level.level_event(None, 2001, at, i32::from(state.0));
             level.game_event(
-                crate::level::game_event::events().block_destroy,
+                crate::game_events::events().block_destroy,
                 centre,
                 crate::level::game_event::GameEventContext::of(Some(entity)),
             );

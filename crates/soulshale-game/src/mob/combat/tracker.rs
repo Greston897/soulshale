@@ -3,9 +3,9 @@
 
 use soulshale_world::entity::EntityId;
 
-use crate::entities::Entities;
+use crate::state::Entities;
+use crate::state::damage::DamageSource;
 use crate::survival::combat::{CombatEntry, CombatTracker, FallLocation};
-use crate::survival::damage::DamageSource;
 use crate::survival::player::{self, Env};
 
 /// `CombatTracker.recordDamage` of a mob's `actuallyHurt` (before its health drops by

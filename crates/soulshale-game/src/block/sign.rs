@@ -25,18 +25,7 @@ use soulshale_world::entity::EntityId;
 const BLOCKS: u8 = 4;
 pub use soulshale_item::item_name::DYE_COLORS;
 
-/// One side of a sign (`SignText`).
-#[derive(Clone, Debug, PartialEq)]
-pub struct SignText {
-    /// The four lines.
-    pub messages: [Component; 4],
-    /// `filtered_messages`: the lines for players with text filtering, when they differ.
-    pub filtered: Option<Box<[Component; 4]>>,
-    /// `color`: a dye colour name.
-    pub color: &'static str,
-    /// `has_glowing_text`.
-    pub glowing: bool,
-}
+pub use crate::state::block::sign::{Sign, SignText};
 
 impl Default for SignText {
     fn default() -> Self {
@@ -127,21 +116,6 @@ impl SignText {
         text.glowing = c.get_bool_or("has_glowing_text", false);
         text
     }
-}
-
-/// A sign block entity.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct Sign {
-    /// `front_text`.
-    pub front: SignText,
-    /// `back_text`.
-    pub back: SignText,
-    /// `is_waxed`.
-    pub waxed: bool,
-    /// `playerWhoMayEdit`.
-    pub editor: Option<u128>,
-    /// `allow_op_features`: the click commands run (signs of old worlds, set by the data fixers).
-    pub allow_op_features: bool,
 }
 
 impl Sign {
@@ -520,7 +494,7 @@ fn use_item_on(
     level.block_entity_changed(pos);
     // `executeClickCommandsIfPresent` after a dye, ink or wax was applied.
     execute_click_commands(level, pos, context.player, front);
-    let events = crate::level::game_event::events();
+    let events = crate::game_events::events();
     let player = context.player;
     let context = crate::level::game_event::GameEventContext::with_state(Some(player), state);
     level.game_event_block(events.block_change, pos, context);

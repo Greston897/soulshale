@@ -6,15 +6,9 @@ use soulshale_world::entity::{EntityId, EntityMut};
 
 use super::Env;
 use crate::hooks::stat_events::StatEventsExt as _;
-use crate::player::PlayerData;
+use crate::state::PlayerData;
 
-/// What holds a player's place while its tick has its entity store and data out
-/// ([`PlayerLend`]); kept from tick to tick.
-#[derive(Debug)]
-pub struct LendSpares {
-    player: Box<PlayerData>,
-    store: Box<soulshale_world::entity::EntityStore>,
-}
+pub use crate::state::survival::player::lend::{LendSpares, PlayerLend};
 
 impl LendSpares {
     /// Empty places.
@@ -32,30 +26,13 @@ impl Default for LendSpares {
     }
 }
 
-/// A world whose players tick one at a time with their entity and data borrowed
-/// ([`with_player`]). While a plugin listens to the damage, resurrect, death, drops, regain
-/// health, exhaustion or level change events,
-/// the ticking player's entity store and data are out of the entities during its tick and go
-/// back in while such an event fires, so the plugins see the whole world (the victim's
-/// vehicle, passengers and position, the killer). Without such a plugin nothing moves.
-#[derive(Debug)]
-pub struct PlayerLend<'a> {
-    /// The level of the entities (blocks); `None`: plugins read only the entities.
-    level: Option<&'a crate::level::Level>,
-    entities: &'a mut crate::entities::Entities,
-    /// The places of the store and data that are out; `None` when nothing is lent.
-    spares: &'a mut Option<LendSpares>,
-    /// The place of the player whose store and data are out.
-    out: Option<u32>,
-}
-
 impl<'a> PlayerLend<'a> {
     /// The world of `level` (`None`: only the entities) with its entities lent out to
     /// `entities`. `spares` are kept from call to call while `hooks` listen to one of the
     /// player's [`lends`] events (made here when missing), else dropped.
     pub fn new(
-        level: Option<&'a crate::level::Level>,
-        entities: &'a mut crate::entities::Entities,
+        level: Option<&'a crate::state::Level>,
+        entities: &'a mut crate::state::Entities,
         hooks: &dyn crate::hooks::GameHooks,
         spares: &'a mut Option<LendSpares>,
     ) -> Self {
@@ -73,7 +50,7 @@ impl<'a> PlayerLend<'a> {
     }
 
     /// The entities, between the players' ticks.
-    pub fn entities(&mut self) -> &mut crate::entities::Entities {
+    pub fn entities(&mut self) -> &mut crate::state::Entities {
         self.entities
     }
 }
@@ -133,8 +110,8 @@ pub fn lends(hooks: &dyn crate::hooks::GameHooks) -> bool {
 /// [`Env::hook_world`], if any); `spares` are the caller's to keep between calls (`&mut None`
 /// where hurts are rare). `None` when the player is gone.
 pub fn lend_player<R>(
-    level: Option<&crate::level::Level>,
-    entities: &mut crate::entities::Entities,
+    level: Option<&crate::state::Level>,
+    entities: &mut crate::state::Entities,
     env: &mut Env<'_>,
     spares: &mut Option<LendSpares>,
     id: EntityId,
@@ -369,11 +346,7 @@ pub(super) fn fire_stats(entity: &mut EntityMut<'_>, player: &mut PlayerData, en
 /// forgotten when it is dead or hit more than 100 ticks ago, but only while it is in this world
 /// (Vanilla's reference to a mob that is gone stays, and is saved). `counted` is whether the
 /// tick counts the player's ticks up before Vanilla's check.
-pub fn forget_last_hurt_by_mob(
-    entities: &mut crate::entities::Entities,
-    id: EntityId,
-    counted: bool,
-) {
+pub fn forget_last_hurt_by_mob(entities: &mut crate::state::Entities, id: EntityId, counted: bool) {
     let Some((by, at)) = entities
         .player(id)
         .and_then(|p| p.survival.last_hurt_by_mob)

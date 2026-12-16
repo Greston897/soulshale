@@ -12,14 +12,14 @@ use soulshale_data::block::property::EGGS;
 use soulshale_world::entity::Rotation;
 
 use super::{Goal, block_tags, bright_enough, closer_to_center, rotlerp, st, st_mut};
-use crate::level::Level;
 use crate::mob::common::MoveToBlock;
 use crate::mob::fam::FamGoal;
 use crate::mob::goals::{Goal as MobGoal, TemptItems, distance_sqr, reduced};
 use crate::mob::nav::Operation;
 use crate::mob::{Environment, MobData, Tick, WorldAction, is_water, nav, randompos};
-use crate::survival::damage::tag;
-use crate::survival::rules::Rule;
+use crate::rules::Rule;
+use crate::state::Level;
+use crate::state::damage::tag;
 
 /// `turtle.travelPos != null` (`TurtlePathNavigation.isStableDestination`).
 pub(crate) fn travelling(m: &MobData) -> bool {
@@ -126,7 +126,7 @@ pub(super) fn ai_step(t: &mut Tick<'_, '_>, grown: bool) {
             t.cx.actions
                 .push(WorldAction::LevelEvent(2001, pos, i32::from(below.0)));
             let at = t.pos();
-            let event = crate::level::game_event::events().entity_action;
+            let event = crate::game_events::events().entity_action;
             crate::mob::living::post_game_event(t, event, at, None);
         }
     }
@@ -184,7 +184,7 @@ pub(super) fn move_control(t: &mut Tick<'_, '_>) {
 }
 
 /// `Mob.setSpeed`: the speed is also the forward input.
-fn set_speed(m: &mut crate::mob::MobData, speed: f32) {
+fn set_speed(m: &mut crate::state::MobData, speed: f32) {
     m.speed = speed;
     m.zza = speed;
 }
@@ -463,8 +463,8 @@ pub(super) fn tick(t: &mut Tick<'_, '_>, g: &mut Goal) {
                     f64::from(here.y) + 0.5,
                     f64::from(here.z) + 0.5,
                 );
-                let seed = crate::survival::sound_seed(&t.level.seeds);
-                crate::survival::play_sound(
+                let seed = crate::output::sound_seed(&t.level.seeds);
+                crate::output::play_sound(
                     t.env.out,
                     None,
                     pos,
@@ -487,7 +487,7 @@ pub(super) fn tick(t: &mut Tick<'_, '_>, g: &mut Goal) {
                     f64::from(egg_pos.y) + 0.5,
                     f64::from(egg_pos.z) + 0.5,
                 );
-                let event = crate::level::game_event::events().block_place;
+                let event = crate::game_events::events().block_place;
                 crate::mob::living::post_game_event(t, event, centre, Some(state));
                 st_mut(t.mob()).has_egg = false;
                 set_laying_egg(t, false);

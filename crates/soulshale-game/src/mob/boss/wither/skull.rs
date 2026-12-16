@@ -4,35 +4,18 @@ use super::super::data;
 use super::super::special::{SpecialData, SpecialTick};
 use super::can_destroy;
 use crate::effect::{EffectInstance, MobEffect};
-use crate::entities::Entities;
 use crate::level::explosion::BlockResistance;
 use crate::mob::physics::{self, Blocks};
 use crate::mob::{ExplosionRequest, MobData, WorldAction, atan2_deg, combat, living};
-use crate::survival::damage::DamageSource;
-use crate::survival::rules::Difficulty;
+use crate::rules::Difficulty;
+use crate::state::Entities;
+use crate::state::damage::DamageSource;
 use soulshale_base::{Aabb, BlockPos, Vec3};
 use soulshale_data::block::BlockState;
 use soulshale_nbt::{Compound, Tag};
 use soulshale_world::entity::{EntityId, Rotation};
 
-/// The kind data of a `wither_skull` (`WitherSkull`).
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct Skull {
-    /// The shooter (`Projectile.owner`).
-    pub owner: Option<EntityId>,
-    /// The shooter's UUID as stored (`Owner`), when it was not resolved.
-    pub owner_uuid: Option<u128>,
-    /// `DATA_DANGEROUS`: the blue skull.
-    pub dangerous: bool,
-    /// `accelerationPower`.
-    pub acceleration_power: f64,
-    /// `leftOwner`.
-    pub left_owner: bool,
-    /// `hasBeenShot`: the `projectile_shoot` game event is posted.
-    pub has_been_shot: bool,
-    /// `tickCount`.
-    pub tick_count: i32,
-}
+pub use crate::state::mob::boss::wither::skull::Skull;
 
 /// `ProjectileUtil.rotateTowardsMovement(this, 0.2F)`.
 fn rotate_towards_movement(rot: &mut Rotation, v: Vec3) {

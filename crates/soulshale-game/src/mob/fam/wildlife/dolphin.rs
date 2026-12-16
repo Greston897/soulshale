@@ -108,7 +108,7 @@ pub(super) fn after_tick(t: &mut Tick<'_, '_>) {
     t.core_mut().mark_data_dirty();
     if st(t.mob_ref()).moistness <= 0 {
         let kind = t.env.types.named("minecraft:dry_out");
-        let source = crate::survival::damage::DamageSource::of(kind);
+        let source = crate::state::damage::DamageSource::of(kind);
         living::hurt_self(t, source, 1.0);
         if !t.exists() {
             return;
@@ -268,7 +268,7 @@ fn drop_item(t: &mut Tick<'_, '_>) -> bool {
     // `new ItemEntity(level, x, y, z, stack)`: UUID and yaw from the item's own random.
     let (uuid, y_rot, _, item_random) = crate::seeds::new_item_entity(&t.level.seeds);
     let pos = Vec3::new(p.x, t.eye_y() - f64::from(0.3_f32), p.z);
-    t.env.out.push(crate::survival::Effect::DropItem {
+    t.env.out.push(crate::output::Effect::DropItem {
         dropper: None,
         uuid,
         random: item_random,
@@ -527,7 +527,11 @@ fn dolphins_grace(t: &mut Tick<'_, '_>, player: EntityId) {
         t.env,
         t.cx,
         player,
-        crate::effect::EffectInstance::new(crate::effect::MobEffect::DOLPHINS_GRACE, 100, 0),
+        soulshale_item::effect::EffectInstance::new(
+            soulshale_item::effect::MobEffect::DOLPHINS_GRACE,
+            100,
+            0,
+        ),
         Some(dolphin),
         crate::effect::active::effect_cause::DOLPHIN,
     );
