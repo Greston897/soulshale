@@ -282,7 +282,7 @@ mod tests {
     #[test]
     fn filtered_spectator_positions_resync_only_after_repeated_drops() {
         use soulshale_base::Vec3;
-        use soulshale_protocol::packets::play::serverbound::MovePlayerPos;
+        use soulshale_protocol::packets::play::serverbound::{MoveFlags, MovePlayerPos};
         let (tx, inbound) = inbound_queue(8);
         let pos = Vec3::new(9219.5, 102.0, -4377.5);
         let mut conn = Connection::new(
@@ -327,7 +327,7 @@ mod tests {
                 x: pos.x,
                 y: pos.y,
                 z: pos.z,
-                flags: Default::default(),
+                flags: MoveFlags::default(),
             }),
         }));
         assert_eq!(tick(true), None);
