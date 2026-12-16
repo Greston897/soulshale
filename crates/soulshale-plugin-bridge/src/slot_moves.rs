@@ -80,6 +80,53 @@ fn two_slots(
     Ok((id, a, b))
 }
 
+pub(super) fn drop_slot(
+    w: &mut PluginWorld<'_>,
+    player: u128,
+    slot: u32,
+    expected: &ItemStack,
+    count: u32,
+    pos: [f64; 3],
+    nbt: &soulshale_nbt::Compound,
+) -> Result<u128> {
+    let entities = w.0.entities();
+    let id = entity(entities, player)?;
+    if slot > 42 || entities.player(id).is_none() {
+        return Err(refused());
+    }
+    let slot = EntitySlot::Inventory(slot as usize);
+    let source = items::slot_get(entities, id, slot);
+    let n = i32::try_from(count).map_err(|_| refused())?;
+    if n <= 0
+        || n > source.count
+        || source.count != expected.count
+        || !source.same_item_same_components(expected)
+    {
+        return Err(refused());
+    }
+    let Some(soulshale_nbt::Tag::Compound(stack)) = nbt.get("Item") else {
+        return Err(refused());
+    };
+    let item = soulshale_game::inventory::stack_from_nbt(stack);
+    if item.count != n || !source.same_item_same_components(&item) {
+        return Err(refused());
+    }
+    let uuid =
+        super::entity_ops::spawn_entity(w, "minecraft:item", pos, nbt).map_err(Error::code)?;
+    let level = w.0.level_mut();
+    let drop = entity(&level.entities, uuid)?;
+    // The spawn event ran with the source intact. Commit only against the same slot and drop.
+    if items::slot_get(&level.entities, id, slot) != source
+        || level.entities.item(drop).is_none_or(|d| d.stack != item)
+        || !items::slot_put(level, id, slot, source.with_count(source.count - n), false)
+    {
+        level.entities.despawn_unspawned(drop);
+        return Err(refused());
+    }
+    soulshale_game::player::send_inventory(&mut level.entities, id);
+    Ok(uuid)
+}
+
 /// `move_slot`: moves up to `count` items between two slots of an entity.
 pub(super) fn move_slot(
     w: &mut PluginWorld<'_>,

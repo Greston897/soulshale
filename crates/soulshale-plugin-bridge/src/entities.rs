@@ -612,6 +612,21 @@ fn clear_field(w: &mut PluginWorld<'_>, entity: Uuid, p: u32, value: &Value) -> 
     Ok(())
 }
 
+fn spawn_data(spec: &SpawnSpec) -> Result<(&'static str, [f64; 3], Compound)> {
+    if (spec.size as usize) < size_of::<SpawnSpec>() {
+        return Err(Error::invalid("the spawn spec is too small"));
+    }
+    let kind = keys::require(spec.kind)?;
+    let pos = vec3(spec.pos);
+    if !valid_pos(pos) {
+        return Err(Error::invalid("the position is out of range"));
+    }
+    // SAFETY: the plugin's string is valid for the call.
+    let text = unsafe { str_of(spec.nbt) }?;
+    let nbt = with_rotation(parse_snbt(text)?, spec.yaw, spec.pitch)?;
+    Ok((kind, pos, nbt))
+}
+
 impl EntitiesWrite for PluginWorld<'_> {
     fn teleport(&mut self, entity: Uuid, to: &Location) -> Result<()> {
         let pos = vec3(to.pos);
@@ -638,20 +653,27 @@ impl EntitiesWrite for PluginWorld<'_> {
     }
 
     fn spawn(&mut self, _world: WorldHandle, spec: &SpawnSpec) -> Result<Uuid> {
-        if (spec.size as usize) < size_of::<SpawnSpec>() {
-            return Err(Error::invalid("the spawn spec is too small"));
-        }
-        let kind = keys::require(spec.kind)?;
-        let pos = vec3(spec.pos);
-        if !valid_pos(pos) {
-            return Err(Error::invalid("the position is out of range"));
-        }
-        // SAFETY: the plugin's string is valid for the call.
-        let text = unsafe { str_of(spec.nbt) }?;
-        let nbt = with_rotation(parse_snbt(text)?, spec.yaw, spec.pitch)?;
+        let (kind, pos, nbt) = spawn_data(spec)?;
         entity_ops::spawn_entity(self, kind, pos, &nbt)
             .map(Uuid::from_u128)
             .map_err(err)
+    }
+
+    fn drop_slot(
+        &mut self,
+        player: Uuid,
+        slot: u32,
+        expected: soulshale_abi::ItemStack,
+        count: u32,
+        spec: &SpawnSpec,
+    ) -> Result<Uuid> {
+        let (kind, pos, nbt) = spawn_data(spec)?;
+        if kind != "minecraft:item" || nbt.get("Passengers").is_some() {
+            return Err(Error::invalid("a drop must be a single item entity"));
+        }
+        let expected = self.1.plugin().item_stacks.get(expected)?;
+        super::slot_moves::drop_slot(self, player.to_u128(), slot, &expected, count, pos, &nbt)
+            .map(Uuid::from_u128)
     }
 
     fn remove(&mut self, entity: Uuid) -> Result<()> {

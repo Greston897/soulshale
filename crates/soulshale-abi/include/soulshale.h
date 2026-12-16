@@ -12117,7 +12117,7 @@ struct SoulServer {
 /* Tier: common. */
 #define SOUL_ENTITIES_NAME "soulshale.entities"
 #define SOUL_ENTITIES_MAJOR 1
-#define SOUL_ENTITIES_MINOR 18
+#define SOUL_ENTITIES_MINOR 19
 struct SoulEntities {
     uint32_t size;
     uint16_t major;
@@ -12302,6 +12302,12 @@ struct SoulEntities {
      * name).
      */
     SoulStatus (*merge_nbt_bytes)(SoulContext *ctx, SoulUuid entity, SoulBytes nbt);
+    /**
+     * Since 1.19. Drops count items from a player's inventory slot (0 through 42) as
+     * one item entity. The slot must still match expected and the item in the spawn
+     * data must match the requested part. A refused spawn leaves the slot unchanged.
+     */
+    SoulStatus (*drop_slot)(SoulContext *ctx, SoulUuid player, uint32_t slot, SoulItemStack expected, uint32_t count, const SoulSpawnSpec *spec, SoulUuid *out);
 };
 
 /**

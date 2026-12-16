@@ -1,4 +1,4 @@
-abi 1.18
+abi 1.19
 const prop::HEALTH: u32 = 1
 const prop::MAX_HEALTH: u32 = 2
 const prop::ABSORPTION: u32 = 3
@@ -359,7 +359,7 @@ struct ActionSpec size=64 align=8
   target: Uuid @16
   pos: BlockPos @32
   data: Str @48
-struct Entities size=320 align=8
+struct Entities size=328 align=8
   location(ctx:Ctx,entity:Uuid)->Location [read(entity)] @8
   kind(ctx:Ctx,entity:Uuid)->Key [read(entity)] @16
   teleport(ctx:Ctx,entity:Uuid,to:In<Location>) [write(entity)] @24
@@ -399,3 +399,4 @@ struct Entities size=320 align=8
   get_many(ctx:Ctx,entity:Uuid,props:Items<u32>,out:ItemsMut<Value>) [read(entity)] @296
   nbt_bytes(ctx:Ctx,entity:Uuid)->Bytes [read(entity)] @304
   merge_nbt_bytes(ctx:Ctx,entity:Uuid,nbt:Bytes) [write(entity)] @312
+  drop_slot(ctx:Ctx,player:Uuid,slot:u32,expected:ItemStack,count:u32,spec:In<SpawnSpec>)->Uuid [write(player)] @320
