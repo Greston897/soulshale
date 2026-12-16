@@ -14,6 +14,8 @@
     reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
 )]
 
+use crate::actions::{FireworkActions, Game};
+
 use soulshale_base::Vec3;
 use soulshale_base::random::LegacyRandom;
 use soulshale_protocol::components::ids;
@@ -34,8 +36,7 @@ const MAX_CHARGE_DURATION: f32 = 1.25;
 pub const ARROW_POWER: f32 = 3.15;
 /// `FIREWORK_POWER`.
 pub const FIREWORK_POWER: f32 = 1.6;
-/// `MOB_ARROW_POWER` (`performCrossbowAttack(body, 1.6F)`).
-pub const MOB_ARROW_POWER: f32 = 1.6;
+pub use crate::state::crossbow::MOB_ARROW_POWER;
 
 /// Whether the stack is a crossbow.
 pub fn is_crossbow(stack: &ItemStack) -> bool {
@@ -435,7 +436,7 @@ pub fn shoot(
         let start = Vec3::new(shooter.pos.x, start_y, shooter.pos.z);
         if rocket {
             // `new FireworkRocketEntity(level, projectile, shooter, x, eyeY - 0.15, z, true)`.
-            let id = crate::firework::crossbow_rocket(
+            let id = Game::crossbow_rocket(
                 seeds,
                 ents,
                 network_ids,

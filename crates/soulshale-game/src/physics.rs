@@ -16,8 +16,8 @@ use soulshale_data::block::property::{BOTTOM, DISTANCE, LEVEL};
 use soulshale_data::block::{BlockState, CollisionGrid, Shape, flags, ids};
 use soulshale_data::fluid::FluidState;
 
-use crate::level::fluid_shapes::FluidShapes;
-use crate::state::Level;
+use crate::state::level::fluid_shapes::FluidShapes;
+
 use crate::state::level::border::WorldBorder;
 
 /// `Shapes.EPSILON`.
@@ -152,58 +152,6 @@ impl Stamp {
             [b.min_x(), b.min_z(), b.max_x(), b.max_z()].map(f64::to_bits)
         });
         Stamp { epoch, border }
-    }
-}
-
-impl Blocks for Level {
-    #[inline]
-    fn state(&self, pos: BlockPos) -> BlockState {
-        self.block(pos)
-    }
-
-    fn states_in(&self, min: BlockPos, max: BlockPos, out: &mut [BlockState]) {
-        let mut slots = out.iter_mut();
-        let mut y = min.y;
-        self.chunks.blocks_in(min, max, |state| {
-            if let Some(slot) = slots.next() {
-                *slot = match state {
-                    Some(state) => BlockState(state),
-                    None if self.in_height(y) => BlockState::AIR,
-                    None => crate::block::VOID_AIR,
-                };
-            }
-            y = if y == max.y { min.y } else { y + 1 };
-        });
-    }
-
-    #[inline]
-    fn border(&self) -> Option<&WorldBorder> {
-        Some(&self.border)
-    }
-
-    #[inline]
-    fn fluid_shapes(&self) -> Option<&FluidShapes> {
-        Some(self.fluid_shapes())
-    }
-
-    fn moving_piston_boxes(
-        &self,
-        pos: BlockPos,
-        out: &mut Vec<[f64; 6]>,
-    ) -> Option<&'static CollisionGrid> {
-        crate::block::piston::collision_boxes_at(&self.block_entities, pos, || self.block(pos), out)
-    }
-
-    /// Moving pistons and shulker box lids change their boxes without a block change: none
-    /// while a piston moves; a moved lid gives a new stamp.
-    fn stamp(&self) -> Option<Stamp> {
-        (!self.block_entities.has_moving_pistons()).then(|| {
-            let epoch = self.chunks.change_epoch();
-            Stamp::new(
-                epoch.wrapping_add(self.block_entities.lid_epoch()),
-                Some(&self.border),
-            )
-        })
     }
 }
 
@@ -1348,7 +1296,7 @@ fn clip_with(
                 collision_offset(state, pos.x, pos.z),
             ),
             Shapes::FallResetting => {
-                let shape: Shape = if crate::block::block_tags()
+                let shape: Shape = if crate::block_types::block_tags()
                     .fall_damage_resetting
                     .contains(state)
                 {
@@ -1365,7 +1313,7 @@ fn clip_with(
             Fluids::None => false,
             Fluids::Any => !fluid.is_empty(),
             Fluids::Source => !fluid.is_empty() && fluid.info().source,
-            Fluids::Water => super::is_water(state),
+            Fluids::Water => is_water(state),
         };
         let liquid = if takes {
             let height = fluid_shape_height(blocks, fluid, pos);
@@ -1436,3 +1384,31 @@ fn clip_with(
 
 #[cfg(test)]
 mod tests;
+
+fn fluid_ids(names: [&str; 2]) -> [u16; 2] {
+    names.map(|n| soulshale_data::registry::FLUID.id(n).unwrap_or(u16::MAX))
+}
+
+/// Whether a block holds water (`FluidTags.WATER`).
+pub fn is_water(state: BlockState) -> bool {
+    static IDS: std::sync::OnceLock<[u16; 2]> = std::sync::OnceLock::new();
+    let f = state.fluid_state();
+    !f.is_empty()
+        && IDS
+            .get_or_init(|| fluid_ids(["minecraft:water", "minecraft:flowing_water"]))
+            .contains(&f.info().fluid)
+}
+
+/// Whether a block holds lava (`FluidTags.LAVA`).
+pub fn is_lava(state: BlockState) -> bool {
+    static IDS: std::sync::OnceLock<[u16; 2]> = std::sync::OnceLock::new();
+    let f = state.fluid_state();
+    !f.is_empty()
+        && IDS
+            .get_or_init(|| fluid_ids(["minecraft:lava", "minecraft:flowing_lava"]))
+            .contains(&f.info().fluid)
+}
+
+/// `Mth.DEG_TO_RAD` (`(float) (Math.PI / 180.0)`): Vanilla turns float degrees into radians
+/// with a float multiplication before `Mth.sin`/`Mth.cos`.
+pub const DEG_TO_RAD: f32 = 0.017_453_292;

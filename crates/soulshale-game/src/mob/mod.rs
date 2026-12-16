@@ -28,9 +28,11 @@ pub(crate) mod missile;
 pub(crate) mod movement;
 pub(crate) mod nav;
 pub(crate) mod nbt;
-pub(crate) mod nearby;
+use crate::actions::{ArmorStand, Game, RidingActions};
+
+pub(crate) use crate::nearby;
 pub(crate) mod path;
-pub(crate) mod physics;
+pub(crate) use crate::physics;
 pub(crate) mod projectile;
 pub(crate) mod randompos;
 pub(crate) mod spawn;
@@ -42,7 +44,7 @@ pub(crate) mod variants;
 
 use soulshale_base::random::{LegacyRandom, RandomSource};
 use soulshale_base::{Aabb, BlockPos, Vec3};
-use soulshale_data::block::BlockState;
+
 use soulshale_data::entity::{ATTRIBUTES, EntityTypeId};
 
 use soulshale_world::entity::{EntityId, NetworkIds, NewEntity, Rotation};
@@ -674,9 +676,7 @@ impl MobContext {
     }
 }
 
-/// `Mth.DEG_TO_RAD` (`(float) (Math.PI / 180.0)`): Vanilla turns float degrees into radians
-/// with a float multiplication before `Mth.sin`/`Mth.cos`.
-pub const DEG_TO_RAD: f32 = 0.017_453_292;
+pub use crate::physics::DEG_TO_RAD;
 
 /// `Entity.calculateViewVector(xRot, yRot)` with Vanilla's table sine.
 pub fn view_vector(x_rot: f32, y_rot: f32) -> Vec3 {
@@ -712,29 +712,7 @@ pub fn atan2_deg(y: f64, x: f64) -> f64 {
     soulshale_base::math::atan2(y, x) * f64::from(57.295_776_f32)
 }
 
-fn fluid_ids(names: [&str; 2]) -> [u16; 2] {
-    names.map(|n| soulshale_data::registry::FLUID.id(n).unwrap_or(u16::MAX))
-}
-
-/// Whether a block holds water (`FluidTags.WATER`).
-pub fn is_water(state: BlockState) -> bool {
-    static IDS: std::sync::OnceLock<[u16; 2]> = std::sync::OnceLock::new();
-    let f = state.fluid_state();
-    !f.is_empty()
-        && IDS
-            .get_or_init(|| fluid_ids(["minecraft:water", "minecraft:flowing_water"]))
-            .contains(&f.info().fluid)
-}
-
-/// Whether a block holds lava (`FluidTags.LAVA`).
-pub fn is_lava(state: BlockState) -> bool {
-    static IDS: std::sync::OnceLock<[u16; 2]> = std::sync::OnceLock::new();
-    let f = state.fluid_state();
-    !f.is_empty()
-        && IDS
-            .get_or_init(|| fluid_ids(["minecraft:lava", "minecraft:flowing_lava"]))
-            .contains(&f.info().fluid)
-}
+pub use crate::physics::{is_lava, is_water};
 
 /// `getEyeHeight` of a mob: the type's eye height, scaled for babies; a sleeper's is that of
 /// `SLEEPING_DIMENSIONS` (not scaled).
@@ -793,7 +771,7 @@ pub fn spawn(
         e.set_dims(dims);
     }
     if decor {
-        crate::decoration::stand::after_spawn(entities, id);
+        Game::after_spawn(entities, id);
     }
     id
 }
@@ -839,7 +817,7 @@ pub fn has_controlling_passenger(
 ) -> bool {
     ents.passengers_of(vehicle)
         .first()
-        .is_some_and(|&p| crate::riding::controls(ents, p, vehicle))
+        .is_some_and(|&p| Game::riding_controls(ents, p, vehicle))
         || controlling_mob_passenger(data, ents, vehicle).is_some()
 }
 

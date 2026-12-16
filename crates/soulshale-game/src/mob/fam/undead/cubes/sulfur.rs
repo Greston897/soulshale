@@ -1,5 +1,7 @@
 //! Sulfur cube priming and explosion, sounds, knockback and contact damage.
 
+use crate::actions::{Game, SpearActions};
+
 use super::{cs, cs_mut, has_body_item};
 use crate::mob::{Kind, MobData, Tick};
 use crate::state::Level;
@@ -429,8 +431,7 @@ pub(super) fn player_push(
     let knockback = (1.0 - resistance).max(0.0);
     let dir = Vec3::new(to.x, 0.0, to.z).normalize() * knockback;
     let scale = if passenger { 0.16_f32 } else { 0.3 };
-    let speed =
-        (crate::spear::known_speed(ents, player).length() * 2.0 * f64::from(scale)).clamp(0.0, 0.5);
+    let speed = (Game::known_speed(ents, player).length() * 2.0 * f64::from(scale)).clamp(0.0, 0.5);
     let y = if on_ground {
         knockback * f64::from(0.3_f32)
     } else {

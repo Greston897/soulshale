@@ -10,6 +10,8 @@
 //! emptiness check per selector tick. They are dropped (freeing the plugin's data) when the
 //! mob is removed or unloaded ([`crate::state::Entities::despawn`]).
 
+use crate::actions::{ArmorStand, Game};
+
 use crate::hooks::EventKind;
 use crate::hooks::codes::{goal_action, goal_clear, goal_flag, target_reason};
 use soulshale_base::Vec3;
@@ -539,7 +541,7 @@ pub fn valid_target(ents: &Entities, mob: EntityId, target: EntityId) -> bool {
         return !p.survival.is_dead_or_dying() && !p.unseen_or_creative();
     }
     ents.mob(target)
-        .is_some_and(|m| m.is_alive() && crate::decoration::stand::attackable(m))
+        .is_some_and(|m| m.is_alive() && Game::stand_attackable(m))
 }
 
 /// `Mob.setTarget` with the plugins' target event ([`EventKind::EntityTarget`], `reason` from

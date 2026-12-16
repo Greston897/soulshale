@@ -9,6 +9,8 @@
     reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
 )]
 
+use crate::actions::{ExperienceOrbActions, Game};
+
 use soulshale_base::{Aabb, BlockPos, Vec3};
 use soulshale_data::entity::{EntityTypeId, ids as entity_ids};
 use soulshale_nbt::{Compound, Tag};
@@ -333,7 +335,7 @@ pub fn tick_fireball(t: &mut SpecialTick<'_, '_>) {
     let (power, tick_count) = (f.acceleration_power, f.tick_count);
     // `applyInertia`; `isInWater()`: water reaches into the box (where the last tick's
     // `baseTick` saw it).
-    let in_water = crate::experience_orb::touching_water(t.level, &aabb);
+    let in_water = Game::touching_water(t.level, &aabb);
     let inertia = if in_water { 0.8_f32 } else { 0.95_f32 };
     v = (v + v.normalize() * power) * f64::from(inertia);
     if !t.level.is_loaded(BlockPos::containing(pos.x, pos.y, pos.z)) {

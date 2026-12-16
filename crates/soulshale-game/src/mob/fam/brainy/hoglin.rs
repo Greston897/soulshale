@@ -14,6 +14,7 @@ use soulshale_nbt::Compound;
 use soulshale_world::entity::{EntityFlags, EntityId};
 
 use super::{SpawnContext, convert_to, make_sound, nbt_int, state, state_mut};
+use crate::entity_data::DataWriter;
 use crate::mob::animal::Interaction;
 use crate::mob::brain::behavior::{self as bh, Spec, for_manhattan};
 use crate::mob::brain::{
@@ -22,7 +23,6 @@ use crate::mob::brain::{
 };
 use crate::mob::fam::Interact;
 use crate::mob::{Kind, MobData, Tick};
-use crate::player::encode::DataWriter;
 use crate::state::Level;
 
 /// `HoglinSpecificSensor.requires`.

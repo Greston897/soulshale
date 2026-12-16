@@ -12,6 +12,8 @@
     reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
 )]
 
+use crate::actions::{BlockNbt, Game, ItemEntityActions, MobCombat, PortalActions};
+
 use soulshale_base::{Aabb, BlockPos, Direction, Vec3};
 use soulshale_block::{self as shared, Class, class_of};
 use soulshale_block::{PosExt, StateExt};
@@ -24,7 +26,7 @@ use soulshale_data::entity::ids as entity_ids;
 use soulshale_world::entity::{EntityFlags, EntityId, NewEntity};
 
 use super::{can_be_replaced, drops, fluid, is_fire};
-use crate::level::view::LevelView;
+use crate::level_view::LevelView;
 use crate::state::Level;
 use crate::state::entities::FallingBlockData;
 
@@ -177,7 +179,7 @@ pub fn apply_falling_hurts(
     level: &Level,
     ents: &mut crate::state::Entities,
     env: &mut crate::state::context::Env<'_>,
-    cx: &mut crate::mob::MobContext,
+    cx: &mut crate::state::context::MobContext,
     hurts: Vec<FallingHurt>,
 ) {
     for hurt in hurts {
@@ -190,14 +192,15 @@ pub fn apply_falling_hurts(
         source.cause = Some(hurt.source);
         source.direct = Some(hurt.source);
         source.position = Some(hurt.pos);
-        crate::mob::combat::hurt(level, ents, env, cx, hurt.target, source, hurt.amount);
+        Game::combat_hurt(level, ents, env, cx, hurt.target, source, hurt.amount);
     }
 }
 
 /// `Block.fallOn` of the block a falling block lands on: the fall distance its
 /// `causeFallDamage` sees, `None` for blocks that never call it (powder snow).
 fn falling_block_fall_on(level: &mut Level, on: BlockState, distance: f64) -> Option<f64> {
-    use crate::survival::blocks::{Landing, bounce_restitution};
+    use crate::contact_blocks::Landing;
+    use crate::contact_blocks::bounce_restitution;
     let landing = match on.block() {
         b if b == ids::HAY_BLOCK || b == ids::SLIME_BLOCK || b == ids::HONEY_BLOCK => {
             Landing::Fall(1.0)
@@ -311,7 +314,7 @@ fn falling_block_fall_damage(level: &mut Level, id: EntityId, distance: f64) {
 
 /// `FallingBlockEntity.tick` outside the End, with the portal requests left in `cx`.
 pub fn tick_entity(level: &mut Level, id: EntityId) {
-    let mut cx = crate::mob::MobContext::default();
+    let mut cx = crate::state::context::MobContext::default();
     if let Some(resume) = tick_until_hurt(level, id, false, &mut cx) {
         resume_tick(level, id, resume, false, &mut cx);
     }
@@ -340,7 +343,7 @@ pub fn tick_until_hurt(
     level: &mut Level,
     id: EntityId,
     in_end: bool,
-    cx: &mut crate::mob::MobContext,
+    cx: &mut crate::state::context::MobContext,
 ) -> Option<Resume> {
     let resume = tick_move(level, id)?;
     if level.output().falling_hurts.is_empty() {
@@ -381,9 +384,9 @@ fn tick_move(level: &mut Level, id: EntityId) -> Option<Resume> {
     // `PowderSnowBlock.getCollisionShape`: a falling block lands on powder snow, on the lower
     // falling shape after a fall of more than 2.5 blocks.
     let snow = if data.fall_distance > 2.5 {
-        crate::mob::physics::SnowCollision::Falling
+        crate::physics::SnowCollision::Falling
     } else {
-        crate::mob::physics::SnowCollision::Solid
+        crate::physics::SnowCollision::Solid
     };
     let solid = solid_boxes(level, id, aabb, delta);
     let moved = collide_with_snow(&level.view(), aabb, delta, snow, &solid);
@@ -413,7 +416,7 @@ fn tick_move(level: &mut Level, id: EntityId) -> Option<Resume> {
         velocity.y = (0.0 - velocity.y) * 0.0;
     }
     // `Entity.move`: the block speed factor (soul sand, honey).
-    let factor = f64::from(crate::item_entity::block_speed_factor(
+    let factor = f64::from(Game::block_speed_factor(
         &level.view(),
         new_pos,
         None,
@@ -436,7 +439,7 @@ fn tick_move(level: &mut Level, id: EntityId) -> Option<Resume> {
         }
     }
     if let Some(dims) = level.entities.store.get(id).map(|e| e.dims()) {
-        let way = [crate::survival::inside::Movement::plain(
+        let way = [crate::contact_inside::Movement::plain(
             new_pos - moved,
             new_pos,
         )];
@@ -477,7 +480,7 @@ fn tick_move(level: &mut Level, id: EntityId) -> Option<Resume> {
             level.game_event(
                 crate::game_events::events().hit_ground,
                 new_pos,
-                crate::level::game_event::GameEventContext {
+                crate::output::GameEventContext {
                     source: Some(id),
                     affected: Some(on_state),
                     owner: None,
@@ -506,7 +509,7 @@ pub fn resume_tick(
     id: EntityId,
     r: Resume,
     in_end: bool,
-    cx: &mut crate::mob::MobContext,
+    cx: &mut crate::state::context::MobContext,
 ) {
     let Resume {
         velocity,
@@ -534,7 +537,7 @@ pub fn resume_tick(
     };
     let (removed, velocity) = land(level, id, landing);
     if duplicate {
-        if let Some(crate::portal::TravelRequest::Portal { removed_here, .. }) =
+        if let Some(crate::state::portal::TravelRequest::Portal { removed_here, .. }) =
             cx.travel.last_mut()
         {
             *removed_here = removed;
@@ -562,11 +565,11 @@ fn handle_portal(
     id: EntityId,
     velocity: Vec3,
     in_end: bool,
-    cx: &mut crate::mob::MobContext,
+    cx: &mut crate::state::context::MobContext,
 ) -> Option<bool> {
     let mut ents = std::mem::take(&mut level.entities);
-    crate::portal::enter_portals(level, &mut ents, id, &mut cx.gateways);
-    let leaves = crate::portal::tick_portal(level, &mut ents, id, in_end, &mut cx.travel);
+    Game::enter_portals(level, &mut ents, id, &mut cx.gateways);
+    let leaves = Game::tick_portal(level, &mut ents, id, in_end, &mut cx.travel);
     level.entities = ents;
     if !leaves {
         return Some(false);
@@ -579,8 +582,8 @@ fn handle_portal(
     let end = in_end
         || matches!(
             cx.travel.last(),
-            Some(crate::portal::TravelRequest::Portal {
-                kind: crate::portal::PortalKind::End,
+            Some(crate::state::portal::TravelRequest::Portal {
+                kind: crate::state::portal::PortalKind::End,
                 ..
             })
         );
@@ -631,8 +634,7 @@ fn land(level: &mut Level, id: EntityId, l: Landing) -> (bool, Vec3) {
     let mut stuck_in_water = concrete && fluid::is_water(level.fluid(block_pos));
     if concrete && velocity.length_sqr() > 1.0 {
         // Fast concrete powder solidifies at the first water source it passed.
-        if let Some((hit, _)) =
-            crate::mob::physics::clip_source_fluids(&level.view(), from, new_pos)
+        if let Some((hit, _)) = crate::physics::clip_source_fluids(&level.view(), from, new_pos)
             && fluid::is_water(level.fluid(hit))
         {
             block_pos = hit;
@@ -738,7 +740,7 @@ fn inside_blocks(
     level: &mut Level,
     id: EntityId,
     dims: soulshale_world::entity::Dimensions,
-    way: &[crate::survival::inside::Movement],
+    way: &[crate::contact_inside::Movement],
     mut velocity: Vec3,
 ) -> Vec3 {
     enum Hit {
@@ -751,8 +753,8 @@ fn inside_blocks(
     let mut water = false;
     {
         let view = level.view();
-        let facts = crate::survival::blocks::fluid_facts();
-        let walker = crate::survival::inside::Walker {
+        let facts = crate::contact_blocks::fluid_facts();
+        let walker = crate::contact_inside::Walker {
             blocks: &view,
             facts: Some(facts),
             dims,
@@ -797,7 +799,7 @@ fn inside_blocks(
                 }
             }
             Hit::Bubble(pos) => {
-                let (v, reset) = crate::level::particles::bubble_column_drag(level, pos, velocity);
+                let (v, reset) = crate::particles::bubble_column_drag(level, pos, velocity);
                 velocity = v;
                 if reset && let Some(d) = level.entities.falling_block_mut(id) {
                     d.fall_distance = 0.0;
@@ -894,7 +896,7 @@ fn on_broken_after_fall(
             level.game_event(
                 crate::game_events::events().block_destroy,
                 centre,
-                crate::level::game_event::GameEventContext::of(Some(entity)),
+                crate::output::GameEventContext::of(Some(entity)),
             );
         }
         _ => {}
@@ -921,7 +923,7 @@ pub(crate) fn collide(level: &LevelView<'_>, aabb: Aabb, movement: Vec3, solid: 
         level,
         aabb,
         movement,
-        crate::mob::physics::SnowCollision::None,
+        crate::physics::SnowCollision::None,
         solid,
     )
 }
@@ -944,15 +946,15 @@ fn collide_with_snow(
     level: &LevelView<'_>,
     aabb: Aabb,
     movement: Vec3,
-    snow: crate::mob::physics::SnowCollision,
+    snow: crate::physics::SnowCollision,
     solid: &[Aabb],
 ) -> Vec3 {
     thread_local! {
-        static SCRATCH: std::cell::RefCell<Vec<crate::mob::physics::Collider>> =
+        static SCRATCH: std::cell::RefCell<Vec<crate::physics::Collider>> =
             const { std::cell::RefCell::new(Vec::new()) };
     }
     SCRATCH.with_borrow_mut(|scratch| {
-        crate::mob::physics::collide_with_entities(
+        crate::physics::collide_with_entities(
             level, aabb, movement, 0.0, false, scratch, false, snow, true, solid,
         )
     })
@@ -992,10 +994,7 @@ fn tracking_range() -> u32 {
 /// `FallingBlockEntity.addAdditionalSaveData`: the keys of a falling block's own data.
 pub fn save_data(d: &FallingBlockData, out: &mut soulshale_nbt::Compound) {
     use soulshale_nbt::Tag;
-    out.insert(
-        "BlockState",
-        crate::level::block_entity::write_state_codec(d.state),
-    );
+    out.insert("BlockState", Game::write_state_codec(d.state));
     out.insert("Time", d.time);
     out.insert("DropItem", d.drop_item);
     out.insert("HurtEntities", d.hurt_entities);
@@ -1016,10 +1015,12 @@ pub fn load_data(
     d: &mut FallingBlockData,
     tag: &soulshale_nbt::Compound,
 ) {
-    use crate::mob::entity_nbt::{get_double, get_float, get_int};
+    use crate::entity_nbt::get_double;
+    use crate::entity_nbt::get_float;
+    use crate::entity_nbt::get_int;
     d.state = tag
         .get("BlockState")
-        .and_then(crate::level::block_entity::read_state_codec)
+        .and_then(Game::read_state_codec)
         .unwrap_or_else(|| ids::SAND.default_state());
     d.time = get_int(tag, "Time").unwrap_or(0);
     d.drop_item = tag.get_bool_or("DropItem", true);

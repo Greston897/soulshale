@@ -1,5 +1,7 @@
 //! The server-side travel simulation of a player: gravity, air and fluid travel, gliding and the move itself.
 
+use crate::actions::{ElytraActions, Game, MobActions, MobLiving};
+
 #[allow(clippy::wildcard_imports, reason = "moved out of the parent module")]
 use super::*;
 
@@ -54,7 +56,7 @@ pub fn lift_player(
 fn travel_fall_flying(entity: &mut EntityMut<'_>, player: &mut PlayerData, env: &mut Env<'_>) {
     if player.survival.last_climbable.is_some() {
         travel_in_air(entity, player, env);
-        if crate::elytra::may_stop_gliding(entity, player, env) {
+        if Game::may_stop_gliding(entity, player, env) {
             entity.set_flags(EntityFlags::FALL_FLYING, false);
             entity.mark_data_dirty();
         }
@@ -64,13 +66,13 @@ fn travel_fall_flying(entity: &mut EntityMut<'_>, player: &mut PlayerData, env: 
     let last_speed = (last.x * last.x + last.z * last.z).sqrt();
     let rot = entity.as_ref().rot();
     let gravity = player_gravity(entity, player);
-    let m = crate::elytra::fall_flying_movement(last, rot.x_rot, rot.y_rot, gravity);
+    let m = Game::fall_flying_movement(last, rot.x_rot, rot.y_rot, gravity);
     entity.set_velocity(m);
     simulate_move(entity, player, env, m);
     if player.survival.horizontal_collision {
         let now = entity.as_ref().velocity();
         let new_speed = (now.x * now.x + now.z * now.z).sqrt();
-        if let Some(damage) = crate::elytra::fly_into_wall_damage(last_speed, new_speed) {
+        if let Some(damage) = Game::fly_into_wall_damage(last_speed, new_speed) {
             let sound = if damage > 4.0 {
                 "minecraft:entity.player.big_fall"
             } else {
@@ -201,7 +203,7 @@ fn travel_in_fluid(entity: &mut EntityMut<'_>, player: &mut PlayerData, env: &mu
         );
         entity.set_velocity(adjusted(m));
     } else {
-        entity.set_velocity(crate::mob::living::lava_motion(
+        entity.set_velocity(Game::lava_motion(
             movement,
             gravity,
             falling,
@@ -220,8 +222,8 @@ fn travel_in_fluid(entity: &mut EntityMut<'_>, player: &mut PlayerData, env: &mu
                 .offset(v.x, v.y + f64::from(0.6_f32) - pos.y + old_y, v.z);
         let blocks = MoveBlocks(env.blocks, env.border);
         let mut scratch = Vec::new();
-        if crate::mob::physics::no_collision_in_context(&blocks, &probe, pos.y, &mut scratch)
-            && !crate::mob::physics::contains_any_liquid(&blocks, &probe)
+        if crate::physics::no_collision_in_context(&blocks, &probe, pos.y, &mut scratch)
+            && !crate::physics::contains_any_liquid(&blocks, &probe)
         {
             entity.set_velocity(Vec3::new(v.x, f64::from(0.3_f32), v.z));
         }
@@ -238,13 +240,9 @@ pub(super) fn player_water_slow_down(player: &PlayerData, flags: EntityFlags) ->
     } else {
         0.8
     };
-    let mut walker = crate::mob::attack::player_data_attribute(
-        player,
-        "minecraft:water_movement_efficiency",
-        0.0,
-        0.0,
-        1.0,
-    ) as f32;
+    let mut walker =
+        Game::player_data_attribute(player, "minecraft:water_movement_efficiency", 0.0, 0.0, 1.0)
+            as f32;
     if !flags.contains(EntityFlags::ON_GROUND) {
         walker *= 0.5;
     }
@@ -267,7 +265,7 @@ pub(super) struct MoveBlocks<'a>(
     pub(super) Option<&'a crate::state::level::border::WorldBorder>,
 );
 
-impl crate::mob::physics::Blocks for MoveBlocks<'_> {
+impl crate::physics::Blocks for MoveBlocks<'_> {
     fn state(&self, pos: BlockPos) -> soulshale_data::block::BlockState {
         self.0
             .block_state(pos)
@@ -323,7 +321,7 @@ fn simulate_move(
     let blocks = MoveBlocks(env.blocks, env.border);
     let mut scratch = Vec::new();
     // `CollisionContext.of(player)`: scaffolding beside the player lets it through.
-    let movement = crate::mob::physics::collide_in_context(
+    let movement = crate::physics::collide_in_context(
         &blocks,
         entity.as_ref().aabb(),
         delta,
@@ -331,7 +329,7 @@ fn simulate_move(
         was_on_ground,
         &mut scratch,
         false,
-        crate::mob::physics::SnowCollision::None,
+        crate::physics::SnowCollision::None,
         true,
     );
     let length = movement.length_sqr();
@@ -436,7 +434,7 @@ pub(super) fn restitute_after_collisions(
     let own = if crouching {
         0.0
     } else {
-        crate::mob::attack::player_data_attribute(player, "minecraft:bounciness", 0.0, 0.0, 1.0)
+        Game::player_data_attribute(player, "minecraft:bounciness", 0.0, 0.0, 1.0)
     };
     let current = entity.as_ref().velocity();
     let mut v = current;
@@ -510,11 +508,5 @@ pub(super) fn java_equal(a: f64, b: f64) -> bool {
 /// `getAttributeValue(KNOCKBACK_RESISTANCE)` of a player: its equipment's and effects'
 /// modifiers on the base.
 pub(super) fn knockback_resistance(player: &PlayerData) -> f64 {
-    crate::mob::attack::player_data_attribute(
-        player,
-        "minecraft:knockback_resistance",
-        0.0,
-        0.0,
-        1.0,
-    )
+    Game::player_data_attribute(player, "minecraft:knockback_resistance", 0.0, 0.0, 1.0)
 }

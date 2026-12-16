@@ -13,13 +13,13 @@ use soulshale_nbt::Compound;
 use soulshale_world::entity::{Dimensions, EntityId};
 
 use super::{Goal, State, goal, sound, state, state_mut};
+use crate::entity_data::DataWriter;
 use crate::item::{EquipmentSlot, ItemStack};
 use crate::mob::common::CommonGoal;
 use crate::mob::fam::{Hurt, SpawnContext};
 use crate::mob::goals::{self, flag};
 use crate::mob::nav::{self, MoveKind, NavKind, Operation};
 use crate::mob::{Kind, MobData, Tick, kinds};
-use crate::player::encode::DataWriter;
 use crate::state::Level;
 mod touch;
 pub use touch::player_touch;

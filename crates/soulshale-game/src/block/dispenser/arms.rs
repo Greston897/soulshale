@@ -1,6 +1,11 @@
 //! The larger behaviours of [`super::execute`] (`DispenseItemBehavior.bootStrap`), one fn per
 //! behaviour.
 
+use crate::actions::{
+    ArmorStand, DecorationActions, Game, LevelActions, MobActions, MobAnimal, MobBoss, MobBrainy,
+    MobCompanion, MobUndead, PlayerUse,
+};
+
 use soulshale_base::random::RandomSource;
 use soulshale_base::{Aabb, BlockPos, Direction, Vec3};
 use soulshale_block::StateExt;
@@ -16,7 +21,8 @@ use super::{
 use crate::block::{block_tags, sound_id};
 use crate::game_events::events;
 use crate::item::{self, ItemStack};
-use crate::level::{Level, SOUND_BLOCKS};
+use crate::output::SOUND_BLOCKS;
+use crate::state::level::Level;
 
 /// An armour stand: spawned in front, facing like the dispenser.
 pub(super) fn armor_stand(
@@ -38,8 +44,8 @@ pub(super) fn armor_stand(
         f64::from(target.y),
         f64::from(target.z) + 0.5,
     );
-    let yaw = ((crate::decoration::data_2d(source.facing) & 3) * 90) as f32;
-    let id = crate::decoration::stand::spawn_stand(
+    let yaw = ((Game::decoration_data_2d(source.facing) & 3) * 90) as f32;
+    let id = Game::spawn_stand(
         level,
         pos,
         yaw,
@@ -53,7 +59,7 @@ pub(super) fn armor_stand(
             at.x,
             at.y,
             at.z,
-            crate::decoration::hanging::sound_id("minecraft:entity.armor_stand.place"),
+            Game::sound_id("minecraft:entity.armor_stand.place"),
             SOUND_BLOCKS,
             0.75,
             0.8,
@@ -77,9 +83,7 @@ pub(super) fn chest(
         .store
         .for_each_in(&Aabb::of_block(target), false, |id| found.push(id));
     for id in found {
-        if let Some(sound) =
-            crate::mob::fam::companion::horse::dispense_chest(&mut level.entities, id)
-        {
+        if let Some(sound) = Game::dispense_chest(&mut level.entities, id) {
             // 26.4: the chest equip sound at the block in front, its pitch from the level
             // random.
             let r = level.random();
@@ -89,7 +93,7 @@ pub(super) fn chest(
                 f64::from(target.x) + 0.5,
                 f64::from(target.y) + 0.5,
                 f64::from(target.z) + 0.5,
-                crate::decoration::hanging::sound_id(sound),
+                Game::sound_id(sound),
                 SOUND_BLOCKS,
                 1.0,
                 pitch,
@@ -108,18 +112,14 @@ pub(super) fn spawn_egg(
     target: BlockPos,
     mut stack: ItemStack,
 ) -> ItemStack {
-    let Some(ty) = crate::mob::animal::spawn_egg_type(&stack) else {
+    let Some(ty) = Game::spawn_egg_type(&stack) else {
         return stack;
     };
-    let reason = crate::mob::fam::SpawnReason::Dispenser;
+    let reason = crate::spawn_data::SpawnReason::Dispenser;
     let move_down = source.facing != Direction::Up;
-    let spawned = match crate::mob::Kind::of(ty) {
-        Some(kind) => crate::mob::animal::spawn_from_item(
-            level, kind, &stack, target, reason, move_down, false,
-        ),
-        None => crate::mob::animal::spawn_entity_from_item(
-            level, ty, &stack, target, reason, move_down, false,
-        ),
+    let spawned = match crate::mob_kind::Kind::of(ty) {
+        Some(kind) => Game::spawn_from_item(level, kind, &stack, target, reason, move_down, false),
+        None => Game::spawn_entity_from_item(level, ty, &stack, target, reason, move_down, false),
     };
     if spawned.is_some() {
         stack.shrink(1);
@@ -141,16 +141,16 @@ pub(super) fn filled_bucket(
     } else {
         ids::WATER
     };
-    let mob = crate::player::play::item_use::mob_bucket_kind(id);
+    let mob = Game::mob_bucket_kind(id);
     let emptied = match mob {
         // `MobBucketItem.emptyContents` of `Fluids.EMPTY`: only the empty sound.
-        Some(kind @ crate::mob::Kind::SulfurCube) => {
-            let sound = crate::player::play::item_use::mob_bucket_sound(kind);
+        Some(kind @ crate::mob_kind::Kind::SulfurCube) => {
+            let sound = Game::mob_bucket_sound(kind);
             play_empty_sound(level, None, fluid, target, Some(sound));
             true
         }
         Some(kind) => {
-            let sound = crate::player::play::item_use::mob_bucket_sound(kind);
+            let sound = Game::mob_bucket_sound(kind);
             empty_bucket_contents_by(level, None, fluid, target, None, false, Some(sound))
         }
         None => empty_bucket_contents(level, fluid, target),
@@ -158,7 +158,7 @@ pub(super) fn filled_bucket(
     if emptied {
         // `MobBucketItem.checkExtraContent`.
         if let Some(kind) = mob {
-            crate::player::play::item_use::release_mob(level, kind, &stack, target);
+            Game::release_mob(level, kind, &stack, target);
             level.game_event_at(None, events().entity_place, target);
         }
         consume_with_remainder(level, source, stack, ItemStack::new(items::BUCKET.0, 1))
@@ -180,7 +180,7 @@ pub(super) fn tnt(
         return stack;
     }
     // `SulfurCubeBlockDispenseItemBehavior.dispenseBlock`: a sulfur cube swallows it.
-    if crate::mob::fam::undead::cubes::dispense_swallow(level, target, &mut stack) {
+    if Game::dispense_swallow(level, target, &mut stack) {
         return stack;
     }
     let at = Vec3::new(
@@ -205,9 +205,7 @@ pub(super) fn wither_skull(
     success: &mut bool,
 ) -> ItemStack {
     let difficulty = level.spawner_env.difficulty;
-    if level.block(target).is_air()
-        && crate::mob::boss::wither::can_spawn_mob(level, target, difficulty)
-    {
+    if level.block(target).is_air() && Game::can_spawn_mob(level, target, difficulty) {
         // `RotationSegment.convertToSegment(direction)` of `Direction.toYRot`.
         let y_rot = match source.facing {
             Direction::South => 0.0_f32,
@@ -222,7 +220,7 @@ pub(super) fn wither_skull(
         level.set_block_and_update(target, skull);
         level.game_event_at(None, events().block_place, target);
         let seed = crate::seeds::new_entity_seed(&level.seeds);
-        crate::mob::boss::wither::check_spawn(level, target, difficulty, seed);
+        Game::check_spawn(level, target, difficulty, seed);
         stack.shrink(1);
         *success = true;
     } else {
@@ -239,7 +237,7 @@ pub(super) fn carved_pumpkin(
     mut stack: ItemStack,
     success: &mut bool,
 ) -> ItemStack {
-    if level.block(target).is_air() && crate::mob::golem_build::can_spawn_golem(level, target) {
+    if level.block(target).is_air() && Game::can_spawn_golem(level, target) {
         let pumpkin = soulshale_data::block::ids::CARVED_PUMPKIN.default_state();
         level.set_block_and_update(target, pumpkin);
         level.game_event_at(None, events().block_place, target);
@@ -290,13 +288,13 @@ pub(super) fn brush(
         level
             .entities
             .mob(id)
-            .is_some_and(|m| m.kind == crate::mob::Kind::Armadillo)
+            .is_some_and(|m| m.kind == crate::mob_kind::Kind::Armadillo)
     });
     let brushed = !armadillos.is_empty()
-        && crate::level::mob_env::with_mob_env(level, |level, ents, env, cx| {
-            armadillos.into_iter().any(|id| {
-                crate::mob::fam::brainy::armadillo::dispense_brush(level, ents, env, cx, id, &stack)
-            })
+        && Game::with_mob_env(level, |level, ents, env, cx| {
+            armadillos
+                .into_iter()
+                .any(|id| Game::dispense_brush(level, ents, env, cx, id, &stack))
         });
     *success = brushed;
     if brushed {
@@ -353,7 +351,7 @@ pub(super) fn potion(
         let x = f64::from(pos.x) + level.random().next_double();
         let z = f64::from(pos.z) + level.random().next_double();
         let at = soulshale_base::Vec3::new(x, f64::from(pos.y + 1), z);
-        let splash = crate::level::particles::simple("minecraft:splash");
+        let splash = crate::particles::simple("minecraft:splash");
         level.send_particles(splash, at, 1, soulshale_base::Vec3::ZERO, 1.0);
     }
     level.play_block_sound(

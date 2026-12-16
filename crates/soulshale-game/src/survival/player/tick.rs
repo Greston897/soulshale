@@ -1,5 +1,9 @@
 //! The survival tick of a player: swinging, the base tick, the AI step and the end of the tick.
 
+use crate::actions::{
+    EffectActions, ElytraActions, Game, LocationEffects, MobLiving, PortalActions, TridentActions,
+};
+
 #[allow(clippy::wildcard_imports, reason = "moved out of the parent module")]
 use super::*;
 
@@ -13,7 +17,7 @@ pub enum TickResult {
     Remove,
     /// The player goes through a portal now (`handlePortal`): the portal and the block it
     /// entered.
-    Portal(crate::portal::PortalKind, BlockPos),
+    Portal(crate::state::portal::PortalKind, BlockPos),
     /// The player entered the End's exit portal for the first time: the credits roll
     /// (`showEndCredits`), the entity leaves the world and the player respawns when they end.
     Credits,
@@ -107,7 +111,7 @@ pub fn do_tick_base(
     let can_use_portal = !player.survival.is_dead_or_dying()
         && !entity.as_ref().flags().contains(EntityFlags::PASSENGER);
     let portal_delay = |kind| match kind {
-        crate::portal::PortalKind::Nether => env
+        crate::state::portal::PortalKind::Nether => env
             .rules
             .get(if abilities.invulnerable {
                 Rule::PLAYERS_NETHER_PORTAL_CREATIVE_DELAY
@@ -126,7 +130,7 @@ pub fn do_tick_base(
         // The world lent with the event ([`event_world`]).
         let slot = crate::hooks::EventKind::EntityPortalReady;
         if event_world_if(env, entity, player, slot, true, |hooks, world| {
-            crate::portal::ready(hooks, world, uuid, kind, entry, at)
+            Game::portal_ready(hooks, world, uuid, kind, entry, at)
         }) {
             return Break(TickResult::Portal(kind, entry));
         }
@@ -228,7 +232,7 @@ pub fn base_tick_after_portal(
             set_air(entity, player, env, air);
         }
         // `EnchantmentHelper.tickEffects` and `onChangedBlock` (Frost Walker, Soul Speed).
-        if crate::enchant::location::base_tick(entity, player, env) {
+        if Game::base_tick(entity, player, env) {
             player.survival.equipment_dirty = true;
         }
     }
@@ -250,8 +254,9 @@ pub fn base_tick_after_portal(
             // `remove(KILLED)` → `triggerOnDeathMobEffects`.
             if !s.effects.is_empty() {
                 let cramming = env.rules.get(crate::rules::Rule::MAX_ENTITY_CRAMMING);
-                s.world_actions
-                    .push(crate::mob::WorldAction::PlayerDeathEffects(id, cramming));
+                s.world_actions.push(
+                    crate::state::mob::world_action::WorldAction::PlayerDeathEffects(id, cramming),
+                );
             }
             env.out.push(Effect::Tracking {
                 entity: id,
@@ -287,7 +292,7 @@ pub fn base_tick_after_portal(
         }
     }
     // `tickEffects`, with the effect packets, flags and attributes.
-    crate::effect::living::tick_player(entity, player, env);
+    Game::tick_player(entity, player, env);
     result
 }
 
@@ -344,7 +349,7 @@ pub fn do_tick_ai(
         }
     }
     if entity.as_ref().flags().contains(EntityFlags::FALL_FLYING) {
-        crate::elytra::update_fall_flying(entity, player, env);
+        Game::update_fall_flying(entity, player, env);
     }
     let before_travel = entity.as_ref().aabb();
     player.survival.touch_height = entity.as_ref().dims().height;
@@ -352,7 +357,7 @@ pub fn do_tick_ai(
     // `Player.tick`: a passenger is never on the ground.
     if entity.as_ref().flags().contains(EntityFlags::PASSENGER) {
         entity.set_flags(EntityFlags::ON_GROUND, false);
-        player.survival.supporting = crate::mob::supporting::SupportingBlock::default();
+        player.survival.supporting = crate::state::motion::SupportingBlock::default();
         reset_fall_distance(player);
     }
     if result == TickResult::Alive {
@@ -422,7 +427,7 @@ pub fn do_tick_ai(
     // [`crate::trident::check_spin_attack`]).
     if let Some(spin) = player.survival.spin_attack.as_mut() {
         spin.ticks -= 1;
-        spin.swept = crate::trident::minmax(before_travel, entity.as_ref().aabb());
+        spin.swept = Game::minmax(before_travel, entity.as_ref().aabb());
         spin.horizontal_collision = player.survival.horizontal_collision;
     }
     if result == TickResult::Alive && !player.survival.is_dead_or_dying() {
@@ -451,7 +456,7 @@ pub fn do_tick_end(
     result: TickResult,
 ) -> TickResult {
     body::tick_head_turn(entity, &mut player.survival);
-    crate::elytra::count_fall_fly_ticks(entity, player);
+    Game::count_fall_fly_ticks(entity, player);
     if player.survival.impulse_grace > 0 {
         player.survival.impulse_grace -= 1;
     }
@@ -473,12 +478,12 @@ pub fn do_tick_end(
         // `Player.tick` fits the pose where the server's own step took the player;
         // `tickPlayer` puts it back to its client's position only afterwards.
         let step = player.survival.server_step;
-        crate::elytra::update_player_pose(
+        Game::update_player_pose(
             entity,
             player.survival.spin_attack.is_some(),
             player.survival.flying,
             exempt,
-            crate::effect::attribute_map::scale_of(&player.survival.effects.modifiers),
+            crate::player_size::scale_of(&player.survival.effects.modifiers),
             &mut |pos, dims| {
                 let pos = pos + step;
                 let aabb = super::ahead::pose_box(pos, dims);
@@ -486,7 +491,7 @@ pub fn do_tick_end(
                     .and_then(|a| a.fits(env.blocks, &aabb))
                     .unwrap_or_else(|| {
                         // `noCollision(player, box)`: scaffolding at the feet lets it stand.
-                        crate::mob::physics::no_collision_in_context(&blocks, &aabb, pos.y, scratch)
+                        crate::physics::no_collision_in_context(&blocks, &aabb, pos.y, scratch)
                     })
             },
         );
@@ -564,18 +569,18 @@ pub fn do_tick_end(
     if !player.survival.fluids.eye_in_water {
         let head = player.inventory.equipment(crate::item::EquipmentSlot::Head);
         if crate::item::item_id(head) == soulshale_data::item::ids::TURTLE_HELMET {
-            let mut host = crate::effect::living::PlayerHost {
+            let mut host = crate::state::context::PlayerHost {
                 entity,
                 player,
                 env,
                 players: &[],
                 names: &[],
             };
-            if crate::effect::EffectHost::wants_effect_changes(&host) {
-                crate::effect::EffectHost::effects(&mut host)
-                    .set_cause(crate::effect::active::effect_cause::TURTLE_HELMET);
+            if crate::status::active::EffectHost::wants_effect_changes(&host) {
+                crate::status::active::EffectHost::effects(&mut host)
+                    .set_cause(crate::event::codes::effect_cause::TURTLE_HELMET);
             }
-            crate::effect::active::add(
+            crate::status::active::add(
                 &mut host,
                 soulshale_item::effect::EffectInstance::with_flags(
                     soulshale_item::effect::MobEffect::WATER_BREATHING,
@@ -586,7 +591,7 @@ pub fn do_tick_end(
                     true,
                 ),
             );
-            crate::effect::living::sync_player(entity, player, env);
+            Game::sync_player(entity, player, env);
         }
     }
     player.survival.cooldowns.tick(sink.as_ref());
@@ -627,7 +632,7 @@ fn sprint_particle(
     let Some(state) = env.blocks.block_state(at) else {
         return;
     };
-    if !crate::mob::living::render_invisible(state) {
+    if !Game::render_invisible(state) {
         let r = &mut player.survival.random;
         let _ = (r.next_double(), r.next_double());
     }

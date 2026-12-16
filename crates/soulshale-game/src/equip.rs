@@ -248,3 +248,15 @@ pub fn tick_set_item_slot(
     let equipped = mob_set_slot(t.mob(), slot, stack);
     equipped.emit_to(t.ents, t.env.out, t.id);
 }
+
+/// The slots in `EquipmentSlot` order.
+pub const SLOTS: [EquipmentSlot; 8] = [
+    EquipmentSlot::MainHand,
+    EquipmentSlot::OffHand,
+    EquipmentSlot::Feet,
+    EquipmentSlot::Legs,
+    EquipmentSlot::Chest,
+    EquipmentSlot::Head,
+    EquipmentSlot::Body,
+    EquipmentSlot::Saddle,
+];

@@ -1,5 +1,7 @@
 //! The arrow tick: flight, hits, sticking and pickup state.
 
+use crate::actions::{DecorationActions, Game};
+
 use super::super::physics::{self, Blocks};
 use super::super::{MobContext, atan2_deg, combat};
 use super::ArrowData;
@@ -735,7 +737,7 @@ fn hit_entity(
         // Stopped: it drops as an item if it may be picked up
         // (`spawnAtLocation(pickupItem, 0.1F)`).
         if h.a.pickup == 1 {
-            crate::decoration::spawn_item(
+            Game::spawn_item(
                 env,
                 Vec3::new(pos.x, pos.y + f64::from(0.1_f32), pos.z),
                 h.a.item.clone(),

@@ -3,6 +3,8 @@
 //! water or rain, launch the player into a spin attack (`startAutoSpinAttack`) that hits the
 //! first living entity it touches (`checkAutoSpinAttack`).
 
+use crate::actions::{Game, PlayerActions};
+
 use soulshale_base::{Aabb, Vec3};
 use soulshale_config::GameMode;
 use soulshale_protocol::packets::play::clientbound::SoundSource;
@@ -346,7 +348,7 @@ pub fn check_spin_attack(
         // `doAutoAttackOnTouch`: `Player.attack(target)` with the riptide trident, behind
         // Paper's `PrePlayerAttackEntityEvent` (cancelled: no attack, the spin ends).
         if attack_allowed(ents, env, player, target) {
-            crate::player::item_use::attack_entity(level, ents, env, cx, player, target);
+            Game::attack_entity(level, ents, env, cx, player, target);
         }
         ticks = 0;
         if let Some(mut e) = ents.store.get_mut(player) {

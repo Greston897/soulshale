@@ -14,7 +14,7 @@ pub trait WorldTypes: 'static {
 }
 
 /// What one mob tick works on.
-pub struct Tick<'a, 'e, C: WorldTypes = World> {
+pub struct Tick<'a, 'e: 'a, C: WorldTypes = World> {
     pub level: &'a C::Level,
     pub ents: &'a mut C::Entities,
     pub env: &'a mut C::Env<'e>,

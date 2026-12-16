@@ -8,6 +8,10 @@
     reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
 )]
 
+use crate::actions::{
+    ArmorStand, CrossbowActions, Game, MobActions, MobCombat, MobKinds, MobLiving, MobUndead, Spawn,
+};
+
 use soulshale_base::random::{LegacyRandom, RandomSource};
 use soulshale_base::{BlockPos, Vec3};
 use soulshale_data::entity::{EntityTypeId, ids};
@@ -19,11 +23,14 @@ use soulshale_world::entity::{EntityFlags, EntityId, EntityMut};
 
 use super::attribute::{self, Attribute};
 use super::{ActiveEffects, EffectEvent, EffectHost, EffectInstance, HurtKind, MobEffect, active};
-use crate::mob::{Attrs, MobContext, Tick, WorldAction};
 use crate::state::Entities;
 use crate::state::Level;
 use crate::state::PlayerData;
+use crate::state::callback::Tick;
+use crate::state::context::MobContext;
 use crate::state::damage::DamageSource;
+use crate::state::mob::Attrs;
+use crate::state::mob::world_action::WorldAction;
 use crate::survival::combat::{AttackerName, SourceNames};
 use crate::survival::player::{self, Env};
 use crate::survival::{Effect, play_sound};
@@ -53,18 +60,7 @@ fn source_of(env: &Env<'_>, kind: HurtKind) -> DamageSource {
     }
 }
 
-/// A player as the target of its effects.
-pub struct PlayerHost<'a, 'b, 'c> {
-    pub entity: &'a mut EntityMut<'b>,
-    pub player: &'a mut PlayerData,
-    pub env: &'a mut Env<'c>,
-    /// The players among the entities that may cause the damage, with their UUIDs, for the
-    /// pvp rule of player-caused damage; empty where effects hurt without a causing entity
-    /// (ticking effects).
-    pub players: &'a [(EntityId, u128)],
-    /// Names and positions for death messages and knockback, resolved before borrowing the player.
-    pub names: &'a [(EntityId, AttackerName, Vec3)],
-}
+pub use crate::state::context::PlayerHost;
 
 impl std::fmt::Debug for PlayerHost<'_, '_, '_> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -161,7 +157,7 @@ impl EffectHost for PlayerHost<'_, '_, '_> {
                     &self.player.profile.name,
                     self.entity.as_ref().uuid(),
                 ),
-                item: crate::mob::combat::custom_named_item(self.player.inventory.selected_item()),
+                item: Game::custom_named_item(self.player.inventory.selected_item()),
             })
         };
         let names = SourceNames {
@@ -288,7 +284,7 @@ impl EffectHost for MobHost<'_, '_, '_> {
         &mut self.t.mob().effects
     }
     fn freeze_for_ticks(&mut self, _data: Option<&soulshale_gamedata::GameData>, ticks: i32) {
-        crate::mob::living::freeze_for_ticks(self.t, ticks);
+        Game::freeze_for_ticks(self.t, ticks);
     }
     fn wants_effect_changes(&self) -> bool {
         self.t
@@ -348,7 +344,7 @@ impl EffectHost for MobHost<'_, '_, '_> {
             return;
         }
         let id = self.t.id;
-        let Some(amount) = crate::mob::living::regain(self.t, id, amount, reason) else {
+        let Some(amount) = Game::regain(self.t, id, amount, reason) else {
             return;
         };
         let m = self.t.mob();
@@ -363,7 +359,7 @@ impl EffectHost for MobHost<'_, '_, '_> {
     fn hurt(&mut self, kind: HurtKind, amount: f32) -> bool {
         let source = source_of(self.t.env, kind);
         let id = self.t.id;
-        crate::mob::combat::hurt(
+        Game::combat_hurt(
             self.t.level,
             self.t.ents,
             self.t.env,
@@ -602,7 +598,7 @@ pub fn sync_player_attributes(entity: &mut EntityMut<'_>, player: &mut PlayerDat
     if dirty.contains(&Attribute::SCALE) {
         let scale = super::attribute_map::scale_of(&fx.modifiers);
         let pose = entity.as_ref().pose();
-        entity.set_dims(crate::player::scaled_dimensions(pose, scale));
+        entity.set_dims(crate::player_size::scaled_dimensions(pose, scale));
     }
     let s = &mut player.survival;
     for &a in &dirty {
@@ -825,7 +821,7 @@ pub fn update_dirty_flags(ents: &mut Entities) {
         let data = update_flags(&mut entity, &mut m.effects);
         // `ArmorStand.updateInvisibilityStatus` keeps its own `Invisible`; the `Glowing` tag
         // stays (`isCurrentlyGlowing`: the effect or the tag).
-        if let Some(s) = crate::decoration::stand::state(m) {
+        if let Some(s) = Game::stand_state(m) {
             entity.set_flags(EntityFlags::INVISIBLE, s.invisible);
             if s.glowing {
                 entity.set_flags(EntityFlags::GLOWING, true);
@@ -958,7 +954,7 @@ pub fn sync_mob(seeds: &Seeds, ents: &mut Entities, out: &mut Vec<Effect>, id: E
     }
     // `onAttributeUpdated(SCALE)`: `refreshDimensions`.
     if dirty.contains(&Attribute::SCALE) {
-        let dims = crate::mob::kinds::mob_dimensions(m);
+        let dims = Game::mob_dimensions(m);
         if entity.as_ref().dims() != dims {
             entity.set_dims(dims);
         }
@@ -1020,7 +1016,7 @@ pub fn mob_pairing_attributes(
     network_id: i32,
     m: &crate::state::MobData,
     speed_instance: bool,
-    given: Option<&crate::mob::entity_nbt::NbtAttributes>,
+    given: Option<&crate::state::mob::entity_nbt::NbtAttributes>,
 ) -> Option<UpdateAttributes> {
     let kind = m.kind.type_id();
     let mut synced: Vec<(Attribute, f64)> = Vec::new();
@@ -1154,7 +1150,7 @@ pub fn with_host_from<R>(
             let Some(e) = ents.store.get(id) else {
                 continue;
             };
-            if let Some(n) = crate::mob::combat::attacker_name(ents, env, id) {
+            if let Some(n) = Game::attacker_name(ents, env, id) {
                 names.push((id, n, e.pos()));
             }
             if ents.player(id).is_some() {
@@ -1240,14 +1236,14 @@ pub fn on_mob_killed(t: &mut Tick<'_, '_>) {
                 let network_ids = std::sync::Arc::clone(t.level.network_ids_arc());
                 for _ in 0..count {
                     let seed = crate::seeds::new_entity_seed(&t.level.seeds);
-                    let mut slime = crate::state::MobData::new(crate::mob::Kind::Slime, seed);
-                    crate::mob::fam::undead::cubes::set_size(&mut slime, 2, true);
+                    let mut slime = crate::state::MobData::new(crate::mob_kind::Kind::Slime, seed);
+                    Game::set_size(&mut slime, 2, true);
                     // `setSize` turns head and body to the constructor's yaw, `snapTo` only
                     // the body's yaw to the level random's.
-                    let seed_yaw = crate::mob::constructor_y_rot(seed);
+                    let seed_yaw = Game::constructor_y_rot(seed);
                     slime.y_body_rot = seed_yaw;
                     let y_rot = t.env.random.next_float() * 360.0;
-                    let id = crate::mob::spawn(
+                    let id = Game::spawn_mob(
                         t.ents,
                         &network_ids,
                         crate::seeds::new_uuid(&t.level.seeds),
@@ -1267,14 +1263,15 @@ pub fn on_mob_killed(t: &mut Tick<'_, '_>) {
             }
             MobEffect::WIND_CHARGED => {
                 let (center, radius) = wind_burst(pos, t.core().dims().height, &mut t.mob().random);
-                t.cx.actions
-                    .push(WorldAction::WindBurst(crate::mob::WindBurst {
+                t.cx.actions.push(WorldAction::WindBurst(
+                    crate::state::mob::world_action::WindBurst {
                         source: Some(t.id),
                         pos: center,
                         radius,
                         knockback: WIND_CHARGED_KNOCKBACK,
                         sound: WIND_CHARGED_SOUND,
-                    }));
+                    },
+                ));
             }
             _ => {}
         }
@@ -1359,7 +1356,7 @@ pub fn on_hurt(
             (look.z as f32) * 0.3,
         );
         let sin = soulshale_base::jmath::sin(f64::from(angle)) as f32;
-        let cos = crate::crossbow::cos_from_sin(sin, angle);
+        let cos = Game::cos_from_sin(sin, angle);
         // JOML `rotateY`: x' = cos*x + sin*z, z' = -sin*x + cos*z.
         let velocity = Vec3::new(
             f64::from(cos * x + sin * z),

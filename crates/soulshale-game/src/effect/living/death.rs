@@ -1,5 +1,7 @@
 //! The on-death effects of a dead player (`triggerOnDeathMobEffects`).
 
+use crate::actions::{Game, MobActions, MobUndead, Spawn};
+
 use soulshale_base::random::RandomSource;
 use soulshale_base::{BlockPos, Vec3};
 use soulshale_data::entity::ids;
@@ -53,12 +55,12 @@ pub fn player_death_effects(level: &mut Level, id: EntityId, cramming: i32) {
                 let network_ids = std::sync::Arc::clone(level.network_ids_arc());
                 for _ in 0..count {
                     let seed = crate::seeds::new_entity_seed(&level.seeds);
-                    let mut slime = crate::state::MobData::new(crate::mob::Kind::Slime, seed);
-                    crate::mob::fam::undead::cubes::set_size(&mut slime, 2, true);
-                    let seed_yaw = crate::mob::constructor_y_rot(seed);
+                    let mut slime = crate::state::MobData::new(crate::mob_kind::Kind::Slime, seed);
+                    Game::set_size(&mut slime, 2, true);
+                    let seed_yaw = Game::constructor_y_rot(seed);
                     slime.y_body_rot = seed_yaw;
                     let y_rot = level.random().next_float() * 360.0;
-                    let slime_id = crate::mob::spawn(
+                    let slime_id = Game::spawn_mob(
                         &mut level.entities,
                         &network_ids,
                         crate::seeds::new_uuid(&level.seeds),

@@ -3,6 +3,8 @@
 //! it erupts and rests in turns, on a continuous source it erupts all the time, launching the
 //! entities in the water column upwards.
 
+use crate::actions::{Game, MobActions};
+
 use soulshale_base::random::{PositionalRandomFactory, RandomSource, XoroshiroRandom};
 use soulshale_base::{Aabb, BlockPos, Vec3};
 use soulshale_block::{PosExt, StateExt};
@@ -12,8 +14,11 @@ use soulshale_data::block::{BlockId, BlockState, ids};
 use soulshale_world::entity::EntityId;
 
 use super::{BlockBehaviour, sound_id};
-use crate::level::game_event::{GameEventContext, events};
-use crate::level::{BlockEntity, Level, SOUND_BLOCKS};
+use crate::game_events::events;
+use crate::output::GameEventContext;
+use crate::output::SOUND_BLOCKS;
+use crate::state::level::Level;
+use crate::state::level::block_entity::BlockEntity;
 
 /// `GEYSER_SALT`.
 const GEYSER_SALT: i64 = -904_011_478;
@@ -139,13 +144,13 @@ fn living_eye(level: &Level, id: EntityId) -> Option<Vec3> {
     if let Some(m) = level.entities.mob(id) {
         return m
             .is_alive()
-            .then(|| Vec3::new(pos.x, pos.y + crate::mob::eye_height(m), pos.z));
+            .then(|| Vec3::new(pos.x, pos.y + Game::eye_height(m), pos.z));
     }
     let p = level.entities.player(id)?;
     if p.game_mode == soulshale_config::GameMode::Spectator || p.survival.health <= 0.0 {
         return None;
     }
-    let eye = crate::player::player_eye_height(&level.entities, id);
+    let eye = crate::player_size::player_eye_height(&level.entities, id);
     Some(Vec3::new(pos.x, pos.y + eye, pos.z))
 }
 
@@ -169,7 +174,7 @@ fn can_be_reached(level: &Level, source: BlockPos, eye: Vec3) -> bool {
     let below_source = center(source.below());
     let below = Vec3::new(eye.x, eye.y - 1.0, eye.z);
     water_source(level, BlockPos::containing(below.x, below.y, below.z))
-        && crate::mob::physics::clip(&level.view(), below_source, below).is_none()
+        && crate::physics::clip(&level.view(), below_source, below).is_none()
 }
 
 /// `geyserPositional(level, pos)`.

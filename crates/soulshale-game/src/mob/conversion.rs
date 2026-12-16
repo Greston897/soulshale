@@ -1,6 +1,8 @@
 //! `ConversionType.SINGLE` and `convertCommon`: what a mob that turns into another kind
 //! (`Mob.convertTo`) hands to the new mob, shared by every family's conversion.
 
+use crate::actions::{Game, RidingActions};
+
 use soulshale_world::entity::{EntityFlags, EntityId};
 
 use super::brain::{self, MemoryType};
@@ -122,8 +124,8 @@ pub fn finish_in(
         e.mark_data_dirty();
     }
     if let Some(&root) = ents.passengers_of(old).first() {
-        crate::riding::stop_riding(ents, env, root);
-        crate::riding::start_riding(ents, env, root, new, false);
+        Game::stop_riding(ents, env, root);
+        Game::start_riding(ents, env, root, new, false);
     }
     if let Some(v) = ents.vehicle_of(old) {
         ents.remove_passenger(old);

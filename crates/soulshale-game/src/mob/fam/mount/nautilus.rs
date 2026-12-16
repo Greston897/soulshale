@@ -2,18 +2,21 @@
 //! water mounts tamed with their food, dashing under water with a saddle, drying out on land
 //! (nautiluses), zombie variants by biome; their brain is in [`super::ai`].
 
+use crate::actions::{Game, RidingActions};
+
 use soulshale_base::random::RandomSource;
 use soulshale_base::{BlockPos, Vec3};
 use soulshale_nbt::Compound;
 use soulshale_world::entity::EntityId;
 
 use super::{SpawnContext, State, encode_ageable, load_ageable, save_ageable};
+use crate::entity_data::DataWriter;
+use crate::entity_data::serializer;
 use crate::item::EquipmentSlot;
 use crate::mob::animal::{self, Interaction};
 use crate::mob::fam::{Hurt, Interact};
 use crate::mob::nav::{LookKind, MoveKind, NavKind};
 use crate::mob::{Environment, Kind, MobData, Tick};
-use crate::player::encode::{DataWriter, serializer};
 use crate::state::Entities;
 use crate::state::Level;
 use crate::state::context::Env;
@@ -350,7 +353,7 @@ pub fn interact(ix: &mut Interact<'_, '_>) -> Interaction {
         }
     }
     if tame && !ix.sneaking && !food {
-        if crate::riding::start_riding(ix.ents, ix.env, ix.player, ix.target, false)
+        if Game::start_riding(ix.ents, ix.env, ix.player, ix.target, false)
             && let Some(m) = ix.ents.mob_mut(ix.target)
         {
             m.restrict_radius = -1;

@@ -6,6 +6,8 @@
 //! [`Level::tick_block_entities`] in Vanilla's order: in the order their tickers were added,
 //! tickers added during a tick run from the next tick on.
 
+use crate::actions::{ExperienceOrbActions, Game};
+
 use soulshale_base::hash::FxHashMap;
 use soulshale_base::{BlockPos, ChunkPos};
 use soulshale_block::StateExt;
@@ -742,7 +744,7 @@ impl Level {
 
     /// `ExperienceOrb.award(level, pos, amount)`: experience orbs at `pos`.
     pub fn award_experience(&mut self, pos: soulshale_base::Vec3, amount: i32) {
-        crate::experience_orb::award(self, pos, amount);
+        Game::award(self, pos, amount);
     }
 
     /// The block entity part of `LevelChunk.setBlockState` after `onPlace`: a block with a

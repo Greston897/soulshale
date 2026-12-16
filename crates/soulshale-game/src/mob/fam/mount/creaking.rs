@@ -9,9 +9,9 @@ use soulshale_nbt::{Compound, Tag};
 use soulshale_world::entity::EntityId;
 
 use super::State;
+use crate::entity_data::DataWriter;
 use crate::mob::fam::Hurt;
 use crate::mob::{MobData, Tick};
-use crate::player::encode::DataWriter;
 use crate::state::damage::tag;
 
 /// `ATTACK_ANIMATION_DURATION`.

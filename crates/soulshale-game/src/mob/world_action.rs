@@ -1,5 +1,7 @@
 //! Explosion requests and the world actions mob ticks hand back to the level.
 
+use crate::actions::{DecorationActions, EnchantActions, Game, MinecartActions};
+
 use super::nbt;
 use soulshale_base::BlockPos;
 use soulshale_world::entity::EntityId;
@@ -134,15 +136,15 @@ impl WorldAction {
                 level.output().piglin_anger.push((player, true));
             }
             WorldAction::Enchant(ref a) => {
-                crate::enchant::world::apply(level, a);
+                Game::enchant_apply(level, a);
             }
             WorldAction::ProjectileHitBlock(pos, at, id, speed) => {
                 crate::block::projectile_hit::projectile_hit_block(level, pos, at, id, speed);
             }
-            WorldAction::HopperMinecart(id, pos) => crate::minecart::hopper_suck(level, id, pos),
+            WorldAction::HopperMinecart(id, pos) => Game::hopper_suck(level, id, pos),
             WorldAction::SpawnerMinecart(id) => crate::block::spawner::tick_minecart(level, id),
             WorldAction::DestroyLootVehicle(ref drop) => {
-                crate::minecart::destroy_with_loot(level, (**drop).clone());
+                Game::destroy_with_loot(level, (**drop).clone());
             }
             WorldAction::OutputSignal(pos) => {
                 level.update_neighbour_for_output_signal(pos, soulshale_data::block::ids::AIR);
@@ -168,7 +170,7 @@ impl WorldAction {
             WorldAction::CreakingHurt(pos) => {
                 crate::block::creaking_heart::creaking_hurt(level, pos);
             }
-            WorldAction::BreakDecoration(id) => crate::decoration::break_in_level(level, id),
+            WorldAction::BreakDecoration(id) => Game::break_in_level(level, id),
             WorldAction::ContainerOpen(c, open, by) => container_open(level, c, open, by),
             WorldAction::ContainerSlots(c, ref slots) => {
                 for (slot, stack) in slots {

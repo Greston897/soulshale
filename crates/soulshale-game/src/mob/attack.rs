@@ -9,6 +9,8 @@
     reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
 )]
 
+use crate::actions::{ArmorStand, ExperienceOrbActions, Game, RaidActions, SpearActions};
+
 use soulshale_base::Vec3;
 use soulshale_protocol::SharedPacket;
 use soulshale_protocol::packets::play::clientbound::{Animate, SetEntityMotion, SoundSource};
@@ -17,15 +19,16 @@ use soulshale_world::entity::{EntityFlags, EntityId};
 
 use super::MobContext;
 use super::combat::{self, entity_source};
-use crate::enchant::Party;
-use crate::enchant::{EnchantContext, Enchantments};
 use crate::item::{self, EquipmentSlot, ItemStack};
-use crate::player::AttackPose;
 use crate::state::Entities;
 use crate::state::Level;
 use crate::state::damage::DamageSource;
+use crate::state::player::connection::AttackPose;
 use crate::survival::player::{self, Env};
 use crate::survival::{Effect, play_sound};
+use soulshale_gamedata::enchant::EnchantContext;
+use soulshale_gamedata::enchant::Enchantments;
+use soulshale_gamedata::enchant::Party;
 use soulshale_gamedata::predicate::{EntityFacts, EntityTags, SourceFacts};
 
 mod teams;
@@ -135,7 +138,7 @@ pub fn facts(
                 let p = e.pos();
                 soulshale_base::BlockPos::containing(p.x, p.y, p.z)
             });
-            let has_raid = crate::raid::current_raid(ents, m).is_some()
+            let has_raid = Game::current_raid(ents, m).is_some()
                 || at.is_some_and(|b| ents.raids.raid_at(b).is_some());
             (has_raid, captain)
         }),
@@ -155,7 +158,7 @@ pub fn facts(
             || ents.mob(id).map_or(0, |m| m.tick_count),
             |p| p.survival.tick_count,
         ),
-        movement: crate::spear::known_movement(ents, id),
+        movement: Game::known_movement(ents, id),
         movement_block: None,
     })
 }
@@ -712,7 +715,7 @@ fn attack_hit(
     // times the speed (`getSpeed`: the movement speed attribute; the sprint modifier never
     // counts, a sprinting full strength hit is a knockback attack).
     let sweep = full && !crit && !knockback_attack && on_ground && {
-        let known = crate::spear::known_movement(ents, attacker);
+        let known = Game::known_movement(ents, attacker);
         let speed =
             player_attribute(ents, attacker, "minecraft:movement_speed", 0.1, 0.0, 1024.0) as f32;
         let max = f64::from(speed) * 2.5;
@@ -996,9 +999,9 @@ fn sweep_attack(
         }
         // Allies (teammates, the player's tamed animals, an allay that likes it) and marker
         // armor stands are spared.
-        let marker = ents.mob(id).is_some_and(|m| {
-            m.kind == super::Kind::ArmorStand && crate::decoration::stand::is_marker(m)
-        });
+        let marker = ents
+            .mob(id)
+            .is_some_and(|m| m.kind == super::Kind::ArmorStand && Game::is_marker(m));
         if marker || is_allied(ents, env, attacker, id) {
             continue;
         }
@@ -1137,7 +1140,7 @@ pub(crate) fn static_sound(sound: &str) -> &'static str {
 /// The world facts of an enchantment context: the weather and whether the entities of the
 /// context see the sky.
 pub fn with_world(
-    ecx: &mut crate::enchant::EnchantContext<'_>,
+    ecx: &mut soulshale_gamedata::enchant::EnchantContext<'_>,
     level: &Level,
     ents: &Entities,
     victim: EntityId,
@@ -1240,7 +1243,7 @@ pub fn armor_effectiveness<'t>(
     );
     Some(Box::new(move |fraction| {
         let (this, attacker, direct_attacker, attacking_player, source) = facts;
-        let ecx = crate::enchant::EnchantContext {
+        let ecx = soulshale_gamedata::enchant::EnchantContext {
             types,
             tags: &*combat,
             this,
@@ -1254,7 +1257,7 @@ pub fn armor_effectiveness<'t>(
             enchantment_active: None,
             block_state: None,
         };
-        crate::experience_orb::with_entity_random(seeds, |r| {
+        Game::with_entity_random(seeds, |r| {
             combat
                 .enchants
                 .modify_armor_effectiveness(data, &weapon, &ecx, r, fraction)
@@ -1376,7 +1379,7 @@ pub fn equipment(ents: &Entities, player: EntityId) -> Vec<(EquipmentSlot, ItemS
     let Some(p) = ents.player(player) else {
         return Vec::new();
     };
-    crate::player::encode::EQUIPMENT_SLOTS
+    crate::entity_data::EQUIPMENT_SLOTS
         .iter()
         .map(|&s| (s, p.inventory.equipment(s).clone()))
         .filter(|(_, s)| !s.is_empty())

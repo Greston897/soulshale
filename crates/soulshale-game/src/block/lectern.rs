@@ -11,11 +11,14 @@ use soulshale_data::block::{BlockId, BlockState, ids};
 use soulshale_world::entity::EntityId;
 
 use super::{BlockBehaviour, Interaction, ItemInteraction, UseContext, sound_id};
+use crate::game_events::events;
 use crate::hooks::HookWorld;
 use crate::inventory_events;
 use crate::item::ItemStack;
-use crate::level::game_event::{GameEventContext, events};
-use crate::level::{BlockEntity, Level, SOUND_BLOCKS};
+use crate::output::GameEventContext;
+use crate::output::SOUND_BLOCKS;
+use crate::state::level::Level;
+use crate::state::level::block_entity::BlockEntity;
 use soulshale_nbt::{Compound, Tag};
 
 pub use crate::state::block::lectern::Lectern;
@@ -138,8 +141,8 @@ fn use_without_item(
     if matches!(level.block_entity(pos), Some(BlockEntity::Lectern(_))) {
         level.request_menu(crate::state::menu::container::MenuRequest {
             player: Some(ctx.player),
-            menu: crate::menu::container::MenuKind::Lectern,
-            storage: crate::menu::container::Storage::Block(pos),
+            menu: crate::state::menu::container::kind::MenuKind::Lectern,
+            storage: crate::state::menu::container::Storage::Block(pos),
             title: soulshale_protocol::text::Component::translatable("container.lectern", vec![]),
             pos,
             block: ids::LECTERN,

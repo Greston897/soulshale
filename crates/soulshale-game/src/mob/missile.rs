@@ -9,6 +9,8 @@
     reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
 )]
 
+use crate::actions::{Game, SpearActions};
+
 use soulshale_base::Vec3;
 use soulshale_data::entity::{EntityTypeId, ids};
 use soulshale_nbt::{Compound, Tag};
@@ -292,7 +294,7 @@ pub fn spawn_from_rotation(
             .contains(soulshale_world::entity::EntityFlags::ON_GROUND),
         e.uuid(),
     );
-    let known = crate::spear::known_movement(ents, source);
+    let known = Game::known_movement(ents, source);
     let mut own = new_projectile_random(seeds);
     let projectile_uuid = crate::seeds::new_uuid(seeds);
     let dir = direction_from_rotation(rot.x_rot, rot.y_rot, y_offset);
@@ -339,20 +341,13 @@ pub fn eye_height(ents: &Entities, id: EntityId) -> f64 {
         return 0.0;
     };
     if ents.player(id).is_some() {
-        return crate::player::player_eye_height(ents, id);
+        return crate::player_size::player_eye_height(ents, id);
     }
     ents.mob(id)
         .map_or_else(|| f64::from(e.dims().height * 0.85), crate::mob::eye_height)
 }
 
-/// What one projectile tick works on.
-pub struct MissileTick<'a, 'e> {
-    pub level: &'a Level,
-    pub ents: &'a mut Entities,
-    pub env: &'a mut Env<'e>,
-    pub cx: &'a mut MobContext,
-    pub id: EntityId,
-}
+pub use crate::state::context::MissileTick;
 
 impl std::fmt::Debug for MissileTick<'_, '_> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -450,14 +445,7 @@ pub fn resolve_owner(
         .or_else(|| ents.store.by_uuid(uuid))
 }
 
-/// What a projectile is about to hit, for [`hit_event`].
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub enum HitWhat {
-    /// An entity.
-    Entity(EntityId),
-    /// A block, at a point on it.
-    Block(soulshale_base::BlockPos, Vec3),
-}
+pub use crate::state::mob::missile::HitWhat;
 
 /// `Entity.deflection(projectile)`: a breeze (`#deflects_projectiles`) reverses every
 /// projectile but wind charges.

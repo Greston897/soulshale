@@ -9,6 +9,8 @@
     reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
 )]
 
+use crate::actions::{CrossbowActions, Game};
+
 use soulshale_data::block::BlockState;
 use soulshale_data::entity::{EntityTypeId, ids};
 use soulshale_nbt::{Compound, List, Tag};
@@ -16,9 +18,10 @@ use soulshale_protocol::packets::play::clientbound::SoundSource;
 use soulshale_world::entity::EntityId;
 
 use super::{DecorData, float, int};
+use crate::entity_data::DataWriter;
+use crate::entity_data::serializer;
 use crate::item::ItemStack;
 use crate::mob::animal::Interaction as Result;
-use crate::player::encode::{DataWriter, serializer};
 use crate::state::Entities;
 use crate::state::context::Env;
 
@@ -135,7 +138,7 @@ fn quaternion(tag: Option<&Tag>) -> Option<[f32; 4]> {
     } % tau;
     let half = angle * 0.5;
     let s = soulshale_base::jmath::sin(f64::from(half)) as f32;
-    let c = crate::crossbow::cos_from_sin(s, half);
+    let c = Game::cos_from_sin(s, half);
     Some([x * s, y * s, z * s, c])
 }
 

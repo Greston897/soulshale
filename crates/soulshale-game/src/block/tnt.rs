@@ -10,6 +10,8 @@
     reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
 )]
 
+use crate::actions::{ExperienceOrbActions, Game, MobLiving, PlayerUse};
+
 use crate::hooks::codes::tnt_cause;
 use soulshale_base::math::{floor, lerp};
 use soulshale_base::random::RandomSource;
@@ -20,9 +22,10 @@ use soulshale_data::entity::ids as entity_ids;
 use soulshale_world::entity::{EntityFlags, EntityId, NewEntity};
 
 use super::{BlockBehaviour, falling, sound_id};
-use crate::level::explosion::BlockInteraction;
-use crate::level::{Level, SOUND_BLOCKS};
+use crate::output::SOUND_BLOCKS;
 use crate::state::entities::PrimedTntData;
+use crate::state::level::Level;
+use soulshale_gamedata::explosion::BlockInteraction;
 
 /// `PrimedTnt.DEFAULT_FUSE_TIME`.
 pub const DEFAULT_FUSE: i32 = 80;
@@ -57,7 +60,7 @@ fn use_item_on(
     }
     let allowed = ctx.may_build
         || level.game_data().is_some_and(|data| {
-            crate::player::play::adventure_allows(
+            Game::adventure_allows(
                 data,
                 Some(level),
                 stack.component(soulshale_protocol::components::ids::CAN_BREAK),
@@ -82,7 +85,7 @@ fn use_item_on(
     let allowed = allowed && may_prime(level, pos, tnt_cause::PLAYER, Some(ctx.player), None);
     if allowed {
         prime(level, pos, Some(ctx.player));
-        level.set_block(pos, BlockState::AIR, crate::level::update::ALL_IMMEDIATE);
+        level.set_block(pos, BlockState::AIR, crate::update::ALL_IMMEDIATE);
         // 26.4: the item's own use sound after the block is gone.
         if id == items::FLINT_AND_STEEL {
             let pitch =
@@ -90,7 +93,7 @@ fn use_item_on(
             let sound = super::sound_id("item.flintandsteel.use");
             level.play_block_sound(None, pos, sound, crate::output::SOUND_PLAYERS, 1.0, pitch);
         } else {
-            crate::player::play::item_use::play_fire_charge_sound(level, pos);
+            Game::play_fire_charge_sound(level, pos);
         }
         if id == items::FLINT_AND_STEEL {
             if !ctx.infinite {
@@ -281,22 +284,21 @@ fn inside_way(
     level: &mut Level,
     id: EntityId,
     dims: soulshale_world::entity::Dimensions,
-    way: crate::survival::inside::Movement,
+    way: crate::contact_inside::Movement,
 ) -> bool {
     // `makeStuckInBlock` of cobweb and powder snow on the way; the honey blocks touched.
     let mut stuck = None;
     let mut honey = [None; 4];
     let mut water_visited = false;
-    crate::survival::inside::Walker {
+    crate::contact_inside::Walker {
         blocks: &level.view(),
-        facts: Some(crate::survival::blocks::fluid_facts()),
+        facts: Some(crate::contact_blocks::fluid_facts()),
         dims,
         fast_fall: false,
     }
     .walk(&[way], |cell| {
         // `visitedFluidDuringMovement`.
-        if cell.in_fluid
-            && crate::survival::blocks::fluid_facts().is_water(cell.state.fluid_state())
+        if cell.in_fluid && crate::contact_blocks::fluid_facts().is_water(cell.state.fluid_state())
         {
             water_visited = true;
         }
@@ -377,9 +379,9 @@ pub fn tick_entity(level: &mut Level, id: EntityId) {
         velocity = velocity + Vec3::new(0.0, -gravity, 0.0);
     }
     // The fluids of the last `updateFluidInteraction`: their fall distance multiplier.
-    let contact = crate::survival::blocks::fluid_contact(
+    let contact = crate::contact_blocks::fluid_contact(
         &level.view(),
-        crate::survival::blocks::fluid_facts(),
+        crate::contact_blocks::fluid_facts(),
         aabb,
         pos,
     );
@@ -415,9 +417,9 @@ pub fn tick_entity(level: &mut Level, id: EntityId) {
     }
     // `applyEffectsFromBlocks`: the blocks on the way of the move react.
     let way = if new_pos == pos {
-        crate::survival::inside::Movement::still(pos)
+        crate::contact_inside::Movement::still(pos)
     } else {
-        crate::survival::inside::Movement {
+        crate::contact_inside::Movement {
             from: pos,
             to: new_pos,
             original: Some(delta),
@@ -498,9 +500,9 @@ fn push_by_fluids(level: &mut Level, id: EntityId, velocity: Vec3) -> Vec3 {
     };
     let aabb = entity.aabb();
     let eye = entity.pos() + Vec3::new(0.0, f64::from(0.15_f32), 0.0);
-    let (contact, currents) = crate::mob::living::fluid_currents(
+    let (contact, currents) = Game::fluid_currents(
         level,
-        crate::survival::blocks::BlockFacts::fluids_only(),
+        crate::contact_blocks::BlockFacts::fluids_only(),
         aabb,
         eye,
     );
@@ -512,7 +514,7 @@ fn push_by_fluids(level: &mut Level, id: EntityId, velocity: Vec3) -> Vec3 {
         was_tracked = d.fluid_tracked;
         d.fluid_tracked = contact.tracked();
     }
-    let scale = crate::experience_orb::lava_current_scale(level);
+    let scale = Game::lava_current_scale(level);
     let fluids = (contact.in_water(), contact.in_lava());
     currents.apply(velocity, fluids, was_tracked, scale)
 }
@@ -537,12 +539,12 @@ fn explode(level: &mut Level, id: EntityId, pos: Vec3, data: PrimedTntData, fire
         return;
     };
     // `USED_PORTAL_DAMAGE_CALCULATOR` after a portal.
-    let style = crate::level::explosion::ExplosionStyle {
+    let style = soulshale_gamedata::explosion::ExplosionStyle {
         fire,
         resistance: if data.used_portal {
-            crate::level::explosion::BlockResistance::UsedPortal
+            soulshale_gamedata::explosion::BlockResistance::UsedPortal
         } else {
-            crate::level::explosion::BlockResistance::Default
+            soulshale_gamedata::explosion::BlockResistance::Default
         },
         ..Default::default()
     };
@@ -646,7 +648,7 @@ fn move_self(
         level.game_event(
             crate::game_events::events().bounce,
             new_pos,
-            crate::level::game_event::GameEventContext::of(Some(id)),
+            crate::output::GameEventContext::of(Some(id)),
         );
     }
     Moved {

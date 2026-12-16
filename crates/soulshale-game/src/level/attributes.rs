@@ -94,7 +94,7 @@ impl Level {
         let climate_name = self.climate().map(|c| c.biomes.get(id).name.as_str());
         let table = climate_name
             .is_none()
-            .then(|| crate::mob::spawn::INSTALLED.get())
+            .then(|| crate::spawn_data::INSTALLED.get())
             .flatten();
         let name = climate_name.or_else(|| Some(&*table.as_ref()?.biome(id)?.name));
         let data = self.game_data()?;
@@ -105,11 +105,4 @@ impl Level {
     }
 }
 
-/// The center of the block at `pos` (`Vec3.atCenterOf`).
-pub fn center(pos: BlockPos) -> Vec3 {
-    Vec3::new(
-        f64::from(pos.x) + 0.5,
-        f64::from(pos.y) + 0.5,
-        f64::from(pos.z) + 0.5,
-    )
-}
+pub use crate::game_events::center;

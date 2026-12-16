@@ -12,7 +12,7 @@ use soulshale_data::block::property::DRAG;
 use soulshale_protocol::codec::write_varint;
 pub use soulshale_protocol::packets::play::clientbound::{LevelParticles, Particle};
 
-use super::Level;
+use crate::state::Level;
 pub use soulshale_gamedata::particle_options::packet;
 
 /// `RandomizationType.ALTERNATIVE_WITH_SPEED`: the deltas spread the speed instead of the
@@ -170,7 +170,7 @@ impl Level {
             packet: soulshale_protocol::SharedPacket::of(
                 &soulshale_protocol::packets::play::clientbound::EntityEvent {
                     entity_id: network_id,
-                    event: crate::mob::living::event::SPAWN_POOF,
+                    event: crate::output::SPAWN_POOF,
                 },
             ),
         });
@@ -205,7 +205,9 @@ impl Level {
             return;
         }
         self.output.particles.push(packet);
-        self.output.order.push(super::EventKind::Particles);
+        self.output
+            .order
+            .push(crate::state::level::EventKind::Particles);
     }
 }
 

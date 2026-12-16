@@ -16,10 +16,11 @@ use soulshale_protocol::packets::play::serverbound::Hand;
 use soulshale_world::entity::{EntityId, Rotation};
 
 use super::{Decor, DecorData, counter_clockwise, data_2d, from_3d, horizontal};
+use crate::entity_data::DataWriter;
+use crate::entity_data::serializer;
 use crate::item::ItemStack;
 use crate::mob::animal::Interaction;
 use crate::mob::{MobContext, WorldAction};
-use crate::player::encode::{DataWriter, serializer};
 use crate::state::Entities;
 use crate::state::Level;
 use crate::state::context::Env;

@@ -7,6 +7,10 @@
     reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
 )]
 
+use crate::actions::{
+    ArmorStand, DecorationActions, Game, MinecartActions, PlayerActions, VehicleActions,
+};
+
 use soulshale_base::Vec3;
 use soulshale_base::random::{LegacyRandom, RandomSource};
 use soulshale_protocol::SharedPacket;
@@ -91,7 +95,7 @@ pub(crate) fn plugin_damage(
             env.types,
             target,
             source,
-            &mut crate::enchant::MetChances,
+            &mut soulshale_gamedata::enchant::MetChances,
         )
     };
     env.hooks.entity_damage(
@@ -185,7 +189,7 @@ pub fn hurt(
         return super::boss::special::hurt(ents, env, cx, target, &source, amount);
     }
     if ents.decor(target).is_some() {
-        return crate::decoration::hurt(level, ents, env, cx, target, &source, amount);
+        return Game::decoration_hurt(level, ents, env, cx, target, &source, amount);
     }
     if ents
         .missile(target)
@@ -218,10 +222,10 @@ pub fn hurt(
     }
     // `VehicleEntity.hurtServer`.
     if ents.minecart(target).is_some() {
-        return crate::minecart::hurt(ents, env, cx, target, source, amount);
+        return Game::minecart_hurt(ents, env, cx, target, source, amount);
     }
     if ents.boat(target).is_some() {
-        return crate::vehicle::hurt_boat(ents, env, cx, target, source, amount);
+        return Game::hurt_boat(ents, env, cx, target, source, amount);
     }
     if ents.player(target).is_none() {
         return false;
@@ -310,7 +314,7 @@ pub fn hurt(
             create_wither_rose(level, ents, env, cx, pos, credit);
         }
     }
-    crate::player::chorus::apply_pending_teleports(ents, env, target);
+    Game::apply_pending_teleports(ents, env, target);
     view::resolve_combat(env.data, ents, env.types, target);
     // `blockUsingItem` → the attacker's own `blockedByItem`.
     if blocked_by_item.is_some()
@@ -495,7 +499,7 @@ fn hurt_mob_inner(
     let kind = source.kind;
     let types = env.types;
     if ents.mob(target).is_some_and(|m| m.kind == Kind::ArmorStand) {
-        return crate::decoration::stand::hurt(level, ents, env, cx, target, &source, amount);
+        return Game::stand_hurt(level, ents, env, cx, target, &source, amount);
     }
     if super::entity_nbt::invulnerable_to(ents, types, target, &source) {
         return false;
@@ -915,7 +919,7 @@ fn mob_experience(
         return amount;
     };
     let equipment: Vec<(EquipmentSlot, ItemStack)> = if let Some(p) = ents.player(killer) {
-        crate::player::encode::EQUIPMENT_SLOTS
+        crate::entity_data::EQUIPMENT_SLOTS
             .iter()
             .map(|&s| (s, p.inventory.equipment(s).clone()))
             .collect()
@@ -934,7 +938,7 @@ fn mob_experience(
         .collect();
     let tags: &dyn soulshale_gamedata::predicate::EntityTags = combat;
     // `Enchantment.entityContext`: only the killed mob and its position.
-    let cx = crate::enchant::EnchantContext {
+    let cx = soulshale_gamedata::enchant::EnchantContext {
         types,
         tags,
         this: super::attack::facts(data, ents, killed),
@@ -974,7 +978,7 @@ fn equipment_drop_chances(
         return chances;
     };
     let equipment: Vec<(EquipmentSlot, ItemStack)> = if let Some(p) = ents.player(killer) {
-        crate::player::encode::EQUIPMENT_SLOTS
+        crate::entity_data::EQUIPMENT_SLOTS
             .iter()
             .map(|&s| (s, p.inventory.equipment(s).clone()))
             .collect()

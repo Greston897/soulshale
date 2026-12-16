@@ -8,8 +8,9 @@ use soulshale_block::tags;
 use soulshale_nbt::{Compound, List, Tag};
 use soulshale_world::entity::{EntityFlags, EntityId};
 
-use crate::level::game_event::{GameEventContext, frequency};
-use crate::level::signal::DIRECTIONS;
+use crate::game_events::frequency;
+use crate::output::GameEventContext;
+use crate::signal::DIRECTIONS;
 use crate::state::Level;
 
 pub use crate::state::block::sculk_vibration::{LoadedUuids, Vibration, VibrationData};
@@ -148,7 +149,7 @@ impl VibrationData {
 /// origin of a newly selected vibration, then `tryReloadVibrationParticle`.
 pub fn entity_listener_particles(
     ents: &crate::state::Entities,
-    cx: &mut crate::mob::MobContext,
+    cx: &mut crate::state::context::MobContext,
     id: EntityId,
     data: &mut VibrationData,
     selected: bool,
@@ -162,7 +163,7 @@ pub fn entity_listener_particles(
     };
     if selected {
         cx.send_particles(
-            crate::level::particles::vibration_to_entity(network_id, eye, data.travel_time),
+            crate::particles::vibration_to_entity(network_id, eye, data.travel_time),
             vibration.pos,
             1,
             Vec3::ZERO,
@@ -172,13 +173,13 @@ pub fn entity_listener_particles(
     let destination = Vec3::new(pos.x, pos.y + f64::from(eye), pos.z);
     if let Some((at, ticks)) = data.reload_particle(Some(destination)) {
         cx.send_particles(
-            crate::level::particles::vibration_to_entity(network_id, eye, ticks),
+            crate::particles::vibration_to_entity(network_id, eye, ticks),
             at,
             1,
             Vec3::ZERO,
             0.0,
         );
-        if crate::level::particles::reaches_a_player(ents, at) {
+        if crate::particles::reaches_a_player(ents, at) {
             data.reload = false;
         }
     }

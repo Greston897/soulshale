@@ -1,5 +1,7 @@
 //! Witches: drinking potions to protect themselves, throwing splash potions, resisting magic.
 
+use crate::actions::{Game, PlayerActions, RaidActions};
+
 use soulshale_base::Vec3;
 use soulshale_base::random::RandomSource;
 use soulshale_world::entity::{EntityId, NewEntity};
@@ -30,7 +32,7 @@ pub fn register_goals(m: &mut MobData) {
     tg.add(
         2,
         fam(Goal::WitchHeal(CommonGoal::nearest(0, true, |t, id| {
-            crate::raid::has_active_raid(t.ents, t.mob_ref())
+            Game::has_active_raid(t.ents, t.mob_ref())
                 && t.ents
                     .mob(id)
                     .is_some_and(|m| is_raider(m.kind) && m.kind != Kind::Witch)
@@ -51,7 +53,7 @@ pub fn heal_can_use(t: &mut Tick<'_, '_>, inner: &mut CommonGoal) -> bool {
     if st(t.mob_ref()).heal_cooldown > 0 || !t.mob().random.next_boolean() {
         return false;
     }
-    if !crate::raid::has_active_raid(t.ents, t.mob_ref()) {
+    if !Game::has_active_raid(t.ents, t.mob_ref()) {
         return false;
     }
     common::can_use(t, inner)
@@ -163,7 +165,7 @@ pub fn drink(t: &mut Tick<'_, '_>, stack: crate::item::ItemStack) -> bool {
         return false;
     }
     if !stack.is_empty() {
-        let duration = crate::player::using::use_duration(t.level.game_data(), &stack);
+        let duration = Game::use_duration(t.level.game_data(), &stack);
         start_drinking(t, stack, duration);
         return true;
     }

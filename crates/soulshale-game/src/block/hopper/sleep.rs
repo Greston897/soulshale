@@ -12,7 +12,8 @@ use soulshale_data::block::BlockState;
 use soulshale_data::block::property::FACING;
 
 use crate::block::container::ContainerRef;
-use crate::level::{BlockEntity, Level};
+use crate::state::level::Level;
+use crate::state::level::block_entity::BlockEntity;
 
 pub use crate::state::block::hopper::sleep::Sleep;
 use crate::state::block::hopper::sleep::Watched;

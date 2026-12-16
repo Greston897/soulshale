@@ -16,8 +16,8 @@ use soulshale_world::entity::EntityId;
 
 use super::Operation;
 use super::attribute::{Attribute, Modifier, Modifiers};
-use crate::mob::entity_nbt::NbtAttributes;
 use crate::state::Entities;
+use crate::state::mob::entity_nbt::NbtAttributes;
 
 /// The most modifiers an entity keeps (SEC: a command loop cannot grow it without bound).
 pub const MAX_MODIFIERS: usize = 256;
@@ -469,11 +469,4 @@ pub fn remove_modifier(
     Ok(())
 }
 
-/// `LivingEntity.getScale` without the age: the `minecraft:scale` value of a mob or player
-/// (1 for nearly every entity: one branch).
-pub fn scale_of(m: &Modifiers) -> f64 {
-    if m.is_empty() {
-        return 1.0;
-    }
-    m.value(Attribute::SCALE, 1.0)
-}
+pub use crate::player_size::scale_of;

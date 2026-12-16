@@ -6,6 +6,8 @@
 //! armor stands (Vanilla's `LivingEntity`). Spectators ignore plates
 //! (`isIgnoringBlockTriggers`).
 
+use crate::actions::{ArmorStand, Game};
+
 use soulshale_base::jcast;
 use soulshale_base::{Aabb, BlockPos, Direction};
 use soulshale_block::PosExt;
@@ -15,8 +17,11 @@ use soulshale_data::entity::{EntityTypeId, ids as entity_ids};
 use soulshale_world::entity::EntityId;
 
 use super::{BlockBehaviour, sound_id};
-use crate::level::signal::{power, powered, with_power};
-use crate::level::{Level, SOUND_BLOCKS};
+use crate::output::SOUND_BLOCKS;
+use crate::signal::power;
+use crate::signal::powered;
+use crate::signal::with_power;
+use crate::state::level::Level;
 
 /// What a plate reacts to and how it sounds (`BlockSetType`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -114,9 +119,7 @@ pub fn ignores_block_triggers(level: &Level, id: EntityId) -> bool {
         | entity_ids::TEXT_DISPLAY
         | entity_ids::INTERACTION
         | entity_ids::OMINOUS_ITEM_SPAWNER => true,
-        entity_ids::ARMOR_STAND => ents
-            .mob(id)
-            .is_some_and(crate::decoration::stand::is_marker),
+        entity_ids::ARMOR_STAND => ents.mob(id).is_some_and(Game::is_marker),
         _ => ents
             .player(id)
             .is_some_and(crate::state::PlayerData::unseen),
@@ -231,7 +234,7 @@ fn check_pressed(
     let is_pressed = signal > 0;
     if old_signal != signal {
         let new_state = set_signal_for_state(state, signal);
-        level.set_block(pos, new_state, crate::level::update::CLIENTS);
+        level.set_block(pos, new_state, crate::update::CLIENTS);
         update_neighbours(level, pos, state.block());
     }
     if !is_pressed && was_pressed {
@@ -284,11 +287,11 @@ fn direct_signal(_level: &Level, state: BlockState, _pos: BlockPos, direction: D
 pub fn for_each_inside(
     level: &Level,
     dims: soulshale_world::entity::Dimensions,
-    movements: &[crate::survival::inside::Movement],
+    movements: &[crate::contact_inside::Movement],
     mut each: impl FnMut(BlockPos),
 ) {
     let view = level.view();
-    let walker = crate::survival::inside::Walker {
+    let walker = crate::contact_inside::Walker {
         blocks: &view,
         facts: None,
         dims,
@@ -303,7 +306,7 @@ pub fn for_each_inside(
 }
 
 /// The blocks of [`for_each_inside`] on a way, worked out ahead ([`plates_ahead`]).
-pub type PlatesAhead = crate::survival::inside::WalkAhead<Vec<BlockPos>>;
+pub type PlatesAhead = crate::contact_inside::WalkAhead<Vec<BlockPos>>;
 
 /// The blocks [`check_inside_blocks`] of the player `entity` would walk now, into `out`;
 /// read-only and on any thread.
@@ -332,7 +335,7 @@ pub fn entity_inside_along(
     level: &mut Level,
     entity: EntityId,
     dims: soulshale_world::entity::Dimensions,
-    movements: &[crate::survival::inside::Movement],
+    movements: &[crate::contact_inside::Movement],
     ahead: Option<&PlatesAhead>,
 ) {
     if let Some(cells) = ahead.and_then(|a| a.get(&level.view(), dims, false, movements)) {
@@ -402,13 +405,13 @@ pub fn check_inside_blocks(level: &mut Level, entity: EntityId, ahead: Option<&P
         .player_mut(entity)
         .map(|p| std::mem::take(&mut p.connection.movement.path));
     if let Some(mut path) = path {
-        crate::survival::inside::finish(&mut path, pos, pos);
+        crate::contact_inside::finish(&mut path, pos, pos);
         entity_inside_along(level, entity, dims, &path, ahead);
         if let Some(p) = level.entities.player_mut(entity) {
             p.connection.movement.path = path;
         }
     } else {
-        let still = [crate::survival::inside::Movement::still(pos)];
+        let still = [crate::contact_inside::Movement::still(pos)];
         entity_inside_along(level, entity, dims, &still, None);
     }
 }

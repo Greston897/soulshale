@@ -2,6 +2,10 @@
 //! way the game fires a player's triggers (`CriteriaTriggers.X.trigger(player, ...)`): the
 //! event is only built when an unfinished criterion of the player listens for its type.
 
+use crate::actions::{
+    Game, LightningActions, MobActions, MobIllager, MobNbt, MobUndead, RaidActions, SpearActions,
+};
+
 use std::borrow::Cow;
 
 use soulshale_world::entity::{EntityFlags, EntityId, Pose};
@@ -9,7 +13,7 @@ use soulshale_world::entity::{EntityFlags, EntityId, Pose};
 use super::predicate::{DamageEvent, DamageView, EffectView, EntityView, PlayerFacts};
 use super::trigger::{Event, Snapshot, TriggerKind};
 use crate::item::{EquipmentSlot, ItemStack};
-use crate::mob::Kind;
+use crate::mob_kind::Kind;
 use crate::state::Entities;
 use crate::state::damage::{DamageSource, DamageTypes};
 
@@ -154,13 +158,13 @@ fn base_inner(
             v.struck = bolt
                 .hit_entities
                 .iter()
-                .filter(|&&h| crate::lightning::alive(ents, h))
+                .filter(|&&h| Game::lightning_alive(ents, h))
                 .filter_map(|&h| base_inner(data, ents, h, false))
                 .collect();
         }
     }
     v.tags = ents.tags_of(id).to_vec();
-    let nbt = crate::mob::entity_nbt::save_full(data, ents, id);
+    let nbt = crate::entity_nbt::save_full(data, ents, id);
     if let Some(villager) = nbt
         .as_ref()
         .and_then(|n| n.get("VillagerData"))
@@ -173,7 +177,7 @@ fn base_inner(
             .push(("minecraft:villager/variant", villager.to_owned()));
     }
     v.nbt = nbt.map(Box::new);
-    let m = crate::spear::known_movement(ents, id);
+    let m = Game::known_movement(ents, id);
     v.movement = soulshale_base::Vec3::new(m.x * 20.0, m.y * 20.0, m.z * 20.0);
     if let Some(b) = ents.missile(id).and_then(|d| d.bobber.as_deref()) {
         v.open_water = Some(b.open_water);
@@ -189,15 +193,14 @@ fn base_inner(
             v.sheared = Some(m.sheared);
         }
         if matches!(m.kind, Kind::Slime | Kind::MagmaCube | Kind::SulfurCube) {
-            v.cube_size = Some(crate::mob::fam::undead::cubes::size(m));
+            v.cube_size = Some(Game::size(m));
         }
         if m.kind.is_raider() {
-            use crate::mob::fam::illager::{raider, st};
-            let s = st(m);
+            let s = Game::illager_st(m);
             let captain = s.patrol_leader
-                && raider::is_ominous_banner(data, m.equipment.get(EquipmentSlot::Head));
+                && Game::is_ominous_banner(data, m.equipment.get(EquipmentSlot::Head));
             // `hasRaid`: its own raid, or an active raid within 96 blocks (`getRaidAt`).
-            let has_raid = crate::raid::current_raid(ents, m).is_some() || {
+            let has_raid = Game::current_raid(ents, m).is_some() || {
                 let p = e.pos();
                 ents.raids
                     .raid_at(soulshale_base::BlockPos::containing(p.x, p.y, p.z))
@@ -214,7 +217,7 @@ fn base_inner(
         }
         v.effects = effects_of(ents, id);
         if has_variant_component(m.kind) {
-            let tag = crate::mob::nbt::save_mob(data, &e, m);
+            let tag = Game::save_mob(data, &e, m);
             if let Some(variant) = tag.get("variant").and_then(soulshale_nbt::Tag::as_str) {
                 let name: &'static str = match m.kind {
                     Kind::Cat => "minecraft:cat/variant",
@@ -415,7 +418,7 @@ fn eye_height(
 ) -> f64 {
     let dims = e.dims();
     if e.kind() == soulshale_data::entity::ids::PLAYER {
-        return crate::player::player_eye_height(ents, id);
+        return crate::player_size::player_eye_height(ents, id);
     }
     let info = e.kind().info();
     f64::from(info.eye_height) * f64::from(dims.height / info.height.max(0.01))
@@ -436,7 +439,7 @@ pub fn looked_at(
     let p = e.pos();
     let eye = Vec3::new(p.x, p.y + eye_height(&level.entities, player, &e), p.z);
     let rot = e.rot();
-    let view = crate::mob::view_vector(rot.x_rot, rot.y_rot);
+    let view = Game::mob_view_vector(rot.x_rot, rot.y_rot);
     let to = Vec3::new(
         eye.x + view.x * 100.0,
         eye.y + view.y * 100.0,
@@ -452,7 +455,7 @@ pub fn looked_at(
         let Some(o) = store.get(other) else {
             return;
         };
-        if let Some(hit) = crate::mob::projectile::aabb_clip(&o.aabb(), eye, to) {
+        if let Some(hit) = crate::clipping::aabb_clip(&o.aabb(), eye, to) {
             let d = eye.distance_to_sqr(hit);
             if nearest.is_none_or(|(_, n)| d < n) {
                 nearest = Some((other, d));
@@ -464,6 +467,6 @@ pub fn looked_at(
     let tp = t.pos();
     let target_eye = Vec3::new(tp.x, tp.y + eye_height(&level.entities, target, &t), tp.z);
     let sees = target_eye.distance_to_sqr(eye).sqrt() <= 128.0
-        && crate::mob::physics::clip(level, eye, target_eye).is_none();
+        && crate::physics::clip(level, eye, target_eye).is_none();
     sees.then_some(target)
 }

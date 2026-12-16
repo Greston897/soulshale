@@ -10,6 +10,8 @@
     reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
 )]
 
+use crate::actions::{Game, RaidActions};
+
 use soulshale_base::random::RandomSource;
 use soulshale_base::{BlockPos, Vec3};
 use soulshale_data::block::ids;
@@ -542,7 +544,7 @@ fn back_to_village_pos(t: &mut Tick<'_, '_>) -> Option<Vec3> {
     if best == section {
         return None;
     }
-    let center = crate::raid::section_center(best);
+    let center = Game::section_center(best);
     randompos::default_pos_towards(
         t,
         10,
@@ -560,7 +562,7 @@ pub fn find_section_closest_to_village(
 ) -> soulshale_base::SectionPos {
     let here = poi.sections_to_village(center);
     let mut best: Option<(i32, soulshale_base::SectionPos)> = None;
-    crate::raid::for_each_section_in_cube(center, radius, |s| {
+    Game::for_each_section_in_cube(center, radius, |s| {
         let d = poi.sections_to_village(s);
         if d < here && best.is_none_or(|(b, _)| d < b) {
             best = Some((d, s));
@@ -610,7 +612,7 @@ fn towards_villager_who_wants_golem(t: &mut Tick<'_, '_>) -> Option<Vec3> {
 fn towards_poi(t: &mut Tick<'_, '_>) -> Option<Vec3> {
     // `getRandomVillageSection`.
     let mut sections = Vec::new();
-    crate::raid::for_each_section_in_cube(t.block_pos().section(), 2, |s| {
+    Game::for_each_section_in_cube(t.block_pos().section(), 2, |s| {
         if t.ents.poi.sections_to_village(s) == 0 {
             sections.push(s);
         }
@@ -623,7 +625,7 @@ fn towards_poi(t: &mut Tick<'_, '_>) -> Option<Vec3> {
     // `getRandomPoiWithinSection`.
     let pois = t.ents.poi.in_range(
         |_| true,
-        crate::raid::section_center(section),
+        Game::section_center(section),
         8,
         crate::poi::Occupancy::IsOccupied,
     );

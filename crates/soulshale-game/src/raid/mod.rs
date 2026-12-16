@@ -41,8 +41,7 @@ use crate::state::Entities;
 use crate::state::Level;
 use soulshale_item::effect::MobEffect;
 
-/// `Raid.VALID_RAID_RADIUS_SQR`.
-pub const VALID_RAID_RADIUS_SQR: i32 = 9216;
+pub use crate::state::raid::VALID_RAID_RADIUS_SQR;
 /// `Raid.RAID_REMOVAL_THRESHOLD_SQR`.
 pub const RAID_REMOVAL_THRESHOLD_SQR: f64 = 12544.0;
 /// `Raid.MAX_NO_ACTION_TIME`.

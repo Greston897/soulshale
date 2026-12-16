@@ -7,6 +7,8 @@
     reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
 )]
 
+use crate::actions::{Game, MobActions, PortalActions};
+
 use soulshale_base::random::{LegacyRandom, RandomSource};
 use soulshale_base::{Aabb, BlockPos, ChunkPos, Vec3};
 use soulshale_chunk::HeightmapKind;
@@ -30,7 +32,7 @@ fn look_at_yaw(position: Vec3, block: BlockPos) -> f32 {
         f64::from(block.z) + 0.5 - position.z,
     )
     .normalize();
-    soulshale_base::math::wrap_degrees_f((crate::mob::atan2_deg(look.z, look.x) - 90.0) as f32)
+    soulshale_base::math::wrap_degrees_f((Game::atan2_deg(look.z, look.x) - 90.0) as f32)
 }
 
 /// Loads the chunks within `radius` blocks of `pos` (Vanilla reads them, which loads them).
@@ -131,7 +133,7 @@ fn no_collision_no_liquid(level: &Level, pos: BlockPos) -> bool {
         z + half,
     );
     let mut scratch = Vec::new();
-    if !crate::mob::physics::no_collision(&level.view(), &aabb, &mut scratch) {
+    if !crate::physics::no_collision(&level.view(), &aabb, &mut scratch) {
         return false;
     }
     let floor = |v: f64| soulshale_base::math::floor(v);
@@ -161,7 +163,7 @@ fn top_face_full(state: BlockState) -> bool {
 /// `PlayerSpawnFinder.getLevelRespawnPos`: the block above the highest full top face of the
 /// column, unless the column is under water or the top is a fluid.
 fn level_respawn_pos(level: &Level, x: i32, z: i32, spawn_height: i32) -> Option<BlockPos> {
-    let height = |kind| crate::portal::height_at(level, kind, x, z);
+    let height = |kind| Game::height_at(level, kind, x, z);
     let top = if level.spawner_env.env.has_ceiling {
         spawn_height
     } else {

@@ -9,6 +9,8 @@
     reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
 )]
 
+use crate::actions::{ExperienceOrbActions, Game};
+
 use soulshale_base::random::RandomSource;
 use soulshale_base::{Aabb, BlockPos, Vec3};
 use soulshale_data::block::BlockState;
@@ -16,13 +18,13 @@ use soulshale_nbt::{Compound, Tag};
 use soulshale_protocol::packets::play::clientbound::SoundSource;
 use soulshale_world::entity::{EntityFlags, EntityId, Rotation};
 
+use crate::entity_data::DataWriter;
 use crate::item::ItemStack;
 use crate::mob::missile::{MissileData, MissileKind, MissileTick};
 use crate::mob::physics::{self, Blocks};
 use crate::mob::projectile::{lerp_rotation, segment_box, shoot};
 use crate::mob::{Tick, atan2_deg, combat};
 use crate::output::play_sound;
-use crate::player::encode::DataWriter;
 
 const DEALT: i32 = 1;
 pub(crate) const RETURNING: i32 = 2;
@@ -56,7 +58,7 @@ pub fn loyalty(
 ) -> i32 {
     let combat = crate::mob::attack::combat_data(data);
     let enchants = &combat.enchants;
-    crate::experience_orb::with_entity_random(seeds, |r| {
+    Game::with_entity_random(seeds, |r| {
         enchants.trident_return_acceleration(data, item, r)
     })
     .clamp(0, 127)
@@ -488,7 +490,7 @@ fn hit_entity(
             &soulshale_gamedata::enchant::Enchantments,
             &dyn soulshale_gamedata::predicate::EntityTags,
         ) = (&combat.enchants, combat);
-        let cx = crate::enchant::EnchantContext {
+        let cx = soulshale_gamedata::enchant::EnchantContext {
             types: t.env.types,
             tags,
             this: crate::mob::attack::facts(t.level.game_data(), t.ents, target),

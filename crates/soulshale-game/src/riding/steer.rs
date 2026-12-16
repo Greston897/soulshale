@@ -1,12 +1,14 @@
 //! Steering a vehicle from the client (`handleMoveVehicle`, `handlePaddleBoat`).
 
+use crate::actions::{Game, MinecartActions, PlayerActions};
+
 use soulshale_base::Vec3;
 use soulshale_protocol::packets::play::clientbound::MoveVehicleBack;
 use soulshale_world::entity::{EntityFlags, EntityId};
 
 use super::controls;
 use crate::mob::{MobContext, physics};
-use crate::player::floating;
+
 use crate::state::Entities;
 use crate::state::Level;
 use crate::state::context::Env;
@@ -87,15 +89,7 @@ pub fn move_vehicle(
         && (ents.boat(vehicle).is_some() || ents.minecart(vehicle).is_some())
         && let Some(hooks) = ents.hooks_for(crate::hooks::EventKind::VehicleBlockCollision)
     {
-        crate::minecart::hooks::block_collision(
-            &*hooks,
-            level,
-            ents,
-            vehicle,
-            old + moved,
-            delta,
-            moved,
-        );
+        Game::block_collision(&*hooks, level, ents, vehicle, old + moved, delta, moved);
     }
     // `vehicle.move`: a steered mob's step and swim sounds and game events, also when the
     // move is sent back afterwards.
@@ -145,9 +139,9 @@ pub fn move_vehicle(
     let floating = delta_y >= -0.03125
         && !rests_on_something
         && !flight_allowed
-        && !floating::is_flying_vehicle(ents, vehicle)
+        && !Game::is_flying_vehicle(ents, vehicle)
         && !no_gravity
-        && floating::no_blocks_around(&blocks, target_box);
+        && Game::no_blocks_around(&blocks, target_box);
     if let Some(p) = ents.player_mut(player) {
         let f = &mut p.connection.movement.floating;
         f.vehicle = floating;

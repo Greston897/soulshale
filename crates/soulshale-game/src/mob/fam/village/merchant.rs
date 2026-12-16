@@ -12,6 +12,8 @@
     reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
 )]
 
+use crate::actions::{ExperienceOrbActions, Game, MenuActions};
+
 use soulshale_base::Vec3;
 use soulshale_base::random::{LegacyRandom, RandomSource};
 use soulshale_nbt::{Compound, List, Tag};
@@ -72,7 +74,7 @@ pub fn load(m: &mut Merchant, tag: &Compound) {
 
 /// `getMaxStackSize(stack)` of a `SimpleContainer`.
 fn slot_max(stack: &ItemStack) -> i32 {
-    crate::menu::CONTAINER_MAX.min(crate::item::max_stack_size(stack))
+    crate::state::menu::CONTAINER_MAX.min(crate::item::max_stack_size(stack))
 }
 
 /// `SimpleContainer.addItem`: the rest that did not fit.
@@ -419,9 +421,9 @@ pub fn set_offers_in_level(level: &mut Level, id: EntityId, offers: MerchantOffe
     if let Some(player) = s.merchant.trading_player
         && let Some(p) = ents.player_mut(player)
         && let Some(menu) = p.inventory.container.as_deref_mut()
-        && menu.kind == crate::menu::container::MenuKind::Merchant
+        && menu.kind == crate::state::menu::container::kind::MenuKind::Merchant
     {
-        crate::menu::merchant::offers_replaced(menu);
+        Game::offers_replaced(menu);
     }
     true
 }
@@ -496,7 +498,7 @@ fn player_facts(ents: &Entities, player: EntityId) -> Option<(u128, Option<i32>)
 fn resend_offers(ents: &mut Entities, player: EntityId) {
     if let Some(p) = ents.player_mut(player)
         && let Some(menu) = p.inventory.container.as_deref_mut()
-        && menu.kind == crate::menu::container::MenuKind::Merchant
+        && menu.kind == crate::state::menu::container::kind::MenuKind::Merchant
     {
         menu.merchant.update_sell = true;
         menu.merchant.send_offers = true;
@@ -803,15 +805,7 @@ fn pop_orb(level: &mut Level, pos: Vec3, value: i32, cause: crate::output::OrbCa
     let seeds = level.seeds.clone();
     level.with_spawn_world(|entities, level, network_ids| {
         entities.with_orb_cause(cause, |entities| {
-            crate::experience_orb::spawn(
-                &seeds,
-                entities,
-                level,
-                network_ids,
-                pos,
-                Vec3::ZERO,
-                value,
-            )
+            Game::experience_orb_spawn(&seeds, entities, level, network_ids, pos, Vec3::ZERO, value)
         });
     });
 }
@@ -923,8 +917,8 @@ pub fn interact(ix: &mut Interact<'_, '_>) -> Interaction {
         .menus
         .push(crate::state::menu::container::MenuRequest {
             player: Some(player),
-            menu: crate::menu::container::MenuKind::Merchant,
-            storage: crate::menu::container::Storage::Merchant(target),
+            menu: crate::state::menu::container::kind::MenuKind::Merchant,
+            storage: crate::state::menu::container::Storage::Merchant(target),
             title,
             pos: soulshale_base::BlockPos::containing(pos.x, pos.y, pos.z),
             block: soulshale_data::block::BlockId(0),
@@ -964,7 +958,7 @@ pub fn open_for_plugin(
         if !force {
             return Err(OpenTradeError::Trading);
         }
-        crate::menu::container::close_for(level, trader);
+        Game::close_for(level, trader);
         stop_trading_in_level(level, target);
     }
     let _ = offers_in_level(level, target);
@@ -986,13 +980,13 @@ pub fn open_for_plugin(
         .map_or(Vec3::default(), |e| e.pos());
     let request = crate::state::menu::container::MenuRequest {
         player: Some(player),
-        menu: crate::menu::container::MenuKind::Merchant,
-        storage: crate::menu::container::Storage::Merchant(target),
+        menu: crate::state::menu::container::kind::MenuKind::Merchant,
+        storage: crate::state::menu::container::Storage::Merchant(target),
         title,
         pos: soulshale_base::BlockPos::containing(pos.x, pos.y, pos.z),
         block: soulshale_data::block::BlockId(0),
     };
-    crate::menu::container::open_requests(level, vec![request]);
+    Game::open_requests(level, vec![request]);
     Ok(())
 }
 

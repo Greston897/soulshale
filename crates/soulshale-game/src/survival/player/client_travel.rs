@@ -2,6 +2,8 @@
 //! the climbable limits, the collision move and the motion it leaves; the position stays the
 //! client's.
 
+use crate::actions::{ElytraActions, Game, MobActions, MobLiving};
+
 use soulshale_base::{Aabb, BlockPos, Vec3};
 use soulshale_config::GameMode;
 use soulshale_world::entity::{EntityFlags, EntityId, EntityMut};
@@ -10,8 +12,8 @@ use super::{
     Env, MoveBlocks, MoveRecord, block_pos, emits_movement, movement_emission, player_gravity,
     reset_fall_distance,
 };
-use crate::mob::supporting::SupportingBlock;
 use crate::state::PlayerData;
+use crate::state::motion::SupportingBlock;
 
 /// The vertical collision of the server's own move of a player (`Entity.move`).
 #[derive(Clone, Copy, Debug, Default)]
@@ -204,14 +206,14 @@ pub(super) fn server_collide(
 ) -> (Vec3, Vec3) {
     let blocks = MoveBlocks(blocks, border);
     let delta = edge_fall.map_or(delta, |fall_distance| {
-        let edge = crate::player::edge::Edge {
+        let edge = crate::edge::Edge {
             on_ground,
             fall_distance,
             max_step: 0.6,
         };
-        crate::player::edge::back_off(&blocks, solid, aabb, delta, edge)
+        crate::edge::back_off(&blocks, solid, aabb, delta, edge)
     });
-    let movement = crate::mob::physics::collide_with_entities(
+    let movement = crate::physics::collide_with_entities(
         &blocks,
         aabb,
         delta,
@@ -220,9 +222,9 @@ pub(super) fn server_collide(
         &mut Vec::new(),
         false,
         if fast_fall {
-            crate::mob::physics::SnowCollision::Falling
+            crate::physics::SnowCollision::Falling
         } else {
-            crate::mob::physics::SnowCollision::None
+            crate::physics::SnowCollision::None
         },
         true,
         solid,
@@ -256,7 +258,7 @@ pub(super) fn travel_motion(
     let restitution = if !(vertical.x || vertical.z || vertical.any) || crouching {
         0.0
     } else {
-        crate::mob::attack::player_data_attribute(player, "minecraft:bounciness", 0.0, 0.0, 1.0)
+        Game::player_data_attribute(player, "minecraft:bounciness", 0.0, 0.0, 1.0)
     };
     let v = Vec3::new(
         if vertical.x { -v.x * restitution } else { v.x },
@@ -279,7 +281,7 @@ pub(super) fn travel_motion(
         // sent, never on the client's reported moves.
         step_emission(entity, player, env, vertical, v);
         let rot = entity.as_ref().rot();
-        let m = crate::elytra::fall_flying_movement(v, rot.x_rot, rot.y_rot, gravity);
+        let m = Game::fall_flying_movement(v, rot.x_rot, rot.y_rot, gravity);
         entity.set_velocity(m);
         return;
     }
@@ -315,7 +317,7 @@ pub(super) fn travel_motion(
             v.z * f64::from(slow_down),
         )
     } else if fluids.in_lava() {
-        crate::mob::living::lava_motion(
+        Game::lava_motion(
             Vec3::new(v.x, fall, v.z),
             gravity,
             v.y <= 0.0,

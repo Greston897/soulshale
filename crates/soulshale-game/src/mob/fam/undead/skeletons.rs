@@ -8,6 +8,7 @@ use soulshale_world::entity::{Dimensions, EntityId};
 
 use super::{Goal, Melee, State, goal, level_event, state};
 use crate::effect as effects;
+use crate::entity_data::DataWriter;
 use crate::item::{EquipmentSlot, ItemStack};
 use crate::mob::animal::Interaction;
 use crate::mob::common::{self, CommonGoal};
@@ -15,7 +16,6 @@ use crate::mob::equipment::{self, PickupRules};
 use crate::mob::fam::{Hurt, Interact, SpawnContext, SpawnReason};
 use crate::mob::goals::{self, MeleeKind};
 use crate::mob::{Environment, Kind, MobData, Tick, kinds};
-use crate::player::encode::DataWriter;
 use crate::rules::Difficulty;
 use crate::state::Level;
 use soulshale_item::effect::EffectInstance;

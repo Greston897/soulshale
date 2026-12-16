@@ -1,5 +1,7 @@
 //! Loot tables ([`soulshale_gamedata::loot`]) and the level as their world.
 
+use crate::actions::{Game, MobActions};
+
 pub use soulshale_gamedata::loot::*;
 
 use soulshale_base::Vec3;
@@ -95,14 +97,14 @@ impl LootWorld for LevelLootWorld<'_> {
         entity: soulshale_world::entity::EntityId,
         component: u16,
     ) -> Option<Box<[u8]>> {
-        crate::mob::item_components::entity_component(self.entities, entity, component)
+        Game::entity_component(self.entities, entity, component)
     }
 
     fn entity_nbt(
         &self,
         entity: soulshale_world::entity::EntityId,
     ) -> Option<soulshale_nbt::Compound> {
-        crate::mob::entity_nbt::save_full(self.level.game_data(), self.entities, entity)
+        crate::entity_nbt::save_full(self.level.game_data(), self.entities, entity)
     }
 
     fn storage(&self, id: &str) -> Option<soulshale_nbt::Compound> {

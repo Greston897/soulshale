@@ -26,25 +26,7 @@ const TELEPORT_RESEND_TICKS: i32 = 20;
 /// Ticks the server waits for `player_loaded` after joining before treating the client as loaded.
 const CLIENT_LOADED_TIMEOUT: i32 = 60;
 
-/// The movement-related state of the player's entity as the handlers see it. The caller copies
-/// it from the entity store before handling packets and writes changed values back.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Body {
-    /// Position.
-    pub pos: Vec3,
-    /// Velocity (`getDeltaMovement`).
-    pub velocity: Vec3,
-    /// Yaw in degrees.
-    pub y_rot: f32,
-    /// Pitch in degrees, -90..=90.
-    pub x_rot: f32,
-    /// On ground as reported by the client.
-    pub on_ground: bool,
-    /// Horizontal collision as reported by the client.
-    pub horizontal_collision: bool,
-    /// Gliding with an elytra.
-    pub fall_flying: bool,
-}
+pub use crate::state::player::movement::Body;
 
 pub use crate::state::player::movement::{Kick, Movement};
 

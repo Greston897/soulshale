@@ -70,7 +70,7 @@ fn cancelled(level: &Level, player: &crate::state::PlayerData, id: EntityId, p: 
     ) else {
         return false;
     };
-    crate::player::player_event(
+    crate::gameplay_events::player_event(
         &*hooks,
         crate::hooks::HookWorld::of(level),
         kind,

@@ -16,12 +16,12 @@ use soulshale_nbt::{Compound, Tag};
 use soulshale_world::entity::{Dimensions, EntityId};
 
 use super::{Goal, State, goal, level_event, sound, state, state_mut};
+use crate::entity_data::DataWriter;
 use crate::mob::animal::Interaction;
 use crate::mob::fam::{Hurt, Interact, SpawnContext, SpawnReason};
 use crate::mob::goals::{self, flag};
 use crate::mob::nav::{LookKind, MoveKind, NavKind};
 use crate::mob::{Environment, Kind, MobData, Tick};
-use crate::player::encode::DataWriter;
 use crate::rules::Difficulty;
 use crate::state::Level;
 

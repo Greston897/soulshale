@@ -1,5 +1,7 @@
 //! Boat items: placing a boat (`BoatItem.use`) and the entity data a vehicle item carries.
 
+use crate::actions::{Game, PlayerUse};
+
 #[allow(clippy::wildcard_imports, reason = "split out of the boat module")]
 use super::*;
 
@@ -26,10 +28,10 @@ pub fn use_boat_item(
     };
     // `blockInteractionRange()` with the creative mode modifier.
     let reach = ents.player(player).map_or(4.5, |p| {
-        crate::player::play::interaction_ranges(env.data, &p.inventory, p.game_mode).0
+        Game::interaction_ranges(env.data, &p.inventory, p.game_mode).0
     });
     // `getEyePosition()`: the eye height of the player's pose and scale (0.4 while swimming).
-    let eye_height = crate::player::player_eye_height(ents, player);
+    let eye_height = crate::player_size::player_eye_height(ents, player);
     let Some(e) = ents.store.get(player) else {
         return false;
     };
@@ -229,7 +231,12 @@ mod tests {
         // A player swimming at feet y 60 has its eyes 0.4 up: the boat goes there, whichever
         // way it looks, not 1.62 up where standing eyes would be.
         let feet = Vec3::new(0.5, 60.0, 0.5);
-        let eye = feet + Vec3::new(0.0, crate::player::eye_height(Pose::Swimming, 1.0), 0.0);
+        let eye = feet
+            + Vec3::new(
+                0.0,
+                crate::player_size::eye_height(Pose::Swimming, 1.0),
+                0.0,
+            );
         for x_rot in [-90.0, 0.0, 45.0, 90.0] {
             let hit = boat_hit(&Pool, eye, look(x_rot), 4.5).expect("water hit");
             assert!((hit.y - eye.y).abs() < 0.005, "{x_rot}: {hit:?}");

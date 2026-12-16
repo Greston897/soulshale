@@ -96,7 +96,7 @@ pub fn behavior_check(t: &mut Tick<'_, '_>, b: &mut Behavior) -> bool {
                 .ents
                 .raids
                 .raid_at(pos)
-                .is_some_and(crate::raid::Raid::is_victory);
+                .is_some_and(crate::state::raid::Raid::is_victory);
             victory && no_blocks_above(t, pos)
         }
         _ => true,

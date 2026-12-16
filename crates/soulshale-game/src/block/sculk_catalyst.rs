@@ -21,8 +21,12 @@ use soulshale_data::block::{BlockId, BlockState, ids};
 use soulshale_nbt::{Compound, List, Tag};
 
 use super::{BlockBehaviour, is_face_sturdy, sound_id};
-use crate::level::game_event::{containing, events};
-use crate::level::{BlockEntity, Level, SOUND_BLOCKS, update};
+use crate::game_events::containing;
+use crate::game_events::events;
+use crate::output::SOUND_BLOCKS;
+use crate::state::level::Level;
+use crate::state::level::block_entity::BlockEntity;
+use crate::update;
 
 /// `CatalystListener.getListenerRadius()`.
 pub const LISTENER_RADIUS: i32 = 8;
@@ -182,7 +186,7 @@ pub fn catalyst_block_near(
 }
 
 fn nearest_catalysts(level: &Level, position: Vec3, out: &mut Vec<(BlockPos, f64)>) {
-    let radius = crate::level::game_event::notification_radius(events().entity_die);
+    let radius = crate::game_events::notification_radius(events().entity_die);
     level.block_listeners_near(
         position,
         radius,
@@ -250,7 +254,7 @@ fn bloom(level: &mut Level, pos: BlockPos) {
     level.set_block_and_update(pos, state.set(BLOOM, true));
     level.schedule_block_tick(pos, state.block(), PULSE_TICKS);
     level.send_particles(
-        crate::level::particles::simple("minecraft:sculk_soul"),
+        crate::particles::simple("minecraft:sculk_soul"),
         soulshale_base::Vec3::new(
             f64::from(pos.x) + 0.5,
             f64::from(pos.y) + 1.15,
@@ -442,7 +446,7 @@ fn attempt_spread_vein(
 
 /// `getFluidState().is(Fluids.WATER)`: still (source) water only, not flowing water.
 pub(super) fn is_water(state: BlockState) -> bool {
-    crate::mob::is_water(state) && state.fluid_state().info().source
+    crate::physics::is_water(state) && state.fluid_state().info().source
 }
 
 /// `SculkBehaviour.attemptUseCharge`.

@@ -33,9 +33,9 @@ use super::kinds::{DefaultSound, FarmClimate, Kind};
 use super::path::MalusTable;
 use super::spawn::{BiomeSpawns, Category};
 use super::{Environment, MobContext, MobData, Tick};
+use crate::entity_data::DataWriter;
 use crate::item::ItemStack;
 use crate::level::difficulty::DifficultyInstance;
-use crate::player::encode::DataWriter;
 use crate::rules::Difficulty;
 use crate::state::Entities;
 use crate::state::Level;
@@ -44,82 +44,7 @@ use crate::state::damage::DamageSource;
 
 pub use crate::mob_kind::Family;
 /// Why a mob spawns (`EntitySpawnReason`).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum SpawnReason {
-    Natural,
-    ChunkGeneration,
-    Spawner,
-    Structure,
-    Breeding,
-    MobSummoned,
-    Jockey,
-    Event,
-    Conversion,
-    Reinforcement,
-    Triggered,
-    Bucket,
-    SpawnItemUse,
-    Command,
-    Dispenser,
-    Patrol,
-    TrialSpawner,
-    Load,
-    DimensionTravel,
-}
-
-impl SpawnReason {
-    /// The event code ([`crate::hooks::codes::spawn_reason`]; `LOAD` never fires an event).
-    pub fn code(self) -> u32 {
-        use crate::hooks::codes::spawn_reason as r;
-        match self {
-            SpawnReason::Natural => r::NATURAL,
-            SpawnReason::ChunkGeneration => r::CHUNK_GENERATION,
-            SpawnReason::Spawner => r::SPAWNER,
-            SpawnReason::Structure => r::STRUCTURE,
-            SpawnReason::Breeding => r::BREEDING,
-            SpawnReason::MobSummoned => r::MOB_SUMMONED,
-            SpawnReason::Jockey => r::JOCKEY,
-            SpawnReason::Event => r::EVENT,
-            SpawnReason::Conversion => r::CONVERSION,
-            SpawnReason::Reinforcement => r::REINFORCEMENT,
-            SpawnReason::Triggered => r::TRIGGERED,
-            SpawnReason::Bucket => r::BUCKET,
-            SpawnReason::SpawnItemUse => r::SPAWN_ITEM_USE,
-            SpawnReason::Command => r::COMMAND,
-            SpawnReason::Dispenser => r::DISPENSER,
-            SpawnReason::Patrol => r::PATROL,
-            SpawnReason::TrialSpawner => r::TRIAL_SPAWNER,
-            SpawnReason::Load => r::DEFAULT,
-            SpawnReason::DimensionTravel => r::DIMENSION_TRAVEL,
-        }
-    }
-}
-
-/// How a mob that spawns together with another one relates to it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Relation {
-    /// It rides the new mob (a skeleton on a spider).
-    RidesIt,
-    /// The new mob rides it (a baby zombie on a chicken).
-    CarriesIt,
-    /// Spawned next to it.
-    Beside,
-    /// It rides an earlier extra mob (by its index in [`SpawnContext::extra`]): the second
-    /// rider of a camel husk.
-    RidesExtra(usize),
-    /// The new mob rides this existing entity (the mob of the entry is unused).
-    Existing(EntityId),
-}
-
-/// A mob spawned together with the one being finalized (jockeys, the horses of a skeleton
-/// trap).
-#[derive(Debug)]
-pub struct ExtraMob {
-    pub mob: MobData,
-    /// Offset from the new mob's position.
-    pub offset: Vec3,
-    pub relation: Relation,
-}
+pub use crate::spawn_data::{ExtraMob, Relation, SpawnReason};
 
 /// The `SpawnGroupData` a spawn group shares beyond its size: what the first member chose and
 /// the later members take over.

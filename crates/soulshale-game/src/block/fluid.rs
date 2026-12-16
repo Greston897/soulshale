@@ -18,7 +18,8 @@ use soulshale_data::block::{BLOCK_COUNT, BLOCKS, BlockId, BlockKind, BlockState,
 use soulshale_data::fluid::{FLUID_STATES, FluidState};
 
 use super::{block_tags, drops, is_liquid, is_solid};
-use crate::level::{Level, update};
+use crate::state::level::Level;
+use crate::update;
 
 /// `Fluids.WATER` (source and flowing states).
 pub const WATER: u16 = 1;
@@ -471,7 +472,7 @@ fn may_flow(level: &mut Level, from: BlockPos, to: BlockPos, new: FluidState) ->
         return true;
     };
     let mut ev = crate::hooks::Event {
-        from: crate::hooks::Place::at(crate::level::game_event::center(from)),
+        from: crate::hooks::Place::at(crate::game_events::center(from)),
         pos: to,
         key_state: Some(level.block(to)),
         state: Some(new.block_state()),

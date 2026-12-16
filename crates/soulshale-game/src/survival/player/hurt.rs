@@ -1,5 +1,7 @@
 //! Damage taken by a player: invulnerability, the hurt pipeline, armour, blocking and kill credit.
 
+use crate::actions::{EffectActions, Game, MobActions, MobCombat};
+
 #[allow(clippy::wildcard_imports, reason = "moved out of the parent module")]
 use super::*;
 
@@ -353,7 +355,7 @@ fn deal_default_knockback(
     let on_ground = entity.as_ref().flags().contains(EntityFlags::ON_GROUND);
     let resistance = knockback_resistance(player);
     let velocity = entity.as_ref().velocity();
-    let v = crate::mob::combat::knockback(
+    let v = Game::knockback(
         velocity,
         on_ground,
         f64::from(0.4_f32),
@@ -554,10 +556,10 @@ fn hurt_tail(
     if !player.survival.effects.is_empty() && (!blocked || damage > 0.0) {
         // `onMobHurt` of the effects (Infested), unless the hit was blocked completely.
         let e = entity.as_ref();
-        let look = crate::effect::living::view_vector(e.rot().x_rot, e.rot().y_rot);
+        let look = Game::effect_view_vector(e.rot().x_rot, e.rot().y_rot);
         let height = e.dims().height;
         let s = &mut player.survival;
-        crate::effect::living::on_hurt(
+        Game::on_hurt(
             env.seeds,
             &s.effects,
             &mut s.random,
@@ -683,10 +685,9 @@ fn actually_hurt(
 /// attribute values with the modifiers its equipment had at the last `detectEquipmentUpdates`,
 /// so armour put on or taken off this tick counts from the player's next tick on.
 pub fn armor_values(player: &PlayerData) -> (f32, f32) {
-    use crate::mob::attack::player_data_attribute;
     (
-        player_data_attribute(player, "minecraft:armor", 0.0, 0.0, 30.0).floor() as f32,
-        player_data_attribute(player, "minecraft:armor_toughness", 0.0, 0.0, 20.0) as f32,
+        Game::player_data_attribute(player, "minecraft:armor", 0.0, 0.0, 30.0).floor() as f32,
+        Game::player_data_attribute(player, "minecraft:armor_toughness", 0.0, 0.0, 20.0) as f32,
     )
 }
 
@@ -734,7 +735,7 @@ fn apply_item_blocking(
     let angle = match source.position {
         Some(at) => {
             // `calculateViewVector(0, yHeadRot)`; `Math.acos` gives NaN past ±1, as in Vanilla.
-            let view = crate::mob::view_vector(0.0, entity.as_ref().rot().y_head_rot);
+            let view = Game::mob_view_vector(0.0, entity.as_ref().rot().y_head_rot);
             let to = Vec3::new(at.x - pos.x, 0.0, at.z - pos.z).normalize();
             soulshale_base::jmath::acos(to.dot(view))
         }
@@ -786,7 +787,7 @@ fn apply_item_blocking(
             // `blockedByItem`: a hit that was not fully blocked pushes the defender back.
             let on_ground = entity.as_ref().flags().contains(EntityFlags::ON_GROUND);
             let resistance = knockback_resistance(player);
-            let v = crate::mob::combat::knockback(
+            let v = Game::knockback(
                 entity.as_ref().velocity(),
                 on_ground,
                 0.5,

@@ -3,6 +3,8 @@
 //! (`DATA_SHOULDER_PARROT_LEFT/RIGHT`), and how they come back into the world
 //! (`removeEntitiesOnShoulder`, `respawnEntityOnShoulder`).
 
+use crate::actions::{Game, MobCompanion};
+
 use soulshale_base::Vec3;
 use soulshale_base::random::RandomSource;
 use soulshale_nbt::{Compound, Tag};
@@ -142,8 +144,7 @@ pub fn handle(
         // `Parrot.imitateNearbyMobs(level, player)`.
         if alive {
             let area = aabb.inflate(20.0, 20.0, 20.0);
-            let imitated =
-                crate::mob::fam::companion::parrot::imitation(ents, &area, &mut *env.random, ids);
+            let imitated = Game::imitation(ents, &area, &mut *env.random, ids);
             if let Some((sound, pitch)) = imitated {
                 let seed = crate::output::sound_seed(env.seeds);
                 crate::output::play_sound(
@@ -164,7 +165,7 @@ pub fn handle(
         };
         // `Parrot.getAmbient(level, random)` and `getPitch(random)` with the player's random.
         let random = &mut player.survival.random;
-        let sound = crate::mob::fam::companion::parrot::ambient(env.difficulty, &mut *random);
+        let sound = Game::parrot_ambient(env.difficulty, &mut *random);
         let pitch = (random.next_float() - random.next_float()) * 0.2 + 1.0;
         let seed = crate::output::sound_seed(env.seeds);
         crate::output::play_sound(

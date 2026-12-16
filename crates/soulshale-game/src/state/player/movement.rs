@@ -59,3 +59,23 @@ pub struct Movement {
     /// The floating state for the kick for floating too long.
     pub floating: crate::state::player::floating::Floating,
 }
+
+/// The movement-related state of the player's entity as the handlers see it. The caller copies
+/// it from the entity store before handling packets and writes changed values back.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Body {
+    /// Position.
+    pub pos: Vec3,
+    /// Velocity (`getDeltaMovement`).
+    pub velocity: Vec3,
+    /// Yaw in degrees.
+    pub y_rot: f32,
+    /// Pitch in degrees, -90..=90.
+    pub x_rot: f32,
+    /// On ground as reported by the client.
+    pub on_ground: bool,
+    /// Horizontal collision as reported by the client.
+    pub horizontal_collision: bool,
+    /// Gliding with an elytra.
+    pub fall_flying: bool,
+}

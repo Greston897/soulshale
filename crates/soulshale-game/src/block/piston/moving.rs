@@ -6,6 +6,11 @@
     reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
 )]
 
+use crate::actions::{
+    ArmorStand, DecorationActions, Game, LevelActions, MobLiving, MobMount, PortalActions,
+    VehicleActions,
+};
+
 use soulshale_base::{Aabb, BlockPos, Direction, Vec3};
 use soulshale_block::{self as shared, StateExt};
 use soulshale_data::block::property::{EXTENDED, FACING, PISTON_TYPE, SHORT, WATERLOGGED};
@@ -15,7 +20,9 @@ use soulshale_data::entity::ids as entity_ids;
 use soulshale_world::entity::{EntityFlags, EntityId};
 
 use super::{is_piston_base, resolver::axis};
-use crate::level::{BlockEntity, Level, update};
+use crate::state::level::Level;
+use crate::state::level::block_entity::BlockEntity;
+use crate::update;
 
 pub use crate::state::block::piston::moving::MovingPiston;
 
@@ -197,7 +204,7 @@ pub fn collision_grid(m: &MovingPiston) -> Option<&'static CollisionGrid> {
 /// The collision boxes of the moving block at `pos`, if the block entity is there, and the
 /// cell grid they collide with ([`collision_grid`]).
 pub fn collision_boxes_at(
-    block_entities: &crate::level::block_entity::BlockEntities,
+    block_entities: &crate::state::level::block_entity::BlockEntities,
     pos: BlockPos,
     state: impl FnOnce() -> BlockState,
     out: &mut Vec<[f64; 6]>,
@@ -243,7 +250,7 @@ pub fn moving_piston_tick(level: &mut Level, pos: BlockPos, _state: BlockState) 
                     moved,
                     update::NONE | update::MOVE_BY_PISTON | update::SKIP_BLOCK_ENTITY_SIDEEFFECTS,
                 );
-                level.update_or_destroy(moved, new, pos, update::ALL, crate::level::UPDATE_LIMIT);
+                level.update_or_destroy(moved, new, pos, update::ALL, crate::update::UPDATE_LIMIT);
             } else {
                 let new = if new.waterlogged() {
                     new.set(WATERLOGGED, false)
@@ -406,11 +413,8 @@ fn pushed_by_server(level: &Level, id: EntityId) -> bool {
     // `PushReaction.IGNORE_ENTITY`: markers, displays, interactions, marker armor stands.
     let ignores = kind == entity_ids::MARKER
         || kind == entity_ids::INTERACTION
-        || crate::decoration::display::is_display_kind(kind)
-        || level
-            .entities
-            .mob(id)
-            .is_some_and(crate::decoration::stand::is_marker);
+        || Game::is_display_kind(kind)
+        || level.entities.mob(id).is_some_and(Game::is_marker);
     kind != entity_ids::PLAYER
         && !ignores
         && kind != entity_ids::AREA_EFFECT_CLOUD
@@ -453,7 +457,7 @@ fn move_entity_by(
     direction: Direction,
 ) {
     // `BlockAttachedEntity.move`: item frames, paintings and cushions break.
-    if crate::decoration::ticks(
+    if Game::decoration_ticks(
         level
             .entities
             .store
@@ -461,7 +465,7 @@ fn move_entity_by(
             .map_or(entity_ids::PLAYER, |e| e.kind()),
     ) {
         if delta != 0.0 {
-            crate::decoration::break_in_level(level, id);
+            Game::break_in_level(level, id);
         }
         return;
     }
@@ -495,8 +499,8 @@ fn move_entity_by(
     };
     if level.entities.mob(id).is_some() {
         // A mob moves like in its own tick (`LivingEntity` collision, steps, restitution).
-        crate::level::mob_env::with_mob_env(level, |level, ents, env, cx| {
-            let mut t = crate::mob::Tick {
+        Game::with_mob_env(level, |level, ents, env, cx| {
+            let mut t = crate::state::callback::Tick {
                 level,
                 ents,
                 env,
@@ -505,10 +509,10 @@ fn move_entity_by(
             };
             if piston.is_some() {
                 NOCLIP.set(piston);
-                crate::mob::living::move_by_piston(&mut t, wanted);
+                Game::move_by_piston(&mut t, wanted);
                 NOCLIP.set(None);
             } else {
-                crate::mob::living::move_self(&mut t, wanted);
+                Game::move_self(&mut t, wanted);
             }
         });
         return;
@@ -532,7 +536,7 @@ fn move_entity_by(
 pub fn move_other(
     level: &Level,
     ents: &mut crate::state::Entities,
-    boxes: &mut Vec<crate::mob::physics::Collider>,
+    boxes: &mut Vec<crate::physics::Collider>,
     id: EntityId,
     wanted: Vec3,
     piston: Option<Direction>,
@@ -560,7 +564,7 @@ pub fn move_other(
     let solid = entity_collisions(level, ents, id, aabb, wanted);
     NOCLIP.set(piston);
     let moved = if solid.is_empty() {
-        crate::mob::physics::collide_in_context(
+        crate::physics::collide_in_context(
             &level.view(),
             aabb,
             wanted,
@@ -568,7 +572,7 @@ pub fn move_other(
             on_ground,
             boxes,
             false,
-            crate::mob::physics::SnowCollision::None,
+            crate::physics::SnowCollision::None,
             true,
         )
     } else {
@@ -629,12 +633,12 @@ fn effects_along(
     from: Vec3,
     to: Vec3,
 ) {
-    let way = [crate::survival::inside::Movement::plain(from, to)];
+    let way = [crate::contact_inside::Movement::plain(from, to)];
     // The blocks with an `entityInside` in walk order, and the multiplier of those that make
     // an entity that is no mob stuck (`WebBlock`, `PowderSnowBlock`).
     let mut cells: Vec<(BlockPos, bool, Option<Vec3>)> = Vec::new();
     let view = level.view();
-    let walker = crate::survival::inside::Walker {
+    let walker = crate::contact_inside::Walker {
         blocks: &view,
         facts: None,
         dims,
@@ -678,7 +682,7 @@ fn effects_along(
             a.max_y.max(b.max_y),
             a.max_z.max(b.max_z),
         );
-        crate::portal::enter_pushed(level, id, swept);
+        Game::enter_pushed(level, id, swept);
     }
 }
 
@@ -726,9 +730,9 @@ pub(crate) fn collide_with_entities(
     aabb: Aabb,
     wanted: Vec3,
     solid: &[Aabb],
-    boxes: &mut Vec<crate::mob::physics::Collider>,
+    boxes: &mut Vec<crate::physics::Collider>,
 ) -> Vec3 {
-    use crate::mob::physics;
+    use crate::physics;
     boxes.clear();
     boxes.extend(solid.iter().map(|&b| physics::Collider::from(b)));
     let area = aabb.expand_towards(wanted.x, wanted.y, wanted.z);
@@ -765,8 +769,8 @@ pub(crate) fn entity_collisions(
     };
     let is_vehicle = |o: EntityId| {
         ents.store.get(o).is_some_and(|e| {
-            crate::vehicle::BoatKind::of(e.kind()).is_some()
-                || crate::minecart::MinecartKind::of(e.kind()).is_some()
+            crate::state::vehicle::BoatKind::of(e.kind()).is_some()
+                || crate::state::minecart::MinecartKind::of(e.kind()).is_some()
         })
     };
     let vehicle = is_vehicle(id);
@@ -777,7 +781,7 @@ pub(crate) fn entity_collisions(
             return;
         }
         let solid = if vehicle {
-            crate::vehicle::blocks_boat(&level.chunks, ents, o)
+            Game::blocks_boat(&level.chunks, ents, o)
         } else {
             can_be_collided_with(ents, o, id)
         };
@@ -799,7 +803,7 @@ fn solid_kinds() -> &'static soulshale_world::entity::KindSet {
             .filter_map(|i| u16::try_from(i).ok())
             .map(soulshale_data::entity::EntityTypeId)
             .filter(|&k| {
-                crate::vehicle::BoatKind::of(k).is_some()
+                crate::state::vehicle::BoatKind::of(k).is_some()
                     || k == entity_ids::SHULKER
                     || k == entity_ids::HAPPY_GHAST
             })
@@ -814,20 +818,20 @@ fn can_be_collided_with(ents: &crate::state::Entities, other: EntityId, entity: 
     if ents
         .store
         .get(other)
-        .is_some_and(|e| crate::vehicle::BoatKind::of(e.kind()).is_some())
+        .is_some_and(|e| crate::state::vehicle::BoatKind::of(e.kind()).is_some())
     {
         return true;
     }
     ents.mob(other).is_some_and(|m| {
         m.is_alive()
             && match m.kind {
-                crate::mob::Kind::Shulker => true,
-                crate::mob::Kind::HappyGhast if !m.baby => {
-                    crate::mob::fam::mount::ghast::on_still_timeout(m)
+                crate::mob_kind::Kind::Shulker => true,
+                crate::mob_kind::Kind::HappyGhast if !m.baby => {
+                    Game::on_still_timeout(m)
                         || !ents.passengers_of(other).is_empty()
                             && ents
                                 .mob(entity)
-                                .is_some_and(|e| e.kind == crate::mob::Kind::HappyGhast)
+                                .is_some_and(|e| e.kind == crate::mob_kind::Kind::HappyGhast)
                 }
                 _ => false,
             }

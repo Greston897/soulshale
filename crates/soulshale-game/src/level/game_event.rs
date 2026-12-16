@@ -21,7 +21,7 @@
 //!   `eat`, `drink`, `equip`, `teleport`, `explode`, `prime_fuse`, `fluid_place/pickup`,
 //!   `lightning_strike`, `item_interact_*`, `elytra_glide`, `shear`.
 
-use soulshale_base::jcast;
+use crate::actions::{Game, MobActions, MobBoss, MobMount};
 
 use soulshale_base::{BlockPos, ChunkPos, SectionPos, Vec3};
 use soulshale_data::registry::GAME_EVENT;
@@ -31,7 +31,7 @@ use super::Level;
 
 pub use crate::output::GameEventContext;
 
-pub use crate::game_events::{events, frequency, notification_radius, resonance_event};
+pub use crate::game_events::{events, frequency, notification_radius};
 pub use crate::state::game_event::{EntityListener, GameEventListeners, Listener};
 
 impl Listener {
@@ -81,26 +81,7 @@ impl GameEventListeners {
     }
 }
 
-/// `BlockPos.containing(x, y, z)`.
-#[inline]
-pub(crate) fn containing(pos: Vec3) -> BlockPos {
-    BlockPos::new(
-        jcast::d2i(pos.x.floor()),
-        jcast::d2i(pos.y.floor()),
-        jcast::d2i(pos.z.floor()),
-    )
-}
-
-/// `a.distSqr(b)` of block positions.
-#[inline]
-pub(crate) fn dist_sqr(a: BlockPos, b: BlockPos) -> f64 {
-    let (dx, dy, dz) = (
-        f64::from(a.x - b.x),
-        f64::from(a.y - b.y),
-        f64::from(a.z - b.z),
-    );
-    dx * dx + dy * dy + dz * dz
-}
+pub(crate) use crate::game_events::{containing, dist_sqr};
 
 impl Level {
     /// The game event listeners.
@@ -238,13 +219,11 @@ impl Level {
                 _ => {}
             },
             Listener::Entity { id, kind, .. } => match self.entities.mob(id).map(|m| m.kind) {
-                Some(crate::mob::Kind::Warden) => {
-                    crate::mob::boss::warden::handle_game_event(self, id, event, context, source);
+                Some(crate::mob_kind::Kind::Warden) => {
+                    Game::warden_handle_game_event(self, id, event, context, source);
                 }
-                Some(crate::mob::Kind::Allay) => {
-                    crate::mob::fam::mount::allay::handle_game_event(
-                        self, id, kind, event, context, source,
-                    );
+                Some(crate::mob_kind::Kind::Allay) => {
+                    Game::allay_handle_game_event(self, id, kind, event, context, source);
                 }
                 _ => {}
             },
@@ -282,10 +261,8 @@ impl Level {
                 let p = e.pos();
                 let m = self.entities.mob(id)?;
                 let eye = match m.kind {
-                    crate::mob::Kind::Warden => {
-                        crate::mob::boss::warden::listener_eye_height(self, id)?
-                    }
-                    crate::mob::Kind::Allay => crate::mob::eye_height(m),
+                    crate::mob_kind::Kind::Warden => Game::listener_eye_height(self, id)?,
+                    crate::mob_kind::Kind::Allay => Game::eye_height(m),
                     _ => return None,
                 };
                 Some(Vec3::new(p.x, p.y + eye, p.z))
@@ -337,12 +314,4 @@ fn center_of(pos: BlockPos) -> Vec3 {
     center(pos)
 }
 
-/// `Vec3.atCenterOf(pos)`.
-#[inline]
-pub(crate) fn center(pos: BlockPos) -> Vec3 {
-    Vec3::new(
-        f64::from(pos.x) + 0.5,
-        f64::from(pos.y) + 0.5,
-        f64::from(pos.z) + 0.5,
-    )
-}
+pub(crate) use crate::game_events::center;

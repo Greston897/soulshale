@@ -16,7 +16,8 @@ use soulshale_data::block::property::LEVEL;
 use soulshale_data::block::{BlockKind, BlockState};
 use soulshale_world::entity::Dimensions;
 
-use super::blocks::{BlockAccess, BlockFacts, fluid_height};
+use crate::state::survival::blocks::{BlockAccess, BlockFacts};
+use soulshale_data::fluid::FluidState;
 
 pub use crate::state::motion::{Cell, Movement, WalkAhead};
 
@@ -343,7 +344,7 @@ pub(crate) fn collided_along_vector(b: Aabb, travel: Vec3, part: Aabb) -> bool {
     );
     inflated.contains(end.x, end.y, end.z)
         || inflated.contains(center.x, center.y, center.z)
-        || crate::mob::projectile::aabb_clip(&inflated, center, end).is_some()
+        || crate::clipping::aabb_clip(&inflated, center, end).is_some()
 }
 
 /// `BlockGetter.forEachBlockIntersectedBetween(from, to, aabbAtTarget, visitor)` outside an
@@ -515,7 +516,7 @@ fn collisions_along_travel(
             f64::from(block[1].saturating_add(1)),
             f64::from(block[2].saturating_add(1)),
         );
-        let Some(hit) = crate::mob::projectile::aabb_clip(&cube, from_corner, to_corner) else {
+        let Some(hit) = crate::clipping::aabb_clip(&cube, from_corner, to_corner) else {
             continue;
         };
         iterations += 1;
@@ -638,6 +639,21 @@ impl Seen {
     }
 }
 
+/// `FluidState.getHeight`: full when the same fluid is above, else its own height.
+pub(crate) fn fluid_height(
+    blocks: &dyn BlockAccess,
+    facts: &BlockFacts,
+    pos: BlockPos,
+    fluid: FluidState,
+) -> f32 {
+    let above = blocks
+        .block_state(BlockPos::new(pos.x, pos.y.saturating_add(1), pos.z))
+        .map_or(FluidState::EMPTY, BlockState::fluid_state);
+    let same = (facts.is_water(fluid) && facts.is_water(above))
+        || (facts.is_lava(fluid) && facts.is_lava(above));
+    if same { 1.0 } else { fluid.info().own_height }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -723,7 +739,7 @@ mod tests {
     /// size and fall while the blocks keep their stamp.
     #[test]
     fn a_walk_worked_out_ahead_stands_only_for_the_same_walk() {
-        use super::super::blocks::{BlockFacts, InsideAhead, inside_blocks, inside_blocks_ahead};
+        use crate::contact_blocks::{BlockFacts, InsideAhead, inside_blocks, inside_blocks_ahead};
         let bush = soulshale_data::block::ids::SWEET_BERRY_BUSH.default_state();
         let blocks = Stamped(
             Blocks(vec![(BlockPos::new(2, -60, 8), bush)]),

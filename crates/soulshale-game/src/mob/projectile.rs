@@ -7,6 +7,8 @@
     reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
 )]
 
+use crate::actions::{ArmorStand, ExperienceOrbActions, Game};
+
 use soulshale_base::random::{LegacyRandom, RandomSource};
 use soulshale_base::{Aabb, BlockPos, Vec3};
 use soulshale_data::block::BlockState;
@@ -347,8 +349,7 @@ pub fn can_be_hit_by_projectile(ents: &Entities, id: EntityId) -> bool {
         return !p.survival.is_dead_or_dying() && !p.unseen();
     }
     if let Some(m) = ents.mob(id) {
-        return m.is_alive()
-            && !(m.kind == super::Kind::ArmorStand && crate::decoration::stand::is_marker(m));
+        return m.is_alive() && !(m.kind == super::Kind::ArmorStand && Game::is_marker(m));
     }
     if let Some(d) = ents.missile(id) {
         return !d.removed
@@ -364,7 +365,7 @@ pub fn can_be_hit_by_projectile(ents: &Entities, id: EntityId) -> bool {
         return matches!(s, super::boss::special::SpecialData::EndCrystal(c) if !c.removed);
     }
     if let Some(d) = ents.decor(id) {
-        use crate::decoration::DecorData;
+        use crate::state::decoration::DecorData;
         return matches!(
             d.data,
             DecorData::Frame(_) | DecorData::Painting(_) | DecorData::Cushion(_)
@@ -373,8 +374,8 @@ pub fn can_be_hit_by_projectile(ents: &Entities, id: EntityId) -> bool {
     // `BlockAttachedEntity.isPickable`: leash knots too.
     ents.store.get(id).is_some_and(|e| {
         let kind = e.kind();
-        crate::vehicle::BoatKind::of(kind).is_some()
-            || crate::minecart::MinecartKind::of(kind).is_some()
+        crate::state::vehicle::BoatKind::of(kind).is_some()
+            || crate::state::minecart::MinecartKind::of(kind).is_some()
             || kind == entity_ids::TNT
             || kind == entity_ids::FALLING_BLOCK
             || kind == entity_ids::LEASH_KNOT
@@ -542,20 +543,13 @@ pub(super) fn flight_fluids(
             *velocity,
             (contact.in_water(), contact.in_lava()),
             was_tracked,
-            crate::experience_orb::lava_current_scale(level),
+            Game::lava_current_scale(level),
         );
     }
     (contact.in_water(), contact.tracked())
 }
 
-/// How a projectile takes a bubble column's drag.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum BubbleDrag {
-    /// `Projectile.onAbove/InsideBubbleColumn`: the drag adds to the motion, uncapped.
-    Projectile,
-    /// `Entity.handleOnAbove/InsideBubbleColumn` (ender pearls): capped like any entity's.
-    Entity,
-}
+pub use crate::state::mob::projectile::BubbleDrag;
 
 /// `BubbleColumnBlock.entityInside` (only `isPrecise`) of the bubble columns a throwable
 /// passes: on the way `from` to where it is now (`applyEffectsFromBlocks`), or, with `from` =
@@ -793,120 +787,7 @@ pub fn lerp_rotation(old: f32, new: f32) -> f32 {
     old + (new - old) * 0.2
 }
 
-/// Where the segment enters `b`, as a fraction of the segment (`AABB.clip`: nothing when it
-/// starts inside).
-pub fn segment_box(from: Vec3, to: Vec3, b: &Aabb) -> Option<f64> {
-    aabb_clip_scale(b, from, to)
-}
-
-/// `AABB.clip(from, to)`: where the way from `from` to `to` enters the box; nothing when it
-/// starts inside.
-pub fn aabb_clip(b: &Aabb, from: Vec3, to: Vec3) -> Option<Vec3> {
-    let (dx, dy, dz) = (to.x - from.x, to.y - from.y, to.z - from.z);
-    aabb_clip_scale(b, from, to).map(|scale| {
-        Vec3::new(
-            from.x + scale * dx,
-            from.y + scale * dy,
-            from.z + scale * dz,
-        )
-    })
-}
-
-/// [`aabb_clip`] as the fraction of the way.
-fn aabb_clip_scale(b: &Aabb, from: Vec3, to: Vec3) -> Option<f64> {
-    let (dx, dy, dz) = (to.x - from.x, to.y - from.y, to.z - from.z);
-    let mut scale = 1.0;
-    let mut hit = false;
-    let mut clip_point = |da: f64,
-                          db: f64,
-                          dc: f64,
-                          point: f64,
-                          (min_b, max_b): (f64, f64),
-                          (min_c, max_c): (f64, f64),
-                          (fa, fb, fc): (f64, f64, f64)| {
-        let s = (point - fa) / da;
-        let pb = fb + s * db;
-        let pc = fc + s * dc;
-        if 0.0 < s
-            && s < scale
-            && min_b - 1.0e-7 < pb
-            && pb < max_b + 1.0e-7
-            && min_c - 1.0e-7 < pc
-            && pc < max_c + 1.0e-7
-        {
-            scale = s;
-            hit = true;
-        }
-    };
-    let yz = (from.x, from.y, from.z);
-    if dx > 1.0e-7 {
-        clip_point(
-            dx,
-            dy,
-            dz,
-            b.min_x,
-            (b.min_y, b.max_y),
-            (b.min_z, b.max_z),
-            yz,
-        );
-    } else if dx < -1.0e-7 {
-        clip_point(
-            dx,
-            dy,
-            dz,
-            b.max_x,
-            (b.min_y, b.max_y),
-            (b.min_z, b.max_z),
-            yz,
-        );
-    }
-    let zx = (from.y, from.z, from.x);
-    if dy > 1.0e-7 {
-        clip_point(
-            dy,
-            dz,
-            dx,
-            b.min_y,
-            (b.min_z, b.max_z),
-            (b.min_x, b.max_x),
-            zx,
-        );
-    } else if dy < -1.0e-7 {
-        clip_point(
-            dy,
-            dz,
-            dx,
-            b.max_y,
-            (b.min_z, b.max_z),
-            (b.min_x, b.max_x),
-            zx,
-        );
-    }
-    let xy = (from.z, from.x, from.y);
-    if dz > 1.0e-7 {
-        clip_point(
-            dz,
-            dx,
-            dy,
-            b.min_z,
-            (b.min_x, b.max_x),
-            (b.min_y, b.max_y),
-            xy,
-        );
-    } else if dz < -1.0e-7 {
-        clip_point(
-            dz,
-            dx,
-            dy,
-            b.max_z,
-            (b.min_x, b.max_x),
-            (b.min_y, b.max_y),
-            xy,
-        );
-    }
-    hit.then_some(scale)
-}
-
+pub use crate::clipping::{aabb_clip, segment_box};
 /// `AbstractArrow.playerTouch` and `tryPickup` of arrows and tridents: a player takes a
 /// projectile in the ground (a returning trident too) once it no longer shakes. Returns whether
 /// it was taken; the caller sends `take` and removes it.
@@ -957,7 +838,7 @@ fn weapon_hit_values(
         kind: Some(kind),
         ..soulshale_gamedata::predicate::EntityFacts::default()
     };
-    let cx = crate::enchant::EnchantContext {
+    let cx = soulshale_gamedata::enchant::EnchantContext {
         types: env.types,
         tags,
         this: super::attack::facts(env.data, ents, target),

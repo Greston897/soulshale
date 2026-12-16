@@ -25,10 +25,10 @@ use soulshale_protocol::packets::play::clientbound::SoundSource;
 use soulshale_protocol::packets::play::serverbound::Hand;
 use soulshale_world::entity::{EntityFlags, EntityId, NetworkIds, NewEntity, Rotation};
 
+use crate::entity_data::DataWriter;
 use crate::item::ItemStack;
 use crate::mob::MobContext;
 use crate::mob::animal::Interaction;
-use crate::player::encode::DataWriter;
 use crate::state::Entities;
 use crate::state::Level;
 use crate::state::context::Env;

@@ -27,19 +27,21 @@ pub(crate) mod live;
 pub(crate) use crate::locate;
 pub(crate) mod mob_env;
 mod neighbors;
-pub use soulshale_gamedata::particle_options;
-pub(crate) mod particles;
-pub(crate) mod place;
+pub(crate) use crate::particles;
+pub(crate) use crate::place_area as place;
 pub(crate) use crate::state::level::redstone_memo;
 #[cfg(test)]
 pub(crate) use neighbors::STEPS as NEIGHBOR_STEPS;
+pub use soulshale_gamedata::particle_options;
 pub(crate) mod signal;
 pub(crate) use crate::state::level::structure_refs;
 pub(super) mod tick;
 pub(crate) mod tiles;
+pub(crate) use crate::level_view as view;
 pub(crate) use crate::state::level::timings;
-pub mod update;
-pub(crate) mod view;
+pub mod update {
+    pub use crate::update::*;
+}
 
 pub use crate::random_sequences::RandomSequences;
 
@@ -106,8 +108,7 @@ pub use settings::{
     WritingSettings,
 };
 
-/// Vanilla's update depth of `setBlock` (`Block.UPDATE_LIMIT`).
-pub const UPDATE_LIMIT: i32 = 512;
+pub use crate::update::UPDATE_LIMIT;
 
 /// The state the level random holds while lent out ([`Level::lend_random`]).
 const LENT_RANDOM: i64 = 0x4C45_4E54;
@@ -302,7 +303,7 @@ impl Level {
             random_sequences: Arc::new(std::sync::Mutex::new(
                 crate::random_sequences::RandomSequences::new(seed),
             )),
-            weather: crate::survival::weather::LevelWeather::default(),
+            weather: crate::state::survival::weather::LevelWeather::default(),
             game_time: 0,
             output: LevelOutput::default(),
             pending_blast: None,
@@ -312,7 +313,7 @@ impl Level {
             menu_requests: Vec::new(),
             sign_editors: Vec::new(),
             player_block_uses: Vec::new(),
-            sleep_status: crate::survival::sleep::SleepStatus::default(),
+            sleep_status: crate::state::survival::sleep::SleepStatus::default(),
             player_gives: Vec::new(),
             player_effects: Vec::new(),
             player_awards: Vec::new(),
@@ -670,12 +671,12 @@ impl Level {
     }
 
     /// Sets the rain and thunder levels (the world's weather after `advanceWeatherCycle`).
-    pub fn set_weather(&mut self, weather: crate::survival::weather::LevelWeather) {
+    pub fn set_weather(&mut self, weather: crate::state::survival::weather::LevelWeather) {
         self.weather = weather;
     }
 
     /// The rain and thunder levels.
-    pub fn weather(&self) -> crate::survival::weather::LevelWeather {
+    pub fn weather(&self) -> crate::state::survival::weather::LevelWeather {
         self.weather
     }
 

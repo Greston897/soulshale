@@ -13,6 +13,8 @@
     reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
 )]
 
+use crate::actions::{Game, MobActions, MobKinds, MobNbt, MobWildlife, Spawn};
+
 use soulshale_base::random::RandomSource;
 use soulshale_base::{Aabb, BlockPos, Direction, Vec3};
 use soulshale_block::StateExt;
@@ -25,11 +27,13 @@ use soulshale_protocol::components::ids as components;
 use soulshale_world::entity::{EntityFlags, EntityId};
 
 use super::{BlockBehaviour, Interaction, ItemInteraction, UseContext, block_tags, sound_id};
+use crate::game_events::events;
 use crate::item::ItemStack;
-use crate::level::game_event::{GameEventContext, events};
-use crate::level::{BlockEntity, Level, SOUND_BLOCKS};
-use crate::mob::Kind;
-use crate::mob::fam::wildlife::bee;
+use crate::mob_kind::Kind;
+use crate::output::GameEventContext;
+use crate::output::SOUND_BLOCKS;
+use crate::state::level::Level;
+use crate::state::level::block_entity::BlockEntity;
 
 /// `MAX_OCCUPANTS`.
 pub const MAX_OCCUPANTS: usize = 3;
@@ -350,7 +354,7 @@ fn release_occupant(
     let emergency = force || status == ReleaseStatus::Emergency;
     let stay = level.bool_attribute_at(
         soulshale_gamedata::environment::attr::BEES_STAY_IN_HIVE,
-        crate::level::attributes::center(pos),
+        crate::game_events::center(pos),
         level.spawner_env.env.bees_stay_in_hive,
     );
     if stay && !emergency {
@@ -389,12 +393,11 @@ fn release_occupant(
             Tag::Double(0.0),
         ])),
     );
-    let mut mob =
-        crate::mob::nbt::load_mob(&tag, crate::seeds::new_entity_seed(&level.seeds))?.data;
+    let mut mob = Game::load_mob(&tag, crate::seeds::new_entity_seed(&level.seeds))?.data;
     if mob.kind != Kind::Bee {
         return None;
     }
-    bee::set_hive_pos(&mut mob, Some(pos));
+    Game::set_hive_pos(&mut mob, Some(pos));
     // `setBeeReleaseData`: the time inside counts towards growing up (not for an age locked
     // bee, `updateBeeAge`) and the love time.
     let ticks = occupant.ticks_in_hive;
@@ -408,13 +411,13 @@ fn release_occupant(
     }
     mob.in_love = (mob.in_love - ticks).max(0);
     if let Some(f) = flower
-        && !bee::has_saved_flower_pos(&mob)
+        && !Game::has_saved_flower_pos(&mob)
         && level.random().next_float() < 0.9
     {
-        bee::set_saved_flower_pos(&mut mob, f);
+        Game::set_saved_flower_pos(&mut mob, f);
     }
     if status == ReleaseStatus::HoneyDelivered {
-        bee::drop_off_nectar(&mut mob);
+        Game::drop_off_nectar(&mut mob);
         if block_tags().beehives.contains(state)
             && let Some(honey) = state.get(HONEY_LEVEL)
             && honey < MAX_HONEY_LEVELS
@@ -430,7 +433,7 @@ fn release_occupant(
             level.set_block_and_update(pos, state.set(HONEY_LEVEL, honey + increase));
         }
     }
-    let dims = crate::mob::kinds::mob_dimensions(&mob);
+    let dims = Game::mob_dimensions(&mob);
     let delta = if front_blocked {
         0.0
     } else {
@@ -451,7 +454,7 @@ fn release_occupant(
         1.0,
     );
     // `EntityType.loadEntityRecursive(..., LOAD)`, then `addFreshEntity`.
-    let id = crate::mob::spawn::add_mob(level, mob, at, 0.0, crate::mob::fam::SpawnReason::Load);
+    let id = Game::add_mob(level, mob, at, 0.0, crate::spawn_data::SpawnReason::Load);
     if let Some(mut e) = level.entities.store.get_mut(id) {
         e.set_flags(EntityFlags::NO_GRAVITY, true);
     }
@@ -510,7 +513,7 @@ fn empty_hive(
         return;
     };
     // `bee.setTarget(player)`: `asValidTarget` drops a creative or spectator player.
-    let valid = crate::mob::goals::valid_for_others(&level.entities, player);
+    let valid = Game::valid_for_others(&level.entities, player);
     for id in released {
         let Some(bee_pos) = level.entities.store.get(id).map(|e| e.pos()) else {
             continue;
@@ -522,7 +525,7 @@ fn empty_hive(
         let sedated = is_smokey_pos(level, pos);
         if let Some(m) = level.entities.mob_mut(id) {
             if sedated {
-                bee::set_stay_out_of_hive(m, 400);
+                Game::set_stay_out_of_hive(m, 400);
             } else if valid {
                 m.target = Some(player);
             }
@@ -663,7 +666,7 @@ pub fn anger_nearby_bees(level: &mut Level, pos: BlockPos) {
             let i = level.random().next_int_bounded(players.len() as i32);
             let target = players[usize::try_from(i).unwrap_or(0)];
             // `bee.setTarget`: `asValidTarget` drops a creative player.
-            if !crate::mob::goals::valid_for_others(&level.entities, target) {
+            if !Game::valid_for_others(&level.entities, target) {
                 continue;
             }
             if let Some(m) = level.entities.mob_mut(id) {

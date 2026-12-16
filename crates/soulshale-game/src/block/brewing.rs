@@ -16,7 +16,8 @@ use soulshale_nbt::{Compound, Tag};
 use crate::hooks::HookWorld;
 use crate::inventory_events;
 use crate::item::ItemStack;
-use crate::level::{BlockEntity, Level};
+use crate::state::level::Level;
+use crate::state::level::block_entity::BlockEntity;
 
 /// `LevelEvent.SOUND_BREWING_STAND_BREW`.
 const BREW_FINISHED: i32 = 1035;
@@ -415,6 +416,6 @@ pub fn server_tick(level: &mut Level, pos: BlockPos, state: BlockState) {
         {
             new = new.set(property, has);
         }
-        level.set_block(pos, new, crate::level::update::CLIENTS);
+        level.set_block(pos, new, crate::update::CLIENTS);
     }
 }

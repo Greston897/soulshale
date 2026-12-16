@@ -10,6 +10,8 @@
     reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
 )]
 
+use crate::actions::{ElytraActions, Game};
+
 use soulshale_base::random::{LegacyRandom, RandomSource};
 use soulshale_base::{Aabb, BlockPos, Vec3};
 use soulshale_data::block::BlockState;
@@ -452,7 +454,7 @@ fn run_player_effect(
         EntityEffect::ChangeItemDamage(amount) => {
             let amount = amount.calculate(level) as i32;
             for _ in 0..amount.max(0) {
-                crate::elytra::hurt_slot(l.entity, l.player, l.env, slot);
+                Game::hurt_slot(l.entity, l.player, l.env, slot);
             }
         }
         EntityEffect::ApplyExhaustion(amount) => {

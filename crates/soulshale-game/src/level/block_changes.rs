@@ -1,5 +1,7 @@
 //! Block changes of a level: setting, removing and destroying blocks and the neighbour updates they cause.
 
+use crate::actions::{Game, MobActions};
+
 use super::{BlockEntity, Level, UPDATE_LIMIT, game_event, neighbors, update};
 use crate::block;
 use soulshale_base::{BlockPos, ChunkPos, Direction};
@@ -72,7 +74,7 @@ impl Level {
             if flags & update::CLIENTS != 0 {
                 self.send_block_updated(pos);
                 if old.collision_shape() != state.collision_shape() {
-                    crate::mob::nav::block_shape_changed(self, pos);
+                    Game::block_shape_changed(self, pos);
                 }
             }
             if flags & update::NEIGHBORS != 0 {

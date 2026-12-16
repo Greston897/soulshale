@@ -8,6 +8,8 @@
     reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
 )]
 
+use crate::actions::{Game, RidingActions, SpearActions};
+
 use soulshale_base::random::RandomSource;
 use soulshale_base::{Aabb, BlockPos, Vec3};
 use soulshale_config::GameMode;
@@ -431,7 +433,7 @@ pub fn set_leashed_to(ents: &mut Entities, env: &mut Env<'_>, mob: EntityId, hol
     }
     link_packet(ents, env, mob, Some(holder));
     if ents.vehicle_of(mob).is_some() {
-        crate::riding::stop_riding(ents, env, mob);
+        Game::stop_riding(ents, env, mob);
     }
 }
 
@@ -562,7 +564,7 @@ fn shear_equipment(
             .max(1);
             let mut sum = Vec3::ZERO;
             for i in 0..count {
-                sum = sum + crate::riding::mob_passenger_point(m, i, height);
+                sum = sum + Game::mob_passenger_point(m, i, height);
             }
             #[allow(
                 clippy::cast_precision_loss,
@@ -1073,7 +1075,7 @@ fn holder_movement(ents: &Entities, id: EntityId) -> Vec3 {
     if ents.mob(id).is_some_and(|m| m.no_ai) {
         return Vec3::ZERO;
     }
-    crate::spear::known_movement(ents, id)
+    Game::known_movement(ents, id)
 }
 
 /// `Entity.canInteractWithLevel`: alive, not removed, not a spectator.
@@ -1161,7 +1163,7 @@ fn check_elastic(ents: &mut Entities, id: EntityId, holder: EntityId, slack: f64
     {
         *m += 10.0 * torque;
     }
-    let rel = holder_movement(ents, holder) - crate::spear::known_movement(ents, id);
+    let rel = holder_movement(ents, holder) - Game::known_movement(ents, id);
     let v = ents.store.get(id).map_or(Vec3::ZERO, |e| e.velocity());
     if let Some(mut e) = ents.store.get_mut(id) {
         e.set_velocity(v + (force.multiply(0.8, 0.2, 0.8) + rel * 0.11));
@@ -1374,7 +1376,7 @@ pub fn tick_boat_leash(level: &Level, ents: &mut Entities, env: &mut Env<'_>, id
     let in_liquid = ents.boat(id).is_some_and(|b| {
         !matches!(
             b.status,
-            crate::vehicle::Status::OnLand | crate::vehicle::Status::InAir
+            crate::state::vehicle::Status::OnLand | crate::state::vehicle::Status::InAir
         )
     });
     let pulled = matches!(

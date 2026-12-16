@@ -8,6 +8,8 @@
     reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
 )]
 
+use crate::actions::{ArmorStand, Game, LocationEffects, RidingActions};
+
 use crate::hook_events::Combuster;
 use soulshale_base::math::floor;
 use soulshale_base::random::RandomSource;
@@ -49,7 +51,7 @@ pub mod event {
     pub const EAT_GRASS: i8 = 10;
     pub const POOF: i8 = 60;
     pub const DROWN: i8 = 67;
-    pub const SPAWN_POOF: i8 = 20;
+    pub use crate::output::SPAWN_POOF;
 }
 
 /// Broadcasts an entity event of the ticking mob to the players tracking it.
@@ -145,7 +147,7 @@ fn mob_tick(t: &mut Tick<'_, '_>) {
     if t.mob_ref().kind == super::Kind::ArmorStand {
         // `ArmorStand.tickHeadTurn`: the body follows the yaw.
         let y = t.core().rot().y_rot;
-        crate::decoration::stand::tick_head_turn(t.mob(), y);
+        Game::tick_head_turn(t.mob(), y);
     } else if turns_body {
         nav::tick_body_rotation(t);
     }
@@ -173,7 +175,7 @@ fn update_control_flags(t: &mut Tick<'_, '_>) {
         t.ents
             .store
             .get(v)
-            .is_none_or(|e| crate::vehicle::BoatKind::of(e.kind()).is_none())
+            .is_none_or(|e| crate::state::vehicle::BoatKind::of(e.kind()).is_none())
     });
     let goals = &mut t.mob().goals;
     goals.set_control_flags(flag::MOVE | flag::LOOK, no_controller);
@@ -183,7 +185,7 @@ fn update_control_flags(t: &mut Tick<'_, '_>) {
 /// `Entity.baseTick` + `LivingEntity.baseTick` + `Mob.baseTick`.
 fn base_tick(t: &mut Tick<'_, '_>) {
     // `LivingEntity.baseTick` starts with `EnchantmentHelper.tickEffects`.
-    crate::enchant::location::mob_tick_effects(t);
+    Game::mob_tick_effects(t);
     if !t.exists() {
         return;
     }
@@ -252,7 +254,7 @@ fn base_tick(t: &mut Tick<'_, '_>) {
         let p = t.block_pos();
         if std::mem::replace(&mut t.mob().last_pos, p) != p {
             // `onChangedBlock`.
-            crate::enchant::location::mob_changed_block(t);
+            Game::mob_changed_block(t);
             if !t.exists() {
                 return;
             }
@@ -361,7 +363,7 @@ fn tick_air(t: &mut Tick<'_, '_>) {
         }
         if t.exists() {
             let id = t.id;
-            crate::riding::dismount_underwater(t.ents, t.env, id);
+            Game::dismount_underwater(t.ents, t.env, id);
         }
     } else if t.mob_ref().air < max_air {
         set_air(t, (m_air(t) + 4).min(max_air));
@@ -562,10 +564,10 @@ fn ai_step(t: &mut Tick<'_, '_>) {
         .passengers_of(t.id)
         .first()
         .copied()
-        .filter(|&p| crate::riding::controls(t.ents, p, t.id));
+        .filter(|&p| Game::riding_controls(t.ents, p, t.id));
     let effective_ai = if decor {
         let no_gravity = t.core().flags().contains(EntityFlags::NO_GRAVITY);
-        crate::decoration::stand::moves(t.mob_ref(), no_gravity)
+        Game::stand_moves(t.mob_ref(), no_gravity)
     } else {
         !t.mob_ref().no_ai && rider.is_none()
     };
@@ -930,7 +932,7 @@ pub(super) fn check_fall_damage(
         let distance = t.mob_ref().fall_distance;
         if distance > 0.0 {
             // `onChangedBlock` of a landing.
-            crate::enchant::location::mob_changed_block(t);
+            Game::mob_changed_block(t);
             if !t.exists() {
                 return;
             }

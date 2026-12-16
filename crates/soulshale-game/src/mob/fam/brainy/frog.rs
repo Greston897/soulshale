@@ -14,6 +14,7 @@ use soulshale_world::entity::{EntityFlags, EntityId, Pose};
 
 use super::goat::{Jumper, long_jump_specs};
 use super::{SpawnContext, nbt_int, sound_at, spec, state, state_mut};
+use crate::entity_data::DataWriter;
 use crate::mob::animal::Interaction;
 use crate::mob::brain::behavior::{self as bh, Shape, Spec, for_manhattan};
 use crate::mob::brain::memory::MemoryStatus as S;
@@ -25,7 +26,6 @@ use crate::mob::fam::Interact;
 use crate::mob::nav::{LookKind, MoveKind, NavKind};
 use crate::mob::path::{MalusTable, PathType};
 use crate::mob::{Kind, MobData, Tick};
-use crate::player::encode::DataWriter;
 
 /// `Frog`: water costs 4, trapdoors are off limits.
 pub const MALUS: &MalusTable = &[(PathType::Water, 4.0), (PathType::DropDown, -1.0)];
@@ -527,7 +527,7 @@ pub fn encode(w: &mut DataWriter<'_>, m: &MobData) {
     crate::mob::fam::companion::encode_ageable(w, m);
     w.varint(
         18,
-        crate::player::encode::serializer::FROG_VARIANT,
+        crate::entity_data::serializer::FROG_VARIANT,
         s.variant,
         1,
     );
@@ -535,7 +535,7 @@ pub fn encode(w: &mut DataWriter<'_>, m: &MobData) {
     let tongue = s.tongue_target.map_or(0, |_| 1);
     w.raw(
         19,
-        crate::player::encode::serializer::OPTIONAL_UNSIGNED_INT,
+        crate::entity_data::serializer::OPTIONAL_UNSIGNED_INT,
         tongue == 0,
         |o| {
             soulshale_protocol::codec::write_varint(o, tongue_net_id(s));

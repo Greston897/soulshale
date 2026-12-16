@@ -1,5 +1,7 @@
 //! Entity pushing and the end of the player AI step.
 
+use crate::actions::{ArmorStand, Game, MinecartActions, TridentActions, VehicleActions};
+
 use super::super::Tick;
 use super::{hurt_self, on_climbable, pushable};
 use crate::rules::Rule;
@@ -59,7 +61,7 @@ pub(super) fn push_entities(t: &mut Tick<'_, '_>) {
     let aabb = t.aabb();
     let id = t.id;
     if t.mob_ref().kind == super::super::Kind::ArmorStand {
-        crate::decoration::stand::push_minecarts(t.ents, id);
+        Game::push_minecarts(t.ents, id);
         return;
     }
     // `Bat.pushEntities` does nothing; the dragon (`noPhysics`) pushes nobody.
@@ -141,7 +143,7 @@ pub(super) fn push_entities(t: &mut Tick<'_, '_>) {
         golem_push(t, other);
         if t.ents.minecart(other).is_some() {
             // `AbstractMinecart.push(this)`.
-            crate::minecart::push_by(t.ents, other, id);
+            Game::push_by(t.ents, other, id);
             push_contact(t, other);
             continue;
         }
@@ -154,7 +156,7 @@ pub(super) fn push_entities(t: &mut Tick<'_, '_>) {
                 .get(other)
                 .is_some_and(|b| aabb.min_y <= b.aabb().min_y);
             if below && super::super::root_vehicle(t.ents, other) != root {
-                crate::vehicle::push_apart(t.ents, other, id);
+                Game::push_apart(t.ents, other, id);
             }
             push_contact(t, other);
             continue;
@@ -269,7 +271,7 @@ pub fn player_ai_step_end(
         .player_mut(player)
         .map(|p| std::mem::replace(&mut p.survival.at_server_step, false));
     // `autoSpinAttackTicks`: `checkAutoSpinAttack` before `pushEntities`.
-    crate::trident::check_spin_attack(level, ents, env, cx, player);
+    Game::check_spin_attack(level, ents, env, cx, player);
     // `Entity.push` does nothing for a spectator (`noPhysics`).
     if !spectator {
         player_push_entities(level, env.facts, ents, cx.team_push.as_ref(), player);
@@ -365,7 +367,7 @@ pub fn player_push_entities(
     });
     for other in ids {
         if ents.minecart(other).is_some() {
-            crate::minecart::push_by(ents, other, player);
+            Game::push_by(ents, other, player);
             continue;
         }
         // A sleeper's `LivingEntity.push(player)` does nothing.

@@ -72,6 +72,8 @@ pub(crate) mod spawner_tests;
 mod spread;
 pub(crate) mod technical;
 pub(crate) mod tnt;
+use crate::actions::{Game, MobActions};
+
 pub use soulshale_gamedata::transformer;
 pub(crate) mod tree;
 pub(crate) mod trial_spawner;
@@ -126,19 +128,13 @@ pub use trial_spawner::{TrialConfig, TrialConfigs, tick_item_spawner};
 pub use weather::Climate;
 
 use soulshale_base::BlockPos;
-use soulshale_block::{self as shared, Class, class_of_block, tags};
+use soulshale_block::{Class, class_of_block};
 use soulshale_data::block::{BLOCK_COUNT, BlockId, BlockState, ids};
 use soulshale_world::entity::EntityId;
 
 use crate::state::Level;
 
-/// `Blocks.VOID_AIR`: what the level reads below and above the build height.
-pub const VOID_AIR: BlockState = BlockState(ids_void_air());
-
-const fn ids_void_air() -> u16 {
-    // `minecraft:void_air` has a single state.
-    soulshale_data::block::BLOCKS[ids::VOID_AIR.0 as usize].first_state
-}
+pub use crate::block_types::VOID_AIR;
 
 pub use crate::state::block::{
     AnalogFn, AttackFn, Behaviours, BlockBehaviour, EntityInsideFn, EventFn, Interaction,
@@ -200,7 +196,7 @@ fn vanilla_behaviour(block: BlockId) -> BlockBehaviour {
         b.tick = Some(fire::tick);
     }
     if block == ids::CARVED_PUMPKIN || block == ids::JACK_O_LANTERN {
-        b.on_place = Some(crate::mob::golem_build::pumpkin_on_place);
+        b.on_place = Some(Game::pumpkin_on_place);
     }
     if block == ids::GRASS_BLOCK || block == ids::MYCELIUM {
         b.random_tick = Some(spread::spreading_snowy_dirt_random_tick);
@@ -394,18 +390,8 @@ pub fn is_liquid(state: BlockState) -> bool {
     class_of_block(state.block()) == Class::Liquid
 }
 
+pub use crate::block_types::block_tags;
 pub use crate::block_types::{can_be_replaced, is_face_sturdy, is_solid};
-/// The tags block behaviour resolved from the data packs.
-pub fn block_tags() -> impl std::ops::Deref<Target = shared::BlockTags> {
-    struct Blocks(soulshale_block::LoadedTags);
-    impl std::ops::Deref for Blocks {
-        type Target = shared::BlockTags;
-        fn deref(&self) -> &Self::Target {
-            &self.0.blocks
-        }
-    }
-    Blocks(tags())
-}
 
 pub use crate::output::sound_id;
 /// `ItemStack.hurtAndBreak(amount, player, slot)` of a held tool: the `item_damage` effects

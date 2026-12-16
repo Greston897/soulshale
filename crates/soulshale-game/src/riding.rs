@@ -6,6 +6,8 @@
     reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
 )]
 
+use crate::actions::{Game, MinecartActions, PlayerActions, VehicleActions};
+
 use soulshale_base::Vec3;
 use soulshale_base::random::RandomSource;
 use soulshale_protocol::SharedPacket;
@@ -332,7 +334,7 @@ pub fn start_riding(
         if let Some(scale) = scale
             && e.as_ref().pose() == Pose::Standing
         {
-            e.set_dims(crate::player::scaled_dimensions(Pose::Standing, scale));
+            e.set_dims(crate::player_size::scaled_dimensions(Pose::Standing, scale));
         }
         e.set_flags(EntityFlags::PASSENGER, true);
     }
@@ -407,7 +409,7 @@ pub fn start_riding(
         // the seat before it learns that it rides.
         if let Some(seat) = ents.store.get(passenger).map(|e| e.pos()) {
             use soulshale_protocol::packets::play::clientbound::relative;
-            crate::player::movement::teleport_within_world(
+            Game::teleport_within_world(
                 ents,
                 passenger,
                 seat,
@@ -732,9 +734,9 @@ fn position_riders(
         }
         let attach = if let Some(b) = ents.boat(vehicle) {
             let animal = ents.store.get(p).is_some_and(|e| is_animal(e.kind()));
-            crate::vehicle::passenger_offset(b, y_rot, count, i, animal)
+            Game::passenger_offset(b, y_rot, count, i, animal)
         } else if ents.minecart(vehicle).is_some() {
-            Vec3::new(0.0, crate::minecart::passenger_height(ents, p), 0.0)
+            Vec3::new(0.0, Game::passenger_height(ents, p), 0.0)
         } else if let Some(m) = ents.mob(vehicle) {
             // `getScale() * getAgeScale()`.
             let attr = crate::effect::attribute_map::scale_of(&m.effects.modifiers);

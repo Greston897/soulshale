@@ -8,6 +8,8 @@
     reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
 )]
 
+use crate::actions::{Game, RidingActions};
+
 use soulshale_base::random::{LegacyRandom, RandomSource};
 use soulshale_base::{BlockPos, Vec3};
 use soulshale_data::block::{BlockState, ids};
@@ -37,15 +39,7 @@ mod setup;
 pub use enderman::*;
 pub use setup::*;
 
-/// Farm animal climate of a biome (`spawns_warm/cold_variant_farm_animals`).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum FarmClimate {
-    #[default]
-    Temperate,
-    Warm,
-    Cold,
-}
-
+pub use crate::spawn_data::FarmClimate;
 impl Kind {
     fn classic(self) -> bool {
         self.family() == Family::Classic
@@ -844,7 +838,7 @@ pub fn ai_step(t: &mut Tick<'_, '_>) {
                     .get(v)
                     .is_some_and(|e| dims.width >= e.dims().width)
             {
-                crate::riding::stop_riding(t.ents, t.env, id);
+                Game::stop_riding(t.ents, t.env, id);
             }
         }
     }

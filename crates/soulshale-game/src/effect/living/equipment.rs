@@ -1,6 +1,8 @@
 //! The attribute modifiers of a player's equipment (`LivingEntity.collectEquipmentChanges`)
 //! and their `update_attributes`.
 
+use crate::actions::{Game, LocationEffects};
+
 use soulshale_data::entity::ids;
 use soulshale_protocol::packets::play::clientbound::UpdateAttributes;
 
@@ -17,7 +19,7 @@ pub fn player_equipment_modifiers(
 ) -> attribute::Modifiers {
     let mut out = attribute::Modifiers::default();
     let mut list = Vec::new();
-    for slot in crate::player::encode::EQUIPMENT_SLOTS {
+    for slot in crate::entity_data::EQUIPMENT_SLOTS {
         item_modifiers(
             data,
             player.inventory.equipment(slot),
@@ -26,7 +28,7 @@ pub fn player_equipment_modifiers(
             &mut list,
         );
     }
-    crate::enchant::location::location_modifiers(data, player, &mut out);
+    Game::location_modifiers(data, player, &mut out);
     out.take_dirty();
     out
 }
@@ -72,7 +74,7 @@ fn insertion_order(
 ) -> attribute::Modifiers {
     let mut readded = attribute::Modifiers::default();
     let mut list = Vec::new();
-    for slot in crate::player::encode::EQUIPMENT_SLOTS {
+    for slot in crate::entity_data::EQUIPMENT_SLOTS {
         if slots.contains(&slot.ordinal()) {
             item_modifiers(
                 data,

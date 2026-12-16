@@ -1,5 +1,7 @@
 //! Wither skulls: the projectiles the wither shoots.
 
+use crate::actions::{ExperienceOrbActions, Game};
+
 use super::super::data;
 use super::super::special::{SpecialData, SpecialTick};
 use super::can_destroy;
@@ -65,7 +67,7 @@ pub fn tick_skull(t: &mut SpecialTick<'_, '_>) {
     let block = BlockPos::containing(pos.x, pos.y, pos.z);
     // `applyInertia`; `isInWater()`: water reaches into the box (where the last tick's
     // `baseTick` saw it).
-    let in_water = crate::experience_orb::touching_water(t.level, &aabb);
+    let in_water = Game::touching_water(t.level, &aabb);
     let inertia = if in_water {
         f64::from(0.8_f32)
     } else if skull.dangerous {

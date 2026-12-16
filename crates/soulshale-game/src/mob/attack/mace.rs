@@ -1,5 +1,7 @@
 //! Mace smash attacks: the fall-distance bonus and the area knockback.
 
+use crate::actions::{ArmorStand, Game};
+
 use super::super::MobContext;
 use super::{
     combat_data, damage_context, ents_is_player, is_allied, knockback_resistance, player_sound,
@@ -159,8 +161,7 @@ pub(super) fn mace_hurt_enemy(
         }
         if ents.mob(nearby).is_some_and(|m| {
             (m.tame && m.owner.is_some() && m.owner == target_uuid)
-                || (crate::decoration::stand::is_stand(m.kind)
-                    && crate::decoration::stand::is_marker(m))
+                || (Game::is_stand(m.kind) && Game::is_marker(m))
         }) {
             continue;
         }

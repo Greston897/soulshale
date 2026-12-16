@@ -6,6 +6,8 @@
     reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
 )]
 
+use crate::actions::{ExperienceOrbActions, Game};
+
 use soulshale_base::random::{LegacyRandom, RandomSource};
 use soulshale_base::{Aabb, BlockPos, Vec3};
 use soulshale_data::entity::ids;
@@ -255,7 +257,7 @@ pub fn spit_tick(t: &mut MissileTick<'_, '_>) {
     );
     let touches = touches_block(t.level, &new_box);
     // `isInWater()`: water reaches into the box (`baseTick` of this tick, before the move).
-    let in_water = crate::experience_orb::touching_water(t.level, &aabb);
+    let in_water = Game::touching_water(t.level, &aabb);
     if touches || in_water {
         if let Some(m) = t.ents.missile_mut(t.id) {
             m.removed = true;

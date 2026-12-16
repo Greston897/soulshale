@@ -1,6 +1,7 @@
 //! Game event ids and vibration frequencies.
 
 use soulshale_base::jcast;
+use soulshale_base::{BlockPos, Vec3};
 use soulshale_data::registry::GAME_EVENT;
 use std::sync::OnceLock;
 
@@ -194,4 +195,34 @@ pub fn notification_radius(event: u16) -> i32 {
     } else {
         16
     }
+}
+
+/// `Vec3.atCenterOf(pos)`.
+#[inline]
+pub fn center(pos: BlockPos) -> Vec3 {
+    Vec3::new(
+        f64::from(pos.x) + 0.5,
+        f64::from(pos.y) + 0.5,
+        f64::from(pos.z) + 0.5,
+    )
+}
+/// `BlockPos.containing(x, y, z)`.
+#[inline]
+pub(crate) fn containing(pos: Vec3) -> BlockPos {
+    BlockPos::new(
+        jcast::d2i(pos.x.floor()),
+        jcast::d2i(pos.y.floor()),
+        jcast::d2i(pos.z.floor()),
+    )
+}
+
+/// `a.distSqr(b)` of block positions.
+#[inline]
+pub(crate) fn dist_sqr(a: BlockPos, b: BlockPos) -> f64 {
+    let (dx, dy, dz) = (
+        f64::from(a.x - b.x),
+        f64::from(a.y - b.y),
+        f64::from(a.z - b.z),
+    );
+    dx * dx + dy * dy + dz * dz
 }

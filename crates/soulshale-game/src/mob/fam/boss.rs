@@ -13,11 +13,11 @@ use soulshale_base::{BlockPos, Vec3};
 use soulshale_nbt::Compound;
 
 use super::{FamilyHooks, Hurt, SpawnReason};
+use crate::entity_data::DataWriter;
 use crate::mob::boss;
 use crate::mob::kinds::{DefaultSound, Kind};
 use crate::mob::path::{MalusTable, PathType};
 use crate::mob::{Environment, MobData, Tick};
-use crate::player::encode::DataWriter;
 use crate::rules::Difficulty;
 use crate::state::Level;
 

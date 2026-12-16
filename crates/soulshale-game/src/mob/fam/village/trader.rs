@@ -10,6 +10,7 @@ use soulshale_world::entity::EntityId;
 
 use super::super::{FamilyHooks, Interact, SpawnContext};
 use super::{merchant, state, state_mut};
+use crate::entity_data::DataWriter;
 use crate::item::{EquipmentSlot, ItemStack};
 use crate::mob::animal::Interaction;
 use crate::mob::common::{self, CommonGoal};
@@ -17,7 +18,6 @@ use crate::mob::goals::{self, Goal as MobGoal, flag, reduced};
 use crate::mob::kinds::Kind;
 use crate::mob::path::{MalusTable, PathType};
 use crate::mob::{MobData, Tick, nav};
-use crate::player::encode::DataWriter;
 
 pub mod spawner;
 

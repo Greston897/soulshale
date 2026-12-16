@@ -9,6 +9,8 @@
     reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
 )]
 
+use crate::actions::{ArmorStand, Game};
+
 use soulshale_base::random::RandomSource;
 use soulshale_base::{Aabb, BlockPos, Vec3};
 use soulshale_world::entity::EntityId;
@@ -637,7 +639,7 @@ pub(crate) fn can_attack(t: &Tick<'_, '_>, target: EntityId) -> bool {
     }
     t.ents
         .mob(target)
-        .is_some_and(|m| m.is_alive() && crate::decoration::stand::attackable(m))
+        .is_some_and(|m| m.is_alive() && Game::stand_attackable(m))
 }
 
 /// `TargetingConditions.test` for a player target.

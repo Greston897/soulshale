@@ -6,6 +6,8 @@
     reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
 )]
 
+use crate::actions::{Game, MobActions};
+
 use soulshale_base::{BlockPos, Direction, Vec3};
 use soulshale_block::StateExt;
 use soulshale_data::block::property::DUSTED;
@@ -14,7 +16,8 @@ use soulshale_nbt::{Compound, Tag};
 use soulshale_world::entity::EntityId;
 
 use crate::item::ItemStack;
-use crate::level::{BlockEntity, Level};
+use crate::state::level::Level;
+use crate::state::level::block_entity::BlockEntity;
 
 /// `BRUSH_COOLDOWN_TICKS`.
 const COOLDOWN: i64 = 10;
@@ -139,7 +142,7 @@ pub fn brush(
     slot: crate::item::EquipmentSlot,
 ) -> bool {
     // `withLuck(user.getLuck())` and the brush as the archaeology context's tool.
-    let luck = crate::mob::attack::player_attribute(
+    let luck = Game::player_attribute(
         &level.entities,
         player,
         "minecraft:luck",

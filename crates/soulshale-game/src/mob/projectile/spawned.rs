@@ -55,7 +55,7 @@ pub fn run_projectile_spawned(
             f.can_see_sky = crate::mob::can_see_sky(level, block);
         }
         let effects = {
-            let ecx = crate::enchant::EnchantContext {
+            let ecx = soulshale_gamedata::enchant::EnchantContext {
                 types: env.types,
                 tags: combat,
                 this,

@@ -12,6 +12,8 @@
     reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
 )]
 
+use crate::actions::{Game, MobCombat};
+
 use soulshale_base::{Aabb, BlockPos, Vec3};
 use soulshale_data::entity::ids;
 use soulshale_nbt::{Compound, Tag};
@@ -21,10 +23,11 @@ use super::living::{add_to_entity_by, with_host_from};
 use super::potion::{self, PotionContents};
 use super::{EffectInstance, HurtKind, active};
 use crate::item::ItemStack;
-use crate::mob::{MobContext, WorldAction};
 use crate::state::Entities;
 use crate::state::Level;
 use crate::state::context::Env;
+use crate::state::context::MobContext;
+use crate::state::mob::world_action::WorldAction;
 
 pub use crate::state::effect::cloud::CloudData;
 
@@ -70,7 +73,7 @@ impl CloudData {
         if let Some(tag) = self
             .custom_name
             .as_deref()
-            .and_then(crate::mob::nbt::component_tag)
+            .and_then(crate::entity_nbt::component_tag)
         {
             out.insert("CustomName", tag);
         }
@@ -127,7 +130,7 @@ impl CloudData {
             owner_uuid: tag.get_uuid("Owner"),
             custom_name: tag
                 .get("CustomName")
-                .and_then(crate::mob::nbt::tag_component),
+                .and_then(crate::entity_nbt::tag_component),
             contents,
             duration_scale: float("potion_duration_scale", 1.0).max(0.0),
             dragon_breath,
@@ -275,7 +278,7 @@ fn affect_entities_around(
                 direct: projectile,
                 ..crate::state::damage::DamageSource::of(env.types.indirect_magic)
             };
-            crate::mob::combat::hurt(level, ents, env, cx, id, source, 1.0);
+            Game::combat_hurt(level, ents, env, cx, id, source, 1.0);
         }
         let extinguished = if !extinguishes {
             None
@@ -321,7 +324,7 @@ fn affect_entities_around(
     for id in axolotls {
         let max = ents.max_air(id, 6000);
         if let Some(m) = ents.mob_mut(id)
-            && m.kind == crate::mob::Kind::Axolotl
+            && m.kind == crate::mob_kind::Kind::Axolotl
         {
             m.air = (m.air + 1800).min(max);
         }
@@ -464,7 +467,7 @@ fn box_distance_sqr(a: &Aabb, b: &Aabb) -> f64 {
 /// entities `getEntitiesOfClass` finds (no spectators).
 fn is_affected_by_potions(ents: &Entities, id: EntityId) -> bool {
     if let Some(m) = ents.mob(id) {
-        return !m.is_dead_or_dying() && m.kind != crate::mob::Kind::ArmorStand;
+        return !m.is_dead_or_dying() && m.kind != crate::mob_kind::Kind::ArmorStand;
     }
     ents.player(id)
         .is_some_and(|p| !p.survival.is_dead_or_dying() && !p.unseen())

@@ -7,7 +7,6 @@ use soulshale_data::block::BlockState;
 /// What plugins may read of the event's world while a hook runs: its blocks and its entities,
 /// as far as the hook site can lend them (entities may be taken out of the level while mobs
 /// tick). The server answers plugin reads from it; writes wait as before.
-#[derive(Clone, Copy, Default)]
 pub struct HookWorld<'a, C: WorldTypes = World> {
     /// The level (blocks, block entities, biomes; its entities unless [`Self::entities`] is set).
     pub level: Option<&'a C::Level>,
@@ -19,6 +18,25 @@ pub struct HookWorld<'a, C: WorldTypes = World> {
     /// The acting player's attribute modifiers, out of the level with it while its own packets
     /// are handled: plugins read its attributes from here.
     pub attributes: Option<LentAttributes<'a>>,
+}
+
+impl<C: WorldTypes> Copy for HookWorld<'_, C> {}
+
+impl<C: WorldTypes> Clone for HookWorld<'_, C> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+
+impl<C: WorldTypes> Default for HookWorld<'_, C> {
+    fn default() -> Self {
+        Self {
+            level: None,
+            entities: None,
+            player: None,
+            attributes: None,
+        }
+    }
 }
 
 /// A player's own attribute modifiers (effects, plugins) and its equipment's, lent to the

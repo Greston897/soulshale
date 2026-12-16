@@ -1,5 +1,7 @@
 //! The survival effects of a player's moves: jumps, step sounds, climbing, fall damage and movement statistics.
 
+use crate::actions::{Game, LocationEffects, MobActions, Spawn};
+
 #[allow(clippy::wildcard_imports, reason = "moved out of the parent module")]
 use super::*;
 
@@ -142,7 +144,7 @@ fn jump_from_ground(
     } else {
         here
     };
-    let strength = crate::mob::attack::player_data_attribute(
+    let strength = Game::player_data_attribute(
         player,
         "minecraft:jump_strength",
         f64::from(0.42_f32),
@@ -161,7 +163,7 @@ fn jump_from_ground(
     let v = entity.as_ref().velocity();
     let mut v = Vec3::new(v.x, f64::from(power).max(v.y), v.z);
     if let Some(y_rot) = sprint_y_rot {
-        let angle = f64::from(y_rot * crate::mob::DEG_TO_RAD);
+        let angle = f64::from(y_rot * crate::physics::DEG_TO_RAD);
         v.x += f64::from(-soulshale_base::math::sin(angle)) * 0.2;
         v.z += f64::from(soulshale_base::math::cos(angle)) * 0.2;
     }
@@ -187,7 +189,7 @@ pub fn apply_moves(entity: &mut EntityMut<'_>, player: &mut PlayerData, env: &mu
         }
         let fall = player.survival.fall_distance;
         for action in &mut player.connection.entity_actions {
-            if let crate::player::EntityAction::Attack { pose, .. } = action
+            if let crate::state::player::connection::EntityAction::Attack { pose, .. } = action
                 && pose.moves == i
             {
                 pose.fall_distance = Some(fall);
@@ -222,7 +224,7 @@ pub(super) fn movement_emission(
     env: &mut Env<'_>,
     mv: MoveRecord,
     delta: Vec3,
-    support: crate::mob::supporting::SupportingBlock,
+    support: crate::state::motion::SupportingBlock,
 ) {
     let (moved, horizontal) = (
         (delta.length() * f64::from(0.6_f32)) as f32,
@@ -358,7 +360,6 @@ fn player_walking_step_sound(
     on_pos: BlockPos,
     on_state: soulshale_data::block::BlockState,
 ) {
-    use crate::mob::spawn::in_block_tag;
     if player.survival.fluids.in_water() {
         player_swim_sound(player, env, id, pos, velocity);
         block_step_sound(env, id, pos, on_state, true);
@@ -366,14 +367,14 @@ fn player_walking_step_sound(
         let above_pos = BlockPos::new(on_pos.x, on_pos.y + 1, on_pos.z);
         let above = env.blocks.block_state(above_pos);
         let combination = above.is_some_and(|a| {
-            in_block_tag(
+            Game::in_block_tag(
                 env.data,
                 a,
                 soulshale_data::tags::block::COMBINATION_STEP_SOUND_BLOCKS,
             )
         });
         let inside = above.is_some_and(|a| {
-            in_block_tag(
+            Game::in_block_tag(
                 env.data,
                 a,
                 soulshale_data::tags::block::INSIDE_STEP_SOUND_BLOCKS,
@@ -390,7 +391,7 @@ fn player_walking_step_sound(
     }
     let s = &mut player.survival;
     if s.tick_count >= s.last_crystal_tick.saturating_add(20)
-        && in_block_tag(
+        && Game::in_block_tag(
             env.data,
             on_state,
             soulshale_data::tags::block::CRYSTAL_SOUND_BLOCKS,
@@ -477,7 +478,7 @@ fn check_fall_damage(
         let fall = player.survival.fall_distance;
         if fall > 0.0 {
             // `onChangedBlock` of a landing.
-            if crate::enchant::location::on_changed_block(entity, player, env) {
+            if Game::on_changed_block(entity, player, env) {
                 player.survival.equipment_dirty = true;
             }
             // The context is the supporting block, else the block 0.2 below.
@@ -495,14 +496,13 @@ fn check_fall_damage(
             // `TurtleEggBlock.fallOn`: one egg in three breaks (spawn protection is not
             // checked).
             if on_state.block() == soulshale_data::block::ids::TURTLE_EGG {
-                player
-                    .survival
-                    .world_actions
-                    .push(crate::mob::WorldAction::TrampleTurtleEgg {
+                player.survival.world_actions.push(
+                    crate::state::mob::world_action::WorldAction::TrampleTurtleEgg {
                         pos: on_pos,
                         can_destroy: true,
                         randomness: 3,
-                    });
+                    },
+                );
             }
             match env.facts.landing(on_state) {
                 Landing::Fall(multiplier) => {
@@ -546,7 +546,7 @@ fn check_fall_damage(
                         if crate::block::contact::can_trample(dims.width, dims.height) {
                             let id = entity.as_ref().id();
                             player.survival.world_actions.push(
-                                crate::mob::WorldAction::TrampleFarmland(
+                                crate::state::mob::world_action::WorldAction::TrampleFarmland(
                                     on_pos,
                                     id,
                                     Some(known_movement),
@@ -636,7 +636,7 @@ fn fall_damage_resetting_hack(
             || block == soulshale_data::block::ids::END_GATEWAY
             || (block == soulshale_data::block::ids::NETHER_PORTAL && instant_nether);
         if portal
-            || (crate::mob::spawn::in_block_tag(
+            || (Game::in_block_tag(
                 env.data,
                 state,
                 soulshale_data::tags::block::FALL_DAMAGE_RESETTING,
@@ -675,7 +675,7 @@ fn clips_block(pos: BlockPos, from: Vec3, to: Vec3) -> bool {
     let inside = (x..x + 1.0).contains(&test.x)
         && (y..y + 1.0).contains(&test.y)
         && (z..z + 1.0).contains(&test.z);
-    inside || crate::mob::projectile::aabb_clip(&b, from, to).is_some()
+    inside || crate::clipping::aabb_clip(&b, from, to).is_some()
 }
 
 /// `ShelfMushroomBlock.bounceOn`: the bounce sound at the block below that affects the
@@ -759,7 +759,7 @@ fn cause_fall_damage(
         player.stats.award(custom::FALL_ONE_CM, cm);
     }
     let safe = player.survival.effects.attribute(
-        crate::effect::attribute::Attribute::SAFE_FALL_DISTANCE,
+        crate::status::attribute::Attribute::SAFE_FALL_DISTANCE,
         SAFE_FALL_DISTANCE,
     );
     let damage = fall_damage_with(fall_distance, multiplier, safe);

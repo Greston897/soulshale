@@ -1,6 +1,8 @@
 //! `LivingEntity.randomTeleport`: a mob moves to a spot below a target position, on a block
 //! of `#entities_can_teleport_to`, avoiding blocks a predicate rejects.
 
+use crate::actions::{Game, RidingActions};
+
 use soulshale_base::random::RandomSource;
 use soulshale_base::{BlockPos, Vec3};
 use soulshale_protocol::packets::play::clientbound::SoundSource;
@@ -105,7 +107,7 @@ pub fn consume_teleport(
         let y = (old.y + (m.random.next_double() - 0.5) * diameter).clamp(min_y, max_y);
         let z = old.z + (m.random.next_double() - 0.5) * diameter;
         if ents.vehicle_of(id).is_some() {
-            crate::riding::stop_riding(ents, env, id);
+            Game::stop_riding(ents, env, id);
         }
         let Some(old) = ents.store.get(id).map(|e| e.pos()) else {
             return false;

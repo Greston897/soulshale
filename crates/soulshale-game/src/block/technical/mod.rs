@@ -20,8 +20,9 @@ use soulshale_protocol::text::Component;
 use soulshale_world::entity::EntityId;
 
 use super::BlockBehaviour;
-use crate::level::{BlockEntity, Level};
 use crate::sink::PacketSink;
+use crate::state::level::Level;
+use crate::state::level::block_entity::BlockEntity;
 
 /// The player that edits a technical block.
 pub struct Editor<'a> {

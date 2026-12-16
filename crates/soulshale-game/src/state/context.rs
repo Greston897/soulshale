@@ -1,4 +1,6 @@
 //! Live borrows and scratch buffers shared across a tick.
+use crate::state::survival::combat::AttackerName;
+
 use crate::item::ItemStack;
 use crate::output::Effect;
 use crate::rules::{Difficulty, GameRules};
@@ -6,14 +8,14 @@ use crate::state::environment::Environment;
 use crate::state::mob::{MobSettings, boss, nav, path, world_action::WorldAction};
 use crate::state::survival::blocks::{BlockAccess, BlockFacts};
 use crate::state::survival::player::ahead::PlayerAhead;
-use crate::state::{Entities, Level};
+use crate::state::{Entities, Level, PlayerData};
 use lend::PlayerLend;
 use soulshale_base::random::LegacyRandom;
-use soulshale_base::{Aabb, BlockPos};
+use soulshale_base::{Aabb, BlockPos, Vec3};
 use soulshale_item::damage::DamageTypes;
 use soulshale_protocol::packets::play::serverbound::Hand;
 use soulshale_protocol::text::Component;
-use soulshale_world::entity::EntityId;
+use soulshale_world::entity::{EntityId, EntityMut};
 
 /// What the survival logic reads and writes besides the player.
 pub struct Env<'a> {
@@ -162,4 +164,35 @@ pub struct MobContext {
     /// brain tests visibility with that mob's range until its own sensors tick. Kept per
     /// world: Vanilla also carries it from one dimension's tick into the next. `None` = 16.
     pub sensor_range: Option<f64>,
+}
+
+/// What one special entity tick works on (like [`crate::mob::Tick`]).
+pub struct SpecialTick<'a, 'e> {
+    pub level: &'a Level,
+    pub ents: &'a mut Entities,
+    pub env: &'a mut Env<'e>,
+    pub cx: &'a mut MobContext,
+    pub id: EntityId,
+}
+
+/// What one projectile tick works on.
+pub struct MissileTick<'a, 'e> {
+    pub level: &'a Level,
+    pub ents: &'a mut Entities,
+    pub env: &'a mut Env<'e>,
+    pub cx: &'a mut MobContext,
+    pub id: EntityId,
+}
+
+/// A player as the target of its effects.
+pub struct PlayerHost<'a, 'b, 'c> {
+    pub entity: &'a mut EntityMut<'b>,
+    pub player: &'a mut PlayerData,
+    pub env: &'a mut Env<'c>,
+    /// The players among the entities that may cause the damage, with their UUIDs, for the
+    /// pvp rule of player-caused damage; empty where effects hurt without a causing entity
+    /// (ticking effects).
+    pub players: &'a [(EntityId, u128)],
+    /// Names and positions for death messages and knockback, resolved before borrowing the player.
+    pub names: &'a [(EntityId, AttackerName, Vec3)],
 }

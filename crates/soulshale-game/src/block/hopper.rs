@@ -15,7 +15,9 @@ use super::container::ContainerRef;
 use super::{BlockBehaviour, dispenser};
 use crate::inventory_events;
 use crate::item::{self, ItemStack};
-use crate::level::{BlockEntity, Level, update};
+use crate::state::level::Level;
+use crate::state::level::block_entity::BlockEntity;
+use crate::update;
 
 #[cfg(test)]
 mod plugin_write_tests;

@@ -9,7 +9,8 @@ use soulshale_worldgen::template::structure::jigsaw_front;
 use super::Editor;
 use super::structure_block::{int_or, string_or, try_parse_identifier};
 use crate::block::BlockBehaviour;
-use crate::level::{BlockEntity, Level};
+use crate::state::level::Level;
+use crate::state::level::block_entity::BlockEntity;
 
 /// `JigsawBlockEntity.EMPTY_ID` (and `Pools.EMPTY`).
 const EMPTY: &str = "minecraft:empty";
@@ -185,7 +186,7 @@ pub fn handle_generate(level: &mut Level, p: &JigsawGenerate, editor: &Editor<'_
     // `poolPiece.place(level, …, level.getRandom(), …)`: the pieces draw from the level
     // random itself.
     let mut random = soulshale_base::random::DecorationRandom::legacy(level.random().clone());
-    let mut area = crate::level::place::PlaceArea::copy(level, &generator, min, max);
+    let mut area = crate::place_area::PlaceArea::copy(level, &generator, min, max);
     area.run(&generator, |region| {
         wgp::place_jigsaw(
             &generator,

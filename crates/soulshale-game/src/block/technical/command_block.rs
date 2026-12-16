@@ -17,7 +17,8 @@ use soulshale_world::entity::EntityId;
 
 use super::Editor;
 use crate::block::BlockBehaviour;
-use crate::level::{BlockEntity, Level};
+use crate::state::level::Level;
+use crate::state::level::block_entity::BlockEntity;
 
 pub use crate::state::block::technical::command_block::{
     BaseCommandBlock, CommandBlock, CommandOutcome, CommandRun, CommandRunner,
@@ -181,7 +182,7 @@ fn base_mut(level: &mut Level, owner: Owner) -> Option<&mut BaseCommandBlock> {
         Owner::Minecart(id) => level
             .entities
             .minecart_mut(id)
-            .filter(|m| m.kind == crate::minecart::MinecartKind::CommandBlock)
+            .filter(|m| m.kind == crate::state::minecart::MinecartKind::CommandBlock)
             .map(|m| &mut m.command),
     }
 }
@@ -608,7 +609,7 @@ pub fn handle(level: &mut Level, packet: SetCommandBlock, editor: &Editor<'_>) {
     if state != current {
         // `setBlock(pos, state, UPDATE_CLIENTS)`, then the same block entity again.
         let entity = level.block_entity(pos).cloned();
-        level.set_block(pos, state, crate::level::update::CLIENTS);
+        level.set_block(pos, state, crate::update::CLIENTS);
         if let Some(entity) = entity {
             level.set_block_entity(pos, entity);
         }

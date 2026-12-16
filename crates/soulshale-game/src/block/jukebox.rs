@@ -22,9 +22,12 @@ use soulshale_data::block::{BlockId, BlockState, ids};
 use soulshale_nbt::{Compound, Tag};
 
 use super::{BlockBehaviour, Interaction, ItemInteraction, UseContext};
+use crate::game_events::events;
 use crate::item::ItemStack;
-use crate::level::game_event::{GameEventContext, events};
-use crate::level::{BlockEntity, Level, update};
+use crate::output::GameEventContext;
+use crate::state::level::Level;
+use crate::state::level::block_entity::BlockEntity;
+use crate::update;
 use soulshale_gamedata::jukebox_song::song_id;
 pub use soulshale_gamedata::jukebox_song::{JukeboxSong, is_playable, song_from_stack};
 
@@ -403,7 +406,7 @@ fn song_tick(level: &mut Level, pos: BlockPos, state: BlockState) {
             f64::from(pos.z) + 0.5,
         );
         level.send_particles(
-            crate::level::particles::simple("minecraft:note"),
+            crate::particles::simple("minecraft:note"),
             at,
             0,
             Vec3::new(f64::from(color), 0.0, 0.0),

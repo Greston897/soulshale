@@ -8,6 +8,8 @@
     reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
 )]
 
+use crate::actions::{FireworkActions, Game};
+
 use soulshale_base::Vec3;
 use soulshale_base::random::RandomSource;
 use soulshale_config::GameMode;
@@ -16,10 +18,10 @@ use soulshale_world::entity::{EntityFlags, EntityId, EntityMut, EntityRef, Pose}
 
 use crate::item::{self, EquipmentSlot, ItemStack};
 use crate::output::play_sound;
-use crate::player::item_use::Used;
 use crate::state::Entities;
 use crate::state::PlayerData;
 use crate::state::context::Env;
+use crate::state::using::Used;
 
 /// Whether the stack has the `glider` component (elytras).
 pub fn is_glider(stack: &ItemStack) -> bool {
@@ -226,7 +228,7 @@ pub fn count_fall_fly_ticks(entity: &EntityMut<'_>, player: &mut PlayerData) {
 
 /// `updateFallFlyingMovement`: lift, the dive and pull-up conversions and drag.
 pub fn fall_flying_movement(movement: Vec3, x_rot: f32, y_rot: f32, gravity: f64) -> Vec3 {
-    let look = crate::firework::view_vector(x_rot, y_rot);
+    let look = Game::firework_view_vector(x_rot, y_rot);
     let lean = x_rot * crate::mob::DEG_TO_RAD;
     let look_h = (look.x * look.x + look.z * look.z).sqrt();
     let move_h = (movement.x * movement.x + movement.z * movement.z).sqrt();
@@ -287,7 +289,7 @@ pub fn update_player_pose(
         return;
     }
     let pos = entity.as_ref().pos();
-    let mut fits_as = |pose: Pose| fits(pos, crate::player::scaled_dimensions(pose, scale));
+    let mut fits_as = |pose: Pose| fits(pos, crate::player_size::scaled_dimensions(pose, scale));
     let desired = desired_pose(entity.as_ref().flags(), spin_attack, flying);
     // Every pose here is as wide as swimming and reaches at least as high from the feet, so
     // its box holds the swimming box: when it fits, the swimming box fits too.
@@ -304,7 +306,7 @@ pub fn update_player_pose(
     };
     if pose != current {
         entity.set_pose(pose);
-        entity.set_dims(crate::player::scaled_dimensions(pose, scale));
+        entity.set_dims(crate::player_size::scaled_dimensions(pose, scale));
     }
 }
 

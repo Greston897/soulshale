@@ -24,14 +24,7 @@ pub fn is_special_kind(kind: EntityTypeId) -> bool {
         || kind == ids::OMINOUS_ITEM_SPAWNER
 }
 
-/// What one special entity tick works on (like [`crate::mob::Tick`]).
-pub struct SpecialTick<'a, 'e> {
-    pub level: &'a Level,
-    pub ents: &'a mut Entities,
-    pub env: &'a mut Env<'e>,
-    pub cx: &'a mut MobContext,
-    pub id: EntityId,
-}
+pub use crate::state::context::SpecialTick;
 
 impl std::fmt::Debug for SpecialTick<'_, '_> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {

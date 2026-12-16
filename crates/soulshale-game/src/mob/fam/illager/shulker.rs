@@ -6,6 +6,8 @@
     reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
 )]
 
+use crate::actions::{DecorationActions, Game, RidingActions};
+
 use soulshale_base::random::RandomSource;
 use soulshale_base::{Aabb, BlockPos, Vec3};
 use soulshale_world::entity::{EntityId, Rotation};
@@ -274,7 +276,7 @@ fn on_peek_change(t: &mut Tick<'_, '_>) {
             .store
             .get(id)
             .map_or(soulshale_data::entity::ids::PLAYER, |e| e.kind());
-        if crate::decoration::ticks(kind) {
+        if Game::decoration_ticks(kind) {
             // `BlockAttachedEntity.move`: item frames and paintings break.
             t.cx.actions
                 .push(crate::mob::WorldAction::BreakDecoration(id));
@@ -528,7 +530,7 @@ pub fn teleport_somewhere(
             break;
         }
         if ents.remove_passenger(id).is_some() {
-            crate::riding::passenger_removed(ents, id);
+            Game::passenger_removed(ents, id);
         }
         if let Some(m) = ents.mob_mut(id) {
             let s = st_mut(m);

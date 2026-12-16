@@ -79,3 +79,6 @@ pub struct PearlArrival {
     pub endermite: bool,
     pub cooldown: bool,
 }
+
+/// `Player.getDimensionChangingDelay`: the portal cooldown after a teleport, in ticks.
+pub const PLAYER_PORTAL_COOLDOWN: i32 = 10;

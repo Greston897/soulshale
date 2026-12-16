@@ -1,5 +1,7 @@
 //! Spear use goal of zombies.
 
+use crate::actions::{Game, SpearActions};
+
 use crate::mob::goals;
 use crate::mob::nav;
 use crate::mob::{Kind, Tick, kinds, randompos};
@@ -29,7 +31,7 @@ const SPEAR_MAX_FLEEING_TIME: i32 = 50;
 
 /// `ableToAttack`: a target and a kinetic weapon in the main hand.
 fn spear_able(t: &Tick<'_, '_>) -> bool {
-    t.target().is_some() && crate::spear::mob_holds_kinetic(t.mob_ref())
+    t.target().is_some() && Game::mob_holds_kinetic(t.mob_ref())
 }
 
 pub(super) fn spear_can_use(t: &Tick<'_, '_>) -> bool {
@@ -94,7 +96,7 @@ pub(super) fn spear_tick(t: &mut Tick<'_, '_>, s: &mut SpearUse) {
             nav::move_to_entity(t, o.pos, 1, speed * s.reposition_speed);
             return;
         }
-        s.engage_time = goals::reduced(crate::spear::mob_use_duration(t.mob_ref()));
+        s.engage_time = goals::reduced(Game::mob_use_duration(t.mob_ref()));
         crate::mob::projectile::start_using_item(t);
     }
     // `tickAndCheckEngagement`.
@@ -145,14 +147,14 @@ pub fn spear_use_tick(t: &mut Tick<'_, '_>) {
     if t.mob_ref().using_item < 0 {
         return;
     }
-    if !crate::spear::mob_holds_kinetic(t.mob_ref()) {
+    if !Game::mob_holds_kinetic(t.mob_ref()) {
         crate::mob::projectile::stop_using_item(t);
         return;
     }
     let m = t.mob();
     m.using_item += 1;
     let used = m.using_item - 1;
-    crate::spear::mob_use_tick(t, used);
+    Game::spear_mob_use_tick(t, used);
 }
 
 // --- Tick -------------------------------------------------------------------------------

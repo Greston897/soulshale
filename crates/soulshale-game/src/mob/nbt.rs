@@ -16,7 +16,7 @@ use soulshale_nbt::{Compound, List, Tag};
 use soulshale_world::entity::{EntityFlags, EntityRef, Rotation};
 
 use super::{Kind, MobData, entity_nbt};
-use crate::experience_orb::ExperienceOrbData;
+use crate::state::experience_orb::ExperienceOrbData;
 
 fn doubles(v: Vec3) -> List {
     List(vec![Tag::Double(v.x), Tag::Double(v.y), Tag::Double(v.z)])
@@ -27,21 +27,9 @@ pub fn uuid_of(tag: &Compound) -> Option<u128> {
     tag.get_uuid("UUID")
 }
 
-/// A text component of a `custom_name` component value (network NBT) as an NBT tag.
-pub fn component_tag(encoded: &[u8]) -> Option<Tag> {
-    let mut input = encoded;
-    let mut budget = soulshale_nbt::read::Budget::new(1 << 16, 64);
-    soulshale_nbt::read::read_network(&mut input, &mut budget)
-        .ok()
-        .flatten()
-}
+pub use crate::entity_nbt::component_tag;
 
-/// The `custom_name` component value (network NBT) of a text component NBT tag.
-pub fn tag_component(tag: &Tag) -> Option<Box<[u8]>> {
-    let mut out = Vec::new();
-    soulshale_nbt::write::write_network(tag, &mut out).ok()?;
-    Some(out.into())
-}
+pub use crate::entity_nbt::tag_component;
 
 fn vec3_of(tag: &Compound, key: &str) -> Option<Vec3> {
     entity_nbt::vec3(tag.get(key))
@@ -394,16 +382,7 @@ fn variant_name(v: i32) -> &'static str {
     }
 }
 
-/// A mob loaded from entity NBT: what its entity starts with and its kind data.
-#[derive(Debug)]
-pub struct LoadedMob {
-    pub pos: Vec3,
-    pub velocity: Vec3,
-    pub rot: Rotation,
-    pub uuid: u128,
-    pub on_ground: bool,
-    pub data: MobData,
-}
+pub use crate::state::mob::entity_nbt::LoadedMob;
 
 /// `Entity.load` of a mob of a kind with behaviour; `None` for other types or broken data.
 pub fn load_mob(tag: &Compound, seed: i64) -> Option<LoadedMob> {
@@ -658,15 +637,7 @@ pub fn apply_orb(o: &mut ExperienceOrbData, tag: &Compound) {
     o.fall_distance = double(tag, "fall_distance").unwrap_or(0.0);
 }
 
-/// The common part of an entity loaded from NBT.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct LoadedEntity {
-    pub pos: Vec3,
-    pub velocity: Vec3,
-    pub rot: Rotation,
-    pub uuid: u128,
-    pub on_ground: bool,
-}
+pub use crate::state::mob::entity_nbt::LoadedEntity;
 
 /// `Entity.load`: the head takes the stored yaw, then `setRot` keeps yaw and pitch `% 360`.
 fn loaded_rotation(y_rot: f32, x_rot: f32) -> Rotation {
@@ -847,7 +818,7 @@ pub fn apply_arrow(a: &mut super::projectile::ArrowData, kind: EntityTypeId, tag
 /// A boat as entity NBT.
 pub fn save_boat(
     core: &EntityRef<'_>,
-    b: &crate::vehicle::BoatData,
+    b: &crate::state::vehicle::BoatData,
     leash: Option<super::LeashRef>,
 ) -> Compound {
     let mut out = Compound::new();
@@ -887,10 +858,13 @@ fn leash_ref(tag: &Compound) -> Option<super::LeashRef> {
 }
 
 /// A boat from entity NBT.
-pub fn load_boat(tag: &Compound, seed: i64) -> Option<(LoadedEntity, crate::vehicle::BoatData)> {
-    let kind = crate::vehicle::BoatKind::of(type_of(tag)?)?;
+pub fn load_boat(
+    tag: &Compound,
+    seed: i64,
+) -> Option<(LoadedEntity, crate::state::vehicle::BoatData)> {
+    let kind = crate::state::vehicle::BoatKind::of(type_of(tag)?)?;
     let e = load_entity(tag)?;
-    let mut b = crate::vehicle::BoatData::new(kind, seed);
+    let mut b = crate::state::vehicle::BoatData::new(kind, seed);
     b.custom_name = tag.get("CustomName").and_then(tag_component);
     b.pending_leash = leash_ref(tag);
     if kind.chest {
@@ -900,7 +874,7 @@ pub fn load_boat(tag: &Compound, seed: i64) -> Option<(LoadedEntity, crate::vehi
 }
 
 /// `Entity.load` on a boat (`/data`, `entity_data`): its name and chest contents from `tag`.
-pub fn apply_boat(b: &mut crate::vehicle::BoatData, tag: &Compound) {
+pub fn apply_boat(b: &mut crate::state::vehicle::BoatData, tag: &Compound) {
     b.custom_name = tag.get("CustomName").and_then(tag_component);
     if b.kind.chest {
         b.items
@@ -941,8 +915,8 @@ fn load_chest_vehicle(
 }
 
 /// A minecart as entity NBT (`AbstractMinecart.addAdditionalSaveData` and the kinds').
-pub fn save_minecart(core: &EntityRef<'_>, m: &crate::minecart::MinecartData) -> Compound {
-    use crate::minecart::MinecartKind;
+pub fn save_minecart(core: &EntityRef<'_>, m: &crate::state::minecart::MinecartData) -> Compound {
+    use crate::state::minecart::MinecartKind;
     let mut out = Compound::new();
     save_entity(core, &mut out);
     out.insert("fall_distance", m.fall_distance);
@@ -1011,8 +985,9 @@ pub fn save_minecart(core: &EntityRef<'_>, m: &crate::minecart::MinecartData) ->
 pub fn load_minecart(
     tag: &Compound,
     seed: i64,
-) -> Option<(LoadedEntity, crate::minecart::MinecartData)> {
-    use crate::minecart::{MinecartData, MinecartKind};
+) -> Option<(LoadedEntity, crate::state::minecart::MinecartData)> {
+    use crate::state::minecart::MinecartData;
+    use crate::state::minecart::MinecartKind;
     let kind = MinecartKind::of(type_of(tag)?)?;
     let e = load_entity(tag)?;
     let mut m = MinecartData::new(kind, seed);
@@ -1021,8 +996,8 @@ pub fn load_minecart(
 }
 
 /// `Entity.load` on a minecart (also `/data merge entity`): its saved state from `tag`.
-pub fn apply_minecart(m: &mut crate::minecart::MinecartData, tag: &Compound) {
-    use crate::minecart::MinecartKind;
+pub fn apply_minecart(m: &mut crate::state::minecart::MinecartData, tag: &Compound) {
+    use crate::state::minecart::MinecartKind;
     let kind = m.kind;
     m.custom_name = tag.get("CustomName").and_then(tag_component);
     m.fall_distance = double(tag, "fall_distance").unwrap_or(0.0);

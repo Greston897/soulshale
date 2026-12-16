@@ -1,9 +1,10 @@
 //! Synched data and NBT of the zombie family.
 
 use super::{Affliction, set_can_break_doors, zs, zs_mut};
+use crate::entity_data::DataWriter;
+use crate::entity_data::serializer;
 use crate::mob::common;
 use crate::mob::{Kind, MobData};
-use crate::player::encode::{DataWriter, serializer};
 use soulshale_nbt::{Compound, Tag};
 
 pub fn encode_data(w: &mut DataWriter<'_>, m: &MobData) {

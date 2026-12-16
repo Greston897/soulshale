@@ -81,3 +81,18 @@ pub struct FluidContact {
     pub eye_in_water: bool,
     pub eye_in_lava: bool,
 }
+
+/// One fluid's accumulated current.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Current {
+    pub sum: Vec3,
+    pub count: u32,
+}
+
+/// The summed flows of the water and lava an entity touches
+/// (`EntityFluidInteraction.CurrentAccumulator`).
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Currents {
+    pub water: Current,
+    pub lava: Current,
+}

@@ -14,6 +14,8 @@
     reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
 )]
 
+use crate::actions::{Game, Spawn};
+
 use soulshale_data::block::property::{OMINOUS, TRIAL_SPAWNER_STATE};
 use soulshale_data::block::values::TrialSpawnerState;
 
@@ -34,12 +36,16 @@ use super::spawner::{
     SpawnData, center, create_mob, custom_rules_valid, entity_place_event, fixed_pos,
     mob_spawn_checks, no_collision_at, random_spawn_pos, spawner_spawn_rules,
 };
-use crate::effect::{EffectInstance, MobEffect};
 use crate::item::ItemStack;
-use crate::level::block_entity::BlockEntity;
-use crate::level::{Level, SOUND_BLOCKS as SOUND, update};
-use crate::mob::{Kind, physics, spawn};
+use crate::mob_kind::Kind;
+use crate::output::SOUND_BLOCKS as SOUND;
+use crate::physics;
 use crate::rules::Difficulty;
+use crate::state::level::Level;
+use crate::state::level::block_entity::BlockEntity;
+use crate::status::EffectInstance;
+use crate::status::MobEffect;
+use crate::update;
 use soulshale_gamedata::trial_spawner::num_i32;
 pub use soulshale_gamedata::trial_spawner::{TrialConfig, TrialConfigs};
 
@@ -420,7 +426,7 @@ pub fn detect_players(
         }
         let eye = Vec3::new(
             at.x,
-            at.y + crate::player::player_eye_height(&level.entities, id),
+            at.y + crate::player_size::player_eye_height(&level.entities, id),
             at.z,
         );
         if sight && !in_line_of_sight(level, center(pos), eye) {
@@ -499,7 +505,7 @@ fn try_detect_players(level: &mut Level, pos: BlockPos, state: TrialState) {
             let at = e.pos();
             let eye = BlockPos::containing(
                 at.x,
-                at.y + crate::player::player_eye_height(&level.entities, player),
+                at.y + crate::player_size::player_eye_height(&level.entities, player),
                 at.z,
             );
             level.level_event(None, 3020, eye, 0);
@@ -570,7 +576,7 @@ fn apply_ominous(level: &mut Level, pos: BlockPos) {
             // `Mob.dropPreservedEquipment`: what the mob picked up drops.
             let mut preserved = Vec::new();
             if let Some(m) = level.entities.mob_mut(id) {
-                for slot in crate::mob::equipment::SLOTS {
+                for slot in crate::equip::SLOTS {
                     if m.equipment.drop_chance(slot) > 1.0 && !m.equipment.get(slot).is_empty() {
                         preserved.push(std::mem::take(
                             &mut m.equipment.items[usize::from(slot.ordinal())],
@@ -674,7 +680,7 @@ fn spawn_mob(level: &mut Level, pos: BlockPos) -> Option<(u128, EntityId)> {
             level,
             &mut mob,
             at,
-            crate::mob::fam::SpawnReason::TrialSpawner,
+            crate::spawn_data::SpawnReason::TrialSpawner,
         )
     } else {
         Vec::new()
@@ -685,13 +691,13 @@ fn spawn_mob(level: &mut Level, pos: BlockPos) -> Option<(u128, EntityId)> {
         let table = table.to_owned();
         super::spawner::equip_from_table(level, &mut mob, at, &table, &chances);
     }
-    let id = spawn::add_mob_with(
+    let id = Game::add_mob_with(
         level,
         mob,
         at,
         y_rot,
         extra,
-        crate::mob::fam::SpawnReason::TrialSpawner,
+        crate::spawn_data::SpawnReason::TrialSpawner,
     );
     // `Entity.load` turned head and body to the loaded yaw (0 without `Rotation`); the random
     // yaw of `snapTo` turns the entity only.

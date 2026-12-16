@@ -11,6 +11,8 @@
 //! same blocks ([`BlockAccess::stamp`]) and asks the blocks itself otherwise, so the outcome
 //! is the same with any number of threads.
 
+use crate::actions::{ElytraActions, Game};
+
 use soulshale_base::{Aabb, Vec3};
 use soulshale_world::entity::{Dimensions, EntityFlags, EntityRef};
 
@@ -121,13 +123,12 @@ impl PlayerAhead {
         key.solid.extend(solid.iter().map(box_bits));
         self.step = Some((key, (delta, movement)));
         let survival = &player.survival;
-        let pose =
-            crate::elytra::desired_pose(flags, survival.spin_attack.is_some(), survival.flying);
-        let scale = crate::effect::attribute_map::scale_of(&survival.effects.modifiers);
+        let pose = Game::desired_pose(flags, survival.spin_attack.is_some(), survival.flying);
+        let scale = crate::player_size::scale_of(&survival.effects.modifiers);
         // Where the server's step took the player (`Player.tick` fits the pose there).
         let stepped = way.map_or(pos, |w| w.to);
-        let pose_box = pose_box(stepped, crate::player::scaled_dimensions(pose, scale));
-        let fits = crate::mob::physics::no_collision_in_context(
+        let pose_box = pose_box(stepped, crate::player_size::scaled_dimensions(pose, scale));
+        let fits = crate::physics::no_collision_in_context(
             &super::MoveBlocks(blocks, border),
             &pose_box,
             stepped.y,

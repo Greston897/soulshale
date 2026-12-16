@@ -19,8 +19,9 @@ use soulshale_nbt::{Compound, Tag};
 use soulshale_world::entity::EntityId;
 
 use crate::item::ItemStack;
-use crate::level::{BlockEntity, Level};
 use crate::loot::{LootContext, LootRandom};
+use crate::state::level::Level;
+use crate::state::level::block_entity::BlockEntity;
 
 /// `tryLoadLootTable`: `LootTable` and `LootTableSeed`.
 pub fn load(nbt: &Compound) -> (Option<String>, i64) {
@@ -246,7 +247,7 @@ fn player_luck(level: &Level, player: Option<EntityId>) -> f32 {
         .map_or(0.0, |p| {
             p.survival
                 .effects
-                .attribute(crate::effect::attribute::Attribute::LUCK, 0.0) as f32
+                .attribute(crate::status::attribute::Attribute::LUCK, 0.0) as f32
         })
 }
 

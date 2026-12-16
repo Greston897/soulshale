@@ -1,16 +1,18 @@
 //! What breaking blocks drops (`Block.dropResources`, `Entity.spawnAtLocation`) and how item
 //! entities enter the level (`new ItemEntity` + `addFreshEntity`).
 
+use crate::actions::{BlockNbt, Game};
+
 use soulshale_base::random::{LegacyRandom, RandomSource};
 use soulshale_base::{BlockPos, Vec3};
 use soulshale_data::block::{BlockId, BlockState};
 use soulshale_world::entity::EntityId;
 
 use crate::item::ItemStack;
-use crate::item_entity::ItemData;
 use crate::loot::BlockLootContext;
 use crate::loot::RollLoot as _;
 use crate::state::Level;
+use crate::state::item_entity::ItemData;
 
 /// `Block.dropResources(state, level, pos, blockEntity, breaker, tool)` without a tool: the
 /// block's loot at `pos`, if the `doTileDrops` game rule allows. Player breaks evaluate the
@@ -122,11 +124,8 @@ pub fn block_loot(
 ) {
     let entity = level.block_entity(pos);
     let kept = level.block_entities.kept_components(pos);
-    let components = |id: u16| {
-        entity.and_then(|e| crate::level::block_entity::collect_component_with(e, kept, id))
-    };
-    let block_entity_nbt =
-        || entity.map(|e| crate::level::block_entity::save_full(e, kept, state, pos));
+    let components = |id: u16| entity.and_then(|e| Game::collect_component_with(e, kept, id));
+    let block_entity_nbt = || entity.map(|e| Game::save_full(e, kept, state, pos));
     let enchantment_level = |name: &str| data.enchantment_level(tool, name);
     let item_in_tag = |item: u16, tag: &str| data.item_in_tag(item, tag);
     let world = crate::loot::LevelLootWorld::of(level, &level.entities, breaker);
@@ -205,9 +204,9 @@ pub fn break_naturally(
         super::break_hooks::spawn_after_break(level, state, pos, tool, experience);
     }
     let fluid = level.fluid(pos);
-    let destroyed = level.set_block(pos, fluid.block_state(), crate::level::update::ALL);
+    let destroyed = level.set_block(pos, fluid.block_state(), crate::update::ALL);
     if destroyed {
-        let context = crate::level::game_event::GameEventContext::with_state(breaker, state);
+        let context = crate::output::GameEventContext::with_state(breaker, state);
         level.game_event_block(crate::game_events::events().block_destroy, pos, context);
     }
     destroyed
@@ -257,7 +256,7 @@ fn loot_state(level: &Level, pos: BlockPos, state: BlockState) -> Option<BlockSt
         return Some(state);
     }
     match level.block_entity(pos) {
-        Some(crate::level::block_entity::BlockEntity::MovingPiston(piston)) => {
+        Some(crate::state::level::block_entity::BlockEntity::MovingPiston(piston)) => {
             Some(piston.moved_state)
         }
         _ => None,
@@ -288,12 +287,12 @@ pub fn explosion_loot(
     let components = |id: u16| {
         entity
             .as_ref()
-            .and_then(|e| crate::level::block_entity::collect_component_with(e, kept.as_ref(), id))
+            .and_then(|e| Game::collect_component_with(e, kept.as_ref(), id))
     };
     let block_entity_nbt = || {
         entity
             .as_ref()
-            .map(|e| crate::level::block_entity::save_full(e, None, state, pos))
+            .map(|e| Game::save_full(e, None, state, pos))
     };
     let item_in_tag = |item: u16, tag: &str| data.item_in_tag(item, tag);
     let mut random = std::mem::replace(level.random(), LegacyRandom::new(0));

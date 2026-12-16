@@ -9,7 +9,8 @@ use soulshale_protocol::packets::play::serverbound::SetTestBlock;
 
 use super::Editor;
 use crate::block::BlockBehaviour;
-use crate::level::{BlockEntity, Level};
+use crate::state::level::Level;
+use crate::state::level::block_entity::BlockEntity;
 
 pub use crate::state::block::technical::test_block::{Mode, TestBlock};
 
@@ -162,7 +163,7 @@ pub fn set_mode(level: &mut Level, pos: BlockPos, mode: Mode) {
     if state.block() == ids::TEST_BLOCK
         && let Some(new) = state.with(TEST_BLOCK_MODE, mode.value())
     {
-        level.set_block(pos, new, crate::level::update::CLIENTS);
+        level.set_block(pos, new, crate::update::CLIENTS);
     }
 }
 
@@ -415,7 +416,7 @@ mod tests {
             .default_state()
             .with(TEST_BLOCK_MODE, mode.value())
             .unwrap_or_else(|| ids::TEST_BLOCK.default_state());
-        level.set_block(pos, state, crate::level::update::ALL);
+        level.set_block(pos, state, crate::update::ALL);
     }
 
     fn block(level: &Level, pos: BlockPos) -> TestBlock {
@@ -434,7 +435,7 @@ mod tests {
         level.set_block(
             fail.relative(Direction::East),
             ids::REDSTONE_BLOCK.default_state(),
-            crate::level::update::ALL,
+            crate::update::ALL,
         );
         let b = block(&level, fail);
         assert!(b.powered && b.triggered);
@@ -444,11 +445,7 @@ mod tests {
         let start = BlockPos::new(4, 0, 0);
         place(&mut level, start, Mode::Start);
         let lamp = start.relative(Direction::East);
-        level.set_block(
-            lamp,
-            ids::REDSTONE_LAMP.default_state(),
-            crate::level::update::ALL,
-        );
+        level.set_block(lamp, ids::REDSTONE_LAMP.default_state(), crate::update::ALL);
         trigger(&mut level, start);
         assert!(block(&level, start).powered);
         assert!(!block(&level, start).triggered);

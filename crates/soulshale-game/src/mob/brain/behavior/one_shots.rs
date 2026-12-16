@@ -1,5 +1,7 @@
 //! One-shot behaviours (`BehaviorBuilder` triggers) and their helpers.
 
+use crate::actions::{Game, RidingActions};
+
 use super::super::memory::MemoryType as M;
 use super::super::{MemValue, Tick, Tracker, WalkTarget, brain, brain_ref, sensing};
 use super::{
@@ -643,7 +645,7 @@ fn one_shot_misc(t: &mut Tick<'_, '_>, b: &mut Behavior, now: i64) -> bool {
             if closer_than(t, vehicle, 1.0) {
                 // `startRiding`: `canRide` (the boarding cooldown) and `canAddPassenger`.
                 let me = t.id;
-                crate::riding::start_riding(t.ents, t.env, me, vehicle, false);
+                Game::start_riding(t.ents, t.env, me, vehicle, false);
             } else {
                 let b = brain(t);
                 b.set(
@@ -672,7 +674,7 @@ fn one_shot_misc(t: &mut Tick<'_, '_>, b: &mut Behavior, now: i64) -> bool {
             }
             // `stopRiding`: off at the dismount location.
             let me = t.id;
-            crate::riding::stop_riding(t.ents, t.env, me);
+            Game::stop_riding(t.ents, t.env, me);
             brain(t).erase(M::RideTarget);
             true
         }

@@ -9,6 +9,8 @@
     reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
 )]
 
+use crate::actions::{Game, RidingActions};
+
 use soulshale_base::random::RandomSource;
 use soulshale_base::{Aabb, BlockPos, Vec3};
 use soulshale_nbt::Compound;
@@ -16,13 +18,13 @@ use soulshale_protocol::packets::play::clientbound::SoundSource;
 use soulshale_world::entity::EntityId;
 
 use super::{Goal, State, encode_ageable, load_ageable, save_ageable};
+use crate::entity_data::DataWriter;
 use crate::item::EquipmentSlot;
 use crate::mob::animal::{self, Interaction};
 use crate::mob::fam::{FamGoal, Interact};
 use crate::mob::goals;
 use crate::mob::nav::{LookKind, MoveKind, NavKind, NavVariant, Operation};
 use crate::mob::{MobData, Tick};
-use crate::player::encode::DataWriter;
 use crate::state::Level;
 
 /// `BABY_SCALE`.
@@ -650,7 +652,7 @@ pub fn interact(ix: &mut Interact<'_, '_>) -> Interaction {
     };
     if harnessed(m) && !ix.sneaking {
         // `doPlayerRide`; `addPassenger` plays the goggles sound.
-        crate::riding::start_riding(ix.ents, ix.env, ix.player, ix.target, false);
+        Game::start_riding(ix.ents, ix.env, ix.player, ix.target, false);
         return Interaction::Success;
     }
     animal::animal_interact(ix.ents, ix.env, ix.player, ix.target, ix.hand, ix.stack)

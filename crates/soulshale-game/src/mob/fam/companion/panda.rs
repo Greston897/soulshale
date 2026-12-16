@@ -15,6 +15,7 @@ use soulshale_world::entity::EntityId;
 use super::{
     G, Goal as FamGoal, Interact, SpawnContext, TemptItems, consume, dirty, fam, in_tag, st, st_mut,
 };
+use crate::entity_data::DataWriter;
 use crate::item::{EquipmentSlot, ItemStack};
 use crate::mob::animal::Interaction;
 use crate::mob::common::{CommonGoal, TargetFilter};
@@ -23,7 +24,6 @@ use crate::mob::fam::Hurt;
 use crate::mob::goals::{flag, reduced};
 use crate::mob::kinds::Kind;
 use crate::mob::{MobData, Tick, nav};
-use crate::player::encode::DataWriter;
 use crate::rules::Rule;
 
 const SNEEZING: u8 = 2;

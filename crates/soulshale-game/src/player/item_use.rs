@@ -90,19 +90,7 @@ pub fn is_on_cooldown(ents: &Entities, player: EntityId, stack: &ItemStack) -> b
         .is_some_and(|p| p.survival.cooldowns.is_on_cooldown(stack))
 }
 
-/// What an item's `use` did.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Used {
-    /// Nothing (`PASS`/`FAIL`).
-    Pass,
-    /// It was used at once (`SUCCESS`): the `use_cooldown` applies.
-    Success,
-    /// It was used at once with a swing the client does not predict (`SUCCESS_SERVER`): the
-    /// swing also goes to the player.
-    SuccessServer,
-    /// Using it over time started (`CONSUME`).
-    Started,
-}
+pub use crate::state::using::Used;
 
 /// `ServerPlayerGameMode.useItem` of the items that need entities: boats, the carrot on a
 /// stick, thrown items, rockets, fishing rods, equipment swaps, and items used over time.

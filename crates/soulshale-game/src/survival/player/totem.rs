@@ -51,7 +51,7 @@ pub(super) fn use_totem(
     let mut sounds = Vec::new();
     let mut teleports = Vec::new();
     {
-        let mut host = crate::effect::living::PlayerHost {
+        let mut host = crate::state::context::PlayerHost {
             entity: &mut *entity,
             player: &mut *player,
             env: &mut *env,

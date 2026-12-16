@@ -29,6 +29,8 @@
     reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
 )]
 
+use crate::actions::{Game, ItemEntityActions, MobBoss};
+
 use soulshale_base::hash::FxHashSet;
 use soulshale_base::random::RandomSource;
 use soulshale_base::{BlockPos, Vec3};
@@ -548,8 +550,7 @@ impl Level {
                     .max(fluid.info().explosion_resistance)
             };
             if override_resistance == BlockResistance::DangerousWitherSkull {
-                resistance =
-                    crate::mob::boss::wither::skull_block_resistance(true, state, resistance);
+                resistance = Game::skull_block_resistance(true, state, resistance);
             }
             Some((resistance + 0.3) * 0.3)
         } else {
@@ -617,9 +618,8 @@ impl Level {
                 // `addOrAppendStack`: an empty stack only starts a collector when there is none.
                 'stacks: for mut stack in loot.drain(..) {
                     for (_, collected) in &mut stacks {
-                        if crate::item_entity::are_mergable(collected, &stack) {
-                            *collected =
-                                crate::item_entity::merge_stacks_max(collected, &mut stack, 16);
+                        if Game::are_mergable(collected, &stack) {
+                            *collected = Game::merge_stacks_max(collected, &mut stack, 16);
                         }
                         if stack.is_empty() {
                             continue 'stacks;

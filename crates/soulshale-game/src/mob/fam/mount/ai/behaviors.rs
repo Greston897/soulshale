@@ -368,7 +368,7 @@ fn throw_to(t: &mut Tick<'_, '_>, target: Vec3) {
     if let Some(player) = liked_player_near(t)
         && crate::advancements::view::listens(t.ents, player, drop_kind)
     {
-        let below = crate::player::play::block_pos_of(target).offset(0, -1, 0);
+        let below = soulshale_base::block_pos_of(target).offset(0, -1, 0);
         let state = t.block(below);
         if let Some(p) = t.ents.player_mut(player) {
             p.advancements.trigger(

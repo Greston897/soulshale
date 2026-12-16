@@ -6,6 +6,8 @@
     reason = "Vanilla's numeric casts: `as` truncates, saturates and rounds like Java's primitive conversions"
 )]
 
+use crate::actions::{Game, RidingActions};
+
 use soulshale_base::random::{LegacyRandom, RandomSource};
 use soulshale_base::{BlockPos, Vec3};
 use soulshale_data::block::BlockState;
@@ -859,7 +861,7 @@ pub fn start_sleeping(t: &mut Tick<'_, '_>, bed: BlockPos) -> bool {
     };
     if t.ents.vehicle_of(t.id).is_some() {
         let id = t.id;
-        crate::riding::stop_riding(t.ents, t.env, id);
+        Game::stop_riding(t.ents, t.env, id);
     }
     let pos = Vec3::new(
         f64::from(bed.x) + 0.5,

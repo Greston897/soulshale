@@ -18,6 +18,8 @@ pub mod spellcaster;
 pub mod vex;
 pub mod witch;
 
+use crate::actions::{Game, RaidActions};
+
 use soulshale_base::random::{LegacyRandom, RandomSource};
 use soulshale_base::{BlockPos, Vec3};
 use soulshale_data::entity::ATTRIBUTES;
@@ -34,8 +36,8 @@ use super::super::path::{MalusTable, PathType};
 use super::super::spawn;
 use super::super::{Environment, MobData, Tick};
 use super::{Ext, FamGoal, FamilyHooks, Hurt, SpawnContext, SpawnReason};
+use crate::entity_data::DataWriter;
 use crate::item::EquipmentSlot;
-use crate::player::encode::DataWriter;
 use crate::rules::Difficulty;
 use crate::state::Level;
 use crate::state::context::Env;
@@ -65,7 +67,7 @@ impl Default for State {
             speed_before_drinking: None,
             charging_crossbow: false,
             inventory: None,
-            crossbow_sounds: crate::crossbow::UseFlags::default(),
+            crossbow_sounds: crate::state::crossbow::UseFlags::default(),
             johnny: false,
             spell_ticks: 0,
             spell: 0,
@@ -541,7 +543,7 @@ impl FamilyHooks for Hooks {
         let kind = h.ents.mob(h.target)?.kind;
         if is_raider(kind) {
             // `Raider.hurtServer`: the raid bar before the damage.
-            crate::raid::on_raider_hurt(h.ents, h.target, h.env.out);
+            Game::on_raider_hurt(h.ents, h.target, h.env.out);
         }
         match kind {
             // `noPhysics` during its tick: a vex never suffocates in blocks.
@@ -561,7 +563,7 @@ impl FamilyHooks for Hooks {
 
     fn on_die(h: &mut Hurt<'_, '_>) {
         if h.ents.mob(h.target).is_some_and(|m| is_raider(m.kind)) {
-            crate::raid::on_raider_death(h.ents, h.target, h.source.cause, h.env.out);
+            Game::on_raider_death(h.ents, h.target, h.source.cause, h.env.out);
         }
     }
 
@@ -589,7 +591,7 @@ impl FamilyHooks for Hooks {
             Kind::Shulker => {
                 w.varint(
                     16,
-                    crate::player::encode::serializer::DIRECTION,
+                    crate::entity_data::serializer::DIRECTION,
                     i32::from(s.attach_face),
                     0,
                 );
@@ -814,7 +816,7 @@ impl FamilyHooks for Hooks {
                 open && common::can_use(t, inner)
             }
             Goal::RaidDoor { inner, breaker } => {
-                let raid = crate::raid::has_active_raid(t.ents, t.mob_ref());
+                let raid = Game::has_active_raid(t.ents, t.mob_ref());
                 if *breaker {
                     raid && {
                         let r = goals::reduced(10).max(1);
@@ -854,8 +856,7 @@ impl FamilyHooks for Hooks {
             Goal::Target { inner, .. } => common::can_continue(t, inner),
             Goal::RaidDoor { inner, breaker } => {
                 if *breaker {
-                    crate::raid::has_active_raid(t.ents, t.mob_ref())
-                        && common::can_continue(t, inner)
+                    Game::has_active_raid(t.ents, t.mob_ref()) && common::can_continue(t, inner)
                 } else {
                     common::can_continue(t, inner)
                 }

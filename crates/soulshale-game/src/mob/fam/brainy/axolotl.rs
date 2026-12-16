@@ -13,6 +13,7 @@ use soulshale_nbt::Compound;
 use soulshale_world::entity::EntityId;
 
 use super::{SpawnContext, nbt_int, spec, state, state_mut};
+use crate::entity_data::DataWriter;
 use crate::mob::animal::Interaction;
 use crate::mob::brain::behavior::{self as bh, Shape, Spec};
 use crate::mob::brain::memory::MemoryStatus as S;
@@ -24,7 +25,6 @@ use crate::mob::fam::Interact;
 use crate::mob::nav::{LookKind, MoveKind, NavKind};
 use crate::mob::path::{MalusTable, PathType};
 use crate::mob::{MobData, Tick};
-use crate::player::encode::DataWriter;
 use crate::state::damage::DamageSource;
 
 /// Water is no obstacle.
