@@ -9,7 +9,7 @@ use std::fmt::Write as _;
 use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
-use crate::syntax::CommandId;
+use crate::syntax::{CommandId, ExecuteOp};
 use soulshale_command::error::CommandError;
 use soulshale_command::{Arg as ErrArg, Parsed};
 use soulshale_protocol::text::Component;
@@ -239,10 +239,10 @@ struct Build {
 
 enum Action {
     Build(Build),
-    /// `ExecuteCommand` for the first of `sources`, then the rest (`ContinuationTask`).
+    /// `ExecuteCommand` in source order.
     Execute {
         line: Line,
-        sources: VecDeque<CommandSource>,
+        sources: Vec<CommandSource>,
         mods: Mods,
     },
     /// `CallFunction`.
@@ -433,23 +433,17 @@ impl Engine {
             Action::Build(build) => self.build(build, &frame, env),
             Action::Execute {
                 line,
-                mut sources,
+                sources,
                 mods,
             } => {
-                let Some(source) = sources.pop_front() else {
-                    return;
-                };
-                let rest = !sources.is_empty();
-                // `ContinuationTask`: this source's command first, then the others.
-                let follow = rest.then(|| Action::Execute {
-                    line: line.clone(),
-                    sources,
-                    mods,
-                });
-                self.cost();
-                run_command(&line, &source, mods, env);
-                if let Some(follow) = follow {
-                    self.queue(&frame, follow);
+                // Ordinary commands have no access to this queue. Their continuations
+                // would always run immediately, in source order, up to the quota.
+                for source in sources {
+                    self.cost();
+                    run_command(&line, &source, mods, env);
+                    if self.quota <= 0 {
+                        break;
+                    }
                 }
             }
             Action::Call {
@@ -483,9 +477,26 @@ impl Engine {
             }
             Action::Lines {
                 function,
-                index,
+                mut index,
                 source,
             } => {
+                // A plain local line's Build and Execute have no intervening work.
+                // Keep both queue entries at the overflow boundary for the same limit.
+                while let Some(line) = function.lines.get(index) {
+                    if !line.parsed.stages.is_empty()
+                        || is_custom_command(line.parsed.command)
+                        || !env.has(source.world)
+                        || self.queue.len() >= MAX_QUEUE
+                    {
+                        break;
+                    }
+                    self.cost();
+                    run_command(line, &source, Mods::default(), env);
+                    if self.quota <= 0 {
+                        return;
+                    }
+                    index = index.saturating_add(1);
+                }
                 let Some(line) = function.lines.get(index).cloned() else {
                     return;
                 };
@@ -564,7 +575,7 @@ impl Engine {
         if let Some(later) = later {
             sources = std::mem::take(&mut *later.lock().unwrap_or_else(PoisonError::into_inner));
         }
-        let parsed = Arc::clone(&line.parsed);
+        let parsed = &line.parsed;
         loop {
             sources = forward_remote(sources, &line, stage, mods, env);
             let Some(st) = parsed.stages.get(stage) else {
@@ -581,6 +592,21 @@ impl Engine {
                     return;
                 }
                 self.cost();
+                // Tests only drop sources. Below the fork limit no prefix can
+                // overflow, and a forked test error drops just that source.
+                if let CommandId::Execute(ExecuteOp::Test { condition, unless }) = modifier
+                    && mods.forked
+                    && sources.len() < self.fork_limit
+                {
+                    sources.retain(|source| {
+                        env.at(source.world, |env| {
+                            execute::test(condition, &st.args, source, env)
+                                .is_ok_and(|count| (count > 0) != unless)
+                        })
+                    });
+                    stage = stage.saturating_add(1);
+                    continue;
+                }
                 let mut next = Vec::new();
                 for source in &sources {
                     let modified = env.at(source.world, |env| {
@@ -642,7 +668,7 @@ impl Engine {
             frame,
             Action::Execute {
                 line,
-                sources: sources.into(),
+                sources,
                 mods,
             },
         );
@@ -814,7 +840,6 @@ impl Engine {
             ));
         }
         let arguments = functions::arguments(command, args, source, env)?;
-        let common = functions::function_sender(source);
         // A silent source (every function line) gets no message: it is not built.
         if !source.silent {
             let message = if let [only] = found.as_slice() {
@@ -835,15 +860,7 @@ impl Engine {
             };
             source.send_success(env.global, message, true);
         }
-        self.queue_functions(
-            &found,
-            arguments.as_ref(),
-            source,
-            &common,
-            frame,
-            mods,
-            env,
-        )
+        self.queue_functions(&found, arguments.as_ref(), source, frame, mods, env)
     }
 
     /// `DebugCommand.TraceCustomExecutor`: runs the functions with the source's output going
@@ -947,18 +964,17 @@ impl Engine {
     }
 
     /// `FunctionCommand.queueFunctions`.
-    #[allow(clippy::too_many_arguments, reason = "Vanilla's method parameters")]
     fn queue_functions(
         &mut self,
         found: &[Arc<functions::Function>],
         arguments: Option<&soulshale_nbt::Compound>,
         original: &CommandSource,
-        function_source: &CommandSource,
         frame: &Frame,
         mods: Mods,
         env: &mut Env<'_>,
     ) -> Result<(), CommandError> {
-        let no_callback = function_source.with_callback(Callback::Empty);
+        let mut no_callback = functions::function_sender(original);
+        no_callback.callback = Callback::Empty;
         let decorate = |id: &str, callback: Callback| {
             if original.silent {
                 callback
@@ -966,9 +982,8 @@ impl Engine {
                 Callback::Announce(Arc::new((original.clone(), id.to_owned(), callback)))
             }
         };
-        let mut calls = Vec::with_capacity(found.len());
-        for function in found {
-            let instantiated = function
+        let instantiate = |function: &functions::Function| {
+            function
                 .instantiate(arguments, env.global, env.frame)
                 .map_err(|reason| {
                     CommandError::new(
@@ -978,8 +993,27 @@ impl Engine {
                             ErrArg::Component(reason),
                         ],
                     )
-                })?;
-            calls.push((function.id.to_string(), instantiated));
+                })
+        };
+        if let [only] = found
+            && !mods.is_return
+        {
+            let function = instantiate(only)?;
+            self.queue(
+                frame,
+                Action::Call {
+                    function,
+                    callback: decorate(&only.id, original.callback.clone()),
+                    return_parent: false,
+                    source: no_callback,
+                },
+            );
+            return Ok(());
+        }
+        // Every member of a tag must instantiate successfully before any is queued.
+        let mut calls = Vec::with_capacity(found.len());
+        for function in found {
+            calls.push((function.id.as_ref(), instantiate(function)?));
         }
         if mods.is_return {
             let output = Callback::chain(&original.callback, &frame.ret);
@@ -988,7 +1022,7 @@ impl Engine {
                     frame,
                     Action::Call {
                         function,
-                        callback: decorate(&id, output.clone()),
+                        callback: decorate(id, output.clone()),
                         return_parent: true,
                         source: no_callback.clone(),
                     },
@@ -998,13 +1032,13 @@ impl Engine {
             return Ok(());
         }
         let original_callback = original.callback.clone();
-        if calls.len() == 1 || original_callback.is_empty() {
+        if original_callback.is_empty() {
             for (id, function) in calls {
                 self.queue(
                     frame,
                     Action::Call {
                         function,
-                        callback: decorate(&id, original_callback.clone()),
+                        callback: decorate(id, original_callback.clone()),
                         return_parent: false,
                         source: no_callback.clone(),
                     },
@@ -1018,7 +1052,7 @@ impl Engine {
                 frame,
                 Action::Call {
                     function,
-                    callback: decorate(&id, Callback::Accumulate(Arc::clone(&acc))),
+                    callback: decorate(id, Callback::Accumulate(Arc::clone(&acc))),
                     return_parent: false,
                     source: no_callback.clone(),
                 },
@@ -1128,7 +1162,7 @@ fn run_command(line: &Line, source: &CommandSource, mods: Mods, env: &mut Env<'_
 
 /// `handleError`: the message to the source unless forked.
 pub fn handle_error(source: &CommandSource, env: &Env<'_>, e: &CommandError, forked: bool) {
-    if !forked {
+    if !forked && !source.silent {
         source.send_failure(env.global, super::error_message(e));
     }
 }

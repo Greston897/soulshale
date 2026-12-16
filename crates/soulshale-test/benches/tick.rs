@@ -110,17 +110,93 @@ fn mobs(kinds: &[&str], count: usize, players: usize) -> (Vec<serde_json::Value>
     (entities, size)
 }
 
+fn markers() -> Vec<String> {
+    (0..1024)
+        .map(|i| {
+            format!(
+                r#"summon minecraft:marker {} {Y} {} {{Tags:["plant"]}}"#,
+                i % 32,
+                i / 32
+            )
+        })
+        .collect()
+}
+
+const FUNCTIONS: [(&str, &str); 3] = [
+    (
+        "nearby",
+        "execute at @e[tag=plant] if entity @e[tag=plant,distance=..3]",
+    ),
+    (
+        "scores",
+        "execute as @e[tag=plant] at @s run function bench:check",
+    ),
+    ("lines", "execute as @e[tag=plant] run function bench:read"),
+];
+
+// The benchmark runner ships only the binary. Install the functions as a saved world's pack.
+fn function_world() -> Box<dyn ScenarioWorld> {
+    let dir = std::env::temp_dir().join(format!("soulshale-functions-{}", std::process::id()));
+    std::fs::create_dir(&dir).unwrap();
+    let pack = dir.join("datapacks/bench");
+    let functions = pack.join("data/bench/function");
+    std::fs::create_dir_all(&functions).unwrap();
+    std::fs::write(
+        pack.join("pack.mcmeta"),
+        include_str!("../datapacks/bench/pack.mcmeta"),
+    )
+    .unwrap();
+    for (case, body) in FUNCTIONS {
+        std::fs::write(
+            functions.join(format!("{case}.mcfunction")),
+            format!("{body}\nreturn 1"),
+        )
+        .unwrap();
+    }
+    std::fs::write(
+        functions.join("check.mcfunction"),
+        include_str!("../datapacks/bench/data/bench/function/check.mcfunction"),
+    )
+    .unwrap();
+    std::fs::write(
+        functions.join("read.mcfunction"),
+        include_str!("../datapacks/bench/data/bench/function/read.mcfunction"),
+    )
+    .unwrap();
+    let mut world = world(
+        "functions",
+        32,
+        &serde_json::json!({"world":{"level":dir}}),
+        &markers(),
+    );
+    std::fs::remove_dir_all(dir).unwrap();
+    world
+        .command("scoreboard objectives add age dummy")
+        .unwrap();
+    let scores = world
+        .command("scoreboard players set @e[tag=plant] age 1")
+        .unwrap();
+    assert!(scores.iter().any(|s| s == "result true 1024"), "{scores:?}");
+    world
+}
+
+fn command_scenes(c: &mut Bench) {
+    // All three functions only read the world. Start one server on the first selected case.
+    let mut world = None;
+    for (case, _) in FUNCTIONS {
+        c.bench_function(format!("tick/datapack_{case}"), |b| {
+            let world = world.get_or_insert_with(function_world);
+            let command = format!("function bench:{case}");
+            let output = world.command(&command).unwrap();
+            assert!(output.iter().any(|s| s == "result true 1"), "{output:?}");
+            b.iter(|| world.command(&command).unwrap());
+        });
+    }
+}
+
 fn mob_scenes(c: &mut Bench) {
     c.bench_function("tick/marker_selectors", |b| {
-        let commands = (0..1024)
-            .map(|i| {
-                format!(
-                    r#"summon minecraft:marker {} {Y} {} {{Tags:["plant"]}}"#,
-                    i % 32,
-                    i / 32
-                )
-            })
-            .collect::<Vec<_>>();
+        let commands = markers();
         let mut world = world("markers", 32, &serde_json::json!({}), &commands);
         b.iter(|| {
             world
@@ -293,5 +369,11 @@ fn block_scenes(c: &mut Bench) {
     });
 }
 
-bench_group!(benches, mob_scenes, hopper_scenes, block_scenes);
+bench_group!(
+    benches,
+    command_scenes,
+    mob_scenes,
+    hopper_scenes,
+    block_scenes
+);
 bench_main!(benches);

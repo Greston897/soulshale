@@ -1054,7 +1054,7 @@ fn made(env: &Env<'_>, kind: EntityTypeId, uuid: u128) -> Target {
 
 /// A condition's count: 1/0 for the boolean conditions, the number of matches for `entity`,
 /// `data`, `blocks` and `items` (`CommandPredicate`, `CommandNumericPredicate`).
-fn test(
+pub(super) fn test(
     condition: ExecuteCondition,
     args: &Args,
     source: &CommandSource,
@@ -1144,9 +1144,7 @@ fn test(
             i32::from(value.is_some_and(|v| range.matches(v)))
         }
         ExecuteCondition::Blocks(masked) => regions(args, source, env, masked)?.unwrap_or(0),
-        ExecuteCondition::Entity => {
-            count(select::optional(env, source, selector(args, "entities")?)?.len())
-        }
+        ExecuteCondition::Entity => count(select::count(env, source, selector(args, "entities")?)?),
         // `checkCustomPredicate` with the level's random.
         ExecuteCondition::Predicate => {
             let predicate = super::loot_cmd::resource_or_inline(args, "predicate")?;

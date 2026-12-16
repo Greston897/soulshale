@@ -100,7 +100,10 @@ pub fn holders(
             }
             tracked
         }
-        ScoreHolderArg::Name(text) => vec![named(env, source, text)],
+        ScoreHolderArg::Name(text) => vec![
+            named(env, source, text)
+                .map_or_else(|| Holder::name_only(text), |t| Holder::of(&t, env.global)),
+        ],
     };
     if found.is_empty() {
         return Err(CommandError::new("argument.entity.notfound.entity", vec![]));
@@ -109,22 +112,41 @@ pub fn holders(
 }
 
 /// A plain name: `#fake` stays a name, a UUID finds the entity, a name finds the online player.
-fn named(env: &Env<'_>, source: &CommandSource, text: &str) -> Holder {
+fn named(env: &Env<'_>, source: &CommandSource, text: &str) -> Option<select::Target> {
     if text.starts_with('#') {
-        return Holder::name_only(text);
+        return None;
     }
     if let Some(uuid) = soulshale_protocol::types::Uuid::parse(text) {
-        if let Some(t) = select::find_uuid(&env.level.entities, uuid.0)
-            .and_then(|id| select::local(&env.level.entities, env.world, id))
-        {
-            return Holder::of(&t, env.global);
-        }
-        return Holder::name_only(text);
+        return select::find_uuid(&env.level.entities, uuid.0)
+            .and_then(|id| select::local(&env.level.entities, env.world, id));
     }
     select::online_players(&env.level.entities, env.global, source.world)
-        .iter()
+        .into_iter()
         .find(|p| p.name.eq_ignore_ascii_case(text))
-        .map_or_else(|| Holder::name_only(text), |t| Holder::of(t, env.global))
+}
+
+/// Reads do not need the holder's formatted name until feedback is sent.
+fn read_holder(
+    args: &Args,
+    name: &str,
+    source: &CommandSource,
+    env: &Env<'_>,
+) -> Result<(String, Option<select::Target>), CommandError> {
+    let Some(GameValue::ScoreHolder(arg)) = args.game(name) else {
+        return Err(missing(name));
+    };
+    let target = match arg {
+        ScoreHolderArg::Selector(selector) => select::first(env, source, selector)?
+            .ok_or_else(|| CommandError::new("argument.entity.notfound.entity", vec![]))?,
+        ScoreHolderArg::Name(text) => match named(env, source, text) {
+            Some(target) => target,
+            None => return Ok((text.clone(), None)),
+        },
+        ScoreHolderArg::Wildcard => {
+            return Err(CommandError::new("argument.scoreHolder.empty", vec![]));
+        }
+    };
+    Ok((target.score_name(), Some(target)))
 }
 
 /// `ScoreHolderArgument.getName`: the first holder's name.
@@ -134,11 +156,7 @@ pub fn single_holder(
     source: &CommandSource,
     env: &Env<'_>,
 ) -> Result<String, CommandError> {
-    holders(args, name, source, env, false)?
-        .into_iter()
-        .next()
-        .map(|h| h.name)
-        .ok_or_else(|| CommandError::new("argument.entity.notfound.entity", vec![]))
+    read_holder(args, name, source, env).map(|(name, _)| name)
 }
 
 /// `ObjectiveArgument.getObjective`.
@@ -675,30 +693,33 @@ fn list_tracked_player_scores(
 /// `getScore`: one holder's score.
 fn get_score(args: &Args, source: &CommandSource, env: &mut Env<'_>) -> Result<i32, CommandError> {
     let systems = &env.global.systems;
-    let holder = holders(args, "target", source, env, false)?
-        .into_iter()
-        .next()
-        .ok_or_else(|| CommandError::new("argument.entity.notfound.entity", vec![]))?;
+    let (holder, target) = read_holder(args, "target", source, env)?;
     let name = objective(env, args, "objective")?;
     let value = systems
         .game
         .scoreboard()
-        .score(&holder.name, &name)
+        .score(&holder, &name)
         .map(|s| s.value);
+    if source.silent
+        && let Some(value) = value
+    {
+        return Ok(value);
+    }
+    let display = target.map_or_else(
+        || Component::text(holder.as_str()),
+        |t| Holder::of(&t, env.global).display,
+    );
     let Some(value) = value else {
         return Err(CommandError::new(
             "commands.scoreboard.players.get.null",
-            vec![
-                ErrArg::Str(name),
-                ErrArg::Component(Box::new(holder.display)),
-            ],
+            vec![ErrArg::Str(name), ErrArg::Component(Box::new(display))],
         ));
     };
     source.send_success(
         env.global,
         t(
             "commands.scoreboard.players.get.success",
-            vec![c(holder.display), Arg::Int(value), c(formatted(env, &name))],
+            vec![c(display), Arg::Int(value), c(formatted(env, &name))],
         ),
         false,
     );
@@ -717,7 +738,7 @@ fn set_add_remove_score(
     let targets = holders(args, "targets", source, env, true)?;
     let name = writable(env, args, "objective")?;
     let amount = args.int("score").copied().unwrap_or(0);
-    let mut tracker = Tracker::<Holder>::default();
+    let mut tracker = Tracker::<&Holder>::default();
     {
         let mut board = systems.game.scoreboard();
         for holder in &targets {
@@ -728,8 +749,11 @@ fn set_add_remove_score(
                 _ => before.wrapping_sub(amount),
             };
             board.set_score(&holder.name, &name, value, holder.score_display.as_ref());
-            tracker.track(holder, value);
+            tracker.track(&holder, value);
         }
+    }
+    if source.silent {
+        return Ok(tracker.total());
     }
     let objective = formatted(env, &name);
     if op == S::Set {
@@ -972,7 +996,7 @@ fn perform_operation(
     };
     let sources = holders(args, "source", source, env, true)?;
     let source_objective = objective(env, args, "sourceObjective")?;
-    let mut tracker = Tracker::<Holder>::default();
+    let mut tracker = Tracker::<&Holder>::default();
     {
         let mut board = systems.game.scoreboard();
         for target in &targets {
@@ -1004,8 +1028,11 @@ fn perform_operation(
             let value = board
                 .score(&target.name, &target_objective)
                 .map_or(0, |s| s.value);
-            tracker.track(target, value);
+            tracker.track(&target, value);
         }
+    }
+    if source.silent {
+        return Ok(tracker.total());
     }
     let objective = formatted(env, &target_objective);
     tracker.feedback(source, env, true, true, None, |one, n, total| match one {
