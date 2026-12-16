@@ -312,7 +312,7 @@ impl EntitiesGlobal for Services {
         let slot = slot(index)?;
         let stack = self.stacks.get(stack)?;
         self.stacks.drafts.with(caller.id(), draft, |d| {
-            d.mob.data.equipment.set(slot, stack);
+            let _ = soulshale_game::equip::mob_set_slot(&mut d.mob.data, slot, stack);
             Ok(())
         })
     }
