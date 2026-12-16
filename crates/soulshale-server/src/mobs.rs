@@ -857,8 +857,10 @@ impl WorldMobs {
         );
         let mut cursor = level.entities.store.tick_cursor();
         survival.settle(level, global, frame);
+        let climate = survival.climate().cloned();
         let mut run = entity_phase::PhaseRun {
             survival,
+            climate,
             global,
             frame,
             state,
@@ -889,22 +891,27 @@ impl WorldMobs {
                         })
                     });
                     if left {
+                        run.pause_profile();
                         walk.left_world(id);
                     }
                 }
-                Walk::StopRiding(id) => stop_riding_in_walk(
-                    level,
-                    run.survival,
-                    global,
-                    dimension,
-                    &rules,
-                    &hooks,
-                    &mut ents,
-                    id,
-                ),
+                Walk::StopRiding(id) => {
+                    run.pause_profile();
+                    stop_riding_in_walk(
+                        level,
+                        run.survival,
+                        global,
+                        dimension,
+                        &rules,
+                        &hooks,
+                        &mut ents,
+                        id,
+                    );
+                }
                 // The unit's drops enter the world before the next unit ticks.
                 Walk::UnitEnd => {
                     if run.survival.unsettled(level) {
+                        run.pause_profile();
                         std::mem::swap(&mut level.entities, &mut ents);
                         run.survival.settle(level, global, frame);
                         std::mem::swap(&mut level.entities, &mut ents);
@@ -913,12 +920,9 @@ impl WorldMobs {
             }
         }
         self.ride_walk = walk;
-        let mut profile = run.profile;
+        run.pause_profile();
         self.cx.ai_throttled = false;
-        if let Some(profile) = &mut profile {
-            profile.finish();
-        }
-        self.entity_profile = profile;
+        self.entity_profile = run.profile;
         self.run_paths(level, survival, path_threads);
         boss::wither::sweep_boss_bars(&mut self.cx, &ents, &mut survival.effects);
         entity_tick::tick_leashes(

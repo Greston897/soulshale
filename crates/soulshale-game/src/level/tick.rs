@@ -277,6 +277,9 @@ impl Level {
         speed: i32,
         mut value: i32,
     ) {
+        let Some(first_there) = there.chunk.next_randomly_ticking(0) else {
+            return;
+        };
         let mut index = 0;
         while let Some(found) = here.chunk.next_randomly_ticking(index) {
             for _ in 0..speed {
@@ -285,7 +288,7 @@ impl Level {
             index = found + 1;
         }
         let sections = there.chunk.sections();
-        let mut index = 0;
+        let mut index = first_there;
         while let Some(found) = there.chunk.next_randomly_ticking(index) {
             let section = &sections[found];
             let mut pick = value;

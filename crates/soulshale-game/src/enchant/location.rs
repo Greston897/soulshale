@@ -725,16 +725,18 @@ fn mob_has_any(t: &crate::mob::Tick<'_, '_>) -> bool {
         return true;
     }
     // Most mobs carry nothing enchanted: no look at the data packs then.
-    if SLOTS.iter().all(|&s| {
-        let stack = m.equipment.get(s);
-        stack.is_empty() || crate::item::enchantments(stack).is_empty()
-    }) {
+    if m.equipment
+        .items
+        .iter()
+        .all(|stack| stack.is_empty() || crate::item::enchantments(stack).is_empty())
+    {
         return false;
     }
     crate::player::play::game_data().is_some_and(|d| {
-        SLOTS
+        m.equipment
+            .items
             .iter()
-            .any(|&s| d.enchants.has_location_effects(m.equipment.get(s)))
+            .any(|stack| !stack.is_empty() && d.enchants.has_location_effects(stack))
     })
 }
 

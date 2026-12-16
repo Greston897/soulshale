@@ -98,8 +98,9 @@ impl Phase {
         Phase::ChunksBetweenTicks,
     ];
 
+    #[inline]
     fn index(self) -> usize {
-        Phase::ALL.iter().position(|p| *p == self).unwrap_or(0)
+        usize::from(self as u8)
     }
 
     /// The name in the report.
@@ -145,7 +146,9 @@ impl EntityProfile {
 
     /// The last entity's tick ended.
     pub(crate) fn finish(&mut self) {
-        self.close(soulshale_platform::time::now());
+        if self.current.is_some() {
+            self.close(soulshale_platform::time::now());
+        }
     }
 
     fn close(&mut self, now: Instant) {
@@ -198,9 +201,15 @@ impl WorldProfile {
     }
 
     /// A world tick starts.
+    #[cfg(test)]
     pub(crate) fn begin_tick(&mut self) {
+        self.begin_tick_at(soulshale_platform::time::now());
+    }
+
+    /// A world tick starts at `now` (reusing the caller's timestamp).
+    pub(crate) fn begin_tick_at(&mut self, now: Instant) {
         self.ticks += 1;
-        self.last = soulshale_platform::time::now();
+        self.last = now;
     }
 
     /// The time since the last lap belongs to `phase`.
@@ -359,7 +368,8 @@ impl<S> Profiler<S> {
         {
             *slot += lap;
         }
-        if soulshale_platform::time::now() < session.until {
+        let now = soulshale_platform::time::now();
+        if now < session.until {
             return None;
         }
         let session = guard.take()?;
@@ -368,7 +378,7 @@ impl<S> Profiler<S> {
         Some(Finished {
             source: session.source,
             kind: session.kind,
-            wall: session.started.elapsed(),
+            wall: now.saturating_duration_since(session.started),
             ticks: session.ticks,
             server: session.server,
             tick_time: session.tick_time,

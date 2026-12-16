@@ -328,7 +328,7 @@ fn create_state(
         state.counts[c.index()] += 1;
         spawner.mob_chunks.entry(block.chunk()).or_insert([0; 7])[c.index()] += 1;
     };
-    if phases.threads <= 1 || level.entities.store.len() <= PHASE_PART {
+    if phases.threads <= 1 || level.entities.kinds.mobs.len() <= PHASE_PART {
         for (id, m) in level.entities.all_mobs() {
             if let Some((c, block, charge)) = count_mob(level, table, id, m) {
                 record(c, block, charge);
@@ -770,9 +770,8 @@ fn collect_spawning_chunks(
     limits: &SpawnLimits,
     need_spawn: bool,
 ) {
-    const TICKING: u16 = 1;
-    const CAN_SPAWN: u16 = 2;
-    const CLOSE: u16 = 4;
+    const CAN_SPAWN: u16 = 1;
+    const CLOSE: u16 = 2;
     spawner.chunks.clear();
     spawner.out_of_reach.clear();
     let mut candidates = std::mem::take(&mut spawner.candidates);
@@ -822,10 +821,12 @@ fn collect_spawning_chunks(
         let nearby = &spawner.nearby;
         let (reach, memo) = (&spawner.reach, &spawner.reach_memo);
         let eval = |c| {
-            let ticking = shared.chunks.is_ticking_chunk(c);
+            let close = shared.chunks.is_ticking_chunk(c) && nearby.any_close_for_spawning(c);
+            if !close {
+                return 0;
+            }
             let can_spawn = can_spawn_entities_in_chunk(shared, c);
-            let close = ticking && nearby.any_close_for_spawning(c);
-            let out_of_reach = if close && can_spawn && reach.on {
+            let out_of_reach = if can_spawn && reach.on {
                 let here = shared.chunks.chunk(c).map(|a| &**a);
                 memo.unreachable(
                     reach,
@@ -837,26 +838,23 @@ fn collect_spawning_chunks(
             } else {
                 0
             };
-            (if ticking { TICKING } else { 0 })
-                | (if can_spawn { CAN_SPAWN } else { 0 })
-                | (if close { CLOSE } else { 0 })
-                | u16::from(out_of_reach) << 8
+            (if can_spawn { CAN_SPAWN } else { 0 }) | CLOSE | u16::from(out_of_reach) << 8
         };
         if parallel {
             let flags = phases.map(&candidates, PHASE_PART, |part, out| {
                 out.extend(part.iter().map(|&c| eval(c)));
             });
             for (&c, f) in candidates.iter().zip(flags) {
-                spawner.flags.set(c, f & CAN_SPAWN != 0);
                 if f & CLOSE != 0 {
+                    spawner.flags.set(c, f & CAN_SPAWN != 0);
                     spawning.push((c, (f >> 8) as u8));
                 }
             }
         } else {
             for &c in &candidates {
                 let f = eval(c);
-                spawner.flags.set(c, f & CAN_SPAWN != 0);
                 if f & CLOSE != 0 {
+                    spawner.flags.set(c, f & CAN_SPAWN != 0);
                     spawning.push((c, (f >> 8) as u8));
                 }
             }

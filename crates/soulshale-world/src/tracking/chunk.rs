@@ -216,6 +216,8 @@ pub struct ChunkTracker {
     entity_map: JavaIntMap<u32>,
     /// The rows of the tracked entities in [`Self::entity_map`]'s order at this update.
     order: Vec<u32>,
+    /// Whether [`Self::order`] must be rebuilt before the next update or change pass.
+    order_dirty: bool,
     /// Viewer slot by entity index ([`NONE`] = not a viewer).
     viewer_slot: Vec<u32>,
     viewers: Vec<Option<ViewerState>>,
@@ -268,6 +270,7 @@ impl ChunkTracker {
             tracked: Vec::new(),
             entity_map: JavaIntMap::new(),
             order: Vec::new(),
+            order_dirty: true,
             viewer_slot: Vec::new(),
             viewers: Vec::new(),
             free_viewers: Vec::new(),
@@ -317,6 +320,7 @@ impl ChunkTracker {
                 );
             }
             self.entity_map.insert(core.network_id[row].0, i);
+            self.order_dirty = true;
             self.tracked[i as usize] = Some(Tracked {
                 id,
                 row: 0,
@@ -356,6 +360,7 @@ impl ChunkTracker {
                 self.crowd.as_deref_mut(),
                 out,
             );
+            self.order_dirty = true;
         }
     }
 
@@ -637,6 +642,7 @@ impl EntityTracker for ChunkTracker {
         out: &mut TrackerOutput,
     ) {
         self.adopt_entity(input, pairing, out);
+        self.order_dirty = true;
     }
 
     fn tracked_count(&self) -> Option<usize> {
@@ -674,7 +680,10 @@ impl EntityTracker for ChunkTracker {
     fn send_changes(&mut self, input: &TrackerInput<'_>, out: &mut TrackerOutput) {
         let core = input.entities.columns();
         let scale = input.update_scale;
-        fill_order(&self.entity_map, &self.tracked, input, &mut self.order);
+        if self.order_dirty || !input.entities.changes().is_empty() {
+            fill_order(&self.entity_map, &self.tracked, input, &mut self.order);
+            self.order_dirty = !input.entities.changes().is_empty();
+        }
         let ChunkTracker {
             tracked,
             viewer_slot,
@@ -712,6 +721,7 @@ impl EntityTracker for ChunkTracker {
     }
 
     fn pair_changes(&mut self, input: &TrackerInput<'_>, out: &mut TrackerOutput) {
+        self.order_dirty |= !input.entities.changes().is_empty();
         let core = input.entities.columns();
         self.forget_removed(input.entities, out);
         // The viewers where they are now; their sections and views stay as the last update
@@ -743,6 +753,7 @@ impl EntityTracker for ChunkTracker {
             added,
             gone,
             entity_map,
+            order_dirty,
             adopted,
             ..
         } = self;
@@ -790,6 +801,7 @@ impl EntityTracker for ChunkTracker {
                 }
                 by_chunk.entry(chunk.as_long()).or_default().push(i);
                 entity_map.insert(core.network_id[row].0, i);
+                *order_dirty = true;
                 *slot = Some(Tracked {
                     id,
                     row: u32::try_from(row).unwrap_or(u32::MAX),
@@ -840,7 +852,10 @@ impl EntityTracker for ChunkTracker {
             }
         }
         self.admit_new(input, out);
-        fill_order(&self.entity_map, &self.tracked, input, &mut self.order);
+        if self.order_dirty || !input.entities.changes().is_empty() {
+            fill_order(&self.entity_map, &self.tracked, input, &mut self.order);
+            self.order_dirty = false;
+        }
         self.find_section_changes(input);
 
         let ChunkTracker {
@@ -861,6 +876,7 @@ impl EntityTracker for ChunkTracker {
             lite,
             entity_map,
             order,
+            order_dirty,
             ..
         } = self;
         let radius = *radius;
@@ -899,6 +915,7 @@ impl EntityTracker for ChunkTracker {
                     pairing.crowd.as_deref_mut(),
                     out,
                 );
+                *order_dirty = true;
             }
             let entry = slot.get_or_insert_with(|| Tracked {
                 id,

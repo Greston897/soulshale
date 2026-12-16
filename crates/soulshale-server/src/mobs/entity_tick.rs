@@ -21,7 +21,6 @@ impl WorldMobs {
             || !self.cx.gateways.is_empty()
             || !self.cx.boss_bars.is_empty()
             || !self.cx.paths.is_empty()
-            || self.profiling
             || survival.unsettled(level)
         {
             return false;
@@ -125,6 +124,9 @@ pub(super) fn tick_leashes(
     rules: &GameRules,
     hooks: &crate::plugins::Hooks<'_>,
 ) {
+    if ents.kinds.knots.is_empty() && !ents.any_leashes() {
+        return;
+    }
     let state = &global.world.level;
     let mut random = level.lend_random();
     {

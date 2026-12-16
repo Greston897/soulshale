@@ -123,8 +123,10 @@ pub fn apply_evil(m: &mut MobData) {
     let wolves: TargetFilter = wolf;
     m.targets
         .add(2, common(CommonGoal::nearest_player(true, players)));
-    m.targets
-        .add(2, common(CommonGoal::nearest(10, true, wolves)));
+    m.targets.add(
+        2,
+        common(CommonGoal::nearest(10, true, wolves).of_kinds(&crate::mob::common::WOLVES)),
+    );
     if m.custom_name.is_none() {
         let mut v = Vec::new();
         let tag = soulshale_nbt::Tag::Compound({
@@ -415,7 +417,12 @@ pub fn can_use(t: &mut Tick<'_, '_>, g: &mut Goal) -> bool {
                 base.next_start_tick = MoveToBlock::default_next_start_tick(t);
                 return false;
             }
-            let ok = base.can_use(t, raid_target, MoveToBlock::default_next_start_tick);
+            let ok = base.can_use_if(
+                t,
+                &|s| s.block() == soulshale_data::block::ids::FARMLAND,
+                raid_target,
+                MoveToBlock::default_next_start_tick,
+            );
             if ok {
                 *can_raid = true;
             }

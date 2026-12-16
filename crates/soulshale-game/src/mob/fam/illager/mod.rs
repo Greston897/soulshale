@@ -1174,12 +1174,15 @@ fn with_memory(g: MobGoal, ticks: i32) -> MobGoal {
 
 /// `AvoidEntityGoal<>(this, Creaking.class, 8.0F, walk, sprint)`.
 fn avoid_creaking(walk: f64, sprint: f64) -> MobGoal {
-    MobGoal::Common(CommonGoal::avoid(
-        |t, id| common::mob_of(t, id, Kind::Creaking),
-        8.0,
-        walk,
-        sprint,
-    ))
+    MobGoal::Common(
+        CommonGoal::avoid(
+            |t, id| common::mob_of(t, id, Kind::Creaking),
+            8.0,
+            walk,
+            sprint,
+        )
+        .of_kinds(&common::CREAKINGS),
+    )
 }
 
 #[cfg(test)]

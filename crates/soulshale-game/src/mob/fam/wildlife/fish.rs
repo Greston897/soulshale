@@ -311,8 +311,9 @@ pub(super) fn after_tick(t: &mut Tick<'_, '_>) {
     }
     let area = t.aabb().inflate(8.0, 8.0, 8.0);
     let mut n = 0;
+    let kinds = soulshale_world::entity::KindSet::of(&[kind.type_id()]);
     let ents = &*t.ents;
-    ents.store.for_each_in(&area, false, |id| {
+    ents.store.for_each_of_kinds_in(&area, &kinds, |id| {
         if ents.mob(id).is_some_and(|m| m.kind == kind) {
             n += 1;
         }
@@ -438,9 +439,10 @@ pub(super) fn can_use(t: &mut Tick<'_, '_>, g: &mut Goal) -> bool {
             let area = t.aabb().inflate(8.0, 8.0, 8.0);
             let mut list = std::mem::take(&mut t.cx.ids);
             list.clear();
+            let kinds = soulshale_world::entity::KindSet::of(&[kind.type_id()]);
             {
                 let ents = &*t.ents;
-                ents.store.for_each_in(&area, false, |id| {
+                ents.store.for_each_of_kinds_in(&area, &kinds, |id| {
                     if let Some(m) = ents.mob(id)
                         && m.kind == kind
                         && (can_be_followed(m) || !is_follower(t, m))

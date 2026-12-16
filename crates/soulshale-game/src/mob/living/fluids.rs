@@ -25,10 +25,21 @@ pub(super) fn update_fluids(t: &mut Tick<'_, '_>) {
         // A boat keeps all fluids off it.
         None => Default::default(),
         Some(b) if pushed => fluid_currents_in(t.level, t.env.facts, aabb.min_y, b, eye),
-        Some(b) => (
-            fluid_contact_in(t.env.blocks, t.env.facts, aabb.min_y, b, eye),
-            Currents::default(),
-        ),
+        Some(b) => {
+            let min = BlockPos::new(floor(b.min_x), floor(b.min_y), floor(b.min_z));
+            let max = BlockPos::new(
+                soulshale_base::math::ceil(b.max_x).saturating_sub(1),
+                soulshale_base::math::ceil(b.max_y).saturating_sub(1),
+                soulshale_base::math::ceil(b.max_z).saturating_sub(1),
+            );
+            let contact = if box_is_dry(t.level, min, max) {
+                t.level.chunks.note_box_reads(min, max, false);
+                Default::default()
+            } else {
+                fluid_contact_in(t.env.blocks, t.env.facts, aabb.min_y, b, eye)
+            };
+            (contact, Currents::default())
+        }
     };
     let first_tick = t.mob_ref().tick_count <= 1;
     let m = t.mob();
@@ -152,6 +163,20 @@ pub fn fluid_currents(
     fluid_currents_in(level, facts, aabb.min_y, b, eye)
 }
 
+/// Whether every section overlapping `min..=max` has zero fluid blocks.
+#[inline]
+fn box_is_dry(level: &crate::level::Level, min: BlockPos, max: BlockPos) -> bool {
+    let view = level.view().chunks();
+    (min.x >> 4..=max.x >> 4).all(|cx| {
+        (min.z >> 4..=max.z >> 4).all(|cz| {
+            (min.y >> 4..=max.y >> 4).all(|sy| {
+                view.section_summary(soulshale_base::ChunkPos::new(cx, cz), sy)
+                    .is_none_or(|summary| summary.fluids == 0)
+            })
+        })
+    })
+}
+
 /// [`fluid_currents`] in the fluid interaction box `b` of an entity whose bounding box starts
 /// at `min_y`.
 pub fn fluid_currents_in(
@@ -189,19 +214,9 @@ pub fn fluid_currents_in(
     }
     // Sections without a fluid add nothing: their blocks are not read, only what reading them
     // does to `unknown` chunk tickets is kept.
-    let view = level.view().chunks();
-    let dry = (x0 >> 4..=x1 >> 4).all(|cx| {
-        (z0 >> 4..=z1 >> 4).all(|cz| {
-            (y0 >> 4..=y1 >> 4).all(|sy| {
-                view.section_summary(soulshale_base::ChunkPos::new(cx, cz), sy)
-                    .is_none_or(|summary| summary.fluids == 0)
-            })
-        })
-    });
-    if dry {
-        level
-            .chunks
-            .note_box_reads(BlockPos::new(x0, y0, z0), BlockPos::new(x1, y1, z1), false);
+    let (min, max) = (BlockPos::new(x0, y0, z0), BlockPos::new(x1, y1, z1));
+    if box_is_dry(level, min, max) {
+        level.chunks.note_box_reads(min, max, false);
         return (contact, currents);
     }
     let (eye_x, eye_z) = (floor(eye.x), floor(eye.z));

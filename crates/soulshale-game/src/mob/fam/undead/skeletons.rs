@@ -149,7 +149,9 @@ pub fn register_goals(m: &mut MobData) {
     if m.kind == Kind::WitherSkeleton {
         tg.add(
             3,
-            goals::Goal::Common(CommonGoal::nearest(10, true, piglin)),
+            goals::Goal::Common(
+                CommonGoal::nearest(10, true, piglin).of_kinds(&crate::mob::common::PIGLINS),
+            ),
         );
     }
     g.add(2, goals::Goal::RestrictSun);

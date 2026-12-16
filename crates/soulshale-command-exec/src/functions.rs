@@ -717,6 +717,9 @@ pub fn game_loop_sender(
 /// `#minecraft:tick`, each in its own execution. Runs on the overworld before its tick.
 pub fn tick(env: &mut Env<'_>) {
     let global = env.global;
+    if !global.systems.game.has_tick_functions() {
+        return;
+    }
     let library = global.systems.game.functions();
     let load = global.systems.game.take_post_reload();
     let load_fns = load

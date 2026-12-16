@@ -42,7 +42,9 @@ pub(super) fn register_goals(m: &mut MobData) {
         g.add(4, MobGoal::random_look());
         tg.add(
             1,
-            MobGoal::Common(CommonGoal::nearest(10, true, common::enemy)),
+            MobGoal::Common(
+                CommonGoal::nearest(10, true, common::enemy).of_kinds(common::enemies()),
+            ),
         );
         return;
     }
@@ -97,7 +99,9 @@ pub(super) fn register_goals(m: &mut MobData) {
     );
     tg.add(
         3,
-        MobGoal::Common(CommonGoal::nearest(5, false, enemy_not_creeper)),
+        MobGoal::Common(
+            CommonGoal::nearest(5, false, enemy_not_creeper).of_kinds(common::enemies()),
+        ),
     );
     tg.add(
         4,

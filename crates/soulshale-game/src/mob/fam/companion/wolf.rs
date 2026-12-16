@@ -96,9 +96,9 @@ pub fn register_goals(m: &mut MobData) {
     let llamas: TargetFilter = llama;
     g.add(
         3,
-        fam(FamGoal::Wolf(Goal::AvoidLlama(CommonGoal::avoid(
-            llamas, 24.0, 1.5, 1.5,
-        )))),
+        fam(FamGoal::Wolf(Goal::AvoidLlama(
+            CommonGoal::avoid(llamas, 24.0, 1.5, 1.5).of_kinds(&crate::mob::common::LLAMAS),
+        ))),
     );
     g.add(
         4,
@@ -129,15 +129,24 @@ pub fn register_goals(m: &mut MobData) {
     let preys: TargetFilter = prey;
     tg.add(
         5,
-        guard(Cond::NotTame, CommonGoal::nearest(10, false, preys)),
+        guard(
+            Cond::NotTame,
+            CommonGoal::nearest(10, false, preys).of_kinds(&crate::mob::common::WOLF_PREY),
+        ),
     );
     let turtles: TargetFilter = crate::mob::common::baby_turtle_on_land;
     tg.add(
         6,
-        guard(Cond::NotTame, CommonGoal::nearest(10, false, turtles)),
+        guard(
+            Cond::NotTame,
+            CommonGoal::nearest(10, false, turtles).of_kinds(&crate::mob::common::TURTLES),
+        ),
     );
     let skeletons: TargetFilter = skeleton;
-    tg.add(7, common(CommonGoal::nearest(10, false, skeletons)));
+    tg.add(
+        7,
+        common(CommonGoal::nearest(10, false, skeletons).of_kinds(&crate::mob::common::SKELETONS)),
+    );
     tg.add(
         8,
         common(CommonGoal::ResetUniversalAnger {

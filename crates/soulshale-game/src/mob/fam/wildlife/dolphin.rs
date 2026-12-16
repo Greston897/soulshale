@@ -84,7 +84,9 @@ pub(super) fn register_goals(m: &mut MobData) {
     }
     g.add(
         9,
-        MobGoal::Common(CommonGoal::avoid(is_guardian, 8.0, 1.0, 1.0)),
+        MobGoal::Common(
+            CommonGoal::avoid(is_guardian, 8.0, 1.0, 1.0).of_kinds(&crate::mob::common::GUARDIANS),
+        ),
     );
     m.targets.add(1, MobGoal::hurt_by(true));
 }

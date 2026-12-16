@@ -264,12 +264,22 @@ pub(super) fn can_use(t: &mut Tick<'_, '_>, g: &mut Goal) -> bool {
         Goal::TurtleLayEgg(s) => {
             has_egg
                 && home_within(t, 9.0)
-                && s.can_use(t, egg_target, MoveToBlock::default_next_start_tick)
+                && s.can_use_if(
+                    t,
+                    &|state| block_tags().sand.contains(state),
+                    egg_target,
+                    MoveToBlock::default_next_start_tick,
+                )
         }
         Goal::TurtleGoToWater(s) => {
             let baby = t.mob_ref().baby;
             if (baby && !in_water) || (!going_home && !in_water && !has_egg) {
-                s.can_use(t, water_target, MoveToBlock::default_next_start_tick)
+                s.can_use_if(
+                    t,
+                    &|state| state.block() == soulshale_data::block::ids::WATER,
+                    water_target,
+                    MoveToBlock::default_next_start_tick,
+                )
             } else {
                 false
             }

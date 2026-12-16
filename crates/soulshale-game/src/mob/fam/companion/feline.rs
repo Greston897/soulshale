@@ -258,16 +258,30 @@ pub fn register_goals(m: &mut MobData) {
         let rabbits: TargetFilter = rabbit;
         tg.add(
             1,
-            guard(Cond::NotTame, CommonGoal::nearest(10, false, rabbits)),
+            guard(
+                Cond::NotTame,
+                CommonGoal::nearest(10, false, rabbits).of_kinds(&crate::mob::common::RABBITS),
+            ),
         );
         tg.add(
             1,
-            guard(Cond::NotTame, CommonGoal::nearest(10, false, turtles)),
+            guard(
+                Cond::NotTame,
+                CommonGoal::nearest(10, false, turtles).of_kinds(&crate::mob::common::TURTLES),
+            ),
         );
     } else {
         let chickens: TargetFilter = chicken;
-        tg.add(1, common(CommonGoal::nearest(10, false, chickens)));
-        tg.add(1, common(CommonGoal::nearest(10, false, turtles)));
+        tg.add(
+            1,
+            common(
+                CommonGoal::nearest(10, false, chickens).of_kinds(&crate::mob::common::CHICKENS),
+            ),
+        );
+        tg.add(
+            1,
+            common(CommonGoal::nearest(10, false, turtles).of_kinds(&crate::mob::common::TURTLES)),
+        );
     }
     m.nav.can_float = true;
 }
@@ -684,13 +698,26 @@ pub fn can_use(t: &mut Tick<'_, '_>, g: &mut Goal) -> bool {
         }
         Goal::LieOnBlock(s) => {
             let m = t.mob_ref();
-            m.tame && !m.order_to_sit && !st(m).lying && s.can_use(t, lie_target, next_start_40)
+            m.tame
+                && !m.order_to_sit
+                && !st(m).lying
+                && s.can_use_if(
+                    t,
+                    &|state| crate::block::place::tags::CATS_CAN_LIE_ON.has(state),
+                    lie_target,
+                    next_start_40,
+                )
         }
         Goal::SitOnBlock(s) => {
             let m = t.mob_ref();
             m.tame
                 && !m.order_to_sit
-                && s.can_use(t, sit_target, MoveToBlock::default_next_start_tick)
+                && s.can_use_if(
+                    t,
+                    &|state| crate::block::place::tags::CATS_CAN_SIT_ON.has(state),
+                    sit_target,
+                    MoveToBlock::default_next_start_tick,
+                )
         }
         Goal::Attack { target, .. } => {
             *target = t.target();

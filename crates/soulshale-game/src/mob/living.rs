@@ -319,7 +319,7 @@ fn base_tick(t: &mut Tick<'_, '_>) {
 #[inline]
 fn tick_air(t: &mut Tick<'_, '_>) {
     let (eye_in_water, max_air) = (t.mob_ref().fluids.eye_in_water, t.ents.max_air(t.id, 300));
-    let bubble = {
+    let bubble = eye_in_water && {
         let p = t.pos();
         t.env
             .facts
@@ -527,7 +527,8 @@ fn ai_step(t: &mut Tick<'_, '_>) {
             m.no_jump_delay -= 1;
         }
     }
-    let mut v = t.velocity();
+    let orig = t.velocity();
+    let mut v = orig;
     if v.x.abs() < 0.003 {
         v.x = 0.0;
     }
@@ -537,7 +538,9 @@ fn ai_step(t: &mut Tick<'_, '_>) {
     if v.y.abs() < 0.003 {
         v.y = 0.0;
     }
-    t.set_velocity(v);
+    if v != orig {
+        t.set_velocity(v);
+    }
     {
         let m = t.mob();
         m.xxa *= 0.98;
@@ -612,10 +615,12 @@ fn ai_step(t: &mut Tick<'_, '_>) {
         return;
     }
     if t.mob_ref().kind.sensitive_to_water() {
-        let p = t.pos();
-        let rain = (t.env.raining_at)(BlockPos::containing(p.x, p.y, p.z))
-            || (t.env.raining_at)(BlockPos::containing(p.x, t.aabb().max_y, p.z));
-        if t.mob_ref().fluids.in_water() || rain {
+        let wet = t.mob_ref().fluids.in_water() || {
+            let p = t.pos();
+            (t.env.raining_at)(BlockPos::containing(p.x, p.y, p.z))
+                || (t.env.raining_at)(BlockPos::containing(p.x, t.aabb().max_y, p.z))
+        };
+        if wet {
             let source = DamageSource::of(t.env.types.drown);
             hurt_self(t, source, 1.0);
         }

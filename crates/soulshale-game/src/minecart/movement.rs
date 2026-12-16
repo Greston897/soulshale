@@ -248,7 +248,6 @@ fn current_block_pos_or_rail_below(level: &Level, pos: Vec3) -> BlockPos {
 fn move_along_track(c: &mut Cart<'_, '_>, pos: BlockPos, state: BlockState) {
     c.data_mut().fall_distance = 0.0;
     let start = c.pos();
-    let old_pos = get_pos(c.level, start);
     let mut y = f64::from(pos.y);
     let mut power_track = false;
     let mut halt_track = false;
@@ -281,8 +280,46 @@ fn move_along_track(c: &mut Cart<'_, '_>, pos: BlockPos, state: BlockState) {
         }
         _ => {}
     }
-    let movement = c.velocity();
     let (exit0, exit1) = exits(shape);
+    // A cart already resting on a flat plain or unpowered rail stays put: skip the `pos.y` to
+    // `pos.y + 0.0625` bounce (two spatial-index updates), two `get_pos` lookups, `move_cart`
+    // and container-signal scan; `tick` still runs `apply_effects_from_blocks` and pushing.
+    let movement = c.velocity();
+    if movement.x == 0.0
+        && movement.z == 0.0
+        && exit0[1] == 0
+        && exit1[1] == 0
+        && (state.is(block_ids::RAIL) || halt_track)
+        && !c.is_vehicle()
+        && (c.data().kind != MinecartKind::Furnace || c.data().push.length_sqr() <= 1.0e-7)
+    {
+        let (px, pz) = (f64::from(pos.x), f64::from(pos.z));
+        let x0 = px + 0.5 + f64::from(exit0[0]) * 0.5;
+        let z0 = pz + 0.5 + f64::from(exit0[2]) * 0.5;
+        let x1 = px + 0.5 + f64::from(exit1[0]) * 0.5;
+        let z1 = pz + 0.5 + f64::from(exit1[2]) * 0.5;
+        let xd = x1 - x0;
+        let zd = z1 - z0;
+        let progress = if xd == 0.0 {
+            start.z - pz
+        } else if zd == 0.0 {
+            start.x - px
+        } else {
+            ((start.x - x0) * xd + (start.z - z0) * zd) * 2.0
+        };
+        let resting = Vec3::new(x0 + xd * progress, y + 0.0625, z0 + zd * progress);
+        if start == resting && floor(resting.x) == pos.x && floor(resting.z) == pos.z {
+            if let Some(mut e) = c.ents.store.get_mut(c.id) {
+                e.set_flags(EntityFlags::ON_GROUND, false);
+            }
+            let m = c.data_mut();
+            m.horizontal_collision = false;
+            m.vertical_collision = false;
+            c.set_velocity(Vec3::ZERO);
+            return;
+        }
+    }
+    let old_pos = get_pos(c.level, start);
     let mut xd = f64::from(exit1[0] - exit0[0]);
     let mut zd = f64::from(exit1[2] - exit0[2]);
     let length = (xd * xd + zd * zd).sqrt();
@@ -527,6 +564,9 @@ pub(super) fn natural_slowdown(c: &mut Cart<'_, '_>, movement: Vec3) -> Vec3 {
     };
     match m.kind {
         MinecartKind::Chest | MinecartKind::Hopper => {
+            if movement.x == 0.0 && movement.z == 0.0 {
+                return Vec3::ZERO;
+            }
             let mut keep = 0.98_f32;
             if m.loot_table.is_none() {
                 let emptiness = 15 - super::container_signal(m);

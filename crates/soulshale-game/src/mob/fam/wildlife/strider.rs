@@ -282,7 +282,13 @@ pub(super) fn can_use(t: &mut Tick<'_, '_>, g: &mut Goal) -> bool {
     let Goal::StriderGoToLava(s) = g else {
         return false;
     };
-    !t.mob_ref().fluids.in_lava() && s.can_use(t, lava_target, MoveToBlock::default_next_start_tick)
+    !t.mob_ref().fluids.in_lava()
+        && s.can_use_if(
+            t,
+            &|state| state.block() == soulshale_data::block::ids::LAVA,
+            lava_target,
+            MoveToBlock::default_next_start_tick,
+        )
 }
 
 pub(super) fn can_continue(t: &mut Tick<'_, '_>, g: &mut Goal) -> bool {

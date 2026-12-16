@@ -302,21 +302,21 @@ pub fn register_goals(m: &mut MobData) {
     let bears: TargetFilter = avoid_bear;
     g.add(
         4,
-        fam(FamGoal::Fox(Goal::Avoid(CommonGoal::avoid(
-            players, 16.0, 1.6, 1.4,
-        )))),
+        fam(FamGoal::Fox(Goal::Avoid(
+            CommonGoal::avoid(players, 16.0, 1.6, 1.4).of_kinds(&crate::mob::common::PLAYERS),
+        ))),
     );
     g.add(
         4,
-        fam(FamGoal::Fox(Goal::Avoid(CommonGoal::avoid(
-            wolves, 8.0, 1.6, 1.4,
-        )))),
+        fam(FamGoal::Fox(Goal::Avoid(
+            CommonGoal::avoid(wolves, 8.0, 1.6, 1.4).of_kinds(&crate::mob::common::WOLVES),
+        ))),
     );
     g.add(
         4,
-        fam(FamGoal::Fox(Goal::Avoid(CommonGoal::avoid(
-            bears, 8.0, 1.6, 1.4,
-        )))),
+        fam(FamGoal::Fox(Goal::Avoid(
+            CommonGoal::avoid(bears, 8.0, 1.6, 1.4).of_kinds(&crate::mob::common::POLAR_BEARS),
+        ))),
     );
     g.add(5, fam(FamGoal::Fox(Goal::StalkPrey)));
     g.add(6, fam(FamGoal::Fox(Goal::Pounce)));
@@ -399,20 +399,22 @@ pub fn set_target_goals(m: &mut MobData) {
     let turtles: TargetFilter = crate::mob::common::baby_turtle_on_land;
     let fish: TargetFilter = schooling_fish;
     let (land_p, fish_p) = if m.variant == 0 { (4, 6) } else { (6, 4) };
+    let land_goal = || {
+        common(CommonGoal::nearest(10, false, land).of_kinds(&crate::mob::common::FOX_LAND_PREY))
+    };
+    let turtle_goal =
+        || common(CommonGoal::nearest(10, false, turtles).of_kinds(&crate::mob::common::TURTLES));
+    let fish_goal = || {
+        common(CommonGoal::nearest(20, false, fish).of_kinds(&crate::mob::common::SCHOOLING_FISH))
+    };
     if m.variant == 0 {
-        m.targets
-            .add(land_p, common(CommonGoal::nearest(10, false, land)));
-        m.targets
-            .add(land_p, common(CommonGoal::nearest(10, false, turtles)));
-        m.targets
-            .add(fish_p, common(CommonGoal::nearest(20, false, fish)));
+        m.targets.add(land_p, land_goal());
+        m.targets.add(land_p, turtle_goal());
+        m.targets.add(fish_p, fish_goal());
     } else {
-        m.targets
-            .add(fish_p, common(CommonGoal::nearest(20, false, fish)));
-        m.targets
-            .add(land_p, common(CommonGoal::nearest(10, false, land)));
-        m.targets
-            .add(land_p, common(CommonGoal::nearest(10, false, turtles)));
+        m.targets.add(fish_p, fish_goal());
+        m.targets.add(land_p, land_goal());
+        m.targets.add(land_p, turtle_goal());
     }
 }
 
@@ -813,16 +815,18 @@ fn hide_pos(t: &mut Tick<'_, '_>) -> Option<Vec3> {
 
 /// `FoxEatBerriesGoal.isValidTarget`: a berry bush of age 2 or more, or glow berries.
 fn berry_target(t: &Tick<'_, '_>, pos: BlockPos) -> bool {
+    use soulshale_data::block::ids;
     let state = t.level.block(pos);
-    match state.block().name() {
-        "minecraft:sweet_berry_bush" => state
+    let block = state.block();
+    if block == ids::SWEET_BERRY_BUSH {
+        state
             .value("age")
             .and_then(|a| a.parse::<i32>().ok())
-            .is_some_and(|a| a >= 2),
-        "minecraft:cave_vines" | "minecraft:cave_vines_plant" => {
-            state.value("berries") == Some("true")
-        }
-        _ => false,
+            .is_some_and(|a| a >= 2)
+    } else if block == ids::CAVE_VINES || block == ids::CAVE_VINES_PLANT {
+        state.value("berries") == Some("true")
+    } else {
+        false
     }
 }
 
@@ -989,8 +993,19 @@ pub fn can_use(t: &mut Tick<'_, '_>, g: &mut Goal) -> bool {
             can_sleep(t, countdown) || sleeping
         }
         Goal::EatBerries { base, .. } => {
+            use soulshale_data::block::ids;
             !flag_of(t.mob_ref(), SLEEPING)
-                && base.can_use(t, berry_target, MoveToBlock::default_next_start_tick)
+                && base.can_use_if(
+                    t,
+                    &|s| {
+                        let b = s.block();
+                        b == ids::SWEET_BERRY_BUSH
+                            || b == ids::CAVE_VINES
+                            || b == ids::CAVE_VINES_PLANT
+                    },
+                    berry_target,
+                    MoveToBlock::default_next_start_tick,
+                )
         }
         Goal::SearchForItems => {
             let m = t.mob_ref();

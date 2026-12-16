@@ -510,7 +510,9 @@ pub fn pick_up_items(
     let area: Aabb = t.aabb().inflate(reach.0, reach.1, reach.2);
     let mut found = std::mem::take(&mut t.cx.ids);
     found.clear();
-    t.ents.store.for_each_in(&area, false, |id| found.push(id));
+    t.ents
+        .store
+        .for_each_of_kinds_in(&area, &super::common::ITEMS, |id| found.push(id));
     for &id in &found {
         let Some(data) = t.ents.item(id) else {
             continue;

@@ -31,10 +31,10 @@ impl ServerWorld {
             .then(|| self.player_positions());
         self.profiling = ctx.global.diagnostics.stats.profiler.is_active();
         self.mobs.profiling = self.profiling;
-        if self.profiling || self.level.timings.is_some() {
-            self.begin_profile_tick();
-        }
         let started = soulshale_platform::time::now();
+        if self.profiling || self.level.timings.is_some() {
+            self.begin_profile_tick(started);
+        }
         self.session_duties(ctx.global);
         let protection = self.players.level_spawn_protection(ctx.global, &self.level);
         if self.level.settings.spawn_protection != protection {
@@ -192,13 +192,15 @@ impl ServerWorld {
         if self.id.0 == 0 && ctx.runs_normally {
             // `ServerFunctionManager.tick`: the data pack functions run as the server in the
             // overworld before the clocks and the worlds tick.
-            crate::commands::tick_functions(
-                &mut self.level,
-                &ctx.global.parts(),
-                &**ctx.frame,
-                self.id,
-                ctx.other_levels().collect(),
-            );
+            if ctx.global.systems.game.has_tick_functions() {
+                crate::commands::tick_functions(
+                    &mut self.level,
+                    &ctx.global.parts(),
+                    &**ctx.frame,
+                    self.id,
+                    ctx.other_levels().collect(),
+                );
+            }
             lap!(self, Functions);
         }
         self.send_time_sync(ctx);
@@ -236,7 +238,7 @@ impl ServerWorld {
             // Not the shared time: with the worlds ticking in parallel, the overworld may not
             // have advanced it yet when another world gets here.
             level.set_game_time(ctx.level_time());
-            if self.id.0 == 0 {
+            if self.id.0 == 0 && ctx.global.systems.game.has_scheduled() {
                 crate::commands::tick_scheduled(
                     level,
                     &ctx.global.parts(),

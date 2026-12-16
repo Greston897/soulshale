@@ -163,6 +163,8 @@ pub struct GameSystems {
     /// the packs' files on every load and `/reload`.
     plugin_advancements: CheckedMutex<BTreeMap<String, String>>,
     post_reload: AtomicBool,
+    /// Whether the `#minecraft:tick` tag currently has at least one function.
+    has_tick_functions: AtomicBool,
     /// `function-permission-level`.
     pub function_level: u8,
     /// The world directory.
@@ -171,6 +173,8 @@ pub struct GameSystems {
     /// Tags of the static and dynamic registries: registry → tag → entries.
     tags: CheckedRwLock<Arc<RegistryTags>>,
     scheduled: CheckedMutex<TimerQueue>,
+    /// Whether `scheduled` currently holds at least one event.
+    scheduled_non_empty: AtomicBool,
     /// The server's random sequences, shared with every world's loot.
     random_sequences: SharedRandomSequences,
     stopwatches: CheckedMutex<Stopwatches>,
@@ -218,11 +222,13 @@ impl GameSystems {
             ),
             plugin_advancements: CheckedMutex::new("systems.plugin_advancements", BTreeMap::new()),
             post_reload: AtomicBool::new(false),
+            has_tick_functions: AtomicBool::new(false),
             function_level,
             level_dir,
             spawn: CheckedMutex::new("systems.spawn", Vec3::ZERO),
             tags: CheckedRwLock::new("systems.tags", Arc::new(RegistryTags::new())),
             scheduled: CheckedMutex::new("systems.scheduled", TimerQueue::default()),
+            scheduled_non_empty: AtomicBool::new(false),
             random_sequences,
             stopwatches: CheckedMutex::new("systems.stopwatches", Stopwatches::default()),
             profiling: CheckedMutex::new("systems.profiling", Profiling::default()),
@@ -246,6 +252,20 @@ impl GameSystems {
 
     pub(crate) fn set_game_tests_active(&self, active: bool) {
         self.game_tests_active.store(active, Ordering::Release);
+    }
+
+    /// Whether `#minecraft:tick` or a pending `#minecraft:load` reload may run this tick.
+    pub fn has_tick_functions(&self) -> bool {
+        self.has_tick_functions.load(Ordering::Acquire) || self.post_reload.load(Ordering::Acquire)
+    }
+
+    /// Whether any scheduled function is currently queued.
+    pub fn has_scheduled(&self) -> bool {
+        self.scheduled_non_empty.load(Ordering::Acquire)
+    }
+
+    pub(crate) fn set_scheduled_non_empty(&self, non_empty: bool) {
+        self.scheduled_non_empty.store(non_empty, Ordering::Release);
     }
 
     /// The game tests (`GameTestTicker.SINGLETON`, `FailedTestTracker`).
@@ -339,7 +359,10 @@ impl GameSystems {
             .or_else(paper)
             .or_else(|| legacy_scheduled_events(legacy))
         {
-            *self.scheduled() = TimerQueue::from_nbt(&c);
+            let loaded = TimerQueue::from_nbt(&c);
+            let mut queue = self.scheduled();
+            self.set_scheduled_non_empty(!loaded.is_empty());
+            *queue = loaded;
         }
         if let Some(c) = read(STOPWATCHES) {
             *self.stopwatches() = Stopwatches::from_nbt(&c);
@@ -417,10 +440,12 @@ impl GameSystems {
 
     /// Replaces the function library; the load functions run on the next tick.
     pub fn set_functions(&self, library: FunctionLibrary) {
+        let has_tick = library.tag("minecraft:tick").is_some_and(|f| !f.is_empty());
         *self
             .functions
             .write()
             .unwrap_or_else(PoisonError::into_inner) = Arc::new(library);
+        self.has_tick_functions.store(has_tick, Ordering::Release);
         self.post_reload.store(true, Ordering::Release);
     }
 

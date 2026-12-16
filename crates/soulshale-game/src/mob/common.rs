@@ -52,6 +52,80 @@ pub static ARMADILLOS: KindSet = KindSet::of(&[ids::ARMADILLO]);
 pub static ENDERMITES: KindSet = KindSet::of(&[ids::ENDERMITE]);
 /// `Player`.
 pub static PLAYERS: KindSet = KindSet::of(&[ids::PLAYER]);
+/// `Item`.
+pub static ITEMS: KindSet = KindSet::of(&[ids::ITEM]);
+/// `Rabbit`.
+pub static RABBITS: KindSet = KindSet::of(&[ids::RABBIT]);
+/// `Chicken`.
+pub static CHICKENS: KindSet = KindSet::of(&[ids::CHICKEN]);
+/// `Fox`.
+pub static FOXES: KindSet = KindSet::of(&[ids::FOX]);
+/// `PolarBear`.
+pub static POLAR_BEARS: KindSet = KindSet::of(&[ids::POLAR_BEAR]);
+/// `Creaking`.
+pub static CREAKINGS: KindSet = KindSet::of(&[ids::CREAKING]);
+/// `Evoker`.
+pub static EVOKERS: KindSet = KindSet::of(&[ids::EVOKER]);
+/// `Vindicator`.
+pub static VINDICATORS: KindSet = KindSet::of(&[ids::VINDICATOR]);
+/// `Vex`.
+pub static VEXES: KindSet = KindSet::of(&[ids::VEX]);
+/// `Pillager`.
+pub static PILLAGERS: KindSet = KindSet::of(&[ids::PILLAGER]);
+/// `Illusioner`.
+pub static ILLUSIONERS: KindSet = KindSet::of(&[ids::ILLUSIONER]);
+/// `Zoglin`.
+pub static ZOGLINS: KindSet = KindSet::of(&[ids::ZOGLIN]);
+/// `Guardian` and `ElderGuardian`.
+pub static GUARDIANS: KindSet = KindSet::of(&[ids::GUARDIAN, ids::ELDER_GUARDIAN]);
+/// `Piglin` and `PiglinBrute`.
+pub static PIGLINS: KindSet = KindSet::of(&[ids::PIGLIN, ids::PIGLIN_BRUTE]);
+/// `Llama` and `TraderLlama`.
+pub static LLAMAS: KindSet = KindSet::of(&[ids::LLAMA, ids::TRADER_LLAMA]);
+/// `AbstractSkeleton` kinds.
+pub static SKELETONS: KindSet = KindSet::of(&[
+    ids::SKELETON,
+    ids::STRAY,
+    ids::BOGGED,
+    ids::PARCHED,
+    ids::WITHER_SKELETON,
+]);
+/// `Zombie` kinds excluding `ZombifiedPiglin`.
+pub static ZOMBIES_NO_PIGLIN: KindSet = KindSet::of(&[
+    ids::ZOMBIE,
+    ids::HUSK,
+    ids::FROSTBITE,
+    ids::DROWNED,
+    ids::ZOMBIE_VILLAGER,
+]);
+/// `Zombie` kinds including `ZombifiedPiglin`.
+pub static ZOMBIES: KindSet = KindSet::of(&[
+    ids::ZOMBIE,
+    ids::HUSK,
+    ids::FROSTBITE,
+    ids::DROWNED,
+    ids::ZOMBIE_VILLAGER,
+    ids::ZOMBIFIED_PIGLIN,
+]);
+/// `AbstractIllager` kinds targeted by trader llamas.
+pub static ILLAGERS: KindSet = KindSet::of(&[
+    ids::PILLAGER,
+    ids::VINDICATOR,
+    ids::EVOKER,
+    ids::ILLUSIONER,
+]);
+/// `AbstractSchoolingFish` kinds.
+pub static SCHOOLING_FISH: KindSet = KindSet::of(&[ids::COD, ids::SALMON, ids::TROPICAL_FISH]);
+/// `Wolf.PREY_SELECTOR` kinds.
+pub static WOLF_PREY: KindSet = KindSet::of(&[ids::SHEEP, ids::RABBIT, ids::FOX]);
+/// `Fox` land prey kinds.
+pub static FOX_LAND_PREY: KindSet = KindSet::of(&[ids::CHICKEN, ids::RABBIT]);
+
+/// Whether `kinds` is [`PLAYERS`] (fast pointer check before comparing the full bitset).
+#[inline]
+fn is_players(kinds: &KindSet) -> bool {
+    std::ptr::eq(kinds, &PLAYERS) || *kinds == PLAYERS
+}
 
 /// Every `Enemy` ([`Kind::is_monster`]).
 pub fn enemies() -> &'static KindSet {
@@ -339,7 +413,7 @@ pub fn find_nearest(
     let at = Vec3::new(p.x, t.eye_y(), p.z);
     let mut candidates = std::mem::take(&mut t.cx.ids);
     candidates.clear();
-    let players = players_only || matches!(kinds, Some(k) if *k == PLAYERS);
+    let players = players_only || matches!(kinds, Some(k) if is_players(k));
     match kinds {
         Some(kinds) if !players => {
             t.ents
@@ -618,7 +692,7 @@ pub fn can_use(t: &mut Tick<'_, '_>, g: &mut CommonGoal) -> bool {
             let mut candidates = std::mem::take(&mut t.cx.ids);
             candidates.clear();
             match *kinds {
-                Some(kinds) if *kinds == PLAYERS => t
+                Some(kinds) if is_players(kinds) => t
                     .ents
                     .store
                     .for_each_in(&area, true, |id| candidates.push(id)),
@@ -924,6 +998,23 @@ impl MoveToBlock {
         }
         self.next_start_tick = next_start(t);
         self.find_nearest_block(t, valid)
+    }
+
+    /// Like [`Self::can_use`], skipping [`Self::find_nearest_block`] when [`Self::may_find`]
+    /// says no section in reach can hold a block matching `present`.
+    pub fn can_use_if(
+        &mut self,
+        t: &mut Tick<'_, '_>,
+        present: &dyn Fn(BlockState) -> bool,
+        valid: BlockFilter,
+        next_start: fn(&mut Tick<'_, '_>) -> i32,
+    ) -> bool {
+        if self.next_start_tick > 0 {
+            self.next_start_tick -= 1;
+            return false;
+        }
+        self.next_start_tick = next_start(t);
+        self.may_find(t, present) && self.find_nearest_block(t, valid)
     }
 
     /// `canContinueToUse`.

@@ -82,6 +82,18 @@ impl TimerQueue {
             .map(|(id, _)| id.as_str())
     }
 
+    /// Whether no events are currently scheduled.
+    pub fn is_empty(&self) -> bool {
+        self.queue.is_empty()
+    }
+
+    /// Whether at least one scheduled event is due at or before `current`.
+    pub fn has_due(&self, current: i64) -> bool {
+        self.queue
+            .first_key_value()
+            .is_some_and(|(_, event)| event.trigger_time <= current)
+    }
+
     /// One step of `tick`: the next event due at `current`, taken out of the queue. Like
     /// Vanilla, the id's entry at `current` (not at the trigger time) is forgotten.
     pub fn next_due(&mut self, current: i64) -> Option<TimerEvent> {
