@@ -44,7 +44,7 @@ impl ServerWorld {
         for (center, radius) in areas {
             for x in center.x - radius..=center.x + radius {
                 for z in center.z - radius..=center.z + radius {
-                    self.level.chunks.load_now(ChunkPos::new(x, z));
+                    self.level.load_chunk(ChunkPos::new(x, z));
                 }
             }
         }

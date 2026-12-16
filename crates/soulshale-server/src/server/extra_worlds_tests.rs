@@ -698,6 +698,84 @@ fn new_worlds_prepare_off_the_server_thread() {
 }
 
 #[test]
+fn forced_chunk_has_live_block_entities_when_a_world_reopens() {
+    use soulshale_abi::{BlockPos, blocks::set_mode, chunks::chunk_state};
+    use soulshale_plugin_host::GlobalWorlds;
+    use soulshale_plugin_host::api::{BlocksRead, BlocksWrite, ChunksRead, ChunksWrite};
+
+    let (dir, mut server) = start("forced-sign", "");
+    let creator = WorldCreator {
+        name: "Arena",
+        environment: environment::NORMAL,
+        generator: "void",
+        seed: Some(7),
+        structures: false,
+        dimension_type: "",
+        spawn: Some(([0.0, 80.0, 0.0], 0.0)),
+        base: "",
+    };
+    let pos = BlockPos {
+        x: 16,
+        y: 80,
+        z: 22,
+    };
+    let sign = u32::from(soulshale_data::block::ids::OAK_SIGN.default_state().0);
+    let reopened;
+    {
+        let mut worlds = lent::LentWorlds::new(&mut server);
+        worlds.lend();
+        let arena = worlds.open_world(&creator, true).unwrap();
+        let mut handle = None;
+        let result = worlds.with_world(arena, &mut |w| {
+            let world = w.handle();
+            handle = Some(world);
+            ChunksWrite::load(w, world, 1, 1).unwrap();
+            assert!(BlocksWrite::set(w, world, pos, sign, set_mode::NO_PHYSICS).unwrap());
+            BlocksWrite::merge_entity_nbt(w, world, pos, "{is_waxed:1b}").unwrap();
+            ChunksWrite::set_force_loaded(w, world, 1, 1, true).unwrap();
+            status::OK
+        });
+        assert_eq!(result, status::OK);
+        worlds.unload_now(handle.unwrap(), true).unwrap();
+        reopened = worlds.open_world(&creator, false).unwrap();
+        let result = worlds.with_world(reopened, &mut |w| {
+            let world = w.handle();
+            assert!(ChunksRead::is_force_loaded(w, world, 1, 1).unwrap());
+            assert_ne!(
+                ChunksRead::state(w, world, 1, 1).unwrap(),
+                chunk_state::UNLOADED
+            );
+            assert_eq!(BlocksRead::get(w, world, pos).unwrap(), sign);
+            let bytes = BlocksRead::entity_nbt_bytes(w, world, pos).unwrap();
+            let data = soulshale_nbt::read::read_named(
+                &mut &bytes[..],
+                &mut soulshale_nbt::Budget::network(),
+            )
+            .unwrap();
+            assert!(data.get_bool_or("is_waxed", false));
+            ChunksWrite::load(w, world, 1, 1).unwrap();
+            BlocksWrite::merge_entity_nbt(w, world, pos, "{is_waxed:0b}").unwrap();
+            status::OK
+        });
+        assert_eq!(result, status::OK);
+    }
+    server.step_once();
+    {
+        let mut worlds = lent::LentWorlds::new(&mut server);
+        worlds.lend();
+        let result = worlds.with_world(reopened, &mut |w| {
+            let text = BlocksRead::entity_nbt(w, w.handle(), pos).unwrap();
+            let data = soulshale_nbt::snbt::parse_compound(&text).unwrap();
+            assert!(!data.get_bool_or("is_waxed", true));
+            status::OK
+        });
+        assert_eq!(result, status::OK);
+    }
+    server.shutdown();
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn global_callbacks_use_every_world_and_open_worlds_at_once() {
     use soulshale_plugin_host::GlobalWorlds;
     for (name, toml) in [

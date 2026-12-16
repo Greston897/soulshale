@@ -1087,12 +1087,7 @@ impl Level {
             }
         }
         chunks.clear();
-        self.chunks.take_promoted(&mut chunks);
-        for &chunk in &chunks {
-            self.take_generation_entities(chunk);
-            self.load_block_entities(chunk);
-        }
-        self.chunks_loaded_event(&chunks);
+        self.finish_promotions(&mut chunks);
         self.apply_visibility();
         self.chunk_scratch = chunks;
     }
@@ -1107,13 +1102,7 @@ impl Level {
         if !self.chunks.promote_between_ticks(chunks) {
             return false;
         }
-        let mut promoted = Vec::new();
-        self.chunks.take_promoted(&mut promoted);
-        for &chunk in &promoted {
-            self.take_generation_entities(chunk);
-            self.load_block_entities(chunk);
-        }
-        self.chunks_loaded_event(&promoted);
+        self.finish_promotions(&mut Vec::new());
         self.apply_visibility();
         self.post_process();
         true
@@ -1128,23 +1117,39 @@ impl Level {
     /// [`Chunks::apply_tickets_between_ticks`]: soulshale_world::chunks::Chunks::apply_tickets_between_ticks
     pub fn apply_tickets_between_ticks(&mut self) {
         self.chunks.apply_tickets_between_ticks();
-        let mut promoted = Vec::new();
-        self.chunks.take_promoted(&mut promoted);
-        for &chunk in &promoted {
-            self.take_generation_entities(chunk);
-            self.load_block_entities(chunk);
-        }
-        self.chunks_loaded_event(&promoted);
+        self.finish_promotions(&mut Vec::new());
         self.apply_visibility();
         self.post_process();
     }
 
+    /// Makes saved ticket chunks readable before the world opens. Preparation may run on a
+    /// worker before the world is attached, so leave notifications to the usual owner.
+    pub fn prepare_chunk_runtime(&mut self) {
+        self.chunks.prepare_tick();
+        let mut prepared = std::mem::take(&mut self.prepared_chunks);
+        self.activate_promoted(&mut prepared);
+        self.prepared_chunks = prepared;
+    }
+
+    fn activate_promoted(&mut self, chunks: &mut Vec<ChunkPos>) {
+        let start = chunks.len();
+        self.chunks.take_promoted(chunks);
+        for &chunk in &chunks[start..] {
+            self.take_generation_entities(chunk);
+            self.load_block_entities(chunk);
+        }
+    }
+
     /// Fires `CHUNK_LOAD` for chunks that became live (`flags` 1: generated now).
-    pub(super) fn chunks_loaded_event(&self, chunks: &[ChunkPos]) {
+    pub(super) fn finish_promotions(&mut self, chunks: &mut Vec<ChunkPos>) {
+        if !self.prepared_chunks.is_empty() {
+            std::mem::swap(chunks, &mut self.prepared_chunks);
+        }
+        self.activate_promoted(chunks);
         let Some(hooks) = self.hooks_for(crate::hooks::EventKind::ChunkLoad) else {
             return;
         };
-        for &chunk in chunks {
+        for &chunk in chunks.iter() {
             let mut ev = crate::hooks::Event {
                 pos: BlockPos::new(chunk.x, 0, chunk.z),
                 flags: u32::from(self.chunks.generated_now(chunk)),

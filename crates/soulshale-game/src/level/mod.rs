@@ -286,6 +286,7 @@ impl Level {
             wire_signals: true,
             redstone_memo: redstone_memo::RedstoneMemo::default(),
             torch_toggles: Vec::new(),
+            prepared_chunks: Vec::new(),
             chunk_scratch: Vec::new(),
             visibility_scratch: Vec::new(),
             pending_entity_loads: Vec::new(),
@@ -828,13 +829,7 @@ impl Level {
     #[inline]
     pub fn load_chunk(&mut self, chunk: ChunkPos) {
         if self.chunks.load_now(chunk) {
-            let mut promoted = Vec::new();
-            self.chunks.take_promoted(&mut promoted);
-            for &chunk in &promoted {
-                self.take_generation_entities(chunk);
-                self.load_block_entities(chunk);
-            }
-            self.chunks_loaded_event(&promoted);
+            self.finish_promotions(&mut Vec::new());
         }
     }
 
