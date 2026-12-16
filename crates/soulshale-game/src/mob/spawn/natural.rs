@@ -154,9 +154,10 @@ fn tick_world(
         }
         // `canSpawnForCategoryLocal` of every category: the local caps only change when a mob
         // is added, so the answers hold until then.
+        let around = spawner.nearby.around(chunk);
         let mut attempts = 0;
         for (want, &c) in wants.iter_mut().zip(&categories) {
-            *want = !skipped(c) && round.can_spawn_local(c, &spawner.nearby, chunk);
+            *want = !skipped(c) && round.can_spawn_local(c, &spawner.nearby, chunk, around);
             attempts += usize::from(*want);
         }
         if attempts == 0 {
@@ -171,7 +172,7 @@ fn tick_world(
             let want = if round.spawns == spawns || skipped(c) {
                 want
             } else {
-                round.can_spawn_local(c, &spawner.nearby, chunk)
+                round.can_spawn_local(c, &spawner.nearby, chunk, around)
             };
             if want {
                 let mark = times.start();
@@ -481,11 +482,7 @@ pub fn tick_tiled(
         spent.add_to(level);
         spawner.tiles.insert(reply.tile, own);
         for chunk in spawning {
-            // `tickSpawningChunk`.
-            level.chunks.increment_inhabited_time(chunk);
-            if level.chunks.in_entity_ticking_range(chunk) {
-                crate::lightning::tick_thunder(level, chunk, input.thunder);
-            }
+            tick_spawning_chunk(level, chunk, input);
         }
         let mut added = Vec::with_capacity(mobs.len());
         for mut new in mobs {
@@ -570,8 +567,10 @@ impl TileAttempts<'_> {
             {
                 prefetch_starts(shared, &round.random, c, chunk, attempts);
             }
+            let around = self.nearby.around(chunk);
             for &c in self.categories {
-                if unreachable & 1 << c.index() == 0 && round.can_spawn_local(c, self.nearby, chunk)
+                if unreachable & 1 << c.index() == 0
+                    && round.can_spawn_local(c, self.nearby, chunk, around)
                 {
                     let mark = spent.start();
                     spawn_category_for_chunk(
@@ -790,7 +789,7 @@ fn collect_spawning_chunks(
             let nearby = &spawner.nearby;
             let chosen = phases.map(&candidates, PHASE_PART, |part, out| {
                 for &c in part {
-                    if shared.chunks.is_ticking_chunk(c) && nearby.any_close_for_spawning(c) {
+                    if nearby.any_close_for_spawning(c) && shared.chunks.is_ticking_chunk(c) {
                         out.push(c);
                     }
                 }
@@ -798,7 +797,7 @@ fn collect_spawning_chunks(
             spawner.chunks.extend(chosen);
         } else {
             for &c in &candidates {
-                if level.chunks.is_ticking_chunk(c) && spawner.nearby.any_close_for_spawning(c) {
+                if spawner.nearby.any_close_for_spawning(c) && level.chunks.is_ticking_chunk(c) {
                     spawner.chunks.push(c);
                 }
             }
@@ -821,7 +820,7 @@ fn collect_spawning_chunks(
         let nearby = &spawner.nearby;
         let (reach, memo) = (&spawner.reach, &spawner.reach_memo);
         let eval = |c| {
-            let close = shared.chunks.is_ticking_chunk(c) && nearby.any_close_for_spawning(c);
+            let close = nearby.any_close_for_spawning(c) && shared.chunks.is_ticking_chunk(c);
             if !close {
                 return 0;
             }

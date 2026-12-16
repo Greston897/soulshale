@@ -170,6 +170,9 @@ pub fn award_in<R: RandomSource>(
     }
 }
 
+static ORBS: soulshale_world::entity::KindSet =
+    soulshale_world::entity::KindSet::of(&[entity_ids::EXPERIENCE_ORB]);
+
 /// `tryMergeToExisting`: an orb of the same value and merge group in the block around `pos`
 /// takes one more orb.
 fn try_merge_to_existing<R: RandomSource>(
@@ -188,7 +191,7 @@ fn try_merge_to_existing<R: RandomSource>(
     );
     let group = random.next_int_bounded(ORB_GROUPS_PER_AREA);
     let mut found = None;
-    entities.store.for_each_in(&area, false, |other| {
+    entities.store.for_each_of_kinds_in(&area, &ORBS, |other| {
         if found.is_none() && can_merge(entities, other, group, value) {
             found = Some(other);
         }

@@ -58,7 +58,7 @@ impl LivePort for Chunks {
             accessible: self.visibility.contains_key(&pos),
             ..Holder::default()
         };
-        let old = self.holders.map_mut().insert(pos, holder);
+        let old = self.holders.insert(pos, holder);
         self.ticking_epoch += 1;
         debug_assert!(old.is_none(), "chunk {pos:?} adopted twice");
         if unload_at.is_some() {

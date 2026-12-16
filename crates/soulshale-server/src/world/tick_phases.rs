@@ -209,8 +209,9 @@ impl ServerWorld {
             .flush_dragon_events(level, survival, ctx.global, ctx.frame, dim);
         // The rules block behaviour reads (sculk shriekers).
         let state = &ctx.global.world.level;
+        let rules = state.rules().clone();
         self.level.settings.peaceful = state.difficulty() == Difficulty::Peaceful;
-        self.level.settings.spawn_wardens = state.rules().bool(Rule::SPAWN_WARDENS);
+        self.level.settings.spawn_wardens = rules.bool(Rule::SPAWN_WARDENS);
         self.level.set_handling_tick(true);
         if ctx.runs_normally {
             // `advanceWeatherCycle`, then `tickTime`: the overworld advances the shared game
@@ -219,9 +220,7 @@ impl ServerWorld {
             self.survival
                 .tick_level(&mut self.level, ctx.global, &self.dimension);
             self.level.set_weather(self.survival.weather);
-            self.level
-                .settings
-                .apply_game_rules(&ctx.global.world.level.rules());
+            self.level.settings.apply_game_rules(&rules);
             self.skip_night(ctx.global);
             self.mobs.update_environment(
                 &mut self.level,

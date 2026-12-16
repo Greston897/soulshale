@@ -179,8 +179,7 @@ impl Chunks {
     pub fn is_ticking_chunk(&self, pos: ChunkPos) -> bool {
         self.holders
             .get(&pos)
-            .is_some_and(|h| h.level <= BLOCK_TICKING_LEVEL)
-            && neighbours_full(&self.holders, pos)
+            .is_some_and(|h| h.level <= BLOCK_TICKING_LEVEL && h.neighbours == 8)
     }
 
     /// Moves on with every change that can change [`Chunks::is_block_ticking`] of any chunk:

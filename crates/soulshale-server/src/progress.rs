@@ -767,20 +767,18 @@ fn apply_tick_scores(level: &mut Level, global: &Global, dimension: &str) {
     let hooks = crate::plugins::hooks(global, dimension);
     // Without a statistic objective and a plugin listening for the increases, the changes
     // change nothing: dropped in place, without taking and handing them on.
+    let mut players = level.entities.lend_players();
     if !hooks.wants(soulshale_game::hooks::EventKind::PlayerStatistic)
         && !has_stat_objectives(global)
     {
-        let ids: Vec<EntityId> = level.entities.all_players().map(|(id, _)| id).collect();
-        for id in ids {
-            if level.entities.store.get(id).is_some()
-                && let Some(player) = level.entities.player_mut(id)
-            {
+        for (id, player) in players.iter_mut() {
+            if level.entities.store.get(id).is_some() {
                 player.stats.discard_score_changes();
             }
         }
+        level.entities.restore_players(players);
         return;
     }
-    let mut players = level.entities.lend_players();
     let mut scores = Vec::new();
     let mut fire = Vec::new();
     for (id, player) in players.iter_mut() {

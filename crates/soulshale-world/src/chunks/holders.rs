@@ -141,6 +141,48 @@ impl Holders {
         &mut self.map
     }
 
+    /// Inserts a holder and updates the full-neighbour counts of its eight neighbours.
+    pub(super) fn insert(&mut self, pos: ChunkPos, mut holder: Holder) -> Option<Holder> {
+        self.epoch += 1;
+        if let Some(old) = self.map.get_mut(&pos) {
+            holder.neighbours = old.neighbours;
+            return Some(std::mem::replace(old, holder));
+        }
+        let mut count = 0u8;
+        for dz in -1..=1 {
+            for dx in -1..=1 {
+                if (dx != 0 || dz != 0)
+                    && let Some(x) = pos.x.checked_add(dx)
+                    && let Some(z) = pos.z.checked_add(dz)
+                    && let Some(neighbour) = self.map.get_mut(&ChunkPos::new(x, z))
+                {
+                    neighbour.neighbours += 1;
+                    count += 1;
+                }
+            }
+        }
+        holder.neighbours = count;
+        self.map.insert(pos, holder)
+    }
+
+    /// Removes a holder and updates the full-neighbour counts of its eight neighbours.
+    pub(super) fn remove(&mut self, pos: ChunkPos) -> Option<Holder> {
+        self.epoch += 1;
+        let old = self.map.remove(&pos)?;
+        for dz in -1..=1 {
+            for dx in -1..=1 {
+                if (dx != 0 || dz != 0)
+                    && let Some(x) = pos.x.checked_add(dx)
+                    && let Some(z) = pos.z.checked_add(dz)
+                    && let Some(neighbour) = self.map.get_mut(&ChunkPos::new(x, z))
+                {
+                    neighbour.neighbours -= 1;
+                }
+            }
+        }
+        Some(old)
+    }
+
     /// Marks the chunk unsaved ([`Holder::touch`]) without moving the epoch: the mark changes
     /// no block, no chunk and not the set of full chunks, so read keys and the section pointers
     /// threads cached stay valid (the sections live in the chunk, not in the holder).

@@ -458,16 +458,11 @@ fn spawn_other(
         f64::from(pos.z + 1) + range,
     );
     let mut nearby = 0;
-    level.entities.store.for_each_in(&area, false, |id| {
-        if level
-            .entities
-            .store
-            .get(id)
-            .is_some_and(|e| e.kind() == type_id)
-        {
-            nearby += 1;
-        }
-    });
+    let kinds = soulshale_world::entity::KindSet::of(&[type_id]);
+    level
+        .entities
+        .store
+        .for_each_of_kinds_in(&area, &kinds, |_| nearby += 1);
     if nearby >= max_nearby {
         return None;
     }
@@ -836,15 +831,19 @@ fn server_tick(level: &mut Level, holder: Holder, pos: BlockPos) {
             f64::from(pos.z + 1) + range,
         );
         let mut nearby = 0;
-        level.entities.store.for_each_in(&area, false, |id| {
-            if level
-                .entities
-                .mob(id)
-                .is_some_and(|m| m.kind.type_id() == type_id)
-            {
-                nearby += 1;
-            }
-        });
+        let kinds = soulshale_world::entity::KindSet::of(&[type_id]);
+        level
+            .entities
+            .store
+            .for_each_of_kinds_in(&area, &kinds, |id| {
+                if level
+                    .entities
+                    .mob(id)
+                    .is_some_and(|m| m.kind.type_id() == type_id)
+                {
+                    nearby += 1;
+                }
+            });
         if nearby >= max_nearby {
             delay(level, holder);
             return;

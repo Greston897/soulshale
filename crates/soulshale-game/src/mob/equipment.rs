@@ -229,6 +229,9 @@ fn approximate(base: f64, stack: &ItemStack, slot: EquipmentSlot, attribute: &st
 /// `getAttributeValue(name)` of a mob: `base` with the attribute modifiers of its equipment
 /// (and their enchantments), clamped to `min..=max`.
 pub fn attribute(m: &crate::mob::MobData, name: &str, base: f64, min: f64, max: f64) -> f64 {
+    if m.location.is_none() && m.equipment.items.iter().all(ItemStack::is_empty) {
+        return base;
+    }
     let mut mods = Vec::new();
     for slot in (0..8).filter_map(EquipmentSlot::from_ordinal) {
         item::attribute_modifiers(m.equipment.get(slot), slot, name, &mut mods);

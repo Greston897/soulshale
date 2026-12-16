@@ -299,13 +299,14 @@ fn base_tick(t: &mut Tick<'_, '_>) {
     }
     // `Mob.baseTick`: the ambient sound (armor stands and mannequins are no `Mob`).
     if t.mob_ref().is_alive() && t.mob_ref().kind.family() != super::Family::Decor {
-        let vehicle = !t.ents.passengers_of(t.id).is_empty();
         let m = t.mob();
         let roll = m.random.next_int_bounded(1000);
         let time = m.ambient_sound_time;
         m.ambient_sound_time += 1;
         if roll < time {
-            m.ambient_sound_time = -kinds::ambient_sound_interval(m.kind, vehicle);
+            let vehicle = !t.ents.passengers_of(t.id).is_empty();
+            let kind = t.mob_ref().kind;
+            t.mob().ambient_sound_time = -kinds::ambient_sound_interval(kind, vehicle);
             kinds::play_ambient_sound(t);
         }
     }
@@ -319,6 +320,13 @@ fn base_tick(t: &mut Tick<'_, '_>) {
 #[inline]
 fn tick_air(t: &mut Tick<'_, '_>) {
     let (eye_in_water, max_air) = (t.mob_ref().fluids.eye_in_water, t.ents.max_air(t.id, 300));
+    if eye_in_water
+        && t.mob_ref().air >= max_air
+        && t.mob_ref().kind.breathes_underwater()
+        && t.ents.vehicle_of(t.id).is_none()
+    {
+        return;
+    }
     let bubble = eye_in_water && {
         let p = t.pos();
         t.env
@@ -732,19 +740,20 @@ fn jump_from_ground(t: &mut Tick<'_, '_>) {
 
 fn block_jump_factor(t: &Tick<'_, '_>) -> f32 {
     let here = t.level.block(t.block_pos()).block().info().jump_factor;
-    let below = t
-        .level
+    if here != 1.0 {
+        return here;
+    }
+    t.level
         .block(pos_below_affecting_movement(t))
         .block()
         .info()
-        .jump_factor;
-    if here == 1.0 { below } else { here }
+        .jump_factor
 }
 
 fn block_speed_factor(t: &Tick<'_, '_>) -> f32 {
     let state = t.level.block(t.block_pos());
     let here = state.block().info().speed_factor;
-    let water = super::is_water(state) && state.block().name() == "minecraft:water";
+    let water = state.is(soulshale_data::block::ids::WATER);
     let factor = if water || t.env.facts.is_bubble_column(state) || here != 1.0 {
         here
     } else {
@@ -754,6 +763,9 @@ fn block_speed_factor(t: &Tick<'_, '_>) -> f32 {
             .info()
             .speed_factor
     };
+    if factor == 1.0 {
+        return 1.0;
+    }
     // `getAttributeValue(MOVEMENT_EFFICIENCY)` with the equipment's (and enchantments')
     // modifiers.
     let m = t.mob_ref();

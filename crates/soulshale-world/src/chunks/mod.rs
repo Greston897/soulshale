@@ -279,6 +279,8 @@ struct Holder {
     /// then its block entities, ticks and post-processing go live (#499). [`Chunks::promote`]
     /// runs then.
     unpromoted: bool,
+    /// How many of the eight surrounding chunks are in [`Holders`] (maintained on insert/remove).
+    neighbours: u8,
 }
 
 impl Holder {
@@ -1093,22 +1095,7 @@ fn tick_check(
     pos: ChunkPos,
 ) -> bool {
     simulation.level(pos) <= BLOCK_TICKING_LEVEL
-        && holders
-            .get(&pos)
-            .is_some_and(|h| h.entities_loaded && h.level <= BLOCK_TICKING_LEVEL)
-        && neighbours_full(holders, pos)
-}
-
-/// Whether the eight chunks around `pos` are full (`ChunkMap.prepareTickingChunk` waits for
-/// the 3 × 3 area at `FULL` before a chunk ticks). A ticking chunk's neighbours are within the
-/// accessible level, so a block change next to it never has to load a chunk synchronously.
-fn neighbours_full(holders: &FxHashMap<ChunkPos, Holder>, pos: ChunkPos) -> bool {
-    (-1..=1).all(|dz| {
-        (-1..=1).all(|dx| {
-            (dx == 0 && dz == 0)
-                || holders
-                    .get(&ChunkPos::new(pos.x + dx, pos.z + dz))
-                    .is_some()
+        && holders.get(&pos).is_some_and(|h| {
+            h.entities_loaded && h.level <= BLOCK_TICKING_LEVEL && h.neighbours == 8
         })
-    })
 }

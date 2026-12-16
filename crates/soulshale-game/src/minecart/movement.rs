@@ -1102,7 +1102,7 @@ pub(super) fn apply_effects_along(c: &mut Cart<'_, '_>, movements: &[Movement]) 
     water_visited
 }
 
-static MINECARTS: KindSet = KindSet::of(&[
+pub(crate) static MINECARTS: KindSet = KindSet::of(&[
     entity_ids::MINECART,
     entity_ids::CHEST_MINECART,
     entity_ids::HOPPER_MINECART,
