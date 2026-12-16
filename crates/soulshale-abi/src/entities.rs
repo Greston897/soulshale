@@ -1040,7 +1040,7 @@ output_by_pointer!(AttributeValue);
 
 interface! {
     /// Entities on their owner.
-    pub interface Entities = "soulshale.entities" (1, 19), export soulshale_entities {
+    pub interface Entities = "soulshale.entities" (1, 20), export soulshale_entities {
         /// Where the entity is.
         fn location(ctx: Ctx, entity: Uuid) -> Location [read(entity)];
         /// Its type.
@@ -1147,6 +1147,28 @@ interface! {
         /// one item entity. The slot must still match expected and the item in the spawn
         /// data must match the requested part. A refused spawn leaves the slot unchanged.
         fn drop_slot(ctx: Ctx, player: Uuid, slot: u32, expected: ItemStack, count: u32, spec: In<SpawnSpec>) -> Uuid [write(player)];
+        /// Since 1.20. Finalize a mob outside the world. The caller owns the returned
+        /// handle until `spawn_prepared` or `discard_prepared`. No spawn event yet.
+        fn prepare_mob(ctx: Ctx, world: WorldHandle, kind: Key, pos: Vec3) -> u64 [write(world)];
+        /// Since 1.20. Consume the prepared mob before firing the spawn event. The spec
+        /// must name the same kind and a UUID, and may supply additional data but no passengers.
+        fn spawn_prepared(ctx: Ctx, world: WorldHandle, draft: u64, spec: In<SpawnSpec>) -> Uuid [write(world)];
+        /// Since 1.20. Forget an unspawned mob.
+        fn discard_prepared(plugin: PluginId, draft: u64) [global];
+        /// Since 1.20. Read `HEALTH`, `MAX_HEALTH`, `INVISIBLE`, `PERSISTENT` or `SAVED` (flags as zero or one).
+        fn prepared_property(plugin: PluginId, draft: u64, prop: u32) -> f64 [global];
+        /// Since 1.20. Set HEALTH, INVISIBLE, PERSISTENT or SAVED.
+        fn set_prepared_property(plugin: PluginId, draft: u64, prop: u32, value: f64) [global];
+        /// Since 1.20. The base and effective value of an attribute of the mob.
+        fn prepared_attribute(plugin: PluginId, draft: u64, attribute: Key) -> AttributeValue [global];
+        /// Since 1.20. Set the base of an attribute the mob has.
+        fn set_prepared_base(plugin: PluginId, draft: u64, attribute: Key, base: f64) [global];
+        /// Since 1.20. Copy a slot (main hand, off hand, feet, legs, chest, head, body, saddle).
+        fn prepared_slot(plugin: PluginId, draft: u64, slot: u32) -> ItemStack [global];
+        /// Since 1.20. Replace a slot with a copy of the stack, or EMPTY to clear it.
+        fn set_prepared_slot(plugin: PluginId, draft: u64, slot: u32, stack: ItemStack) [global];
+        /// Since 1.20. Prepared fields as an SNBT compound for an entity snapshot.
+        fn prepared_data(plugin: PluginId, draft: u64) -> Str [global];
     }
 }
 

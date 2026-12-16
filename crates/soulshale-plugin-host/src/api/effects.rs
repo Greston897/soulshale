@@ -85,6 +85,19 @@ pub(crate) const CHANGES: &[(&str, &[&str])] = &[
 /// count themselves, and administration whose effect the recording keeps (kicks and transfers
 /// are leaves, a restart ends the session).
 pub(crate) const NO_CHANGE: &[(&str, &[&str])] = &[
+    (
+        "Entities",
+        &[
+            "discard_prepared",
+            "prepared_property",
+            "set_prepared_property",
+            "prepared_attribute",
+            "set_prepared_base",
+            "prepared_slot",
+            "set_prepared_slot",
+            "prepared_data",
+        ],
+    ),
     ("MenuStorage", &["track", "deposits"]),
     ("Advancements", &["list", "info", "toast"]),
     ("Bedrock", &["player", "send_form"]),

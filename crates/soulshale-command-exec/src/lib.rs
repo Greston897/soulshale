@@ -76,7 +76,7 @@ pub use data::{apply_entity_nbt, entity_nbt};
 pub use data_cmd::merge_compound;
 pub use entities_cmd::{dismount, hurt_any, kill_any, mount, mount_refusal};
 pub use exec::permission_event;
-pub use execute::summon_for;
+pub use execute::{spawn_prepared, summon_for};
 pub use locate::{plugin_locate, plugin_locate_biome};
 pub use particle::particle;
 pub use player_data::add_experience;

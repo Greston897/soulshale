@@ -819,6 +819,9 @@ pub fn update_dirty_flags(ents: &mut Entities) {
         }
         let before = synched_flags(&entity);
         let data = update_flags(&mut entity, &mut m.effects);
+        if m.persistent_invisible {
+            entity.set_flags(EntityFlags::INVISIBLE, true);
+        }
         // `ArmorStand.updateInvisibilityStatus` keeps its own `Invisible`; the `Glowing` tag
         // stays (`isCurrentlyGlowing`: the effect or the tag).
         if let Some(s) = Game::stand_state(m) {
