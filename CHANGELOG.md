@@ -15,6 +15,8 @@ version shows its section.
 
 ### Worlds
 
+- Saving a chunk before it starts ticking now preserves scheduled block and fluid updates.
+  This fixes cases where water stopped flowing over open air.
 - Save commands and backups now report failures when the server cannot write `level.dat`
   or save chunks. Pending chunk writes remain queued for retry.
 - Imported dimensions now load terrain, entities and points of interest together even when a
@@ -76,6 +78,8 @@ version shows its section.
 
 - Scheduled plugin tasks can access player inventories across worlds.
   Asynchronous tasks can now read the latest item stack after a player joins.
+  After a player reconnects, plugins can no longer use old inventory references to read
+  or change items in the new session.
   Plugins can now distinguish empty slots from read failures in player inventories and ender
   chests.
 - During player actions, plugins can update other players' inventories and teleport them
