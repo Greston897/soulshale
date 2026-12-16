@@ -18,7 +18,7 @@
 //!
 //! Windows-only behaviour (mandatory file locks, `\` paths, read-only attributes) cannot be
 //! tested here; read-only permissions and the session lock are tested with Unix permissions.
-//! The full-disk scenario needs `sudo` for a small tmpfs and is skipped without it.
+//! The full-disk scenario uses `unshare` for a private Linux tmpfs.
 //!
 //! Results: `target/robustness/summary.md` (a table per scenario), `result.json` and one
 //! folder per scenario with its server folder and logs. Not part of CI's checks: the nightly
@@ -59,6 +59,7 @@ const START_LIMIT: Duration = Duration::from_mins(5);
 const PASSWORD: &str = "robustness";
 
 /// Shared state of a run.
+#[derive(serde::Serialize, serde::Deserialize)]
 pub(crate) struct Ctx {
     root: PathBuf,
     out: PathBuf,
@@ -75,7 +76,7 @@ pub(crate) struct Ctx {
 }
 
 /// What a scenario found.
-#[derive(Default)]
+#[derive(Default, serde::Serialize, serde::Deserialize)]
 pub(crate) struct Outcome {
     findings: Vec<String>,
     notes: Vec<String>,
@@ -107,6 +108,9 @@ pub(crate) fn free_port() -> Result<u16> {
 /// `cargo xtask robustness [--only a,b] [--jobs N] [--debug] [--no-bukkit] [--plugin <jar>]
 /// [--list]`.
 pub fn run(root: &Path, args: &[&str]) -> Result<()> {
+    if let ["--full-disk-worker", dir] = args {
+        return special::full_disk_worker(Path::new(dir));
+    }
     let mut only: Option<Vec<String>> = None;
     let mut jobs = 2usize;
     let mut debug = false;

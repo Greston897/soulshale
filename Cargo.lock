@@ -3055,6 +3055,7 @@ version = "0.1.0-beta.34"
 dependencies = [
  "flate2",
  "proc-macro2",
+ "serde",
  "serde_json",
  "sha1",
  "sha2",
