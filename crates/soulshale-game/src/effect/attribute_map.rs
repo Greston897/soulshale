@@ -287,6 +287,17 @@ fn store_base(
     }
 }
 
+/// Set both the live base and its saved instance while the player is out of the store.
+pub fn lent_base(
+    survival: &mut crate::survival::Survival,
+    kind: EntityTypeId,
+    attribute: Attribute,
+    value: f64,
+) {
+    set_own_base(&mut survival.effects.modifiers, kind, attribute, value);
+    survival.attributes.entry(attribute, value).base = value;
+}
+
 fn set_own_base(m: &mut Modifiers, kind: EntityTypeId, attribute: Attribute, value: f64) {
     if value.to_bits() == attribute.base_of(kind).to_bits() {
         m.clear_base(attribute);

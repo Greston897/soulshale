@@ -174,7 +174,7 @@ pub(super) fn lend_world<R>(
     env: &mut Env<'_>,
     entity: &mut EntityMut<'_>,
     player: &mut PlayerData,
-    f: impl FnOnce(Option<crate::hooks::HookWorld<'_>>) -> R,
+    f: impl FnOnce(Option<crate::hooks::DamageWorld<'_>>) -> R,
 ) -> R {
     let Some(lend) = env.lend.as_deref_mut() else {
         return f(None);
@@ -186,10 +186,10 @@ pub(super) fn lend_world<R>(
     if let Some(slot) = lend.entities.player_at_row_mut(row) {
         std::mem::swap(slot, player);
     }
-    let r = f(Some(match lend.level {
-        Some(level) => crate::hooks::HookWorld::split(level, lend.entities),
-        None => crate::hooks::HookWorld::entities(lend.entities),
-    }));
+    let r = f(Some(crate::hooks::DamageWorld::Split(
+        lend.level,
+        lend.entities,
+    )));
     if let Some(slot) = lend.entities.player_at_row_mut(row) {
         std::mem::swap(slot, player);
     }
@@ -207,7 +207,9 @@ pub fn event_world<R>(
     f: impl FnOnce(&dyn crate::hooks::GameHooks, crate::hooks::HookWorld<'_>) -> R,
 ) -> R {
     let (hooks, world) = (env.hooks, env.hook_world);
-    lend_world(env, entity, player, |lent| f(hooks, lent.unwrap_or(world)))
+    lend_world(env, entity, player, |lent| {
+        f(hooks, lent.as_ref().map_or(world, |w| w.read()))
+    })
 }
 
 /// [`event_world`] while `hooks` listen to event kind `kind` (`kind_of` for an action), else

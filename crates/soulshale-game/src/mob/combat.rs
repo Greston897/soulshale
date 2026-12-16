@@ -28,6 +28,8 @@ use crate::survival::player::{self, Env};
 use crate::survival::{Effect, play_sound};
 use soulshale_gamedata::advancements::predicate::EntityView;
 
+mod hit;
+pub use hit::MobHurt;
 mod names;
 
 pub use names::{attacker_name, custom_name_of, own_type_name_key, source_names};
@@ -75,39 +77,57 @@ pub(crate) fn plugin_damage(
     source: &DamageSource,
     amount: f32,
 ) -> Option<f32> {
+    damage_event(
+        crate::hooks::DamageWorld::Split(level, ents),
+        env.hooks,
+        env.data,
+        env.types,
+        target,
+        source,
+        amount,
+    )
+}
+
+fn damage_event(
+    world: crate::hooks::DamageWorld<'_>,
+    hooks: &dyn crate::hooks::GameHooks,
+    data: Option<&soulshale_gamedata::GameData>,
+    types: &crate::state::damage::DamageTypes,
+    target: EntityId,
+    source: &DamageSource,
+    amount: f32,
+) -> Option<f32> {
+    let ents = world.read().entities?;
     let Some(e) = ents.store.get(target) else {
         return Some(amount);
     };
     let uuid_of = |id: Option<EntityId>| id.and_then(|i| ents.store.get(i)).map(|e| e.uuid());
-    let world = crate::hooks::HookWorld {
-        level,
-        ..Default::default()
-    };
     // `getDamageAfterMagicAbsorb`'s protection, for the event's modifiers
-    let bypasses = env.types.is(source.kind, tag::BYPASSES_EFFECTS)
-        || env.types.is(source.kind, tag::BYPASSES_ENCHANTMENTS);
-    let protection = if bypasses || !env.hooks.wants(crate::hooks::EventKind::EntityDamage) {
+    let bypasses = types.is(source.kind, tag::BYPASSES_EFFECTS)
+        || types.is(source.kind, tag::BYPASSES_ENCHANTMENTS);
+    let protection = if bypasses || !hooks.wants(crate::hooks::EventKind::EntityDamage) {
         0.0
     } else {
         protection_with(
-            env.data,
+            data,
             ents,
-            env.types,
+            types,
             target,
             source,
             &mut soulshale_gamedata::enchant::MetChances,
         )
     };
-    env.hooks.entity_damage(
+    let (uuid, name) = (e.uuid(), e.kind().name());
+    let (cause, direct) = (uuid_of(source.cause), uuid_of(source.direct));
+    hooks.entity_damage(
         world,
-        e.uuid(),
-        e.kind().name(),
-        &env.types.get(source.kind).id,
+        uuid,
+        name,
+        &types.get(source.kind).id,
         amount,
         protection,
-        uuid_of(source.cause),
-        uuid_of(source.direct),
-        Some(ents),
+        cause,
+        direct,
     )
 }
 
@@ -231,32 +251,9 @@ pub fn hurt(
     if ents.player(target).is_none() {
         return false;
     }
-    let mut source = with_blocking_facts(ents, source);
-    let attacker_of_block = source.direct.filter(|_| source.own_blocked_by_item);
-    // `resolvePlayerResponsibleForDamage`: the causing player, or a tame wolf's owner.
-    source.responsible_player = source.cause.and_then(|c| {
-        if ents.player(c).is_some() {
-            return Some(c);
-        }
-        ents.mob(c)
-            .filter(|m| m.kind == Kind::Wolf && m.tame)
-            .and_then(|m| super::tame::owner_of(ents, m))
-    });
-    // `ServerPlayer.hurtServer`: a player-caused hit (also through projectiles, potions and
-    // arrows of a player) fails `canHarmPlayer` (the pvp rule, teams without friendly fire).
-    let harmer = source
-        .cause
-        .filter(|&c| ents.player(c).is_some())
-        .or_else(|| {
-            source
-                .direct
-                .and_then(|d| ents.arrow(d))
-                .and_then(|a| a.owner)
-                .filter(|&o| ents.player(o).is_some())
-        });
-    if harmer.is_some_and(|h| !super::attack::can_harm_player(ents, env, target, h)) {
+    let Some(source) = player_source(ents, env, target, source) else {
         return false;
-    }
+    };
     let armor =
         super::attack::armor_effectiveness(env.seeds, env.data, ents, env.types, target, &source);
     let attackers = if player::wants_attackers(env.hooks) {
@@ -293,6 +290,63 @@ pub fn hurt(
     let Some((hurt, died, blocked_by_item)) = hurt else {
         return false;
     };
+    after_player_hit(
+        level,
+        ents,
+        env,
+        cx,
+        target,
+        died,
+        source
+            .direct
+            .filter(|_| source.own_blocked_by_item && blocked_by_item.is_some()),
+    );
+    hurt
+}
+
+pub(super) fn player_source(
+    ents: &Entities,
+    env: &Env<'_>,
+    target: EntityId,
+    source: DamageSource,
+) -> Option<DamageSource> {
+    let mut source = with_blocking_facts(ents, source);
+    // `resolvePlayerResponsibleForDamage`: the causing player, or a tame wolf's owner.
+    source.responsible_player = source.cause.and_then(|c| {
+        if ents.player(c).is_some() {
+            return Some(c);
+        }
+        ents.mob(c)
+            .filter(|m| m.kind == Kind::Wolf && m.tame)
+            .and_then(|m| super::tame::owner_of(ents, m))
+    });
+    // `ServerPlayer.hurtServer`: a player-caused hit (also through projectiles, potions and
+    // arrows of a player) fails `canHarmPlayer` (the pvp rule, teams without friendly fire).
+    let harmer = source
+        .cause
+        .filter(|&c| ents.player(c).is_some())
+        .or_else(|| {
+            source
+                .direct
+                .and_then(|d| ents.arrow(d))
+                .and_then(|a| a.owner)
+                .filter(|&o| ents.player(o).is_some())
+        });
+    if harmer.is_some_and(|h| !super::attack::can_harm_player(ents, env, target, h)) {
+        return None;
+    }
+    Some(source)
+}
+
+pub(super) fn after_player_hit(
+    level: &Level,
+    ents: &mut Entities,
+    env: &mut Env<'_>,
+    cx: &mut MobContext,
+    target: EntityId,
+    died: bool,
+    attacker_of_block: Option<EntityId>,
+) {
     // The killer's type while it is still there (`ENTITY_KILLED_BY`).
     if died {
         let mut credit = None;
@@ -318,9 +372,7 @@ pub fn hurt(
     Game::apply_pending_teleports(ents, env, target);
     view::resolve_combat(env.data, ents, env.types, target);
     // `blockUsingItem` → the attacker's own `blockedByItem`.
-    if blocked_by_item.is_some()
-        && let Some(attacker) = attacker_of_block
-    {
+    if let Some(attacker) = attacker_of_block {
         let mut t = super::Tick {
             level,
             ents,
@@ -341,7 +393,6 @@ pub fn hurt(
     if died && env.rules.bool(Rule::FORGIVE_DEAD_PLAYERS) {
         super::common::tell_neutral_mobs_player_died(ents, target);
     }
-    hurt
 }
 
 /// What `applyItemBlocking` of a player needs of the entities: whether a piercing arrow hit
@@ -456,39 +507,21 @@ pub fn hurt_mob(
     source: DamageSource,
     amount: f32,
 ) -> bool {
-    let source = with_projectile_motion(ents, source);
-    // `EnderMan.hurtServer`: after `super.hurtServer`, whatever it returned (also while
-    // invulnerable after a hit), damage not caused by a living entity makes it teleport.
-    // A projectile (not while riding) makes it dodge instead; a thrown potion only hurts with
-    // water and then always makes it try to teleport away (`repeatedlyTryToTeleport`).
-    let enderman_after = ents.mob(target).is_some_and(|m| m.kind == Kind::Enderman)
-        && !(env.types.is(source.kind, tag::IS_PROJECTILE) && ents.vehicle_of(target).is_none())
-        && !invulnerable_to(ents, env, target, &source)
-        && !immune_to_damage(ents, env, target, &source);
-    let thrown_potion = if enderman_after {
-        crate::effect::thrown::enderman_potion_hurts(env.data, ents, source.direct)
-    } else {
-        None
-    };
-    let warden = ents.mob(target).is_some_and(|m| m.kind == Kind::Warden);
-    let took = hurt_mob_inner(level, ents, env, cx, target, source, amount);
-    // `Warden.hurtServer`: the anger after `super.hurtServer`, whatever it returned.
-    if warden {
-        super::boss::warden::after_hurt(ents, env, target, &source);
-    }
-    match (enderman_after, thrown_potion) {
-        (true, None) => kinds::after_hurt(level, ents, env, cx, target, source),
-        (true, Some(true)) => kinds::enderman_dodge(level, ents, env, cx, target),
-        _ => {}
-    }
-    took
+    let mut hit = MobHurt::start(level, ents, env, cx, target, source, amount);
+    hit.ask(
+        crate::hooks::DamageWorld::Split(Some(level), ents),
+        env.hooks,
+        env.data,
+        env.types,
+    );
+    hit.finish(level, ents, env, cx)
 }
 
 #[allow(
     clippy::too_many_lines,
     reason = "ports Vanilla's `LivingEntity.hurt` in one piece for parity review"
 )]
-fn hurt_mob_inner(
+fn apply_hit(
     level: &Level,
     ents: &mut Entities,
     env: &mut Env<'_>,
@@ -499,89 +532,14 @@ fn hurt_mob_inner(
 ) -> bool {
     let kind = source.kind;
     let types = env.types;
-    if ents.mob(target).is_some_and(|m| m.kind == Kind::ArmorStand) {
-        return Game::stand_hurt(level, ents, env, cx, target, &source, amount);
-    }
-    if super::entity_nbt::invulnerable_to(ents, types, target, &source) {
-        return false;
-    }
-    if let Some(took) =
-        super::fam::undead::cubes::sulfur_hurt(level, ents, env, target, &source, amount)
-    {
-        return took;
-    }
-    if invulnerable_to(ents, env, target, &source) || immune_to_damage(ents, env, target, &source) {
-        return false;
-    }
-    if ents
-        .mob(target)
-        .is_some_and(super::MobData::is_dead_or_dying)
-    {
-        return false;
-    }
-    let amount = match super::boss::filter_hurt(level, ents, env, cx, target, &source, amount) {
-        Ok(amount) => amount,
-        Err(took) => return took,
-    };
+    let max = ents.max_damage_cooldown_of(target);
     let Some(m) = ents.mob_mut(target) else {
         return false;
     };
     if m.is_dead_or_dying() {
         return false;
     }
-    if types.is(kind, tag::IS_FIRE)
-        && m.effects
-            .has(soulshale_item::effect::MobEffect::FIRE_RESISTANCE)
-    {
-        return false;
-    }
     let mob_kind = m.kind;
-    let mut amount = amount;
-    // `EnderMan.hurtServer`: a thrown potion only hurts with water and always makes it try to
-    // teleport away.
-    let thrown_potion = if mob_kind == Kind::Enderman {
-        crate::effect::thrown::enderman_potion_hurts(env.data, ents, source.direct)
-    } else {
-        None
-    };
-    if mob_kind == Kind::Enderman
-        && types.is(kind, tag::IS_PROJECTILE)
-        && ents.vehicle_of(target).is_none()
-    {
-        // `EnderMan.hurtServer`: projectiles make it teleport instead (not while riding).
-        kinds::enderman_dodge(level, ents, env, cx, target);
-        return false;
-    }
-    if thrown_potion == Some(false) {
-        kinds::enderman_dodge(level, ents, env, cx, target);
-        return false;
-    }
-    if mob_kind.family() != super::Family::Classic {
-        let mut h = super::fam::Hurt {
-            level,
-            ents,
-            env,
-            cx,
-            target,
-            source,
-        };
-        match super::fam::hurt_filter(&mut h, mob_kind, amount) {
-            Some(a) => amount = a,
-            None => return false,
-        }
-    }
-    if within_cooldown(ents, types, target, kind, amount) {
-        return false;
-    }
-    // Plugins see the damage after the kind's own filters.
-    match plugin_damage(Some(level), ents, env, target, &source, amount) {
-        Some(changed) => amount = changed,
-        None => return false,
-    }
-    let max = ents.max_damage_cooldown_of(target);
-    let Some(m) = ents.mob_mut(target) else {
-        return false;
-    };
     m.no_action_time = 0;
     let mut damage = amount.max(0.0);
     // `#damages_helmet` with a helmet on: three quarters (`hurtHelmet` wears only players').

@@ -4,6 +4,16 @@ use crate::state::callback::{World, WorldTypes};
 use soulshale_base::BlockPos;
 use soulshale_data::block::BlockState;
 
+/// The state a damage site can release while listeners run.
+pub enum DamageWorld<'a, C: WorldTypes = World> {
+    /// Outside a tick the caller can put all entities back and release the level.
+    Level(&'a mut C::Level),
+    /// During simulation the blocks are shared and only the entities are exclusive.
+    Split(Option<&'a C::Level>, &'a mut C::Entities),
+    /// No exclusive access at this site.
+    Read(HookWorld<'a, C>),
+}
+
 /// What plugins may read of the event's world while a hook runs: its blocks and its entities,
 /// as far as the hook site can lend them (entities may be taken out of the level while mobs
 /// tick). The server answers plugin reads from it; writes wait as before.
@@ -292,12 +302,11 @@ pub trait GameHooks<C: WorldTypes = World>: Sync {
     /// An entity is about to take `amount` damage of `damage_type` (e.g. `minecraft:fall`)
     /// from `attacker` (the responsible entity) and `direct` (e.g. its projectile);
     /// `protection` is its enchantments' damage protection against it. Returns the damage to
-    /// apply, or `None` to cancel it. When lent separately, `entities` is the live store
-    /// for the duration of this call and takes precedence over the level's entities.
+    /// apply, or `None` to cancel it.
     #[allow(clippy::too_many_arguments, reason = "one parameter per field")]
     fn entity_damage(
         &self,
-        _world: HookWorld<'_, C>,
+        _world: DamageWorld<'_, C>,
         _entity: u128,
         _entity_type: &str,
         _damage_type: &str,
@@ -305,7 +314,6 @@ pub trait GameHooks<C: WorldTypes = World>: Sync {
         _protection: f32,
         _attacker: Option<u128>,
         _direct: Option<u128>,
-        _entities: Option<&mut C::Entities>,
     ) -> Option<f32> {
         Some(amount)
     }

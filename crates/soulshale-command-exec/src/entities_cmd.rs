@@ -596,6 +596,32 @@ pub fn hurt_any(
     source: DamageSource,
     amount: f32,
 ) -> bool {
+    if level.entities.mob(id).is_some()
+        && let Some(hooks) = level.hooks_for(soulshale_game::hooks::EventKind::EntityDamage)
+        && let Some(uuid) = level.entities.store.get(id).map(|e| e.uuid())
+    {
+        let mut hit = frame.with_entities(level, dimension, |level, ents, env, cx| {
+            soulshale_game::mob::MobHurt::start(level, ents, env, cx, id, source, amount)
+        });
+        let data = level.game_data_arc().cloned();
+        hit.ask(
+            soulshale_game::hooks::DamageWorld::Level(level),
+            &*hooks,
+            data.as_deref(),
+            &frame.parts().world.level.damage_types,
+        );
+        if level
+            .entities
+            .store
+            .get(id)
+            .is_none_or(|e| e.uuid() != uuid)
+        {
+            return false;
+        }
+        return frame.with_entities(level, dimension, |level, ents, env, cx| {
+            hit.finish(level, ents, env, cx)
+        });
+    }
     if level.entities.player(id).is_none() {
         return frame.with_entities(level, dimension, |level, ents, e, cx| {
             soulshale_game::mob::combat_hurt(level, ents, e, cx, id, source, amount)

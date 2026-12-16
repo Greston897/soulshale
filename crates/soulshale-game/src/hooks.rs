@@ -24,8 +24,8 @@ use crate::state::Entities;
 use crate::state::Level;
 
 pub use crate::state::hooks::{
-    BlockPlaced, GameHooks, HookWorld, InteractBlock, LentAttributes, LentConnection, LentLevel,
-    LentMenu, LentPlay, LentStats, LentWrites, PluginGoal,
+    BlockPlaced, DamageWorld, GameHooks, HookWorld, InteractBlock, LentAttributes, LentConnection,
+    LentLevel, LentMenu, LentPlay, LentStats, LentWrites, PluginGoal,
 };
 
 impl LentStats for std::cell::RefCell<&mut crate::stats::StatsCounter> {
@@ -35,6 +35,24 @@ impl LentStats for std::cell::RefCell<&mut crate::stats::StatsCounter> {
 
     fn set(&self, stat: crate::stats::Stat, value: i32) {
         self.borrow_mut().set_by_plugin(stat, value);
+    }
+}
+
+impl std::fmt::Debug for DamageWorld<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        self.read().fmt(f)
+    }
+}
+
+impl DamageWorld<'_> {
+    /// The live world for handlers that only read.
+    pub fn read(&self) -> HookWorld<'_> {
+        match self {
+            Self::Level(level) => HookWorld::of(level),
+            Self::Split(Some(level), entities) => HookWorld::split(level, entities),
+            Self::Split(None, entities) => HookWorld::entities(entities),
+            Self::Read(world) => *world,
+        }
     }
 }
 

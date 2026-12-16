@@ -794,15 +794,14 @@ impl WorldSurvival {
         };
         let mut hurt = hurt(uuid);
         let mut random = world.lend_random();
-        let mut entities = std::mem::take(&mut world.entities);
         let level = &global.world.level;
         let rules = level.rules().clone();
         let mut out = Vec::new();
-        let blocks = WorldBlocks(&world.chunks);
         let raining = |_| false;
         let mut no_gateway = |_| false;
         let fallback;
-        let hooks: &dyn soulshale_game::hooks::GameHooks = if let Some(hooks) = world.hooks() {
+        let installed = world.hooks().cloned();
+        let hooks: &dyn soulshale_game::hooks::GameHooks = if let Some(hooks) = &installed {
             &**hooks
         } else {
             fallback = crate::plugins::hooks(global, dimension);
@@ -811,51 +810,66 @@ impl WorldSurvival {
         let names = |name: &str, uuid| crate::scoreboard::display_name(&global.parts(), name, uuid);
         let teams = |holder: &str| crate::scoreboard::entity_team(&global.parts(), holder);
         let game = global.world.game();
-        let mut env = Env {
-            data: Some(&*game),
-            seeds: &world.seeds,
-            hooks,
-            hook_world: soulshale_game::hooks::HookWorld::NONE,
-            display_name: &names,
-            entity_team: &teams,
-            types: &level.damage_types,
-            facts: &level.block_facts,
-            blocks: &blocks,
-            rules: &rules,
-            difficulty: level.difficulty(),
-            // The entities' level time, not the shared one another world may be advancing.
-            game_time: entities.game_time,
-            min_y: 0,
-            logical_height: global.world.dimensions.logical_height_of(dimension),
-            dimension,
-            raining_at: &raining,
-            border: None,
-            void_damage: soulshale_game::level::VoidDamage::default(),
-            enter_gateway: &mut no_gateway,
-            random: &mut random,
-            out: &mut out,
-            ahead: &[],
-            lend: None,
-        };
-        let done = survival::lend_player(
-            Some(world),
-            &mut entities,
-            &mut env,
-            &mut None,
-            id,
-            |e, data, env| {
-                loop {
-                    if let Some(done) = hurt.step(e, data, env, None) {
-                        break done;
+        let mut spares = None;
+        let done = loop {
+            let mut entities = std::mem::take(&mut world.entities);
+            let blocks = WorldBlocks(&world.chunks);
+            let mut env = Env {
+                data: Some(&*game),
+                seeds: &world.seeds,
+                hooks,
+                hook_world: soulshale_game::hooks::HookWorld::NONE,
+                display_name: &names,
+                entity_team: &teams,
+                types: &level.damage_types,
+                facts: &level.block_facts,
+                blocks: &blocks,
+                rules: &rules,
+                difficulty: level.difficulty(),
+                // The entities' level time, not the shared one another world may be advancing.
+                game_time: entities.game_time,
+                min_y: 0,
+                logical_height: global.world.dimensions.logical_height_of(dimension),
+                dimension,
+                raining_at: &raining,
+                border: None,
+                void_damage: soulshale_game::level::VoidDamage::default(),
+                enter_gateway: &mut no_gateway,
+                random: &mut random,
+                out: &mut out,
+                ahead: &[],
+                lend: None,
+            };
+            let step = survival::lend_player(
+                Some(world),
+                &mut entities,
+                &mut env,
+                &mut spares,
+                id,
+                |e, data, env| hurt.step(e, data, env, None),
+            );
+            world.entities = entities;
+            match step {
+                Some(None) => {
+                    world.restore_random(random);
+                    hurt.ask(
+                        hooks,
+                        &level.damage_types,
+                        soulshale_game::hooks::DamageWorld::Level(world),
+                    );
+                    random = world.lend_random();
+                    if world
+                        .entities
+                        .store
+                        .get(id)
+                        .is_none_or(|e| e.uuid() != uuid)
+                    {
+                        break Some(false);
                     }
-                    let types = env.types;
-                    survival::event_world(env, e, data, |hooks, world| {
-                        hurt.ask(hooks, types, world);
-                    });
                 }
-            },
-        );
-        world.entities = entities;
+                other => break other.flatten(),
+            }
+        };
         if done.is_some() {
             deliver_simple(
                 &world.seeds,

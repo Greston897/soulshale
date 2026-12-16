@@ -29,14 +29,7 @@ fn dig_event(
     };
     fill(&mut ev);
     if matches!(kind, EventKind::BlockDamage | EventKind::BlockDamageAbort) {
-        ctx.hooks.event_play(
-            &mut super::breaking::PlayLoan {
-                ctx,
-                active: Vec::new(),
-                motion: None,
-            },
-            &mut ev,
-        );
+        ctx.lend_event(&mut ev);
     } else {
         ctx.hooks.event(ctx.hook_world(), &mut ev);
     }

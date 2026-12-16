@@ -455,6 +455,9 @@ impl ChunkDataWrite for LevelView<'_> {
         if let Some(play) = self.play.as_deref_mut() {
             return play.level_mut().ok_or(soulshale_abi::status::WRONG_OWNER);
         }
+        if let Some(soulshale_game::hooks::DamageWorld::Level(level)) = &mut self.damage {
+            return Ok(level);
+        }
         match (&mut self.level_mut, &mut self.lent) {
             (Some(level), _) => Ok(&mut **level),
             (None, Some((_, lent))) => lent.level_mut().ok_or(soulshale_abi::status::WRONG_OWNER),
@@ -525,7 +528,7 @@ pub struct LevelView<'a> {
     /// The item stacks plugins hold.
     stacks: &'a Stacks,
     /// The live entities split from the level while damage is applied.
-    damage_entities: Option<&'a mut Entities>,
+    damage: Option<soulshale_game::hooks::DamageWorld<'a>>,
     /// The entity's plugin data lent exclusively for its spawn or quit event.
     entity_data: Option<(u128, &'a mut soulshale_nbt::Compound)>,
     /// The mob whose plugin goal runs, lent to the goal's call: its world reads through it,
@@ -552,7 +555,7 @@ impl<'a> LevelView<'a> {
             id,
             generation,
             stacks,
-            damage_entities: None,
+            damage: None,
             entity_data: None,
             tick: None,
             lent: None,
@@ -639,6 +642,7 @@ impl<'a> LevelView<'a> {
     fn lent_level(&self) -> Option<&Level> {
         self.level_mut
             .as_deref()
+            .or_else(|| self.damage.as_ref()?.read().level)
             .or_else(|| self.play.as_ref()?.world().level)
             .or_else(|| self.lent.as_ref().and_then(|(_, lent)| lent.level()))
     }
@@ -682,8 +686,9 @@ impl ReadWorld for LevelView<'_> {
             .tick
             .as_deref()
             .map_or(self.world, goals::MobTick::world);
-        self.damage_entities
-            .as_deref()
+        self.damage
+            .as_ref()
+            .and_then(|d| d.read().entities)
             .or(world.entities)
             .or(world.level.map(|l| &l.entities))
             .or(self.lent_level().map(|l| &l.entities))
@@ -901,7 +906,7 @@ impl GameHooks for WorldHooks {
 
     fn entity_damage(
         &self,
-        world: HookWorld<'_>,
+        world: soulshale_game::hooks::DamageWorld<'_>,
         entity: u128,
         entity_type: &str,
         damage_type: &str,
@@ -909,7 +914,6 @@ impl GameHooks for WorldHooks {
         protection: f32,
         attacker: Option<u128>,
         direct: Option<u128>,
-        entities: Option<&mut Entities>,
     ) -> Option<f32> {
         self.hooks().entity_damage(
             world,
@@ -920,7 +924,6 @@ impl GameHooks for WorldHooks {
             protection,
             attacker,
             direct,
-            entities,
         )
     }
 
@@ -1201,7 +1204,7 @@ impl GameHooks for Hooks<'_> {
 
     fn entity_damage(
         &self,
-        world: HookWorld<'_>,
+        world: soulshale_game::hooks::DamageWorld<'_>,
         entity: u128,
         entity_type: &str,
         damage_type: &str,
@@ -1209,13 +1212,12 @@ impl GameHooks for Hooks<'_> {
         protection: f32,
         attacker: Option<u128>,
         direct: Option<u128>,
-        entities: Option<&mut Entities>,
     ) -> Option<f32> {
         if !self.host.wants(soulshale_abi::events::event::ENTITY_DAMAGE) {
             return Some(amount);
         }
-        let mut view = self.view(world);
-        view.damage_entities = entities;
+        let mut view = self.view(HookWorld::default());
+        view.damage = Some(world);
         self.host.entity_damage(
             Some(&mut view),
             self.world,

@@ -69,9 +69,9 @@ pub use activation::{
 pub use animal::{Interaction, can_use_slot, held, interact_on, item_picked_up};
 pub use arrow_pickup::take as arrow_pickup_take;
 pub use attack::{
-    attack_strength_delay, attack_strength_scale, equipment as attack_equipment,
-    facts as attack_facts, hit_block_effects, player_attack, survival_attack_strength,
-    with_attack_pose,
+    PacketAttack, SavedPose, attack_strength_delay, attack_strength_scale,
+    equipment as attack_equipment, facts as attack_facts, hit_block_effects, player_attack,
+    survival_attack_strength, with_attack_pose,
 };
 pub use boss::dragon::crystal::kill_crystal;
 pub use boss::dragon::fight::{DragonFight, PluginAct, use_end_crystal};
@@ -87,7 +87,7 @@ pub use boss::wither::{
 pub use brain::behavior::swing as behavior_swing;
 pub use brain::{MemValue, MemoryType, brain};
 pub use combat::{
-    attacker_name, blame_and_die, combat_tracker, custom_name_of, entity_source,
+    MobHurt, attacker_name, blame_and_die, combat_tracker, custom_name_of, entity_source,
     hurt as combat_hurt, mob_attack, own_type_name_key, source_names,
 };
 pub use common::{CommonGoal, target_anger_on_load, tell_neutral_mobs_player_died};
