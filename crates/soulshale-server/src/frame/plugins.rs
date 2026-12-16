@@ -164,24 +164,7 @@ impl PluginFrame for Frame {
     }
 
     fn player_die(&self, level: &mut Level, dimension: &str, id: EntityId) -> bool {
-        let mut events = Vec::new();
-        let mut random = level.lend_random();
-        let died = WorldSurvival::die(
-            &level.seeds,
-            &mut level.entities,
-            Some(&level.chunks),
-            &mut random,
-            &self.global,
-            &self.shared(),
-            dimension,
-            id,
-            &mut events,
-        );
-        level.restore_random(random);
-        for (event, pos, context) in events {
-            level.game_event(event, pos, context);
-        }
-        died
+        WorldSurvival::die(level, &self.global, &self.shared(), dimension, id)
     }
 
     fn time_for(&self, uuid: u128, world: WorldId) -> SetTime {

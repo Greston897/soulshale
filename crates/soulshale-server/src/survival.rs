@@ -17,6 +17,7 @@ use soulshale_chunk::HeightmapKind;
 use soulshale_data::block::BlockState;
 use soulshale_game::block::Climate;
 use soulshale_game::entities::Entities;
+use soulshale_game::level::Level;
 use soulshale_game::survival::{
     self, BlockAccess, Difficulty, Effect, Env, GameRules, LevelWeather, Rule, WeatherPacket,
 };
@@ -565,33 +566,20 @@ impl WorldSurvival {
         self.deliver(world, global, frame);
     }
 
-    /// Kills a player (`/kill`) and delivers the effects at once; `random` is the level
-    /// random.
-    #[allow(
-        clippy::too_many_arguments,
-        reason = "shared state and frame are separate parameters"
-    )]
+    /// Kills a player (`/kill`) and delivers the effects at once.
     pub(crate) fn kill(
-        level_seeds: &soulshale_game::seeds::Seeds,
-        entities: &mut Entities,
-        chunks: Option<&Chunks>,
-        random: &mut LegacyRandom,
+        world: &mut Level,
         global: &Global,
         frame: &std::sync::Arc<crate::frame::Frame>,
         dimension: &str,
         id: EntityId,
-        events: &mut Vec<PendingGameEvent>,
     ) -> bool {
         Self::on_player(
-            level_seeds,
-            entities,
-            chunks,
-            random,
+            world,
             global,
             frame,
             dimension,
             id,
-            events,
             // `/kill`: `hurtServer(genericKill, Float.MAX_VALUE)`.
             |uuid| {
                 let source = soulshale_game::survival::DamageSource::of(
@@ -609,60 +597,40 @@ impl WorldSurvival {
     }
 
     /// A plugin's `setHealth(0)` of a player: `die(generic)` at once, without a hurt.
-    #[allow(
-        clippy::too_many_arguments,
-        reason = "shared state and frame are separate parameters"
-    )]
     pub(crate) fn die(
-        level_seeds: &soulshale_game::seeds::Seeds,
-        entities: &mut Entities,
-        chunks: Option<&Chunks>,
-        random: &mut LegacyRandom,
+        world: &mut Level,
         global: &Global,
         frame: &std::sync::Arc<crate::frame::Frame>,
         dimension: &str,
         id: EntityId,
-        events: &mut Vec<PendingGameEvent>,
     ) -> bool {
         let generic = global.world.level.damage_types.generic;
         let source = soulshale_game::survival::DamageSource::of(generic);
-        if let Some(p) = entities.player_mut(id) {
+        if let Some(p) = world.entities.player_mut(id) {
             if p.survival.is_dead_or_dying() {
                 return false;
             }
             p.survival.health = 0.0;
         }
-        Self::on_player(
-            level_seeds,
-            entities,
-            chunks,
-            random,
-            global,
-            frame,
-            dimension,
-            id,
-            events,
-            |uuid| survival::PlayerHurt::die(uuid, source),
-        )
+        Self::on_player(world, global, frame, dimension, id, |uuid| {
+            survival::PlayerHurt::die(uuid, source)
+        })
     }
 
     /// Hurts a player (`/damage`, `hurtServer`) and delivers the effects at once.
-    #[allow(clippy::too_many_arguments, reason = "split borrows of world state")]
     pub(crate) fn hurt(
-        level_seeds: &soulshale_game::seeds::Seeds,
-        entities: &mut Entities,
-        chunks: Option<&Chunks>,
-        random: &mut LegacyRandom,
+        world: &mut Level,
         global: &Global,
         frame: &std::sync::Arc<crate::frame::Frame>,
         dimension: &str,
         id: EntityId,
         source: soulshale_game::survival::DamageSource,
         amount: f32,
-        events: &mut Vec<PendingGameEvent>,
     ) -> bool {
-        let uuid_of =
-            |id: Option<EntityId>| id.and_then(|i| entities.store.get(i)).map(|e| e.uuid());
+        let uuid_of = |id: Option<EntityId>| {
+            id.and_then(|i| world.entities.store.get(i))
+                .map(|e| e.uuid())
+        };
         // The causing entity's UUID: the player remembers it (`last_hurt_by_mob`).
         let names = soulshale_game::survival::SourceNames {
             cause_uuid: uuid_of(source.cause),
@@ -682,18 +650,9 @@ impl WorldSurvival {
         } else {
             (None, None)
         };
-        Self::on_player(
-            level_seeds,
-            entities,
-            chunks,
-            random,
-            global,
-            frame,
-            dimension,
-            id,
-            events,
-            |uuid| survival::PlayerHurt::new(uuid, source, amount, attackers, names),
-        )
+        Self::on_player(world, global, frame, dimension, id, |uuid| {
+            survival::PlayerHurt::new(uuid, source, amount, attackers, names)
+        })
     }
 
     /// Runs `f` on the entities of a level with a survival environment and a mob context
@@ -820,53 +779,48 @@ impl WorldSurvival {
         r
     }
 
-    /// Hurts a player with a survival environment outside the tick (commands) and delivers
-    /// its effects at once; its game events go to `events` for the caller to post. The
-    /// plugins' damage and death events see the world's entities.
-    #[allow(clippy::too_many_arguments, reason = "split borrows of world state")]
+    /// Hurts a player outside the tick. Lend the level alongside the entities so damage
+    /// and death handlers can read the world's current view and simulation distances.
     fn on_player(
-        seeds: &soulshale_game::seeds::Seeds,
-        entities: &mut Entities,
-        chunks: Option<&Chunks>,
-        random: &mut LegacyRandom,
+        world: &mut Level,
         global: &Global,
-        frame: &std::sync::Arc<crate::frame::Frame>,
+        frame: &Arc<crate::frame::Frame>,
         dimension: &str,
         id: EntityId,
-        events: &mut Vec<PendingGameEvent>,
         hurt: impl FnOnce(u128) -> survival::PlayerHurt,
     ) -> bool {
-        struct NoBlocks;
-        impl BlockAccess for NoBlocks {
-            fn block_state(&self, _: BlockPos) -> Option<BlockState> {
-                None
-            }
-        }
+        let Some(uuid) = world.entities.store.get(id).map(|e| e.uuid()) else {
+            return false;
+        };
+        let mut hurt = hurt(uuid);
+        let mut random = world.lend_random();
+        let mut entities = std::mem::take(&mut world.entities);
         let level = &global.world.level;
         let rules = level.rules().clone();
         let mut out = Vec::new();
-        let no_blocks = NoBlocks;
-        let world_blocks = chunks.map(WorldBlocks);
-        let blocks: &dyn BlockAccess = match &world_blocks {
-            Some(b) => b,
-            None => &no_blocks,
-        };
+        let blocks = WorldBlocks(&world.chunks);
         let raining = |_| false;
         let mut no_gateway = |_| false;
-        let hooks = crate::plugins::hooks(global, dimension);
+        let fallback;
+        let hooks: &dyn soulshale_game::hooks::GameHooks = if let Some(hooks) = world.hooks() {
+            &**hooks
+        } else {
+            fallback = crate::plugins::hooks(global, dimension);
+            &fallback
+        };
         let names = |name: &str, uuid| crate::scoreboard::display_name(&global.parts(), name, uuid);
         let teams = |holder: &str| crate::scoreboard::entity_team(&global.parts(), holder);
         let game = global.world.game();
         let mut env = Env {
             data: Some(&*game),
-            seeds,
-            hooks: &hooks,
+            seeds: &world.seeds,
+            hooks,
             hook_world: soulshale_game::hooks::HookWorld::NONE,
             display_name: &names,
             entity_team: &teams,
             types: &level.damage_types,
             facts: &level.block_facts,
-            blocks,
+            blocks: &blocks,
             rules: &rules,
             difficulty: level.difficulty(),
             // The entities' level time, not the shared one another world may be advancing.
@@ -878,41 +832,54 @@ impl WorldSurvival {
             border: None,
             void_damage: soulshale_game::level::VoidDamage::default(),
             enter_gateway: &mut no_gateway,
-            random,
+            random: &mut random,
             out: &mut out,
             ahead: &[],
             lend: None,
         };
-        let Some(uuid) = entities.store.get(id).map(|e| e.uuid()) else {
-            return false;
-        };
-        let mut hurt = hurt(uuid);
-        // The plugins' events of the hurt see the entities with the player in them.
-        let done =
-            survival::lend_player(None, entities, &mut env, &mut None, id, |e, data, env| {
+        let done = survival::lend_player(
+            Some(world),
+            &mut entities,
+            &mut env,
+            &mut None,
+            id,
+            |e, data, env| {
                 loop {
                     if let Some(done) = hurt.step(e, data, env, None) {
                         break done;
                     }
-                    let (hooks, types) = (env.hooks, env.types);
-                    survival::event_world(env, e, data, |_, world| hurt.ask(hooks, types, world));
+                    let types = env.types;
+                    survival::event_world(env, e, data, |hooks, world| {
+                        hurt.ask(hooks, types, world)
+                    });
                 }
-            });
-        let Some(done) = done else {
-            return false;
-        };
-        deliver_simple(
-            seeds,
-            &out,
-            entities,
-            None,
-            &global.roster.network_ids,
-            random,
-            global,
-            frame,
+            },
         );
-        collect_game_events(&out, events);
-        done
+        world.entities = entities;
+        if done.is_some() {
+            deliver_simple(
+                &world.seeds,
+                &out,
+                &mut world.entities,
+                None,
+                &global.roster.network_ids,
+                &mut random,
+                global,
+                frame,
+            );
+        }
+        world.restore_random(random);
+        for effect in out {
+            if let Effect::GameEvent {
+                event,
+                pos,
+                context,
+            } = effect
+            {
+                world.game_event(event, pos, context);
+            }
+        }
+        done.unwrap_or(false)
     }
 }
 

@@ -867,3 +867,100 @@ fn a_new_player_placed_elsewhere_waits_for_its_own_chunks() {
     server.shutdown();
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn damage_and_death_read_live_player_distances() {
+    use soulshale_abi::entities::prop;
+    use soulshale_command_exec::CommandFrame;
+    use soulshale_game::hooks::{Death, EventKind, GameHooks, HookWorld};
+    use soulshale_game::survival::DamageSource;
+    use soulshale_plugin_host::api::EntitiesRead;
+
+    #[derive(Default)]
+    struct Listener(Mutex<Vec<(EventKind, i64, i64)>>);
+
+    impl Listener {
+        fn read(&self, world: HookWorld<'_>, player: u128, kind: EventKind) {
+            let stacks = crate::plugins::Stacks::default();
+            let view = crate::plugins::LevelView::new(world, 0, 0, &stacks);
+            let get = |p| view.get(Uuid::from_u128(player), p).unwrap().i;
+            let distances = (
+                kind,
+                get(prop::PLAYER_VIEW_DISTANCE),
+                get(prop::PLAYER_SIMULATION_DISTANCE),
+            );
+            self.0.lock().unwrap().push(distances);
+        }
+    }
+
+    impl GameHooks for Listener {
+        fn wants(&self, kind: EventKind) -> bool {
+            matches!(kind, EventKind::EntityDamage | EventKind::PlayerDeath)
+        }
+
+        fn entity_damage(
+            &self,
+            world: HookWorld<'_>,
+            entity: u128,
+            _: &str,
+            _: &str,
+            amount: f32,
+            _: f32,
+            _: Option<u128>,
+            _: Option<u128>,
+        ) -> Option<f32> {
+            self.read(world, entity, EventKind::EntityDamage);
+            Some(amount)
+        }
+
+        fn player_death(
+            &self,
+            world: HookWorld<'_>,
+            player: u128,
+            _: &str,
+            _: Option<u128>,
+            _: &mut Death,
+        ) {
+            self.read(world, player, EventKind::PlayerDeath);
+        }
+    }
+
+    let (dir, mut server) = start("damage-distances", "");
+    let uuid = 0x1234;
+    let _inbound = server.join_unread("Traveller", uuid, None, 2);
+    server.step_until_held(WorldId(0), uuid);
+    let Worlds::Sequential(worlds) = &mut server.worlds else {
+        unreachable!("sequential test server")
+    };
+    let world = worlds[0].as_mut().unwrap();
+    let listener = Arc::new(Listener::default());
+    world.set_rule_view_distance(4);
+    world.set_rule_simulation_distance(3);
+    let level = world.level_mut();
+    level.set_hooks(listener.clone());
+    let id = level.entities.player_by_uuid(uuid).unwrap();
+    level
+        .entities
+        .player_mut(id)
+        .unwrap()
+        .connection
+        .movement
+        .mark_client_loaded();
+    let source = DamageSource::of(server.global.world.level.damage_types.generic);
+    let dimension = "minecraft:overworld";
+    assert!(server.frame.hurt_player(level, dimension, id, source, 2.0));
+    assert_eq!(level.entities.player(id).unwrap().survival.health, 18.0);
+    world.set_rule_view_distance(6);
+    world.set_rule_simulation_distance(5);
+    server.frame.kill_player(world.level_mut(), dimension, id);
+    assert_eq!(
+        *listener.0.lock().unwrap(),
+        [
+            (EventKind::EntityDamage, 4, 3),
+            (EventKind::EntityDamage, 6, 5),
+            (EventKind::PlayerDeath, 6, 5),
+        ]
+    );
+    server.shutdown();
+    let _ = fs::remove_dir_all(&dir);
+}
