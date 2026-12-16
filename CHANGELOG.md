@@ -75,6 +75,7 @@ version shows its section.
 ### Plugins
 
 - Scheduled plugin tasks can access player inventories across worlds.
+  Asynchronous tasks can now read the latest item stack after a player joins.
   Plugins can now distinguish empty slots from read failures in player inventories and ender
   chests.
 - During player actions, plugins can update other players' inventories and teleport them
