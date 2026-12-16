@@ -89,6 +89,37 @@ pub(super) fn set(w: &mut impl LevelWrite, pos: BlockPos, prop: u32, value: &Val
         return Err(Error::not_found("the chunk is not loaded"));
     }
     match prop {
+        block_prop::CLEAR_CUSTOM_NAME..=block_prop::CLEAR_FLOWER => {
+            if value.tag != value_tag::BOOL || value.i != 1 {
+                return Err(Error::invalid(
+                    "expected true to clear a block entity field",
+                ));
+            }
+            match (prop, level.block_entity_mut(pos).ok_or_else(no_prop)?) {
+                (block_prop::CLEAR_CUSTOM_NAME, BlockEntity::Beacon(c)) => c.custom_name = None,
+                (block_prop::CLEAR_CUSTOM_NAME, BlockEntity::CommandBlock(c)) => {
+                    c.base.custom_name = None;
+                }
+                (block_prop::CLEAR_CUSTOM_NAME, BlockEntity::Container(c)) => c.custom_name = None,
+                (block_prop::CLEAR_CUSTOM_NAME, BlockEntity::Hopper(c)) => c.custom_name = None,
+                (block_prop::CLEAR_CUSTOM_NAME, BlockEntity::Furnace(c)) => c.custom_name = None,
+                (block_prop::CLEAR_CUSTOM_NAME, BlockEntity::BrewingStand(c)) => {
+                    c.custom_name = None;
+                }
+                (block_prop::CLEAR_CUSTOM_NAME, BlockEntity::Crafter(c)) => c.custom_name = None,
+                (block_prop::CLEAR_CUSTOM_NAME, BlockEntity::Skull(c)) => c.custom_name = None,
+                (block_prop::CLEAR_CUSTOM_NAME, BlockEntity::Banner(c)) => c.custom_name = None,
+                (block_prop::CLEAR_PROFILE, BlockEntity::Skull(s)) => s.profile = None,
+                (block_prop::CLEAR_NOTE_BLOCK_SOUND, BlockEntity::Skull(s)) => {
+                    s.note_block_sound = None;
+                }
+                (block_prop::CLEAR_EXIT_PORTAL, BlockEntity::EndGateway(g)) => g.exit = None,
+                (block_prop::CLEAR_FLOWER, BlockEntity::Beehive(h)) => h.flower_pos = None,
+                _ => return Err(no_prop()),
+            }
+            level.block_entity_changed(pos);
+            Ok(())
+        }
         block_prop::SIGN_EDITOR => match level.block_entity_mut(pos) {
             Some(BlockEntity::Sign(s)) if value.tag == value_tag::UUID => {
                 let u = value.uuid.to_u128();

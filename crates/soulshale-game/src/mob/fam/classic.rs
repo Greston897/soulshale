@@ -18,6 +18,7 @@ impl Creeper {
         explosion_radius: 3,
         powered: false,
         ignited: false,
+        igniter: 0,
         dropped_skulls: false,
     };
 }

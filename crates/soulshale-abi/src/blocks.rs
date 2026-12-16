@@ -65,6 +65,16 @@ decl! {
             /// Since 1.7. Whether an ender chest cannot be opened (`EnderChestBlock`: a block
             /// that conducts redstone above it), read only.
             ENDER_CHEST_BLOCKED = 10,
+            /// Since 1.11. Write true to remove the custom name of a block entity.
+            CLEAR_CUSTOM_NAME = 11,
+            /// Since 1.11. Write true to clear a skull's profile.
+            CLEAR_PROFILE = 12,
+            /// Since 1.11. Write true to clear a skull's note block sound.
+            CLEAR_NOTE_BLOCK_SOUND = 13,
+            /// Since 1.11. Write true to clear an end gateway's exit position.
+            CLEAR_EXIT_PORTAL = 14,
+            /// Since 1.11. Write true to clear a beehive's flower position.
+            CLEAR_FLOWER = 15,
         }
         /// Since 1.7. Actions of [`Blocks::act`] on the block at a position. Each says what it
         /// takes from [`BlockActionSpec`] and what it writes; [`status::INVALID_ARGUMENT`] for
@@ -202,7 +212,7 @@ interface! {
     /// Blocks on their owner. States are numeric ([`BlockState`]); `parse_state` and
     /// `state_text` convert them from and to text. Block arrays over a [`BlockBox`] are indexed
     /// `((y - min.y) * size_z + (z - min.z)) * size_x + (x - min.x)`.
-    pub interface Blocks = "soulshale.blocks" (1, 10), export soulshale_blocks {
+    pub interface Blocks = "soulshale.blocks" (1, 11), export soulshale_blocks {
         /// The state of a text (`minecraft:stone`, `minecraft:oak_log[axis=x]`).
         fn parse_state(plugin: PluginId, text: Str) -> BlockState [global];
         /// The text of a state, e.g. `minecraft:oak_log[axis=y]`.

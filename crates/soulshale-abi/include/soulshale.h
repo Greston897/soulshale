@@ -320,6 +320,7 @@ typedef struct SoulTransactionEvent SoulTransactionEvent;
 typedef struct SoulGenWorld SoulGenWorld;
 typedef struct SoulGenStepMask SoulGenStepMask;
 typedef struct SoulGenChunk SoulGenChunk;
+typedef struct SoulGenBlockEntity SoulGenBlockEntity;
 typedef struct SoulGeneratorSpec SoulGeneratorSpec;
 typedef struct SoulPopulatorSpec SoulPopulatorSpec;
 typedef struct SoulPlayerDataWorld SoulPlayerDataWorld;
@@ -442,6 +443,9 @@ typedef struct SoulItems_EquipmentChange { const SoulEquipmentChange *ptr; size_
 
 /** An array the caller passes. */
 typedef struct SoulItems_EquipmentItem { const SoulEquipmentItem *ptr; size_t len; } SoulItems_EquipmentItem;
+
+/** An array the caller passes. */
+typedef struct SoulItems_GenBlockEntity { const SoulGenBlockEntity *ptr; size_t len; } SoulItems_GenBlockEntity;
 
 /** An array the caller passes. */
 typedef struct SoulItems_GenChunk { const SoulGenChunk *ptr; size_t len; } SoulItems_GenChunk;
@@ -810,6 +814,13 @@ typedef SoulStatus (*SoulGeneratorStepFn)(void *instance, uint32_t step, SoulIte
  * inside a supplied area. The sink is valid only during the call.
  */
 typedef SoulStatus (*SoulGeneratorPopulateFn)(void *instance, SoulItems_GenChunk chunks, const SoulByteSink *entities);
+
+/**
+ * Since 1.5. Like `GeneratorPopulateFn`, with the existing block entities of the
+ * supplied areas. The records and their contents are read-only for the duration
+ * of the callback. Reading a record requires no write to the sink.
+ */
+typedef SoulStatus (*SoulGeneratorPopulateDataFn)(void *instance, SoulItems_GenChunk chunks, SoulItems_GenBlockEntity blocks, const SoulByteSink *entities);
 
 /**
  * Writes the biomes the plugin's biome step gives at `positions` to `out` (one
@@ -9891,6 +9902,32 @@ struct SoulGenChunk {
 };
 
 /**
+ * Since 1.5. An existing block entity belonging to one population area.
+ */
+struct SoulGenBlockEntity {
+    /**
+     * Record size in bytes.
+     */
+    uint32_t size;
+    /**
+     * Zero-based index into the batch of generation chunks.
+     */
+    uint32_t area;
+    /**
+     * Absolute position in that area.
+     */
+    SoulBlockPos pos;
+    /**
+     * Block entity type key of the block at this position.
+     */
+    SoulStr kind;
+    /**
+     * Uncompressed network NBT (compound tag without a root name).
+     */
+    SoulBytes nbt;
+};
+
+/**
  * A chunk generator.
  */
 struct SoulGeneratorSpec {
@@ -9939,6 +9976,10 @@ struct SoulGeneratorSpec {
      * Since 1.3. Optional population with entities. Older records use `run_step`.
      */
     SoulGeneratorPopulateFn populate;
+    /**
+     * Since 1.5. Takes precedence over `populate` when present.
+     */
+    SoulGeneratorPopulateDataFn populate_with_data;
 };
 
 /**
@@ -11854,7 +11895,7 @@ struct SoulBossBars {
 /* Tier: core. */
 #define SOUL_SERVER_NAME "soulshale.server"
 #define SOUL_SERVER_MAJOR 1
-#define SOUL_SERVER_MINOR 6
+#define SOUL_SERVER_MINOR 7
 struct SoulServer {
     uint32_t size;
     uint16_t major;
@@ -12011,7 +12052,7 @@ struct SoulServer {
 /* Tier: common. */
 #define SOUL_ENTITIES_NAME "soulshale.entities"
 #define SOUL_ENTITIES_MAJOR 1
-#define SOUL_ENTITIES_MINOR 17
+#define SOUL_ENTITIES_MINOR 18
 struct SoulEntities {
     uint32_t size;
     uint16_t major;
@@ -12624,7 +12665,7 @@ struct SoulWorlds {
 /* Tier: common. */
 #define SOUL_BLOCKS_NAME "soulshale.blocks"
 #define SOUL_BLOCKS_MAJOR 1
-#define SOUL_BLOCKS_MINOR 10
+#define SOUL_BLOCKS_MINOR 11
 struct SoulBlocks {
     uint32_t size;
     uint16_t major;
@@ -13561,7 +13602,7 @@ struct SoulNetwork {
 /* Tier: common. */
 #define SOUL_SLOTS_NAME "soulshale.slots"
 #define SOUL_SLOTS_MAJOR 1
-#define SOUL_SLOTS_MINOR 3
+#define SOUL_SLOTS_MINOR 5
 struct SoulSlots {
     uint32_t size;
     uint16_t major;
@@ -15408,6 +15449,8 @@ struct SoulTrim {
 #define SOUL_TICK_FLAG_FROZEN 1u
 #define SOUL_TICK_FLAG_SPRINTING 2u
 #define SOUL_TICK_FLAG_STEPPING 4u
+#define SOUL_TICK_FLAG_PAUSED 8u
+#define SOUL_TICK_FLAG_PROXY_ENABLED 16u
 
 /**
  * The server's access lists (`access_set`, `access_get`).
@@ -15655,6 +15698,10 @@ struct SoulTrim {
 #define SOUL_PROP_XP_ORB_TRIGGER 283u
 #define SOUL_PROP_SNIFFER_CAN_DIG 284u
 #define SOUL_PROP_HURT_DIRECTION 285u
+#define SOUL_PROP_CLEAR_POTION_COLOR 286u
+#define SOUL_PROP_CLEAR_BASE_POTION 287u
+#define SOUL_PROP_FORGET_MEMORY 288u
+#define SOUL_PROP_CREEPER_IGNITER 289u
 
 /**
  * Since 1.13. Why an experience orb was added (`prop::XP_ORB_REASON`; Paper's
@@ -15989,6 +16036,11 @@ struct SoulTrim {
 #define SOUL_BLOCK_PROP_SCULK_LISTENER_RANGE 8u
 #define SOUL_BLOCK_PROP_CREAKING_HEART_CREAKING 9u
 #define SOUL_BLOCK_PROP_ENDER_CHEST_BLOCKED 10u
+#define SOUL_BLOCK_PROP_CLEAR_CUSTOM_NAME 11u
+#define SOUL_BLOCK_PROP_CLEAR_PROFILE 12u
+#define SOUL_BLOCK_PROP_CLEAR_NOTE_BLOCK_SOUND 13u
+#define SOUL_BLOCK_PROP_CLEAR_EXIT_PORTAL 14u
+#define SOUL_BLOCK_PROP_CLEAR_FLOWER 15u
 
 /**
  * Since 1.7. Actions of `Blocks::act` on the block at a position. Each says what it
@@ -16206,6 +16258,7 @@ struct SoulTrim {
  * Flags of `GeneratorSpec::flags`.
  */
 #define SOUL_GENERATOR_FLAG_REPLACE 1u
+#define SOUL_GENERATOR_FLAG_BLOCK_ENTITIES 2u
 
 /**
  * Limits of hosting.

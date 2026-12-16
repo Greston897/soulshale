@@ -645,6 +645,15 @@ decl! {
             /// degrees relative to its yaw, set by `ServerPlayer.indicateDamage`); 0 for other
             /// entities. Players: settable (Paper's `setHurtDirection`). Not saved.
             HURT_DIRECTION = 285,
+            /// Since 1.18. Write true to remove only the arrow or cloud's custom potion color.
+            CLEAR_POTION_COLOR = 286,
+            /// Since 1.18. Write true to remove only the arrow or cloud's base potion.
+            CLEAR_BASE_POTION = 287,
+            /// Since 1.18. Write a memory key to forget its saved value.
+            FORGET_MEMORY = 288,
+            /// Since 1.18. UUID that ignited the creeper. Writing a UUID ignites it, nil for
+            /// no source. Writing false extinguishes it and clears the source.
+            CREEPER_IGNITER = 289,
         }
         /// Since 1.13. Why an experience orb was added ([`prop::XP_ORB_REASON`]; Paper's
         /// `ExperienceOrb.SpawnReason`).
@@ -1031,7 +1040,7 @@ output_by_pointer!(AttributeValue);
 
 interface! {
     /// Entities on their owner.
-    pub interface Entities = "soulshale.entities" (1, 17), export soulshale_entities {
+    pub interface Entities = "soulshale.entities" (1, 18), export soulshale_entities {
         /// Where the entity is.
         fn location(ctx: Ctx, entity: Uuid) -> Location [read(entity)];
         /// Its type.

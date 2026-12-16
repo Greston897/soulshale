@@ -226,7 +226,15 @@ impl ServerGlobal for Services {
         let flag = |on: bool, bit: u32| if on { bit } else { 0 };
         Ok(flag(rate.is_frozen(), tick_flag::FROZEN)
             | flag(rate.is_sprinting(), tick_flag::SPRINTING)
-            | flag(rate.is_stepping(), tick_flag::STEPPING))
+            | flag(rate.is_stepping(), tick_flag::STEPPING)
+            | flag(
+                global
+                    .plugin()
+                    .paused
+                    .load(std::sync::atomic::Ordering::Relaxed),
+                tick_flag::PAUSED,
+            )
+            | flag(global.plugin().proxy_enabled, tick_flag::PROXY_ENABLED))
     }
 
     fn set_pause_allowed(&self, caller: &Caller<'_>, allowed: bool) -> Result<()> {

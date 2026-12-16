@@ -7,7 +7,8 @@
 # 56: + the five function pointer types of slots 1.2's player data store (`PlayerData*Fn`).
 # 55: shared byte views and the generator population callback.
 # 61: embedding entry, root functions and three callbacks.
-"crates/soulshale-abi" = 61
+# 60: one shared immutable slice view and the population data callback.
+"crates/soulshale-abi" = 60
 "crates/soulshale-base" = 17
 # Embedding FFI entry, shims, validated buffer access and callbacks.
 "crates/soulshale-embed" = 14

@@ -815,12 +815,14 @@ fn own_interact(
                 |a| a.flags(1),
             )
             .is_none_or(|f| !f.cancelled && f.flags & 1 != 0);
+            let igniter = ents.store.get(player).map_or(0, |e| e.uuid());
             if ignite
                 && let Some(c) = ents
                     .mob_mut(target)
                     .and_then(super::fam::classic::try_creeper_mut)
             {
                 c.ignited = true;
+                c.igniter = igniter;
             }
             if item::is_damageable(stack) {
                 hurt_held(ents, env, player, hand, 1);

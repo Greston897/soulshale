@@ -545,10 +545,25 @@ impl Server {
                     self.ticks_until_autosave = self.autosave_interval();
                     self.save_everything(false, false, None);
                 }
+                self.global
+                    .plugin
+                    .paused
+                    .store(true, std::sync::atomic::Ordering::Relaxed);
                 self.sleep_when_paused(threshold);
                 // The console stays responsive while paused, like Vanilla.
                 return self.held_tick(started, true);
             }
+        }
+        if self
+            .global
+            .plugin
+            .paused
+            .load(std::sync::atomic::Ordering::Relaxed)
+        {
+            self.global
+                .plugin
+                .paused
+                .store(false, std::sync::atomic::Ordering::Relaxed);
         }
         if self.plugin_reload.is_some() {
             return self.held_tick(started, false);

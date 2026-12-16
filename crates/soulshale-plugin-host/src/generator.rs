@@ -16,7 +16,7 @@ use soulshale_abi::{self as abi, Items, ItemsMut, status};
 
 use crate::{Inner, Plugin, PluginHost, Shared};
 
-type Population<'a> = (slots::GeneratorPopulateFn, &'a mut dyn FnMut(&[u8]));
+type Population<'a> = (&'a [slots::GenBlockEntity], &'a mut dyn FnMut(&[u8]));
 
 /// The world a generator or populator works for.
 #[derive(Clone, Copy, Debug)]
@@ -313,11 +313,18 @@ impl GeneratorInstance {
             // SAFETY: the instance comes from `create`, the arrays and the optional
             // synchronous sink stay valid until the callback returns.
             unsafe {
-                match population {
-                    Some((populate, add)) => crate::sink::with_byte_sink(add, |sink| {
-                        populate(self.instance.0, records, sink)
-                    }),
-                    None => (self.spec.run_step)(self.instance.0, step, records),
+                match (population, self.spec.populate_with_data, self.spec.populate) {
+                    (Some((tiles, add)), Some(populate), _) => {
+                        crate::sink::with_byte_sink(add, |sink| {
+                            populate(self.instance.0, records, Items::new(tiles), sink)
+                        })
+                    }
+                    (Some((_, add)), None, Some(populate)) => {
+                        crate::sink::with_byte_sink(add, |sink| {
+                            populate(self.instance.0, records, sink)
+                        })
+                    }
+                    _ => (self.spec.run_step)(self.instance.0, step, records),
                 }
             }
         });
@@ -333,17 +340,32 @@ impl GeneratorInstance {
         true
     }
 
+    /// Whether this generator opted into tagged block entity records in its population sink.
+    pub fn population_blocks(&self) -> bool {
+        self.spec.flags & slots::generator_flag::BLOCK_ENTITIES != 0
+    }
+
+    /// Only the extended callback consumes block entity inputs.
+    pub fn reads_population_blocks(&self) -> bool {
+        self.spec.populate_with_data.is_some()
+    }
+
     /// Runs population once, forwarding generated entities to the batch's owner. An
     /// invalid entity fails generation just like a failed block callback.
-    pub fn populate(&self, records: &[GenChunk], mut add: impl FnMut(&[u8]) -> bool) -> bool {
-        let Some(populate) = self.spec.populate else {
+    pub fn populate(
+        &self,
+        records: &[GenChunk],
+        tiles: &[slots::GenBlockEntity],
+        mut add: impl FnMut(&[u8]) -> bool,
+    ) -> bool {
+        if self.spec.populate.is_none() && !self.reads_population_blocks() {
             return self.run(gen_step::POPULATE, records);
-        };
+        }
         let mut valid = true;
         let ok = self.step(
             gen_step::POPULATE,
             records,
-            Some((populate, &mut |bytes| valid &= add(bytes))),
+            Some((tiles, &mut |bytes| valid &= add(bytes))),
         );
         if ok && !valid {
             self.fail_population();

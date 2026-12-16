@@ -558,6 +558,60 @@ fn with_rotation(mut nbt: Compound, yaw: f32, pitch: f32) -> Result<Compound> {
     Ok(nbt)
 }
 
+fn clear_field(w: &mut PluginWorld<'_>, entity: Uuid, p: u32, value: &Value) -> Result<()> {
+    use soulshale_game::mob::MemoryType;
+    use soulshale_item::effect::potion::PotionContents;
+    let ents = w.0.entities_mut();
+    let id = player_props::any_entity(ents, entity.to_u128()).map_err(err)?;
+    if p == prop::FORGET_MEMORY {
+        if value.tag != value_tag::KEY {
+            return Err(Error::invalid("expected a memory key"));
+        }
+        let name = keys::require(value.key)?;
+        let name = name.strip_prefix("minecraft:").unwrap_or(name);
+        let memory = MemoryType::ALL
+            .into_iter()
+            .find(|m| m.name() == name && m.serializable())
+            .ok_or_else(|| Error::invalid("unknown serialized memory"))?;
+        let brain = ents
+            .mob_mut(id)
+            .and_then(|m| m.brain.as_deref_mut())
+            .filter(|b| b.is_registered(memory))
+            .ok_or_else(|| Error::invalid("memory is not registered"))?;
+        brain.erase(memory);
+        return Ok(());
+    }
+    if value.tag != value_tag::BOOL || value.i != 1 {
+        return Err(Error::invalid("expected true to clear a potion field"));
+    }
+    let clear = |contents: &mut PotionContents| {
+        if p == prop::CLEAR_BASE_POTION {
+            contents.potion.take().is_some()
+        } else {
+            contents.custom_color.take().is_some()
+        }
+    };
+    let changed = if let Some(cloud) = ents.cloud_mut(id) {
+        clear(&mut cloud.contents)
+    } else if let Some(arrow) = ents.arrow_mut(id) {
+        let mut contents = PotionContents::of_stack(&arrow.item);
+        if !clear(&mut contents) {
+            return Ok(());
+        }
+        arrow.item.set_component(
+            soulshale_protocol::components::ids::POTION_CONTENTS,
+            contents.encode(),
+        );
+        true
+    } else {
+        return Err(Error::invalid("expected a cloud or arrow"));
+    };
+    if changed && let Some(mut entity) = ents.store.get_mut(id) {
+        entity.mark_data_dirty();
+    }
+    Ok(())
+}
+
 impl EntitiesWrite for PluginWorld<'_> {
     fn teleport(&mut self, entity: Uuid, to: &Location) -> Result<()> {
         let pos = vec3(to.pos);
@@ -605,6 +659,12 @@ impl EntitiesWrite for PluginWorld<'_> {
     }
 
     fn set(&mut self, entity: Uuid, p: u32, value: &Value) -> Result<()> {
+        if matches!(
+            p,
+            prop::CLEAR_POTION_COLOR | prop::CLEAR_BASE_POTION | prop::FORGET_MEMORY
+        ) {
+            return clear_field(self, entity, p, value);
+        }
         if let Some(r) = entity_objects::set(self, entity.to_u128(), p, value) {
             return r.map_err(err);
         }
