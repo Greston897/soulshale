@@ -394,11 +394,15 @@ impl PoiSection {
             }
             let mask = set.capacity.saturating_sub(1) as u32;
             order.clear();
-            order.extend(set.entries.iter().filter_map(|&(k, seq)| {
-                let r = self.records.get(&k)?;
-                (r.matches(occupancy) && within(r.pos))
-                    .then_some((java_hash(r.pos) & mask, seq, r.pos))
-            }));
+            order.extend(
+                set.entries
+                    .iter()
+                    .filter_map(|&(k, seq)| {
+                        let r = self.records.get(&k)?;
+                        (r.matches(occupancy) && within(r.pos))
+                            .then_some((java_hash(r.pos) & mask, seq, r.pos))
+                    }),
+            );
             order.sort_unstable_by_key(|&(h, seq, _)| (h, seq));
             out.extend(order.iter().map(|&(_, _, pos)| pos));
         }
@@ -1256,10 +1260,13 @@ mod tests {
                 .map(|r| r.pos)
                 .collect();
             let mut expected_seen = Vec::new();
-            let expected = positions.iter().copied().find(|p| {
-                expected_seen.push(*p);
-                p.x.rem_euclid(5) == 0
-            });
+            let expected = positions
+                .iter()
+                .copied()
+                .find(|p| {
+                    expected_seen.push(*p);
+                    p.x.rem_euclid(5) == 0
+                });
             let mut actual_seen = Vec::new();
             let actual = m.find(
                 PoiType::is_village,
