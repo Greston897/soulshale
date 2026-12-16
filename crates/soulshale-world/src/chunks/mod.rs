@@ -233,6 +233,31 @@ pub type SavedCallback = Box<dyn FnOnce() + Send + Sync>;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct TicketId(u64);
 
+/// Optional unload tick packed into 8 bytes (`0` = `None`, `n` = `Some(n - 1)`) so [`Holder`]
+/// stays 64 bytes (one cache line) with [`Holder::block_epoch`].
+#[derive(Clone, Copy, Debug, Default)]
+struct UnloadAt(u64);
+
+impl UnloadAt {
+    #[inline]
+    fn from_option(at: Option<u64>) -> Self {
+        Self(at.map_or(0, |t| t.saturating_add(1)))
+    }
+
+    #[inline]
+    fn is_due(self, now: u64) -> bool {
+        self.0.checked_sub(1).is_some_and(|at| at <= now)
+    }
+
+    #[inline]
+    fn schedule_earlier(&mut self, at: u64) {
+        let next = self.0.checked_sub(1).map_or(at, |due| due.min(at));
+        *self = Self::from_option(Some(next));
+    }
+}
+
+const _: () = assert!(std::mem::size_of::<Holder>() <= 64);
+
 /// A full chunk of the world: live, or waiting for its level to ask for a full chunk
 /// ([`Holder::unpromoted`]). The chunks below full belong to the chunk system
 /// ([`system::ProtoHolder`]).
@@ -258,7 +283,7 @@ struct Holder {
     /// The POI changed since the last save; set through [`Holder::touch_poi`].
     poi_dirty: bool,
     /// Tick from which an unneeded chunk may be unloaded.
-    unload_at: Option<u64>,
+    unload_at: UnloadAt,
     /// The chunk's stored entities are live (`ChunkLoadStatus.LOADED`); set by the entity
     /// storage at the end of the level tick, required for scheduled ticks.
     entities_loaded: bool,

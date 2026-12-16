@@ -319,11 +319,12 @@ impl Chunks {
         holder.level = new;
         self.ticking_epoch += 1;
         if new <= MAX_LEVEL {
-            holder.unload_at = None;
+            holder.unload_at = UnloadAt::default();
             self.unload_candidates.remove(&pos);
         } else {
             // At least one tick later: the game writes back what the chunk holds first.
-            holder.unload_at = Some(self.tick + self.settings.unload_delay.max(1));
+            let due = self.tick + self.settings.unload_delay.max(1);
+            holder.unload_at = UnloadAt::from_option(Some(due));
             self.unload_candidates.insert(pos);
         }
         system.level_moved(pos, old, new, self);

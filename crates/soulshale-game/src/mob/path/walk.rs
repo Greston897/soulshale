@@ -225,11 +225,11 @@ impl PathFinder {
     #[inline]
     fn cached_floor_level(eval: &Eval<'_>, world: &WorldView<'_>, pos: BlockPos) -> Option<f64> {
         if (eval.mob.can_float || eval.mob.amphibious())
-            && Self::floor_facts(eval, world, pos.x, pos.y, pos.z) & 0x80 != 0
+            && Self::floor_facts(eval, world, pos.x, pos.y, pos.z)? & 0x80 != 0
         {
             return Some(f64::from(pos.y) + 0.5);
         }
-        let below = Self::floor_facts(eval, world, pos.x, pos.y - 1, pos.z);
+        let below = Self::floor_facts(eval, world, pos.x, pos.y - 1, pos.z)?;
         let index = (below & 0x7F) - 1;
         if index == 126 {
             return None;
@@ -241,11 +241,12 @@ impl PathFinder {
     /// 1 + the index of its collision shape's top in [`shape_tops`] (126 = not in the table)
     /// in the low 7 bits, whether it is water in the high bit.
     #[inline]
-    fn floor_facts(eval: &Eval<'_>, world: &WorldView<'_>, x: i32, y: i32, z: i32) -> u8 {
-        let (idx, offset, stamp, v) = world.load(eval.blocks, x, y, z);
+    fn floor_facts(eval: &Eval<'_>, world: &WorldView<'_>, x: i32, y: i32, z: i32) -> Option<u8> {
+        let cell = world.cell(eval.blocks, x, y, z)?;
+        let v = cell.get();
         let high = (v >> 8) as u8;
         if high != 0 {
-            return high;
+            return Some(high);
         }
         let state = eval.blocks.state(BlockPos::new(x, y, z));
         let index = shape_tops()
@@ -255,16 +256,18 @@ impl PathFinder {
             .unwrap_or(u8::MAX)
             .min(126);
         let high = 1 + index + if is_water(state) { 0x80 } else { 0 };
-        world.store(idx, offset, stamp, (v & 0xFF) | (u16::from(high) << 8));
-        high
+        cell.set((v & 0xFF) | (u16::from(high) << 8));
+        Some(high)
     }
 
     /// `getPathTypeStatic`, kept across searches where possible.
     #[inline]
     fn static_type(eval: &Eval<'_>, x: i32, y: i32, z: i32) -> PathType {
         let min_y = eval.search.min_y;
-        if let Some(world) = eval.world {
-            let (idx, offset, stamp, v) = world.load(eval.blocks, x, y, z);
+        if let Some(world) = eval.world
+            && let Some(cell) = world.cell(eval.blocks, x, y, z)
+        {
+            let v = cell.get();
             let kind = (v & 0xFF) as u8;
             if kind != 0 {
                 return PathType::from_u8(kind - 1);
@@ -272,7 +275,7 @@ impl PathFinder {
             let kind = path_type_static_hinted(eval.blocks, min_y, x, y, z, || {
                 world.calm_around(eval.blocks, x, y, z)
             });
-            world.store(idx, offset, stamp, (v & 0xFF00) | (kind as u16 + 1));
+            cell.set((v & 0xFF00) | (kind as u16 + 1));
             return kind;
         }
         match eval.statics {

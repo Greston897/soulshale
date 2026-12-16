@@ -597,6 +597,13 @@ impl TrialSpawner {
     }
 }
 
+fn spawner_ref(level: &Level, pos: BlockPos) -> Option<&TrialSpawner> {
+    match level.block_entity(pos) {
+        Some(BlockEntity::TrialSpawner(s)) => Some(s),
+        _ => None,
+    }
+}
+
 fn spawner_mut(level: &mut Level, pos: BlockPos) -> Option<&mut TrialSpawner> {
     match level.block_entity_mut(pos) {
         Some(BlockEntity::TrialSpawner(s)) => Some(s),
@@ -631,9 +638,14 @@ fn next_spawn_data(level: &mut Level, pos: BlockPos) -> Option<SpawnData> {
 
 /// `hasMobToSpawn`.
 fn has_mob_to_spawn(level: &mut Level, pos: BlockPos) -> bool {
+    if let Some(s) = spawner_ref(level, pos)
+        && let Some(d) = &s.next_spawn_data
+    {
+        return d.entity_name().is_some() || !s.active_config().spawn_potentials.is_empty();
+    }
     let has_id = next_spawn_data(level, pos).is_some_and(|d| d.entity_name().is_some());
     has_id
-        || spawner_mut(level, pos).is_some_and(|s| !s.active_config().spawn_potentials.is_empty())
+        || spawner_ref(level, pos).is_some_and(|s| !s.active_config().spawn_potentials.is_empty())
 }
 
 /// `canSpawnInLevel`.
@@ -1093,10 +1105,9 @@ fn tick_active(
 /// `TrialSpawnerState.tickAndGetNext`.
 fn tick_and_get_next(level: &mut Level, pos: BlockPos, state: TrialState) -> TrialState {
     let game_time = level.game_time();
-    let Some(s) = spawner_mut(level, pos) else {
+    let Some(s) = spawner_ref(level, pos) else {
         return state;
     };
-    let config = s.active_config();
     match state {
         TrialState::Inactive => {
             // `getOrCreateDisplayEntity(..., WAITING_FOR_PLAYERS)`.
@@ -1113,7 +1124,7 @@ fn tick_and_get_next(level: &mut Level, pos: BlockPos, state: TrialState) -> Tri
                     s.display = has;
                 }
             }
-            if spawner_mut(level, pos).is_some_and(|s| s.display) {
+            if spawner_ref(level, pos).is_some_and(|s| s.display) {
                 TrialState::WaitingForPlayers
             } else {
                 state
@@ -1129,14 +1140,17 @@ fn tick_and_get_next(level: &mut Level, pos: BlockPos, state: TrialState) -> Tri
                 TrialState::Inactive
             } else {
                 try_detect_players(level, pos, state);
-                if spawner_mut(level, pos).is_some_and(|s| s.detected_players.is_empty()) {
+                if spawner_ref(level, pos).is_some_and(|s| s.detected_players.is_empty()) {
                     state
                 } else {
                     TrialState::Active
                 }
             }
         }
-        TrialState::Active => tick_active(level, pos, state, game_time, &config),
+        TrialState::Active => {
+            let config = s.active_config();
+            tick_active(level, pos, state, game_time, &config)
+        }
         TrialState::WaitingForRewardEjection => {
             if s.ready_to_open_shutter(game_time) {
                 level.play_block_sound(
@@ -1157,7 +1171,9 @@ fn tick_and_get_next(level: &mut Level, pos: BlockPos, state: TrialState) -> Tri
                 return state;
             }
             if s.detected_players.is_empty() {
-                s.ejecting_loot_table = None;
+                if let Some(s) = spawner_mut(level, pos) {
+                    s.ejecting_loot_table = None;
+                }
                 level.play_block_sound(
                     None,
                     pos,
@@ -1171,6 +1187,7 @@ fn tick_and_get_next(level: &mut Level, pos: BlockPos, state: TrialState) -> Tri
             let table = if let Some(t) = s.ejecting_loot_table.clone() {
                 Some(t)
             } else {
+                let config = s.active_config();
                 let total: i32 = config.loot_tables_to_eject.iter().map(|(_, w)| *w).sum();
                 let picked = if total > 0 {
                     let mut roll = level.random().next_int_bounded(total);
@@ -1203,12 +1220,14 @@ fn tick_and_get_next(level: &mut Level, pos: BlockPos, state: TrialState) -> Tri
         }
         TrialState::Cooldown => {
             try_detect_players(level, pos, state);
-            let Some(s) = spawner_mut(level, pos) else {
+            let Some(s) = spawner_ref(level, pos) else {
                 return state;
             };
             if !s.detected_players.is_empty() {
-                s.total_mobs_spawned = 0;
-                s.next_mob_spawns_at = 0;
+                if let Some(s) = spawner_mut(level, pos) {
+                    s.total_mobs_spawned = 0;
+                    s.next_mob_spawns_at = 0;
+                }
                 TrialState::Active
             } else if game_time >= s.cooldown_ends_at {
                 remove_ominous(level, pos);
@@ -1226,29 +1245,37 @@ fn tick_and_get_next(level: &mut Level, pos: BlockPos, state: TrialState) -> Tri
 /// `TrialSpawnerBlock`'s server ticker (`TrialSpawner.tickServer`).
 pub fn tick(level: &mut Level, pos: BlockPos, block: BlockState) {
     let ominous = block.value("ominous") == Some("true");
-    let game_time = level.game_time();
-    let Some(s) = spawner_mut(level, pos) else {
+    let Some((same_ominous, has_mobs)) =
+        spawner_ref(level, pos).map(|s| (s.ominous == ominous, !s.current_mobs.is_empty()))
+    else {
         return;
     };
-    s.ominous = ominous;
-    let ticks_between = i64::from(s.active_config().ticks_between_spawn);
-    let mobs = std::mem::take(&mut s.current_mobs);
-    let mut kept = Vec::with_capacity(mobs.len());
-    let mut removed = false;
-    for (uuid, id) in mobs {
-        let id = id.or_else(|| find_mob(level, pos, uuid));
-        if mob_untracked(level, pos, uuid, id) {
-            removed = true;
-        } else {
-            kept.push((uuid, id));
+    if !same_ominous || has_mobs {
+        let Some(s) = spawner_mut(level, pos) else {
+            return;
+        };
+        s.ominous = ominous;
+        if has_mobs {
+            let game_time = level.game_time();
+            let mobs = std::mem::take(&mut s.current_mobs);
+            let mut kept = Vec::with_capacity(mobs.len());
+            let mut removed = false;
+            for (uuid, id) in mobs {
+                let id = id.or_else(|| find_mob(level, pos, uuid));
+                if mob_untracked(level, pos, uuid, id) {
+                    removed = true;
+                } else {
+                    kept.push((uuid, id));
+                }
+            }
+            if let Some(s) = spawner_mut(level, pos) {
+                s.current_mobs = kept;
+                if removed {
+                    let ticks_between = i64::from(s.active_config().ticks_between_spawn);
+                    s.next_mob_spawns_at = game_time + ticks_between;
+                }
+            }
         }
-    }
-    let Some(s) = spawner_mut(level, pos) else {
-        return;
-    };
-    s.current_mobs = kept;
-    if removed {
-        s.next_mob_spawns_at = game_time + ticks_between;
     }
     let state = TrialState::of(block);
     let next = tick_and_get_next(level, pos, state);

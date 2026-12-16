@@ -12,9 +12,9 @@ impl Chunks {
         }
         let next = self.tick + 1;
         out.extend(self.unload_candidates.iter().copied().filter(|pos| {
-            self.holders.get(pos).is_some_and(|holder| {
-                holder.level > MAX_LEVEL && holder.unload_at.is_some_and(|at| at <= next)
-            })
+            self.holders
+                .get(pos)
+                .is_some_and(|holder| holder.level > MAX_LEVEL && holder.unload_at.is_due(next))
         }));
     }
 
@@ -197,7 +197,7 @@ impl Chunks {
         for &pos in &self.unload_candidates {
             if let Some(holder) = self.holders.get(&pos)
                 && holder.level > MAX_LEVEL
-                && holder.unload_at.is_some_and(|at| at <= now)
+                && holder.unload_at.is_due(now)
                 && (save_allowed || !holder.unsaved())
             {
                 ready.push(pos);

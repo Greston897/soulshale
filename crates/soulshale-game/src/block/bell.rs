@@ -204,6 +204,13 @@ fn trigger_event(level: &mut Level, _: BlockState, pos: BlockPos, b0: i32, b1: i
 
 /// `BellBlockEntity.serverTick`: shaking, then the resonance that makes raiders glow.
 pub fn tick(level: &mut Level, pos: BlockPos, _: BlockState) {
+    if let Some(BlockEntity::Bell(bell)) = level.block_entity(pos)
+        && !bell.shaking
+        && !bell.resonating
+        && bell.ticks == 0
+    {
+        return;
+    }
     let Some(BlockEntity::Bell(bell)) = level.block_entity_mut(pos) else {
         return;
     };

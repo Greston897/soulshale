@@ -1137,11 +1137,10 @@ fn village_can_use(t: &mut Tick<'_, '_>, poi: &mut BlockPos) -> bool {
     if !t.ents.poi.is_close_to_village(pos, 6) {
         return false;
     }
-    let visited = zs(t.mob_ref())
-        .and_then(|z| z.village.as_ref())
-        .map(|v| v.visited.clone())
-        .unwrap_or_default();
     let find = |t: &Tick<'_, '_>, at: BlockPos| {
+        let visited = zs(t.mob_ref())
+            .and_then(|z| z.village.as_ref())
+            .map_or([].as_slice(), |v| v.visited.as_slice());
         t.ents.poi.find(
             crate::poi::PoiType::is_village,
             |p| !visited.contains(&p),

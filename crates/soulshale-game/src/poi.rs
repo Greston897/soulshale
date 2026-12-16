@@ -597,16 +597,34 @@ impl PoiManager {
     pub fn find(
         &self,
         pred: impl Fn(PoiType) -> bool,
-        filter: impl FnMut(BlockPos) -> bool,
+        mut filter: impl FnMut(BlockPos) -> bool,
         center: BlockPos,
         radius: i32,
         occupancy: Occupancy,
     ) -> Option<BlockPos> {
-        let mut filter = filter;
-        self.in_range(pred, center, radius, occupancy)
-            .into_iter()
-            .map(|r| r.pos)
-            .find(|&p| filter(p))
+        if self.sections.is_empty() {
+            return None;
+        }
+        let chunks = radius.div_euclid(16) + 1;
+        let c = center.chunk();
+        let r2 = f64::from(radius * radius);
+        let mut buf = Vec::new();
+        for z in c.z - chunks..=c.z + chunks {
+            for x in c.x - chunks..=c.x + chunks {
+                buf.clear();
+                self.in_chunk(&pred, ChunkPos::new(x, z), occupancy, &mut buf);
+                for r in &buf {
+                    if (r.pos.x - center.x).abs() <= radius
+                        && (r.pos.z - center.z).abs() <= radius
+                        && r.pos.dist_sqr(center) <= r2
+                        && filter(r.pos)
+                    {
+                        return Some(r.pos);
+                    }
+                }
+            }
+        }
+        None
     }
 
     /// `findClosest(predicate, filter, center, radius, occupancy)` (`Stream.min`: the first of

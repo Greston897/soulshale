@@ -747,9 +747,6 @@ pub fn tick_item(
         );
         soulshale_game::mob::living::fluid_currents(level, fire.facts, aabb, eye)
     };
-    scratch.gone.clear();
-    item_entity::solid_boxes(entities, id, &mut scratch.solid);
-    let friction = entities.friction(id);
     let (store, kinds) = entities.split_kinds();
     let items = &mut kinds.items;
     let Some(entity) = store.get(id) else {
@@ -760,7 +757,7 @@ pub fn tick_item(
     }
     let row = entity.kind_row();
     burn.invulnerable = entity.flags().contains(EntityFlags::INVULNERABLE);
-    let input = item_entity::TickInput {
+    let mut input = item_entity::TickInput {
         pos: entity.pos(),
         velocity: entity.velocity(),
         on_ground: entity.flags().contains(EntityFlags::ON_GROUND),
@@ -769,7 +766,7 @@ pub fn tick_item(
         lifetime,
         fast_lava: level.settings.fast_lava,
         no_gravity: entity.flags().contains(EntityFlags::NO_GRAVITY),
-        friction,
+        friction: None,
     };
     let Some(data) = items.get_mut(row) else {
         return burn;
@@ -795,6 +792,13 @@ pub fn tick_item(
             return burn;
         }
     }
+    scratch.gone.clear();
+    item_entity::solid_boxes(entities, id, &mut scratch.solid);
+    input.friction = entities.friction(id);
+    let (store, kinds) = entities.split_kinds();
+    let Some(data) = kinds.items.get_mut(row) else {
+        return burn;
+    };
     let ticked = item_entity::tick(
         data,
         input,

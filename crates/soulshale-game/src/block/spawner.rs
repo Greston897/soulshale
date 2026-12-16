@@ -647,6 +647,16 @@ enum Holder {
     Minecart(EntityId),
 }
 
+fn spawner_ref(level: &Level, holder: Holder) -> Option<&MobSpawner> {
+    match holder {
+        Holder::Block(pos) => match level.block_entity(pos) {
+            Some(BlockEntity::Spawner(s)) => Some(s),
+            _ => None,
+        },
+        Holder::Minecart(id) => level.entities.minecart(id)?.spawner.as_deref(),
+    }
+}
+
 fn spawner_mut(level: &mut Level, holder: Holder) -> Option<&mut MobSpawner> {
     match holder {
         Holder::Block(pos) => match level.block_entity_mut(pos) {
@@ -738,13 +748,19 @@ pub fn tick_minecart(level: &mut Level, id: EntityId) {
 
 /// `BaseSpawner.serverTick(level, pos)`.
 fn server_tick(level: &mut Level, holder: Holder, pos: BlockPos) {
+    if !level.spawner_env.spawner_blocks_work {
+        return;
+    }
+    let Some(s) = spawner_ref(level, holder) else {
+        return;
+    };
+    if !s.is_near_player(level, pos) {
+        return;
+    }
     let Some(s) = spawner_mut(level, holder) else {
         return;
     };
     let s = s.clone();
-    if !s.is_near_player(level, pos) || !level.spawner_env.spawner_blocks_work {
-        return;
-    }
     if s.spawn_delay == -1 {
         delay(level, holder);
     }

@@ -162,11 +162,13 @@ impl Level {
     pub(super) fn tick_listed_chunks(&mut self, scratch: &[ChunkPos]) {
         let speed = self.settings.random_tick_speed;
         for (i, &chunk) in scratch.iter().enumerate() {
-            if speed > 0
-                && let Some(&next) = scratch.get(i + 2)
-            {
-                // The chunk ahead starts loading into the cache while this one ticks.
-                self.chunks.prefetch(next, 2);
+            if speed > 0 {
+                // The chunks ahead start loading into the cache while this one ticks.
+                for (ahead, stage) in [(4, 0), (3, 1), (2, 2)] {
+                    if let Some(&next) = scratch.get(i + ahead) {
+                        self.chunks.prefetch(next, stage);
+                    }
+                }
             }
             self.tick_chunk(chunk, speed, scratch.get(i + 1).copied());
         }

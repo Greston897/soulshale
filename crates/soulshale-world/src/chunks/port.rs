@@ -11,7 +11,7 @@ use soulshale_chunk::{ChunkStatus, ProtoChunk};
 use super::cold::Slot;
 use super::light_change::note_light;
 use super::system::{Adopted, LivePort};
-use super::{Chunks, Holder, LightChange, finished};
+use super::{Chunks, Holder, LightChange, UnloadAt, finished};
 
 impl LivePort for Chunks {
     fn tick(&self) -> u64 {
@@ -54,7 +54,7 @@ impl LivePort for Chunks {
             entities_stored: saved.entities_stored,
             poi_dirty: saved.poi_dirty,
             entities_upgraded: saved.entities_upgraded,
-            unload_at,
+            unload_at: UnloadAt::from_option(unload_at),
             accessible: self.visibility.contains_key(&pos),
             ..Holder::default()
         };
