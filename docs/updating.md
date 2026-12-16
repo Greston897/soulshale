@@ -64,6 +64,61 @@ What to know:
   `restart update` needs Linux and `restart.keep-players`: elsewhere, replace the binary
   yourself and use `/soulshale restart`.
 
+## Replace files from a release (Linux x86_64)
+
+This full-archive method has downtime. Stop the server cleanly with `stop`, wait for its process to
+exit, and back up the world before updating. Run the commands from the server's install directory
+(the one containing `soulshale`). The example below installs **0.1.0-beta.34 for Minecraft 26.4**;
+for a later release, copy its tag and archive filename from the [releases page](https://github.com/Greston897/soulshale/releases).
+
+The archive is downloaded under its original asset name, so its checksum can be checked directly
+against `SHA256SUMS` without rewriting the checksum line. The script keeps a timestamped backup of
+any old binaries, extracts the new ones over them, and removes its temporary downloads on exit.
+
+```sh
+set -euo pipefail
+
+tag='linux-x86_64-0.1.0-beta.34-mc26.4-r5'
+archive='soulshale-0.1.0-beta.34-mc26.4-linux-x86_64.tar.xz'
+release="https://github.com/Greston897/soulshale/releases/download/$tag"
+tmp="$(mktemp -d)"
+trap 'rm -rf "$tmp"' EXIT
+
+test -f ./soulshale
+curl -fL --retry 3 -o "$tmp/$archive" "$release/$archive"
+curl -fL --retry 3 -o "$tmp/SHA256SUMS" "$release/SHA256SUMS"
+(
+  cd "$tmp"
+  grep -F -- "  $archive" SHA256SUMS | sha256sum -c -
+)
+
+backup="soulshale-binaries-$(date -u +%Y%m%dT%H%M%SZ)"
+mkdir "$backup"
+for file in soulshale soulshale-x86-64-v3 soulshale-gnu; do
+  if [ -e "$file" ]; then
+    cp -a -- "$file" "$backup/"
+  fi
+done
+
+tar --strip-components=1 -xJf "$tmp/$archive" -C .
+chmod +x soulshale soulshale-x86-64-v3 soulshale-gnu
+ls -lh --time-style=long-iso soulshale soulshale-x86-64-v3 soulshale-gnu
+./soulshale --version
+```
+
+The archive overwrites the server binaries and bundled release documents; it does not remove
+worlds, configuration or plugin directories. Check that the version output says `0.1.0-beta.34`
+and `Minecraft 26.4`. `ls` shows file sizes and modification times, but the version output is the
+authoritative check (archives can preserve build timestamps). The backup directory remains in the
+server folder for rollback; remove it only after confirming the new server starts. For a manually
+started server, start it with:
+
+```sh
+./soulshale
+```
+
+If a service manager or panel starts the server, start it through that manager instead.
+
 ## New releases
 
 Shortly after the start and then once a day the server looks whether a newer Soulshale release

@@ -17,7 +17,7 @@ kept with the code:
 | [Tab-list numbers](tablist.md) | The plugin `soulshale-tablist`: live RAM and CPU of the server (and tick time) in the footer of every player's tab list. |
 | [Proxy](proxy.md) | `soulshale-proxy` servers and starting them on demand when a player joins (command, Docker, HTTP). |
 | [Scheduled tasks](schedule.md) | Restarts, backups, announcements and commands at fixed times (`[schedule]`, `/soulshale schedule`), time zones and daylight saving, missed runs. |
-| [Updating without downtime](updating.md) | Restarting and updating the server while the players stay connected (`restart.keep-players`). |
+| [Updating and restarting](updating.md) | Online restart, automatic updates, and manual Linux x86_64 binary replacement from a release. |
 | [Control socket](control-socket.md) | A Unix socket for panels and automation (`admin.control-socket`): commands with their feedback, state, saves, backups, world export, moving players, the console lines. |
 | [Worlds](worlds.md) | World formats, folder layouts, conversion and export, data packs, saving and backups. |
 | [Plugin development](plugins.md) | Writing native plugins with the Rust SDK, `plugin.toml`, threads, the API and ABI versioning. |
