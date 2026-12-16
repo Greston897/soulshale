@@ -203,7 +203,8 @@ fn player_break_drops_contents_once_when_physics_replaces_the_barrel() {
         }
     }
 
-    for hooks in [&NoHooks as &dyn GameHooks, &Listen] {
+    let listeners: [&dyn GameHooks; 2] = [&NoHooks, &Listen];
+    for hooks in listeners {
         let mut behaviours = crate::block::Behaviours::vanilla();
         let mut barrel = *behaviours.get(blocks::BARREL);
         barrel.affect_neighbors_after_removal = Some(|level, _, pos, _| {
@@ -213,8 +214,8 @@ fn player_break_drops_contents_once_when_physics_replaces_the_barrel() {
         behaviours.set(blocks::BARREL, barrel);
         let mut world = crate::level::tests::flat_level_with(behaviours);
         world.set_block_and_update(FLOOR, blocks::BARREL.default_state());
-        crate::block::container::items_mut(&mut world, FLOOR).expect("barrel")[0] =
-            ItemStack::new(DIAMOND.0, 64);
+        let slots = crate::block::container::items_mut(&mut world, FLOOR).expect("barrel");
+        *slots.first_mut().expect("first slot") = ItemStack::new(DIAMOND.0, 64);
         let mut level = TestLevel {
             world: Some(Box::new(world)),
             ..TestLevel::default()
