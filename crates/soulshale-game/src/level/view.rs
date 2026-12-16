@@ -140,6 +140,16 @@ impl Blocks for LevelView<'_> {
         Some(self.chunks.read_key())
     }
 
+    #[inline]
+    fn block_epoch(&self) -> Option<(u64, u64)> {
+        Some(self.chunks.block_key())
+    }
+
+    #[inline]
+    fn chunk_block_epoch(&self, x: i32, z: i32) -> Option<u64> {
+        Some(self.chunks.chunk_block_epoch(ChunkPos::new(x, z)))
+    }
+
     fn section_may_contain(
         &self,
         x: i32,

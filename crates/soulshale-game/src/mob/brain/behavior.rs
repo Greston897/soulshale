@@ -654,8 +654,12 @@ fn shuffle(t: &mut Tick<'_, '_>, node: u16) {
     };
     for c in &mut n.children {
         let r = random.next_float();
-        let w = c.weight as f32;
-        c.rand_weight = -soulshale_base::jmath::pow(f64::from(r), f64::from(1.0 / w));
+        c.rand_weight = if c.weight == 1 {
+            -f64::from(r)
+        } else {
+            let w = c.weight as f32;
+            -soulshale_base::jmath::pow(f64::from(r), f64::from(1.0 / w))
+        };
     }
     // `List.sort` is stable, like `sort_by`.
     n.children

@@ -112,13 +112,15 @@ impl LivePort for Chunks {
             return;
         };
         let mut relight = Vec::new();
-        if finished::apply_patch(
+        let patched = finished::apply_patch(
             &mut Arc::make_mut(chunk).chunk,
             blocks,
             &*self.slots.light,
             &mut relight,
-        ) {
+        );
+        if patched {
             holder.touch(pos, &mut self.changed);
+            self.holders.bump_chunk_blocks(pos);
         }
         if !relight.is_empty() {
             self.relight.entry(pos).or_default().extend(relight);

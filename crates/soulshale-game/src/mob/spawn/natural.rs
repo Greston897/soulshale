@@ -136,11 +136,9 @@ fn tick_world(
     let mut times = CategoryTimes::new(round.level.timings.is_some());
     let mut wants = [false; 7];
     for (i, &chunk) in chunks.iter().enumerate() {
-        // The chunks ahead start loading into the cache while this one spawns.
-        for (ahead, stage) in [(3, 0), (2, 3)] {
-            if let Some(&next) = chunks.get(i + ahead) {
-                round.level.chunks.prefetch(next, stage);
-            }
+        // The chunk ahead starts loading into the cache while this one spawns.
+        if let Some(&next) = chunks.get(i + 2) {
+            round.level.chunks.prefetch(next, 3);
         }
         tick_spawning_chunk(round.level, chunk, input);
         let unreachable = out_of_reach.get(i).copied().unwrap_or(0);

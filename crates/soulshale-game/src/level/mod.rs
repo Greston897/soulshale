@@ -343,6 +343,8 @@ pub struct Level {
     pub(crate) torch_toggles: Vec<(BlockPos, i64)>,
     /// Scratch list of [`Level::tick_chunk_runtime`].
     chunk_scratch: Vec<ChunkPos>,
+    /// Cached [`Level::random_ticking_chunks`] paired with `Chunks::ticking_epoch`.
+    pub(super) random_ticking_cache: (u64, Vec<ChunkPos>),
     /// Scratch list of the visibility changes.
     visibility_scratch: Vec<soulshale_world::chunks::VisibilityChange>,
     /// Chunks whose entities the next [`Level::tick_entity_manager`] adds
@@ -552,6 +554,7 @@ impl Level {
             redstone_memo: redstone_memo::RedstoneMemo::default(),
             torch_toggles: Vec::new(),
             chunk_scratch: Vec::new(),
+            random_ticking_cache: (u64::MAX, Vec::new()),
             visibility_scratch: Vec::new(),
             pending_entity_loads: Vec::new(),
             entity_loads_next_tick: Vec::new(),

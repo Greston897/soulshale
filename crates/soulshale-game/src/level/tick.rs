@@ -146,8 +146,15 @@ impl Level {
     /// `ServerChunkCache.tickChunks` as far as blocks go: random ticks of every chunk in
     /// simulation distance (`ServerLevel.tickChunk`).
     pub fn tick_chunks(&mut self, scratch: &mut Vec<ChunkPos>, phases: &Phases<'_>) {
+        let epoch = self.chunks.ticking_epoch();
+        if self.random_ticking_cache.0 != epoch {
+            let mut cached = std::mem::take(&mut self.random_ticking_cache.1);
+            cached.clear();
+            self.random_ticking_chunks(&mut cached, phases);
+            self.random_ticking_cache = (epoch, cached);
+        }
         scratch.clear();
-        self.random_ticking_chunks(scratch, phases);
+        scratch.extend_from_slice(&self.random_ticking_cache.1);
         self.tick_listed_chunks(scratch);
     }
 
@@ -155,13 +162,11 @@ impl Level {
     pub(super) fn tick_listed_chunks(&mut self, scratch: &[ChunkPos]) {
         let speed = self.settings.random_tick_speed;
         for (i, &chunk) in scratch.iter().enumerate() {
-            if speed > 0 {
-                // The chunks ahead start loading into the cache while this one ticks.
-                for (ahead, stage) in [(4, 0), (3, 1), (2, 2)] {
-                    if let Some(&next) = scratch.get(i + ahead) {
-                        self.chunks.prefetch(next, stage);
-                    }
-                }
+            if speed > 0
+                && let Some(&next) = scratch.get(i + 2)
+            {
+                // The chunk ahead starts loading into the cache while this one ticks.
+                self.chunks.prefetch(next, 2);
             }
             self.tick_chunk(chunk, speed, scratch.get(i + 1).copied());
         }

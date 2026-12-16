@@ -104,6 +104,10 @@ pub(super) struct Holders {
     /// new holders ([`ReadStamp`] 0) count as not read.
     purge: u32,
     epoch: u64,
+    /// Moves on whenever a chunk is inserted/removed or any of its blocks change (unlike
+    /// [`Self::epoch`], metadata-only mutations leave it alone). Starts at 1 so `0` always
+    /// means unloaded in per-chunk queries.
+    block_epoch: u64,
     /// The epoch [`Holders::epoch`] reports while it stands still ([`Holders::freeze_epoch`]).
     frozen: Option<u64>,
 }
@@ -118,6 +122,7 @@ impl Holders {
             tracked: id | TRACKED | (2 << 33),
             purge: 2,
             epoch: 0,
+            block_epoch: 1,
             frozen: None,
         }
     }
@@ -144,6 +149,8 @@ impl Holders {
     /// Inserts a holder and updates the full-neighbour counts of its eight neighbours.
     pub(super) fn insert(&mut self, pos: ChunkPos, mut holder: Holder) -> Option<Holder> {
         self.epoch += 1;
+        self.block_epoch += 1;
+        holder.block_epoch = self.block_epoch;
         if let Some(old) = self.map.get_mut(&pos) {
             holder.neighbours = old.neighbours;
             return Some(std::mem::replace(old, holder));
@@ -168,6 +175,7 @@ impl Holders {
     /// Removes a holder and updates the full-neighbour counts of its eight neighbours.
     pub(super) fn remove(&mut self, pos: ChunkPos) -> Option<Holder> {
         self.epoch += 1;
+        self.block_epoch += 1;
         let old = self.map.remove(&pos)?;
         for dz in -1..=1 {
             for dx in -1..=1 {
@@ -243,6 +251,29 @@ impl Holders {
     #[inline]
     pub(super) fn read_key(&self) -> (u64, u64) {
         (self.id, self.epoch)
+    }
+
+    /// Records that at least one block of `pos` changed, advancing the block epoch of both the
+    /// table and that holder (leaving other chunks' block epochs untouched).
+    #[inline]
+    pub(super) fn bump_chunk_blocks(&mut self, pos: ChunkPos) {
+        self.block_epoch += 1;
+        if let Some(holder) = self.map.get_mut(&pos) {
+            holder.block_epoch = self.block_epoch;
+        }
+    }
+
+    /// The table's id and its block epoch: moves on only when chunks are inserted/removed or
+    /// their blocks change.
+    #[inline]
+    pub(super) fn block_key(&self) -> (u64, u64) {
+        (self.id, self.block_epoch)
+    }
+
+    /// Per-chunk block version (`0` when `pos` is not loaded as a full chunk).
+    #[inline]
+    pub(super) fn chunk_block_epoch(&self, pos: ChunkPos) -> u64 {
+        self.map.get(&pos).map_or(0, |h| h.block_epoch)
     }
 
     /// The block state at `pos` in a full chunk and whether the chunk's level is at most full;

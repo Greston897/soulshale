@@ -128,8 +128,8 @@ pub(super) fn one_shot(t: &mut Tick<'_, '_>, b: &mut Behavior, now: i64) -> bool
             let filter = *filter;
             let me = t.id;
             let target = sensing::visible_find_closest(t, |t, id| {
-                filter.is_none_or(|f| f(t, id))
-                    && dist_sqr(t, id) <= max_sqr
+                dist_sqr(t, id) <= max_sqr
+                    && filter.is_none_or(|f| f(t, id))
                     && !t.ents.passengers_of(me).contains(&id)
             });
             match target {
@@ -150,7 +150,7 @@ pub(super) fn one_shot(t: &mut Tick<'_, '_>, b: &mut Behavior, now: i64) -> bool
             let max_sqr = f64::from(*max_dist * *max_dist);
             let filter = *filter;
             let target = sensing::visible_find_closest(t, |t, id| {
-                filter.is_none_or(|f| f(t, id)) && dist_sqr(t, id) <= max_sqr
+                dist_sqr(t, id) <= max_sqr && filter.is_none_or(|f| f(t, id))
             });
             let Some(id) = target else {
                 return false;

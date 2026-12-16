@@ -332,7 +332,7 @@ pub struct PathFinder {
     index: NodeIndex,
     heap: Vec<u32>,
     types: FxHashMap<i64, PathType>,
-    collisions: FxHashMap<[u64; 6], bool>,
+    collisions: CollisionCache,
     boxes: Vec<Aabb>,
     /// The block states the running search has read.
     states: StateCache,
@@ -487,53 +487,126 @@ impl StateCache {
     }
 }
 
+/// One entry of [`CollisionCache`].
+#[derive(Clone, Copy, Debug, Default)]
+struct CollisionSlot {
+    key: [u64; 6],
+    stamp: u32,
+    hit: bool,
+}
+
+/// Direct-mapped cache of `WalkNodeEvaluator.hasCollisions` for one search, stamped so a new
+/// search starts without clearing the table.
+#[derive(Debug, Default)]
+struct CollisionCache {
+    slots: Vec<CollisionSlot>,
+    stamp: u32,
+}
+
+impl CollisionCache {
+    const SIZE: usize = 512;
+
+    fn begin(&mut self) {
+        self.stamp = self.stamp.wrapping_add(1);
+        if self.stamp == 0 || self.slots.is_empty() {
+            self.slots.clear();
+            self.slots.resize_with(Self::SIZE, Default::default);
+            self.stamp = 1;
+        }
+    }
+
+    #[inline]
+    fn slot(k: [u64; 6]) -> usize {
+        let mut h = k[0];
+        h = h.wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ k[1];
+        h = h.wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ k[2];
+        h = h.wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ k[3];
+        h = h.wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ k[4];
+        h = h.wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ k[5];
+        (h.wrapping_mul(0x9E37_79B9_7F4A_7C15) >> 55) as usize & (Self::SIZE - 1)
+    }
+
+    #[inline]
+    fn get(&self, k: [u64; 6]) -> Option<bool> {
+        let s = self.slots[Self::slot(k)];
+        (s.stamp == self.stamp && s.key == k).then_some(s.hit)
+    }
+
+    #[inline]
+    fn insert(&mut self, k: [u64; 6], hit: bool) {
+        let i = Self::slot(k);
+        self.slots[i] = CollisionSlot {
+            key: k,
+            stamp: self.stamp,
+            hit,
+        };
+    }
+}
+
 /// Facts of positions that depend only on the world's blocks (`getPathTypeStatic` and what
-/// `getFloorLevel` reads), kept across searches as long as the blocks cannot have changed: the
-/// key is the blocks' [`Blocks::read_epoch`], which moves on with every change to a chunk or a
-/// block. Many mobs search through the same area in one tick; each position is computed once
-/// per key instead of once per search, with the same result. In sections of 16³ positions, at
-/// most [`WorldCache::SECTIONS`] of them (positions beyond are computed per search as before).
+/// `getFloorLevel` reads), kept across searches as long as the 3×3 chunks around each section
+/// keep the same block epoch ([`Blocks::block_epoch`], [`Blocks::chunk_block_epoch`]). Each
+/// section carries a 16-bit cell stamp so eviction and invalidation run in O(1) without
+/// zeroing all 4096 cells; unrelated block edits leave all other sections intact.
 #[derive(Debug, Default)]
 struct WorldCache {
-    /// The read epoch and the world's minimum y the facts belong to.
-    key: Option<(u64, u64, i32)>,
-    /// Per position of an assigned section: the static path type + 1 in the low byte, the
-    /// floor facts ([`PathFinder::floor_facts`]) in the high byte; 0 = not computed.
-    cells: Vec<u16>,
-    /// Open addressing table: section key and section number + 1 (0 = empty slot).
-    table: Vec<(i64, u32)>,
-    /// Per section number: whether a block in it may alarm [`check_neighbour_blocks`]
+    /// The world table id and minimum y; changing either invalidates all section tags.
+    world: Option<(u64, i32)>,
+    /// Last seen global block epoch (`Blocks::block_epoch().1`).
+    epoch: u64,
+    /// Monotonic tag (`>= 1`) bumped whenever `world` or `epoch` changes; `0` = empty slot.
+    tag: u64,
+    /// Per position of a slot: `(stamp << 16) | (floor_facts << 8) | (path_type + 1)`.
+    cells: Vec<u32>,
+    /// 2-way set-associative metadata: `(section_key, verified_tag, cell_stamp)`.
+    slots: Vec<(i64, u64, u16)>,
+    /// Per slot: `chunk_block_epoch` of the 3×3 chunks around `(sx, sz)` (`0` = unloaded).
+    epochs: Vec<[u64; 9]>,
+    /// Per slot: whether a block in it may alarm [`check_neighbour_blocks`]
     /// (0 = not known yet, 1 = none can, 2 = one may).
     alarms: Vec<u8>,
-    /// Sections assigned under the current key.
-    used: u32,
+    /// Victim toggle for 2-way eviction when both ways were verified in the current tag.
+    victim: usize,
 }
 
 impl WorldCache {
-    /// Sections kept at most (2 bytes per position: 1 MiB).
+    /// Sections kept at most (4 bytes per position: 2 MiB, 64 2-way sets).
     const SECTIONS: usize = 128;
-    /// Slots of the section table, a power of two well above [`Self::SECTIONS`].
-    const TABLE: usize = 512;
+    const SETS: usize = Self::SECTIONS / 2;
 
-    /// Starts a search over blocks with read epoch `key`: whether the cache applies. Facts of
-    /// another key are forgotten.
+    /// Starts a search over blocks with block epoch `key`: whether the cache applies.
     fn begin(&mut self, key: Option<(u64, u64)>, min_y: i32) -> bool {
         let Some((id, epoch)) = key else {
             return false;
         };
-        let key = Some((id, epoch, min_y));
-        if self.key != key {
-            self.key = key;
-            if self.used > 0 {
-                self.table.fill((0, 0));
-                self.used = 0;
-            }
-        }
+        let world = Some((id, min_y));
         if self.cells.is_empty() {
             // Zeroed memory: pages of sections never used stay untouched.
             self.cells = vec![0; Self::SECTIONS * 4096];
-            self.table = vec![(0, 0); Self::TABLE];
+            self.slots = vec![(0, 0, 0); Self::SECTIONS];
+            self.epochs = vec![[0; 9]; Self::SECTIONS];
             self.alarms = vec![0; Self::SECTIONS];
+            self.world = world;
+            self.epoch = epoch;
+            self.tag = 1;
+            return true;
+        }
+        if self.world != world {
+            self.world = world;
+            self.epoch = epoch;
+            self.tag = 1;
+            for s in &mut self.slots {
+                s.1 = 0;
+            }
+        } else if self.epoch != epoch {
+            self.epoch = epoch;
+            self.tag = self.tag.wrapping_add(1);
+            if self.tag == 0 {
+                self.tag = 1;
+                for s in &mut self.slots {
+                    s.1 = 0;
+                }
+            }
         }
         true
     }
@@ -541,21 +614,39 @@ impl WorldCache {
 
 /// [`WorldCache`] during one search.
 struct WorldView<'a> {
-    cells: &'a [std::cell::Cell<u16>],
-    table: &'a [std::cell::Cell<(i64, u32)>],
+    cells: &'a [std::cell::Cell<u32>],
+    slots: &'a [std::cell::Cell<(i64, u64, u16)>],
+    epochs: &'a [std::cell::Cell<[u64; 9]>],
     alarms: &'a [std::cell::Cell<u8>],
-    used: std::cell::Cell<u32>,
-    /// The section found last: key and number + 1.
-    last: std::cell::Cell<(i64, u32)>,
+    tag: u64,
+    victim: std::cell::Cell<usize>,
+    /// The section found last: `(section_key, slot_index + 1, cell_stamp)`.
+    last: std::cell::Cell<(i64, u32, u16)>,
 }
 
 impl WorldView<'_> {
-    /// The cell of position (`x`, `y`, `z`); `None` once all sections are assigned.
+    /// Reads the cached cell of `(x, y, z)`, returning `(slot_index, offset, stamp, value)`
+    /// where `value == 0` means the cell has not been populated yet under `stamp`.
     #[inline]
-    fn cell(&self, x: i32, y: i32, z: i32) -> Option<&std::cell::Cell<u16>> {
-        let number = self.find_cached(BlockPos::new(x >> 4, y >> 4, z >> 4).as_long())?;
-        let offset = (((y & 15) << 8) | ((z & 15) << 4) | (x & 15)) as usize;
-        self.cells.get((number as usize - 1) * 4096 + offset)
+    fn load(&self, blocks: &dyn Blocks, x: i32, y: i32, z: i32) -> (usize, usize, u16, u16) {
+        let (idx, stamp) = self.find_cached(blocks, x >> 4, y >> 4, z >> 4);
+        let offset = idx * 4096 + (((y & 15) << 8) | ((z & 15) << 4) | (x & 15)) as usize;
+        let raw = self.cells[offset].get();
+        let value = if (raw >> 16) as u16 == stamp {
+            (raw & 0xFFFF) as u16
+        } else {
+            0
+        };
+        (idx, offset, stamp, value)
+    }
+
+    /// Writes `value` into `offset` only if `idx` still carries `stamp` (guards against a
+    /// nested [`Self::calm_around`] call evicting the same slot).
+    #[inline]
+    fn store(&self, idx: usize, offset: usize, stamp: u16, value: u16) {
+        if self.slots[idx].get().2 == stamp {
+            self.cells[offset].set((u32::from(stamp) << 16) | u32::from(value));
+        }
     }
 
     /// Whether no block within one block of (`x`, `y`, `z`) can alarm
@@ -564,10 +655,8 @@ impl WorldView<'_> {
         for sx in (x - 1) >> 4..=(x + 1) >> 4 {
             for sy in (y - 1) >> 4..=(y + 1) >> 4 {
                 for sz in (z - 1) >> 4..=(z + 1) >> 4 {
-                    let Some(number) = self.find_cached(BlockPos::new(sx, sy, sz).as_long()) else {
-                        return false;
-                    };
-                    let flag = &self.alarms[number as usize - 1];
+                    let (idx, _) = self.find_cached(blocks, sx, sy, sz);
+                    let flag = &self.alarms[idx];
                     let mut alarms = flag.get();
                     if alarms == 0 {
                         alarms = if blocks.section_may_contain(sx, sy, sz, &alarms_neighbours) {
@@ -586,45 +675,91 @@ impl WorldView<'_> {
         true
     }
 
+    fn read_neighborhood(blocks: &dyn Blocks, sx: i32, sz: i32) -> Option<[u64; 9]> {
+        let mut out = [0u64; 9];
+        let mut i = 0;
+        for dz in -1..=1 {
+            for dx in -1..=1 {
+                out[i] = blocks.chunk_block_epoch(sx + dx, sz + dz)?;
+                i += 1;
+            }
+        }
+        Some(out)
+    }
+
+    fn reset_slot(&self, idx: usize, old_stamp: u16) -> u16 {
+        let next = old_stamp.wrapping_add(1);
+        self.alarms[idx].set(0);
+        if next != 0 {
+            return next;
+        }
+        for c in &self.cells[idx * 4096..][..4096] {
+            c.set(0);
+        }
+        1
+    }
+
     /// [`Self::find`] after a look at the section found last.
     #[inline]
-    fn find_cached(&self, key: i64) -> Option<u32> {
+    fn find_cached(&self, blocks: &dyn Blocks, sx: i32, sy: i32, sz: i32) -> (usize, u16) {
+        let key = BlockPos::new(sx, sy, sz).as_long();
         let last = self.last.get();
         if last.1 != 0 && last.0 == key {
-            Some(last.1)
+            (last.1 as usize - 1, last.2)
         } else {
-            self.find(key)
+            self.find(blocks, key, sx, sz)
         }
     }
 
-    /// The number + 1 of the section with `key`, assigned (and cleared) if it has none yet.
+    /// The `(slot_index, stamp)` of the section with `key`, verified against its 3×3 chunk
+    /// block epochs when the global block epoch moved on, or assigned by 2-way eviction.
     #[inline(never)]
-    fn find(&self, key: i64) -> Option<u32> {
-        let mask = self.table.len() - 1;
-        let mut i = ((key as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15) >> 40) as usize & mask;
-        loop {
-            let (k, number) = self.table[i].get();
-            if number == 0 {
-                let used = self.used.get();
-                if used as usize >= WorldCache::SECTIONS {
-                    return None;
+    fn find(&self, blocks: &dyn Blocks, key: i64, sx: i32, sz: i32) -> (usize, u16) {
+        let set = ((key as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15) >> 58) as usize
+            & (WorldCache::SETS - 1);
+        let base = set * 2;
+        let a = self.slots[base].get();
+        let b = self.slots[base + 1].get();
+        for (idx, slot) in [(base, a), (base + 1, b)] {
+            if slot.1 != 0 && slot.0 == key {
+                let mut stamp = slot.2;
+                if slot.1 != self.tag {
+                    let keep = match Self::read_neighborhood(blocks, sx, sz) {
+                        Some(cur) if cur == self.epochs[idx].get() => true,
+                        Some(cur) => {
+                            self.epochs[idx].set(cur);
+                            false
+                        }
+                        None => false,
+                    };
+                    if !keep {
+                        stamp = self.reset_slot(idx, stamp);
+                    }
+                    self.slots[idx].set((key, self.tag, stamp));
                 }
-                self.used.set(used + 1);
-                let number = used + 1;
-                self.table[i].set((key, number));
-                for c in &self.cells[used as usize * 4096..][..4096] {
-                    c.set(0);
-                }
-                self.alarms[used as usize].set(0);
-                self.last.set((key, number));
-                return Some(number);
+                self.last.set((key, idx as u32 + 1, stamp));
+                return (idx, stamp);
             }
-            if k == key {
-                self.last.set((key, number));
-                return Some(number);
-            }
-            i = (i + 1) & mask;
         }
+        let idx = if a.1 == 0 {
+            base
+        } else if b.1 == 0 || (b.1 != self.tag && a.1 == self.tag) {
+            base + 1
+        } else if a.1 != self.tag && b.1 == self.tag {
+            base
+        } else {
+            let v = self.victim.get();
+            self.victim.set(v.wrapping_add(1));
+            base + (v & 1)
+        };
+        if let Some(cur) = Self::read_neighborhood(blocks, sx, sz) {
+            self.epochs[idx].set(cur);
+        }
+        let old_stamp = self.slots[idx].get().2;
+        let stamp = self.reset_slot(idx, old_stamp);
+        self.slots[idx].set((key, self.tag, stamp));
+        self.last.set((key, idx as u32 + 1, stamp));
+        (idx, stamp)
     }
 }
 
@@ -659,6 +794,16 @@ impl Blocks for SearchBlocks<'_> {
     #[inline]
     fn read_epoch(&self) -> Option<(u64, u64)> {
         self.inner.read_epoch()
+    }
+
+    #[inline]
+    fn block_epoch(&self) -> Option<(u64, u64)> {
+        self.inner.block_epoch()
+    }
+
+    #[inline]
+    fn chunk_block_epoch(&self, x: i32, z: i32) -> Option<u64> {
+        self.inner.chunk_block_epoch(x, z)
     }
 
     #[inline]
@@ -858,13 +1003,15 @@ impl PathFinder {
             cache: &states,
         };
         let mut world = std::mem::take(&mut self.world);
-        let path = if world.begin(blocks.read_epoch(), search.min_y) {
+        let path = if world.begin(blocks.block_epoch(), search.min_y) {
             let view = WorldView {
                 cells: std::cell::Cell::from_mut(&mut world.cells[..]).as_slice_of_cells(),
-                table: std::cell::Cell::from_mut(&mut world.table[..]).as_slice_of_cells(),
+                slots: std::cell::Cell::from_mut(&mut world.slots[..]).as_slice_of_cells(),
+                epochs: std::cell::Cell::from_mut(&mut world.epochs[..]).as_slice_of_cells(),
                 alarms: std::cell::Cell::from_mut(&mut world.alarms[..]).as_slice_of_cells(),
-                used: std::cell::Cell::new(world.used),
-                last: std::cell::Cell::new((0, 0)),
+                tag: world.tag,
+                victim: std::cell::Cell::new(world.victim),
+                last: std::cell::Cell::new((0, 0, 0)),
             };
             let path = self.find_path_in(
                 &cached,
@@ -875,7 +1022,7 @@ impl PathFinder {
                 search,
                 random,
             );
-            world.used = view.used.get();
+            world.victim = view.victim.get();
             path
         } else {
             self.find_path_in(&cached, Some(&states), None, mob, targets, search, random)
@@ -899,8 +1046,10 @@ impl PathFinder {
         self.nodes.clear();
         self.index.begin();
         self.heap.clear();
-        self.types.clear();
-        self.collisions.clear();
+        if !self.types.is_empty() {
+            self.types.clear();
+        }
+        self.collisions.begin();
         let w = floor(f64::from(mob.width) + 1.0);
         let h = floor(f64::from(mob.height) + 1.0);
         let eval = Eval {

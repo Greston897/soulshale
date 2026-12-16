@@ -17,6 +17,18 @@ pub(super) struct Sections {
 }
 
 impl Sections {
+    /// Whether no chunk column currently holds any POI section.
+    #[inline]
+    pub(super) fn is_empty(&self) -> bool {
+        self.columns.is_empty()
+    }
+
+    /// The occupied section ys of a chunk column (ascending), if any.
+    #[inline]
+    pub(super) fn column_ys(&self, chunk: ChunkPos) -> Option<&[i32]> {
+        self.columns.get(&chunk).map(Vec::as_slice)
+    }
+
     /// The section at `pos`.
     #[inline]
     pub(super) fn get(&self, pos: &SectionPos) -> Option<&PoiSection> {

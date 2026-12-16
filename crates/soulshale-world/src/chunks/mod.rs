@@ -281,6 +281,9 @@ struct Holder {
     unpromoted: bool,
     /// How many of the eight surrounding chunks are in [`Holders`] (maintained on insert/remove).
     neighbours: u8,
+    /// Moves on whenever a block of this chunk changes or the holder is inserted (`>= 1` when
+    /// loaded; `0` means unloaded).
+    block_epoch: u64,
 }
 
 impl Holder {
@@ -489,6 +492,9 @@ pub struct Chunks {
     /// `DistanceManager.naturalSpawnChunkCounter`: the chunks near a player, as levels
     /// shifted by [`SPAWN_COUNTER_SOURCE`] (same propagation and map, so the same order).
     spawn_counter: SimulationLevels,
+    /// Cached chunks of [`Self::spawn_counter`] in iteration order, invalidated on player moves.
+    spawn_cache: Vec<ChunkPos>,
+    spawn_cache_dirty: bool,
     /// Scheduled block ticks of the live chunks.
     block_ticks: LevelTicks,
     /// Scheduled fluid ticks of the live chunks.
@@ -705,6 +711,8 @@ impl Chunks {
             },
             simulation_tickets: FxHashMap::default(),
             spawn_counter: SimulationLevels::default(),
+            spawn_cache: Vec::new(),
+            spawn_cache_dirty: false,
             block_ticks: LevelTicks::default(),
             fluid_ticks: LevelTicks::default(),
             game_time: 0,

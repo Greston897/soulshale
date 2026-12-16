@@ -90,6 +90,19 @@ impl<'a> ChunkView<'a> {
         self.holders.read_key()
     }
 
+    /// Like [`ChunkView::read_key`], but moves on only when blocks or the set of full chunks
+    /// change (ignoring metadata-only updates such as unload timers or save flags).
+    #[inline]
+    pub fn block_key(&self) -> (u64, u64) {
+        self.holders.block_key()
+    }
+
+    /// Per-chunk block version (`0` when `pos` is not loaded as a full chunk).
+    #[inline]
+    pub fn chunk_block_epoch(&self, pos: ChunkPos) -> u64 {
+        self.holders.chunk_block_epoch(pos)
+    }
+
     /// Whether the chunk is loaded as a full chunk.
     #[inline]
     pub fn is_full(&self, pos: ChunkPos) -> bool {

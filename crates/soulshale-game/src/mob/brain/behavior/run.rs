@@ -32,17 +32,22 @@ pub(super) fn check_extra(t: &mut Tick<'_, '_>, b: &mut Behavior) -> bool {
                 return false;
             };
             let reached = reached_target(t, &walk);
-            if !reached && try_compute_path(t, &walk, has_path, speed) {
-                *last_target = tracker_block(t, &walk.target);
-                true
-            } else {
-                let b = brain(t);
-                b.erase(M::WalkTarget);
-                if reached {
-                    b.erase(M::CantReachWalkTargetSince);
+            if !reached {
+                match try_compute_path(t, &walk, has_path, speed) {
+                    PathOutcome::Ready(true) => {
+                        *last_target = tracker_block(t, &walk.target);
+                        return true;
+                    }
+                    PathOutcome::Queued => return false,
+                    PathOutcome::Ready(false) => {}
                 }
-                false
             }
+            let b = brain(t);
+            b.erase(M::WalkTarget);
+            if reached {
+                b.erase(M::CantReachWalkTargetSince);
+            }
+            false
         }
         Behavior::AnimalPanic { causes, .. } => {
             let hurt = match brain_ref(t).get(M::HurtBy) {
@@ -267,7 +272,12 @@ pub(super) fn tick(t: &mut Tick<'_, '_>, b: &mut Behavior, now: i64) {
                 let Some(pos) = tracker_block(t, &walk.target) else {
                     return;
                 };
-                if pos.dist_sqr(last) > 4.0 && try_compute_path(t, &walk, has_path, speed) {
+                if pos.dist_sqr(last) > 4.0
+                    && matches!(
+                        try_compute_path(t, &walk, has_path, speed),
+                        PathOutcome::Ready(true)
+                    )
+                {
                     *last_target = Some(pos);
                     let mut again = *b;
                     start(t, &mut again, now);
@@ -404,17 +414,25 @@ fn reached_target(t: &Tick<'_, '_>, walk: &WalkTarget) -> bool {
     })
 }
 
+/// Outcome of [`try_compute_path`]; `Queued` occurs only with parallel path finding enabled.
+enum PathOutcome {
+    Ready(bool),
+    Queued,
+}
+
 /// `MoveToTargetSink.tryComputePath`; the path is kept in the mob's `goal_path`.
 fn try_compute_path(
     t: &mut Tick<'_, '_>,
     walk: &WalkTarget,
     has_path: &mut bool,
     speed: &mut f32,
-) -> bool {
+) -> PathOutcome {
     let Some(target) = tracker_block(t, &walk.target) else {
-        return false;
+        return PathOutcome::Ready(false);
     };
-    let path = nav::create_path_to(t, target, 0);
+    let Some(path) = nav::request_path_to(t, target, 0) else {
+        return PathOutcome::Queued;
+    };
     *speed = walk.speed;
     let reached = reached_target(t, walk);
     let now = t.game_time();
@@ -431,7 +449,7 @@ fn try_compute_path(
         if path.is_some() {
             t.mob().goal_path = path;
             *has_path = true;
-            return true;
+            return PathOutcome::Ready(true);
         }
         let towards = randompos::bottom_center(target);
         if let Some(step) = randompos::default_pos_towards(t, 10, 7, towards, randompos::half_pi())
@@ -440,12 +458,12 @@ fn try_compute_path(
             let ok = p.is_some();
             t.mob().goal_path = p;
             *has_path = ok;
-            return ok;
+            return PathOutcome::Ready(ok);
         }
     }
     t.mob().goal_path = path;
     *has_path = t.mob_ref().goal_path.is_some();
-    false
+    PathOutcome::Ready(false)
 }
 
 /// `AnimalPanic.getPanicPos`: water nearby when burning, else a random position.

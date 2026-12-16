@@ -343,26 +343,28 @@ impl PoiSection {
         out: &mut Vec<PoiRecord>,
     ) {
         for (ty, set) in &self.by_type {
-            if !pred(*ty) {
+            if set.entries.is_empty() || !pred(*ty) {
                 continue;
             }
-            let mask = set.capacity.saturating_sub(1) as u32;
-            let mut order: Vec<(u32, u64, u16)> = set
-                .entries
-                .iter()
-                .filter_map(|&(k, seq)| {
-                    let r = self.records.get(&k)?;
-                    Some((java_hash(r.pos) & mask, seq, k))
-                })
-                .collect();
-            order.sort_unstable();
-            for (_, _, k) in order {
+            if let &[(k, _)] = set.entries.as_slice() {
                 if let Some(r) = self.records.get(&k)
                     && r.matches(occupancy)
                 {
                     out.push(*r);
                 }
+                continue;
             }
+            let mask = set.capacity.saturating_sub(1) as u32;
+            let mut order: Vec<(u32, u64, PoiRecord)> = set
+                .entries
+                .iter()
+                .filter_map(|&(k, seq)| {
+                    let r = self.records.get(&k)?;
+                    r.matches(occupancy).then_some((java_hash(r.pos) & mask, seq, *r))
+                })
+                .collect();
+            order.sort_unstable_by_key(|&(h, seq, _)| (h, seq));
+            out.extend(order.into_iter().map(|(_, _, r)| r));
         }
     }
 
@@ -527,11 +529,16 @@ impl PoiManager {
         occupancy: Occupancy,
         out: &mut Vec<PoiRecord>,
     ) {
+        let Some(ys) = self.sections.column_ys(chunk) else {
+            return;
+        };
         if !self.is_loaded(chunk) {
             return;
         }
-        for (_, s) in self.sections.column(chunk) {
-            s.visit(pred, occupancy, out);
+        for &y in ys {
+            if let Some(s) = self.sections.get(&SectionPos::new(chunk.x, y, chunk.z)) {
+                s.visit(pred, occupancy, out);
+            }
         }
     }
 
@@ -543,6 +550,9 @@ impl PoiManager {
         radius: i32,
         occupancy: Occupancy,
     ) -> Vec<PoiRecord> {
+        if self.sections.is_empty() {
+            return Vec::new();
+        }
         let chunks = radius.div_euclid(16) + 1;
         let c = center.chunk();
         let mut out = Vec::new();

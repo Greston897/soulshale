@@ -426,6 +426,21 @@ pub fn create_path_to_any(
     t.as_nav_owner(|t| create_path_limited(t, targets, reach_range, None, Want::Inline).path())
 }
 
+/// [`create_path_to_any`] with parallel path finding: `None` while the search waits (the
+/// caller asks again).
+pub fn request_path_to_any(
+    t: &mut Tick<'_, '_>,
+    targets: &[BlockPos],
+    reach_range: i32,
+) -> Option<Option<Path>> {
+    t.as_nav_owner(
+        |t| match create_path_limited(t, targets, reach_range, None, Want::Answer) {
+            Found::Path(p) => Some(p),
+            Found::Queued => None,
+        },
+    )
+}
+
 /// `createPath(pos, reachRange, maxPathLength)`: a path to `target` of at most
 /// `max_path_length` (no surface adjustment).
 pub fn create_path_within(
@@ -564,14 +579,26 @@ fn queue(
             });
         }
         Want::Answer | Want::Inline => {
-            d.answer = Some(PendingAnswer {
+            let entry = PendingAnswer {
                 ticket,
                 at,
                 targets: targets.to_vec(),
                 reach_range,
                 max_path_length,
                 result: None,
-            });
+            };
+            if let Some(existing) = d.answers.iter_mut().find(|a| {
+                a.reach_range == reach_range
+                    && a.max_path_length == max_path_length
+                    && a.targets == targets
+            }) {
+                *existing = entry;
+            } else {
+                if d.answers.len() >= 4 {
+                    d.answers.remove(0);
+                }
+                d.answers.push(entry);
+            }
         }
     }
     if matches!(want, Want::Move { .. }) {
@@ -594,21 +621,24 @@ fn take_answer(
 ) -> Option<Found> {
     let now = t.game_time();
     let d = t.cx.paths.pending.get_mut(&t.id)?;
-    let a = d.answer.as_ref()?;
-    let close = a.reach_range == reach_range
-        && a.max_path_length == max_path_length
-        && a.targets.len() == targets.len()
-        && a.targets.iter().zip(targets).all(|(a, b)| {
-            (a.x - b.x).abs() <= 2 && (a.y - b.y).abs() <= 2 && (a.z - b.z).abs() <= 2
-        });
-    if !close || now - a.at > ANSWER_TICKS {
-        d.answer = None;
+    d.answers.retain(|a| now - a.at <= ANSWER_TICKS);
+    let pos = d.answers.iter().position(|a| {
+        a.reach_range == reach_range
+            && a.max_path_length == max_path_length
+            && a.targets.len() == targets.len()
+            && a.targets.iter().zip(targets).all(|(a, b)| {
+                (a.x - b.x).abs() <= 2 && (a.y - b.y).abs() <= 2 && (a.z - b.z).abs() <= 2
+            })
+    })?;
+    if d.answers[pos].result.is_none() {
+        let a = &d.answers[pos];
+        if a.at == now && a.targets == targets {
+            return Some(Found::Queued);
+        }
+        d.answers.swap_remove(pos);
         return None;
     }
-    if a.result.is_none() {
-        return (a.at == now && a.targets == targets).then_some(Found::Queued);
-    }
-    let path = d.answer.take().and_then(|a| a.result).flatten();
+    let path = d.answers.swap_remove(pos).result.flatten();
     if let Some(p) = &path {
         t.mob().nav.took_path(p, reach_range);
     }
@@ -774,9 +804,7 @@ impl PathQueue {
                 {
                     m.result = Some(path);
                 }
-            } else if let Some(a) = &mut d.answer
-                && a.ticket == r.ticket
-            {
+            } else if let Some(a) = d.answers.iter_mut().find(|a| a.ticket == r.ticket) {
                 a.result = Some(path);
             }
         }
@@ -787,8 +815,8 @@ impl PathQueue {
             let now = self.now;
             let fresh = |at: i64| now - at <= ANSWER_TICKS;
             self.pending.retain(|_, d| {
-                d.moving.as_ref().is_some_and(|m| fresh(m.at))
-                    || d.answer.as_ref().is_some_and(|a| fresh(a.at))
+                d.answers.retain(|a| fresh(a.at));
+                d.moving.as_ref().is_some_and(|m| fresh(m.at)) || !d.answers.is_empty()
             });
         }
     }
@@ -803,7 +831,7 @@ impl PathQueue {
 #[derive(Debug, Default)]
 struct Deferred {
     moving: Option<PendingMove>,
-    answer: Option<PendingAnswer>,
+    answers: Vec<PendingAnswer>,
 }
 
 /// A `moveTo` whose search waits for the parallel path phase.

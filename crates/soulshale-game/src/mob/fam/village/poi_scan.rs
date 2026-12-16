@@ -3,23 +3,33 @@
 
 use soulshale_world::entity::EntityId;
 
-use super::ai::global_pos;
+use super::ai::{global_pos, poi_check_due};
 use super::villager::{self as v, vs};
 use crate::mob::brain::{MemValue, MemoryType as M, brain_ref};
 use crate::mob::{Kind, Tick};
 
 /// `PoiCompetitorScan` (the trigger of the behaviour): always runs once the mob has a job site.
 pub(super) fn poi_competitor_scan(t: &mut Tick<'_, '_>) -> bool {
+    if !poi_check_due(t) {
+        return false;
+    }
+    if brain_ref(t).entities(M::NearestLivingEntities).is_empty() {
+        return true;
+    }
     let Some(job) = global_pos(t, M::JobSite) else {
         return false;
     };
     let Some(ty) = t.ents.poi.get_type(job.pos) else {
         return true;
     };
-    let nearby: Vec<EntityId> = brain_ref(t).entities(M::NearestLivingEntities).to_vec();
-    prefetch(t, &nearby);
+    let mut nearby = std::mem::take(&mut t.cx.ids);
+    nearby.clear();
+    nearby.extend_from_slice(brain_ref(t).entities(M::NearestLivingEntities));
+    if nearby.len() > 1 {
+        prefetch(t, &nearby);
+    }
     let mut winner = t.id;
-    for id in nearby {
+    for &id in &nearby {
         if id == t.id {
             continue;
         }
@@ -52,6 +62,7 @@ pub(super) fn poi_competitor_scan(t: &mut Tick<'_, '_>) -> bool {
         }
         winner = win;
     }
+    t.cx.ids = nearby;
     true
 }
 

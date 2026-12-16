@@ -417,12 +417,15 @@ pub fn can_use(t: &mut Tick<'_, '_>, g: &mut Goal) -> bool {
                 base.next_start_tick = MoveToBlock::default_next_start_tick(t);
                 return false;
             }
-            let ok = base.can_use_if(
-                t,
-                &|s| s.block() == soulshale_data::block::ids::FARMLAND,
-                raid_target,
-                MoveToBlock::default_next_start_tick,
-            );
+            let ok = if base.next_start_tick > 0 {
+                base.next_start_tick -= 1;
+                false
+            } else {
+                base.next_start_tick = MoveToBlock::default_next_start_tick(t);
+                base.may_find_above(t, &|s| s.block() == soulshale_data::block::ids::CARROTS)
+                    && base.may_find(t, &|s| s.block() == soulshale_data::block::ids::FARMLAND)
+                    && base.find_nearest_block(t, raid_target)
+            };
             if ok {
                 *can_raid = true;
             }

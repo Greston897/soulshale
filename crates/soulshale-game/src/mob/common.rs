@@ -1069,6 +1069,21 @@ impl MoveToBlock {
     /// none can be there and reading them has no side effects, so a filter that needs such a
     /// block there finds nothing.
     pub fn may_find(&self, t: &Tick<'_, '_>, test: &dyn Fn(BlockState) -> bool) -> bool {
+        self.may_find_y(t, -1, test)
+    }
+
+    /// Like [`Self::may_find`], checking the block directly above each visited position
+    /// (`pos.y + 1`, e.g. crops growing on farmland).
+    pub fn may_find_above(&self, t: &Tick<'_, '_>, test: &dyn Fn(BlockState) -> bool) -> bool {
+        self.may_find_y(t, 0, test)
+    }
+
+    fn may_find_y(
+        &self,
+        t: &Tick<'_, '_>,
+        y_offset: i32,
+        test: &dyn Fn(BlockState) -> bool,
+    ) -> bool {
         if !t.level.chunks.reads_are_pure() {
             return true;
         }
@@ -1087,7 +1102,7 @@ impl MoveToBlock {
         let view = t.level.view();
         for sx in (mob.x - r) >> 4..=(mob.x + r) >> 4 {
             for sz in (mob.z - r) >> 4..=(mob.z + r) >> 4 {
-                for sy in (mob.y + low - 1) >> 4..=(mob.y + high - 1) >> 4 {
+                for sy in (mob.y + low + y_offset) >> 4..=(mob.y + high + y_offset) >> 4 {
                     if view.section_may_contain(sx, sy, sz, test) {
                         return true;
                     }

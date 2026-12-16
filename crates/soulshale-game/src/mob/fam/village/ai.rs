@@ -34,6 +34,7 @@ mod checks;
 mod running;
 mod sensors;
 mod triggers;
+pub(super) use triggers::poi_check_due;
 pub use checks::*;
 pub use running::*;
 pub use sensors::*;
