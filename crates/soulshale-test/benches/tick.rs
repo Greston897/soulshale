@@ -122,8 +122,20 @@ fn markers() -> Vec<String> {
         .collect()
 }
 
+const FUNCTIONS: [(&str, &str); 3] = [
+    (
+        "nearby",
+        "execute at @e[tag=plant] if entity @e[tag=plant,distance=..3]",
+    ),
+    (
+        "scores",
+        "execute as @e[tag=plant] at @s run function bench:check",
+    ),
+    ("lines", "execute as @e[tag=plant] run function bench:read"),
+];
+
 // The benchmark runner ships only the binary. Install the functions as a saved world's pack.
-fn function_world(body: &str, per_marker: &str) -> Box<dyn ScenarioWorld> {
+fn function_world() -> Box<dyn ScenarioWorld> {
     let dir = std::env::temp_dir().join(format!("soulshale-functions-{}", std::process::id()));
     std::fs::create_dir(&dir).unwrap();
     let pack = dir.join("datapacks/bench");
@@ -134,12 +146,23 @@ fn function_world(body: &str, per_marker: &str) -> Box<dyn ScenarioWorld> {
         include_str!("../datapacks/bench/pack.mcmeta"),
     )
     .unwrap();
+    for (case, body) in FUNCTIONS {
+        std::fs::write(
+            functions.join(format!("{case}.mcfunction")),
+            format!("{body}\nreturn 1"),
+        )
+        .unwrap();
+    }
     std::fs::write(
-        functions.join("run.mcfunction"),
-        format!("{body}\nreturn 1"),
+        functions.join("check.mcfunction"),
+        include_str!("../datapacks/bench/data/bench/function/check.mcfunction"),
     )
     .unwrap();
-    std::fs::write(functions.join("each.mcfunction"), per_marker).unwrap();
+    std::fs::write(
+        functions.join("read.mcfunction"),
+        include_str!("../datapacks/bench/data/bench/function/read.mcfunction"),
+    )
+    .unwrap();
     let mut world = world(
         "functions",
         32,
@@ -154,32 +177,19 @@ fn function_world(body: &str, per_marker: &str) -> Box<dyn ScenarioWorld> {
         .command("scoreboard players set @e[tag=plant] age 1")
         .unwrap();
     assert!(scores.iter().any(|s| s == "result true 1024"), "{scores:?}");
-    let output = world.command("function bench:run").unwrap();
-    assert!(output.iter().any(|s| s == "result true 1"), "{output:?}");
     world
 }
 
 fn command_scenes(c: &mut Bench) {
-    for (case, body, each) in [
-        (
-            "nearby",
-            "execute at @e[tag=plant] if entity @e[tag=plant,distance=..3]",
-            "return 1",
-        ),
-        (
-            "scores",
-            "execute as @e[tag=plant] at @s run function bench:each",
-            include_str!("../datapacks/bench/data/bench/function/check.mcfunction"),
-        ),
-        (
-            "lines",
-            "execute as @e[tag=plant] run function bench:each",
-            include_str!("../datapacks/bench/data/bench/function/read.mcfunction"),
-        ),
-    ] {
+    // All three functions only read the world. Start one server on the first selected case.
+    let mut world = None;
+    for (case, _) in FUNCTIONS {
         c.bench_function(format!("tick/datapack_{case}"), |b| {
-            let mut world = function_world(body, each);
-            b.iter(|| world.command("function bench:run").unwrap());
+            let world = world.get_or_insert_with(function_world);
+            let command = format!("function bench:{case}");
+            let output = world.command(&command).unwrap();
+            assert!(output.iter().any(|s| s == "result true 1"), "{output:?}");
+            b.iter(|| world.command(&command).unwrap());
         });
     }
 }
