@@ -7,7 +7,7 @@
 //! naming an existing file or folder (a world snapshot) stands for that file's content (region
 //! files without the chunk timestamps of their header, which Vanilla never reads). A
 //! scenario that writes Vanilla's state somewhere (`"checkpoint"`, a resync) is never taken
-//! from the cache. Entries are `<dir>/<key>.trace.json.zst`, written to a temporary file and
+//! from the cache. Entries are `<dir>/v2-<key>.trace.json.zst`, written to a temporary file and
 //! renamed (several replays may share the folder); a hit touches the file, so the oldest
 //! entries are the ones least used.
 
@@ -37,6 +37,9 @@ impl VanillaCache {
             .arg("-version")
             .output()
             .map_err(|e| format!("{java}: {e}"))?;
+        if let Ok(identity) = std::env::var("SOULSHALE_REPLAY_IDENTITY") {
+            hash.update(identity.as_bytes());
+        }
         hash.update(&version.stdout);
         hash.update(&version.stderr);
         let sep = if cfg!(windows) { ';' } else { ':' };
@@ -72,7 +75,11 @@ impl VanillaCache {
         };
         let mut text = Vec::new();
         let read = zstd::Decoder::new(file).and_then(|mut d| d.read_to_end(&mut text));
-        if read.is_err() || std::fs::write(trace, &text).is_err() {
+        if read.is_err() || text.len() < 32 {
+            return false;
+        }
+        let (expected, raw) = text.split_at(32);
+        if Self::checksum(key, raw).as_slice() != expected || std::fs::write(trace, raw).is_err() {
             return false;
         }
         let _ = std::fs::File::options()
@@ -89,6 +96,7 @@ impl VanillaCache {
         let tmp = entry.with_extension(format!("tmp{}", std::process::id()));
         let write = || -> std::io::Result<()> {
             let mut encoder = zstd::Encoder::new(std::fs::File::create(&tmp)?, 3)?;
+            encoder.write_all(&Self::checksum(key, &text))?;
             encoder.write_all(&text)?;
             encoder.finish()?.sync_all()?;
             std::fs::rename(&tmp, &entry)
@@ -99,8 +107,16 @@ impl VanillaCache {
         })
     }
 
+    fn checksum(key: &str, data: &[u8]) -> [u8; 32] {
+        Sha256::new()
+            .chain_update(key)
+            .chain_update(data)
+            .finalize()
+            .into()
+    }
+
     fn entry(&self, key: &str) -> PathBuf {
-        self.dir.join(format!("{key}.trace.json.zst"))
+        self.dir.join(format!("v2-{key}.trace.json.zst"))
     }
 
     /// Replaces every string naming an existing file or folder by its content hash.
@@ -167,6 +183,7 @@ fn content_hash(path: &Path) -> Result<String, String> {
         {
             times.fill(0);
         }
+        hash.update(bytes.len().to_le_bytes());
         hash.update(bytes);
     }
     Ok(hex(&hash.finalize()))
@@ -195,6 +212,24 @@ fn hex(bytes: &[u8]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn traces_cannot_be_substituted_between_keys() {
+        let dir = std::env::temp_dir().join(format!("trace-integrity-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let cache = VanillaCache {
+            dir: dir.clone(),
+            recorder: String::new(),
+            contents: Mutex::default(),
+        };
+        let trace = dir.join("trace");
+        std::fs::write(&trace, b"recorded").unwrap();
+        cache.store("original", &trace).unwrap();
+        assert!(cache.fetch("original", &trace));
+        std::fs::rename(cache.entry("original"), cache.entry("other")).unwrap();
+        assert!(!cache.fetch("other", &trace));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
 
     /// A segment's merged world gets new chunk timestamps every run: the key must not change
     /// with them, but with every other byte.

@@ -25,12 +25,14 @@
 # $SOULSHALE_PUBLISH_REF: another commit than origin/dev to gate and publish from (tests).
 set -euo pipefail
 dry=false
+check_run=
 force=false
 note=
 usage() { sed -n '2,/^set /p' "$0" | sed '$d' | cut -c3- >&2; exit 2; }
 while [ $# -gt 0 ]; do
     case $1 in
         --dry-run) dry=true ;;
+        --check-run) check_run=${2:?run ID required}; dry=true; shift ;;
         --force) force=true ;;
         --note) [ $# -ge 2 ] || usage; note=$2; shift ;;
         --note=*) note=${1#--note=} ;;
@@ -52,9 +54,19 @@ remote() {
         -o ControlPath="$sock" -o ControlPersist=120 "$host" "$@"
 }
 
-id=$(remote "readlink $auto/latest") || { echo "cannot reach the benchmark machine"; exit 1; }
-id=${id##*/}
+if [ -n "$check_run" ]; then
+    [[ $check_run =~ ^[0-9]{8}T[0-9]{6}Z-[0-9a-f]{12}$ && $force = false &&
+        $ref =~ ^[0-9a-f]{40}$ && ${CHECK_PLAN:-} =~ ^[0-9a-f]{64}$ ]] || usage
+    id=$check_run
+else
+    id=$(remote "readlink $auto/latest") || { echo "cannot reach the benchmark machine"; exit 1; }
+    id=${id##*/}
+fi
 dir=$auto/runs/$id
+if [ -n "$check_run" ]; then
+    remote "cd $dir && sha256sum --quiet -c complete"
+    [ "$(remote "cat $dir/sha")" = "$ref" ] && [ "$(remote "cat $dir/plan")" = "$CHECK_PLAN" ] || exit 1
+fi
 stamp=${id%%-*}
 date=$(date -u -d "${stamp:0:4}-${stamp:4:2}-${stamp:6:2}" +%F)
 
@@ -71,11 +83,16 @@ for b in $(git -C "$repo" for-each-ref --sort=refname --format='%(refname:short)
     'refs/remotes/origin/bench/results-*'); do
     [[ ${b#origin/bench/results-} > $day ]] || continue
     git -C "$repo" merge-base --is-ancestor "$b" "$ref" && continue
-    pending+=("$b")
+    if [ -n "$check_run" ] && ! git -C "$repo" diff --quiet "$ref...$b" -- . ':(exclude)benchmarks'; then
+        echo "unrelated changes in pending results $b" >&2
+        exit 1
+    fi
+    pending+=("$(git -C "$repo" rev-parse "$b")")
     d=$(git -C "$repo" show "$b:benchmarks/results/latest.json" | jq -r '.date // ""')
     [[ ! $d > $published ]] || published=$d
 done
 if ! $force && [[ ! $stamp > $published ]]; then
+    [ -z "$check_run" ] || { echo "stale series"; exit 1; }
     echo "NOTHING NEW: the newest finished run $id is published already ($published)"
     exit 0
 fi
@@ -87,12 +104,19 @@ fi
 
 rm -rf "$work/run"
 install -d "$work/run"
-for f in results.json results-1c1g.json done.txt README-1c1g.md history-1c1g.json; do
+for f in results.json results-1c1g.json done.txt README-1c1g.md history-1c1g.json steps.txt sections.txt plan sha code inputs.json complete; do
     if remote "test -f $dir/$f"; then remote "cat $dir/$f" > "$work/run/$f"; fi
 done
 [ -s "$work/run/results.json" ] || [ -s "$work/run/results-1c1g.json" ] \
     || { echo "run $id has no results.json"; exit 1; }
 # The 4c8g scenarios the run set out to measure (all of them in runs from before #896).
+if [ -n "$check_run" ]; then
+    (cd "$work/run" && sha256sum --quiet -c complete)
+    echo "${CHECK_STEPS:?}  $work/run/steps.txt" | sha256sum --quiet -c -
+    cmp "$work/run/steps.txt" <(cut -f1 "$work/run/done.txt")
+    [ "$(paste -sd , "$work/run/sections.txt")" = "${CHECK_SECTIONS:?}" ] || exit 1
+    awk -F'\t' 'NF != 3 || $2 != "0" || seen[$1]++ { exit 1 }' "$work/run/done.txt"
+fi
 scenarios=
 if [ -s "$work/run/done.txt" ]; then
     scenarios=$(awk -F'\t' '{ split($1, s, " ") } s[1] == "bench" { print s[2] }' "$work/run/done.txt" \
@@ -121,6 +145,10 @@ xtask() { (cd "$tree" && CARGO_TARGET_DIR=$work/target cargo run --locked -q -p 
 verdict=$work/run/gate.txt
 ok=true
 {
+    if [ -n "$check_run" ]; then
+        echo "candidate $CHECK_PLAN, evaluator $ref, pending ${pending[*]}"
+        (cd "$tree" && sha256sum benchmarks/{gate.toml,results/{latest,history}.json,1c1g/{results,history}-1c1g.json}) || exit 1
+    fi
     echo "run $id (dev $(remote "cut -c1-12 $dir/code" 2> /dev/null || echo '?')), gated $(date -u '+%F %H:%M UTC')"
     steps=(--steps "$work/run/done.txt")
     if [ -s "$work/run/results.json" ]; then
@@ -148,7 +176,7 @@ grep -v '^error: gate' "$verdict"
 # A world night can fail on another scenario before the first save of the new method
 # reaches dev. Use the machine's history only as an index, never as a gated baseline.
 save_source=
-if [ -s "$work/run/results.json" ] && [[ ,$scenarios, != *,save,* ]] &&
+if [ -z "$check_run" ] && [ -s "$work/run/results.json" ] && [[ ,$scenarios, != *,save,* ]] &&
     jq -es 'all(.[]; .scenarios | has("save") | not)' \
         "$tree/benchmarks/results/latest.json" "$work/run/results.json" > /dev/null; then
     if source_id=$(remote "jq -r '[.[] | select(.headline.save)] | last | select(.) | .date + \"-\" + .commit' $dir/history.json") &&

@@ -18,7 +18,7 @@ for l in open(os.path.join(fuzz, "sessions.jsonl")) if os.path.exists(os.path.jo
     try:
         lines.append(json.loads(l))
     except ValueError:
-        pass
+        sys.exit("invalid replay segment")
 def ticks(d):
     try:
         t = json.load(open(os.path.join(d, "meta.json"))).get("ticks")
@@ -65,6 +65,8 @@ for d in dirs:
         verdict = first["text"]
     elif bedrock_only and len(bedrock_only) == len(own):
         verdict = bedrock_only[0]["text"]
+    elif own and all(l["result"] == "not-comparable" for l in own):
+        verdict = own[0]["text"]
     elif own and not errors:
         verdict = "replays equal"
     elif own:
@@ -75,6 +77,10 @@ for d in dirs:
     cost = seconds * covered / total
     diverged = [l for l in own if l["result"] in ("diverges", "soulshale-error")]
     result = {
+        "commit": os.getenv("CHECK_SHA"),
+        "plan": os.getenv("CHECK_PLAN"),
+        "run": os.getenv("REPLAY_RUN"),
+        "identity": os.getenv("SOULSHALE_REPLAY_IDENTITY"),
         "session": f"{port}/{name}",
         "replayed": time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime()),
         "marked": meta.get("marked") is True,
@@ -164,8 +170,10 @@ for d in dirs:
     elif verdict == "replays equal":
         # A kept recording replayed again (replay-recordings.sh) that replays equal now.
         shutil.rmtree(os.path.join(state, "kept", base), ignore_errors=True)
-    with open(os.path.join(state, "state", "results", base + ".json"), "w") as f:
+    path = os.path.join(state, "state", "results", base + ".json")
+    with open(path + ".tmp", "w") as f:
         json.dump(result, f, indent=1)
+    os.replace(path + ".tmp", path)
     with open(os.path.join(state, "state", "cost.tsv"), "a") as f:
         f.write(f"{result['replayed']}\t{port}/{name}\t{playtime}\t{covered}\t{round(cost, 1)}\n")
     # The summary's line: `session_<start>` with the start of the recording.

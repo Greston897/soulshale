@@ -41,6 +41,9 @@ jobs=${REPLAY_JOBS:-2}
 recheck_hours=${RECHECK_HOURS:-48}
 here=$(cd "$(dirname "$0")" && pwd)
 mkdir -p "$state" "$state/state/results" "$state/kept"
+export CHECK_SHA=${CHECK_SHA:-$(git rev-parse HEAD)}
+events=${REPLAY_EVIDENCE:-$out}
+mkdir -p "$events" || exit 1
 touch "$state/replayed" "$state/state/attempts"
 # Entries of the time when only 30001 was recorded have no port.
 sed -i -E 's|^([0-9]{4}-)|30001/\1|' "$state/replayed"
@@ -58,13 +61,15 @@ session_name='^[0-9]{4}-[0-9]{2}-[0-9]{2}_[0-9]{2}-[0-9]{2}-[0-9]{2}$'
 # <port>/<start>, and <port>/<world>/<start> of a server whose worlds record into folders of their
 # own (the public server's personal worlds); oldest first.
 recordings=$(for port in $ports; do
-    names=$(list "$port/") || echo "cannot list the recordings of $port" >&2
+    names=$(list "$port/") || { echo "cannot list the recordings of $port" >&2; exit 1; }
     grep -E "$session_name" <<< "$names" | sed "s|^|$port/|"
     for world in $(grep -E '^[a-z][a-z0-9]{0,31}$' <<< "$names"); do
-        { list "$port/$world/" || echo "cannot list the recordings of $port/$world" >&2; } \
+        world_names=$(list "$port/$world/") || exit 1
+        printf '%s\n' "$world_names" \
             | grep -E "$session_name" | sed "s|^|$port/$world/|"
     done
-done | awk -F/ '{print $NF "\t" $0}' | sort | cut -f2)
+    true
+done | awk -F/ '{print $NF "\t" $0}' | sort | cut -f2) || exit 1
 # The meta.json of every recording (small), to pick by.
 rm -rf "${state:?}/meta"
 for port in $ports; do
@@ -72,7 +77,7 @@ for port in $ports; do
     rsync -am --include='/*/' --include='/*/meta.json' --include='/*/*/' --include='/*/*/meta.json' \
         --exclude='*' \
         "soulshale-recordings:./$port/" "$state/meta/$port/" \
-        || echo "cannot copy the meta.json files of $port" >&2
+        || { echo "cannot copy the meta.json files of $port" >&2; exit 1; }
 done
 # Marked recordings (oldest first), then the others by score (highest first); near idle ones
 # are skipped.
@@ -98,7 +103,7 @@ for recording in $recordings; do
     fi
     if [ "$(grep -cxF "$recording" "$state/state/attempts")" -ge 2 ]; then
         rm -rf "$partial"
-        echo "$recording: replay aborted twice, given up"
+        echo "FINDING ${events##*/} ${recording//\//-} $CHECK_SHA replay aborted twice, given up"
         printf '{"session":"%s","verdict":"replay aborted twice without getting further (killed or out of memory)","divergence_tick":null}\n' \
             "$recording" > "$state/state/results/${recording//\//-}.json"
         echo "$recording" >> "$state/replayed"
@@ -132,13 +137,20 @@ left=0
 # replay_one <recording> <copy> <partial dir>: replays the copy of a recording (its progress in
 # the partial dir) and writes its results.
 replay_one() {
-    local recording=$1 local_dir=$2 partial=$3 name started
+    local recording=$1 local_dir=$2 partial=$3 name started rc=0 epoch identity
+    local args=(--ticks "$max_ticks" --segments --resyncs "$resyncs" --shrink-rounds "$shrink_rounds" --jobs "$jobs" --report-divergences)
+    epoch=$(date +%s)
     name=$(basename "$local_dir")
     rm -rf target/parity-fuzz
     started=$SECONDS
-    cargo xtask parity replay "$local_dir" --ticks "$max_ticks" --segments --resyncs "$resyncs" \
-        --shrink-rounds "$shrink_rounds" --jobs "$jobs" --report-divergences \
-        --progress "$partial/progress.jsonl" --vanilla-cache "$partial/vanilla" || status=1
+    identity=$(python3 "$here/evidence.py" progress "$partial" "$local_dir" \
+        "target/${SOULSHALE_PARITY_PROFILE:-debug}/parity_fuzz" "${args[@]}") || { status=1; return 1; }
+    echo "$name $identity" >> "$events/inputs" || { status=1; return 1; }
+    SOULSHALE_REPLAY_IDENTITY=$identity cargo xtask parity replay "$local_dir" "${args[@]}" --progress "$partial/progress.jsonl" \
+        --vanilla-cache "${REPLAY_CACHE:-$partial/vanilla}" || rc=$?
+    [ "$rc" = 0 ] || status=1
+    python3 "$here/evidence.py" event "$events" "$name" "$epoch" "$rc" \
+        target/parity-fuzz/summary.md "${args[@]}" || { status=1; return 1; }
     # A killed driver leaves its output directory behind. Only a completed replay
     # may replace the previous findings or mark a new recording as replayed.
     if [ ! -f target/parity-fuzz/summary.md ] || [ ! -s target/parity-fuzz/sessions.jsonl ]; then
@@ -148,12 +160,18 @@ replay_one() {
     fi
     cp target/parity-fuzz/summary.md "$out/session-replay/$name.md"
     { echo "## $recording"; sed '1d' target/parity-fuzz/summary.md; echo; } >> "$summary.parts"
-    if ! python3 "$here/replay-results.py" "$state" $((SECONDS - started)) "$max_ticks" \
+    if ! SOULSHALE_REPLAY_IDENTITY=$identity python3 "$here/replay-results.py" "$state" $((SECONDS - started)) "$max_ticks" \
         "$(pwd)/target/parity-fuzz" "$local_dir" >> "$summary.verdicts"; then
         echo "cannot write the results of $recording" >&2
         status=1
         return 1
     fi
+    local result=$state/state/results/$name.json
+    if python3 -I "$here/replay-unregistered.py" crates/soulshale-test/scenarios/divergences "$result" ||
+        grep -qE '"result": "(vanilla-error|recorder-error)"' "$result"; then
+        echo "FINDING ${events##*/} $name $CHECK_SHA check replay result $result"
+    fi
+    cp "$out/session-replay/$name.md" "$events/$name.md" || status=1
     rm -rf target/parity-fuzz/worlds
 }
 for recording in "${picked[@]}"; do
@@ -164,7 +182,7 @@ for recording in "${picked[@]}"; do
     name=${recording//\//-}
     local_dir=$state/new/$name
     rsync -a "soulshale-recordings:./$recording/" "$local_dir/" \
-        || { echo "cannot copy $recording" >&2; continue; }
+        || { echo "cannot copy $recording" >&2; status=1; continue; }
     # A running session writes its packets at least every 10 s.
     if [ -n "$(find "$local_dir/packets.jsonl" -mmin -10)" ]; then
         echo "$recording: still running, next time"
@@ -200,7 +218,9 @@ driver=target/${SOULSHALE_PARITY_PROFILE:-debug}/parity_fuzz
 for name in $(find "$state/kept" -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | while read -r k; do
     r=$state/state/results/$k.json
     [ -f "$state/kept/$k/packets.jsonl" ] && [ -f "$r" ] || continue
-    if [ -n "$(find "$r" -mmin +$((recheck_hours * 60)))" ]; then
+    if [ -n "${CHECK_PLAN:-}" ] && ! grep -qF "\"plan\": \"$CHECK_PLAN\"" "$r"; then
+        echo "0 $(stat -c %Y "$r") $k"
+    elif [ -n "$(find "$r" -mmin +$((recheck_hours * 60)))" ]; then
         echo "1 $(stat -c %Y "$r") $k"
     elif { [ "$driver" -nt "$r" ] || [ "$registry" -nt "$r" ]; } &&
         python3 -I "$here/replay-unregistered.py" "$registry" "$r"; then
@@ -208,17 +228,20 @@ for name in $(find "$state/kept" -mindepth 1 -maxdepth 1 -type d -printf '%f\n' 
     fi
 done | sort -k1,1n -k2,2n | cut -d' ' -f3); do
     if [ "$((done + rechecked))" -ge "$max_recordings" ] || [ "$SECONDS" -ge $((max_minutes * 60)) ]; then
-        break
+        left=$((left + 1))
+        continue
     fi
-    touch "$state/state/results/$name.json"
+    [ -n "${CHECK_PLAN:-}" ] || touch "$state/state/results/$name.json"
     local_dir=$state/new/$name
     rsync -a --exclude=/replay "$state/kept/$name/" "$local_dir/" \
-        || { echo "cannot copy the kept $name" >&2; continue; }
+        || { echo "cannot copy the kept $name" >&2; status=1; continue; }
     echo "replaying the kept $name again"
     partial=$state/partial/$name-again
     mkdir -p "$partial"
-    replay_one "$name (again)" "$local_dir" "$partial"
-    rm -rf "$local_dir" "$partial"
+    if replay_one "$name (again)" "$local_dir" "$partial"; then
+        rm -rf "$partial"
+    fi
+    rm -rf "$local_dir"
     rechecked=$((rechecked + 1))
 done
 {
@@ -245,4 +268,7 @@ done
 } > "$summary"
 rm -f "$summary.parts" "$summary.verdicts"
 rm -rf "${state:?}/new"
+if [ "$left" = 0 ] && [ "$status" = 0 ]; then
+    touch "$events/drained" || exit 1
+fi
 exit "$status"

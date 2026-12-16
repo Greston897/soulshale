@@ -534,7 +534,51 @@ pub fn run(root: &Path, args: &[&str]) -> Result<()> {
     }
 }
 
+fn checkout_revision(root: &Path) -> Result<(String, String, bool)> {
+    let commit = loadtest::git(root, &["rev-parse", "--short=12", "HEAD"])?;
+    let code_commit = loadtest::git(
+        root,
+        &[
+            "log",
+            "-1",
+            "--format=%h",
+            "--abbrev=12",
+            "HEAD",
+            "--",
+            ".",
+            ":(exclude)benchmarks",
+        ],
+    )?;
+    let dirty = !loadtest::git(
+        root,
+        &[
+            "status",
+            "--porcelain",
+            "--untracked-files=no",
+            "--",
+            ".",
+            ":(exclude)benchmarks",
+        ],
+    )?
+    .is_empty();
+    Ok((commit, code_commit, dirty))
+}
+
+fn probe_references(ctx: &mut Ctx, scenarios: &[&Scenario]) -> Result<()> {
+    check_references(ctx, &["paper", "vanilla"])?;
+    prepare(ctx, scenarios, true)?;
+    let ping = measure::fresh_start(ctx, "velocity", loadtest::Target::Velocity, None);
+    let proxy = bench_cmd(&ctx.host, &["stop", "velocity"]);
+    let backend = bench_cmd(&ctx.host, &["stop", "soulshale"]);
+    println!("Velocity: {}", ping?);
+    proxy?;
+    backend?;
+    Ok(())
+}
+
 fn suite(root: &Path, args: &[&str]) -> Result<()> {
+    let probe = args == ["probe"];
+    let args: &[&str] = if probe { &["proxy"] } else { args };
     let mut names = Vec::new();
     let mut only_servers: Option<Vec<String>> = None;
     let mut publish = false;
@@ -576,32 +620,7 @@ fn suite(root: &Path, args: &[&str]) -> Result<()> {
         .filter(|s| names.contains(&s.name))
         .collect();
 
-    let commit = loadtest::git(root, &["rev-parse", "--short=12", "HEAD"])?;
-    let code_commit = loadtest::git(
-        root,
-        &[
-            "log",
-            "-1",
-            "--format=%h",
-            "--abbrev=12",
-            "HEAD",
-            "--",
-            ".",
-            ":(exclude)benchmarks",
-        ],
-    )?;
-    let dirty = !loadtest::git(
-        root,
-        &[
-            "status",
-            "--porcelain",
-            "--untracked-files=no",
-            "--",
-            ".",
-            ":(exclude)benchmarks",
-        ],
-    )?
-    .is_empty();
+    let (commit, code_commit, dirty) = checkout_revision(root)?;
     if publish && profile != loadtest::LIMITS {
         return Err(format!(
             "--publish keeps the fixed profile {}: results under --limits are experiments",
@@ -628,9 +647,13 @@ fn suite(root: &Path, args: &[&str]) -> Result<()> {
         "hardware: {}",
         ctx.hardware["baseline"].as_str().unwrap_or("?")
     );
+    if probe {
+        return probe_references(&mut ctx, &scenarios);
+    }
     check_references(&mut ctx, &measured(&scenarios, only_servers.as_deref()))?;
     prepare(&ctx, &scenarios, deploy)?;
 
+    let record = !dirty && std::env::var_os("SOULSHALE_DIAGNOSE").is_none();
     let out_dir = root.join("target/bench").join(&stamp);
     let mut results = Map::new();
     for scenario in &scenarios {
@@ -647,7 +670,7 @@ fn suite(root: &Path, args: &[&str]) -> Result<()> {
         for server in run {
             println!("== {} on {}", scenario.name, server);
             let result = measure(&mut ctx, scenario, server, repeat);
-            if !dirty {
+            if record {
                 let _ = loadtest::store(
                     &ctx.host,
                     &result,
@@ -673,7 +696,7 @@ fn suite(root: &Path, args: &[&str]) -> Result<()> {
     });
     let text = serde_json::to_string_pretty(&run).map_err(|e| e.to_string())?;
     crate::write(&out_dir.join("results.json"), &text)?;
-    if !dirty {
+    if record {
         // The whole run next to the raw files: `bench publish <time>` reads it from there.
         let _ = loadtest::store(
             &ctx.host,

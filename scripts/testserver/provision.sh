@@ -2264,6 +2264,7 @@ green() {
 }
 
 case "${1:-status}" in
+    sections) next_sections; exit ;;
     status)
         echo "green dev:   $(green || echo '? (GitHub API unavailable)')"
         if [ -s "$state/last-code" ]; then
@@ -2305,7 +2306,11 @@ esac
 
 install -d "$state" "$out/runs"
 exec 9> "$state/lock"
-flock -n 9 || exit 0
+flock -n 9 || { [ -z "${CHECK_PLAN:-}" ]; exit; }
+if [ -n "${CHECK_PLAN:-}" ]; then
+    [[ $CHECK_PLAN =~ ^[0-9a-f]{64}$ && $CHECK_SHA =~ ^[0-9a-f]{40}$ ]] || exit 2
+    [ ! -s "$state/current" ] || { echo "unfinished series"; exit 1; }
+fi
 # The reservation of the bench for this tick (see `soulshale-bench lock`); it ends with the tick.
 series=/run/soulshale-bench.series
 echo $$ > "$series"
@@ -2328,13 +2333,14 @@ fi
 
 # A new run when there is none to resume.
 if [ ! -s "$state/current" ]; then
-    sha=$(green)
+    sha=${CHECK_SHA:-$(green)}
     [ -n "$sha" ] || { echo "no green dev commit found (GitHub API unavailable?)"; exit 0; }
     git -C "$src" fetch --quiet origin dev || { echo "cannot fetch dev"; exit 0; }
+    git -C "$src" merge-base --is-ancestor "$sha" origin/dev || exit 1
     code=$(git -C "$src" log -1 --format=%H "$sha" -- . ':(exclude)benchmarks')
     [ -n "$code" ] || { echo "${sha:0:12} is not on dev"; exit 0; }
     force=false
-    [ -e "$state/force" ] && force=true
+    if [ -e "$state/force" ] || [ -n "${CHECK_PLAN:-}" ]; then force=true; fi
     if ! $force; then
         [ "$code" = "$(cat "$state/failed-code" 2> /dev/null)" ] && exit 0
         # One run per night (#896), with the code of the day whether it changed or not.
@@ -2342,21 +2348,28 @@ if [ ! -s "$state/current" ]; then
     fi
     wait_free
     dir=$out/runs/$(date -u +%Y%m%dT%H%M%SZ)-${code:0:12}
+    [ ! -e "$dir" ] || exit 1
     install -d "$dir/steps" "$dir/logs"
     echo "$sha" > "$dir/sha"
     echo "$code" > "$dir/code"
-    if [ -e "$state/force-every-night" ]; then
+    if [ -n "${CHECK_PLAN:-}" ]; then
+        echo "$CHECK_PLAN" > "$dir/plan"
+        tr ',' '\n' <<< "${CHECK_SECTIONS:?}" > "$dir/sections.txt"
+        while read -r section; do grep -qxF "$section" "$dir/sections.txt" || exit 1; done < <(next_sections)
+    elif [ -e "$state/force-every-night" ]; then
         # A section name no rotation knows: the run measures only $every_night.
         echo every-night > "$dir/sections.txt"
     else
         next_sections > "$dir/sections.txt"
     fi
-    echo "$dir" > "$state/current"
-    rm -f "$state/force" "$state/force-every-night"
+    if [ -z "${CHECK_PLAN:-}" ]; then
+        echo "$dir" > "$state/current"
+        rm -f "$state/force" "$state/force-every-night"
+    fi
     echo "new run ${dir##*/} for dev ${sha:0:12}, sections $(paste -sd ' ' "$dir/sections.txt")"
 fi
 soulshale-bench yield || { echo "the background work does not stop: no run now"; exit 0; }
-dir=$(cat "$state/current")
+[ -n "${CHECK_PLAN:-}" ] || dir=$(cat "$state/current")
 sha=$(cat "$dir/sha")
 code=$(cat "$dir/code")
 id=${dir##*/}
@@ -2409,6 +2422,7 @@ case $rc in
     *)
         echo "FAILED: ${code:0:12} does not build, see $dir/logs/build.log; skipped until dev moves on"
         tail -n 30 "$dir/logs/build.log"
+        [ -z "${CHECK_PLAN:-}" ] || exit 1
         echo "$code" > "$state/failed-code"
         rm -f "$state/current"
         exit 1
@@ -2435,7 +2449,7 @@ if [ ! -s "$dir/steps.txt" ]; then
         if [[ $want == *" 1c1g "* ]] && [[ $weak_scenarios == *" $name "* ]]; then
             for server in $servers; do echo "weak $name $server"; done
         fi
-    done > "$dir/steps.tmp.all"
+    done > "$dir/steps.tmp.all" || exit 1
     # The 1c1g steps after the 4c8g ones.
     { grep '^bench ' "$dir/steps.tmp.all"; grep '^weak ' "$dir/steps.tmp.all"; } > "$dir/steps.tmp"
     rm -f "$dir/steps.tmp.all"
@@ -2444,12 +2458,43 @@ if [ ! -s "$dir/steps.txt" ]; then
     touch "$dir/done.txt"
 fi
 total=$(wc -l < "$dir/steps.txt")
+evidence=$src/scripts/bench/series.py
+finding() {
+    echo "FINDING $id $*"
+    soulshale-signal error bench bench "bench:$id:$1" "Benchmark $id: $1" "$*" </dev/null
+}
+invalidate() {
+    finding invalid "Incomplete or inconsistent series. Run again from scratch."
+    if [ -z "${CHECK_PLAN:-}" ]; then
+        echo "$code" > "$state/failed-code"
+        rm -f "$state/current"
+    fi
+    exit 1
+}
+[ "$total" -gt 0 ] || invalidate
+# Old scheduled commits need their original runner until the new dev CI is green.
+if [ -f "$evidence" ]; then
+    if [ -n "${CHECK_PLAN:-}" ]; then
+        echo "${CHECK_STEPS:?}  $dir/steps.txt" | sha256sum --quiet -c - || invalidate
+    fi
+    python3 "$evidence" begin "$dir" "$src" || invalidate
+    if grep -qx 'bench proxy velocity' "$dir/steps.txt"; then
+        wait_free
+        xtask bench probe > "$dir/logs/probe.log" 2>&1 || {
+            finding velocity "Reference preflight failed. See logs/probe.log"
+            touch "$dir/probe.failed"
+        }
+    fi
+elif [ -n "${CHECK_PLAN:-}" ]; then
+    invalidate
+fi
 while :; do
     done_n=$(wc -l < "$dir/done.txt")
     [ "$done_n" -lt "$total" ] || break
     step=$(sed -n "$((done_n + 1))p" "$dir/steps.txt")
     wait_free
     started=$SECONDS
+    epoch=$(date +%s)
     read -r kind name server <<< "$step"
     if [ "$kind" = bench ] || [ "$kind" = weak ]; then
         limits=()
@@ -2476,9 +2521,26 @@ while :; do
         rc=$?
     fi
     printf '%s\t%s\t%s\n' "$step" "$rc" "$((SECONDS - started))" >> "$dir/done.txt"
+    if [ -f "$evidence" ]; then
+        python3 "$evidence" event "$dir" "$step" "$rc" "$epoch" "$src" || finding "$step" "Check step result and exit $rc"
+    fi
     echo "step $((done_n + 1))/$total $step: exit $rc after $((SECONDS - started)) s"
 done
 
+if [ -f "$evidence" ]; then
+    python3 "$evidence" end "$dir" "$src" || invalidate
+fi
+if [ -n "${CHECK_PLAN:-}" ]; then
+    [ ! -f "$dir/probe.failed" ] || invalidate
+    for suffix in "" "-$weak_limits"; do
+        [ -d "$dir/steps$suffix" ] || continue
+        jq -s --arg date "$stamp" 'reduce .[] as $r ({}; . * $r) | .date = $date' \
+            "$dir/steps$suffix"/*.json > "$dir/results$suffix.json" || invalidate
+    done
+    (cd "$dir" && sha256sum plan sha code sections.txt steps.txt done.txt inputs.json results*.json > complete) || invalidate
+    echo "CHECKED $id"
+    exit 0
+fi
 # The whole run: the steps merged into one results.json, rendered with the history kept here
 # (`cargo xtask bench publish`); the 1c1g steps likewise into results-1c1g.json with their own
 # history (benchmarks-1c1g), never mixed with the fixed profile.
