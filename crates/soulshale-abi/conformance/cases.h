@@ -50,6 +50,14 @@ static void conf_cb_GeneratorDestroyFn(void *instance) {
     (void)instance;
     conf_callback(NULL, "GeneratorDestroyFn");
 }
+static SoulStatus conf_cb_GeneratorPopulateDataFn(void *instance, SoulItems_GenChunk chunks, SoulItems_GenBlockEntity blocks, const SoulByteSink *entities) {
+    (void)instance;
+    (void)chunks;
+    (void)blocks;
+    (void)entities;
+    conf_callback(NULL, "GeneratorPopulateDataFn");
+    return SOUL_STATUS_OK;
+}
 static SoulStatus conf_cb_GeneratorPopulateFn(void *instance, SoulItems_GenChunk chunks, const SoulByteSink *entities) {
     (void)instance;
     (void)chunks;
@@ -575,6 +583,7 @@ static void conf_fill_GeneratorSpec(ConfCall *c, SoulGeneratorSpec *r) {
     r->run_step = conf_cb_GeneratorStepFn;
     r->biomes = conf_cb_GeneratorBiomesFn;
     r->populate = conf_cb_GeneratorPopulateFn;
+    r->populate_with_data = conf_cb_GeneratorPopulateDataFn;
 }
 static void conf_fill_GoalSpec(ConfCall *c, SoulGoalSpec *r) {
     memset(r, 0, sizeof *r);

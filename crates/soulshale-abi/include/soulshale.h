@@ -320,6 +320,7 @@ typedef struct SoulTransactionEvent SoulTransactionEvent;
 typedef struct SoulGenWorld SoulGenWorld;
 typedef struct SoulGenStepMask SoulGenStepMask;
 typedef struct SoulGenChunk SoulGenChunk;
+typedef struct SoulGenBlockEntity SoulGenBlockEntity;
 typedef struct SoulGeneratorSpec SoulGeneratorSpec;
 typedef struct SoulPopulatorSpec SoulPopulatorSpec;
 typedef struct SoulPlayerDataWorld SoulPlayerDataWorld;
@@ -442,6 +443,9 @@ typedef struct SoulItems_EquipmentChange { const SoulEquipmentChange *ptr; size_
 
 /** An array the caller passes. */
 typedef struct SoulItems_EquipmentItem { const SoulEquipmentItem *ptr; size_t len; } SoulItems_EquipmentItem;
+
+/** An array the caller passes. */
+typedef struct SoulItems_GenBlockEntity { const SoulGenBlockEntity *ptr; size_t len; } SoulItems_GenBlockEntity;
 
 /** An array the caller passes. */
 typedef struct SoulItems_GenChunk { const SoulGenChunk *ptr; size_t len; } SoulItems_GenChunk;
@@ -810,6 +814,13 @@ typedef SoulStatus (*SoulGeneratorStepFn)(void *instance, uint32_t step, SoulIte
  * inside a supplied area. The sink is valid only during the call.
  */
 typedef SoulStatus (*SoulGeneratorPopulateFn)(void *instance, SoulItems_GenChunk chunks, const SoulByteSink *entities);
+
+/**
+ * Since 1.5. Like `GeneratorPopulateFn`, with the existing block entities of the
+ * supplied areas. The records and their contents are read-only for the duration
+ * of the callback. Reading a record requires no write to the sink.
+ */
+typedef SoulStatus (*SoulGeneratorPopulateDataFn)(void *instance, SoulItems_GenChunk chunks, SoulItems_GenBlockEntity blocks, const SoulByteSink *entities);
 
 /**
  * Writes the biomes the plugin's biome step gives at `positions` to `out` (one
@@ -9891,6 +9902,32 @@ struct SoulGenChunk {
 };
 
 /**
+ * Since 1.5. An existing block entity belonging to one population area.
+ */
+struct SoulGenBlockEntity {
+    /**
+     * Record size in bytes.
+     */
+    uint32_t size;
+    /**
+     * Zero-based index into the batch of generation chunks.
+     */
+    uint32_t area;
+    /**
+     * Absolute position in that area.
+     */
+    SoulBlockPos pos;
+    /**
+     * Block entity type key of the block at this position.
+     */
+    SoulStr kind;
+    /**
+     * Uncompressed network NBT (compound tag without a root name).
+     */
+    SoulBytes nbt;
+};
+
+/**
  * A chunk generator.
  */
 struct SoulGeneratorSpec {
@@ -9939,6 +9976,10 @@ struct SoulGeneratorSpec {
      * Since 1.3. Optional population with entities. Older records use `run_step`.
      */
     SoulGeneratorPopulateFn populate;
+    /**
+     * Since 1.5. Takes precedence over `populate` when present.
+     */
+    SoulGeneratorPopulateDataFn populate_with_data;
 };
 
 /**
@@ -13561,7 +13602,7 @@ struct SoulNetwork {
 /* Tier: common. */
 #define SOUL_SLOTS_NAME "soulshale.slots"
 #define SOUL_SLOTS_MAJOR 1
-#define SOUL_SLOTS_MINOR 4
+#define SOUL_SLOTS_MINOR 5
 struct SoulSlots {
     uint32_t size;
     uint16_t major;

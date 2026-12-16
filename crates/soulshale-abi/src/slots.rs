@@ -33,6 +33,15 @@ decl! {
             chunks: Items<GenChunk>,
             entities: *const ByteSink,
         ) -> Status;
+        /// Since 1.5. Like `GeneratorPopulateFn`, with the existing block entities of the
+        /// supplied areas. The records and their contents are read-only for the duration
+        /// of the callback. Reading a record requires no write to the sink.
+        pub type GeneratorPopulateDataFn = unsafe extern "C" fn(
+            instance: *mut c_void,
+            chunks: Items<GenChunk>,
+            blocks: Items<GenBlockEntity>,
+            entities: *const ByteSink,
+        ) -> Status;
         /// Writes the biomes the plugin's biome step gives at `positions` to `out` (one
         /// [`GenWorld::biomes`] id per position; `out` is pre-filled with the world's default
         /// biome). Positions are the lowest corners of 4×4×4 cells, which the built-in
@@ -204,6 +213,19 @@ decl! {
             /// has none.
             pub biomes: ItemsMut<u32>,
         }
+        /// Since 1.5. An existing block entity belonging to one population area.
+        pub struct GenBlockEntity {
+            /// Record size in bytes.
+            pub size: u32,
+            /// Zero-based index into the batch of generation chunks.
+            pub area: u32,
+            /// Absolute position in that area.
+            pub pos: BlockPos,
+            /// Block entity type key of the block at this position.
+            pub kind: Str,
+            /// Uncompressed network NBT (compound tag without a root name).
+            pub nbt: Bytes,
+        }
         /// A chunk generator.
         pub struct GeneratorSpec {
             /// Size of this record in bytes.
@@ -231,6 +253,8 @@ decl! {
             pub biomes: Option<GeneratorBiomesFn>,
             /// Since 1.3. Optional population with entities. Older records use `run_step`.
             pub populate: Option<GeneratorPopulateFn>,
+            /// Since 1.5. Takes precedence over `populate` when present.
+            pub populate_with_data: Option<GeneratorPopulateDataFn>,
         }
         /// A chunk populator: runs on generated chunks after a stage of the built-in
         /// generation, from many threads at once.
@@ -276,7 +300,7 @@ decl! {
 
 interface! {
     /// Providers of replaceable systems.
-    pub interface Slots = "soulshale.slots" (1, 4), export soulshale_slots {
+    pub interface Slots = "soulshale.slots" (1, 5), export soulshale_slots {
         /// Adds a chunk generator (`load` only); [`status::ERROR`] when the name or the slot is
         /// taken.
         fn generator(plugin: PluginId, spec: In<GeneratorSpec>) [host];

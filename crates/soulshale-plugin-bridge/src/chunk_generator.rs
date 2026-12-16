@@ -18,7 +18,7 @@
 
 use std::sync::Arc;
 
-use soulshale_abi::slots::{GenChunk, gen_step};
+use soulshale_abi::slots::{GenBlockEntity, GenChunk, gen_step};
 use soulshale_abi::{self as abi, ItemsMut};
 use soulshale_base::{BlockPos, ChunkPos};
 use soulshale_chunk::chunk::Chunk;
@@ -352,17 +352,21 @@ impl PluginGenerator {
         for group in targets.chunks_mut(POPULATE_BATCH) {
             let mut blocks: Vec<Vec<u32>> = Vec::with_capacity(group.len());
             let mut biomes: Vec<Vec<u32>> = Vec::with_capacity(group.len());
-            for t in group.iter() {
+            let mut existing = Vec::new();
+            for (index, t) in (0_u32..).zip(group.iter()) {
                 let mut b = vec![air; area.blocks_len()];
                 let mut q = vec![u32::from(self.world.default_biome); area.biomes_len()];
                 for (ox, oz, pos) in area.chunks(t.pos) {
                     let chunk = if pos == t.pos {
-                        Some(&t.chunk)
+                        Some(t)
                     } else {
-                        neighbours.get(pos).map(|n| &n.chunk)
+                        neighbours.get(pos)
                     };
                     if let Some(chunk) = chunk {
-                        area.read(chunk, ox, oz, Some(&mut b), &mut q);
+                        area.read(&chunk.chunk, ox, oz, Some(&mut b), &mut q);
+                        if self.inner.reads_population_blocks() {
+                            existing_tiles(chunk, index, &mut existing);
+                        }
                     }
                 }
                 blocks.push(b);
@@ -375,7 +379,7 @@ impl PluginGenerator {
                 .collect();
             let mut entities = std::collections::BTreeMap::<ChunkPos, Vec<Tag>>::new();
             let mut tiles = std::collections::BTreeMap::<ChunkPos, TileChanges>::new();
-            if !self.inner.populate(&records, |bytes| {
+            if !self.inner.populate(&records, &existing, |bytes| {
                 let Some(mut data) = std::str::from_utf8(bytes)
                     .ok()
                     .and_then(|s| soulshale_nbt::snbt::parse_compound(s).ok())
@@ -401,6 +405,7 @@ impl PluginGenerator {
                 return;
             }
             drop(records);
+            drop(existing);
             let Some(changes) = prepare_tiles(group, neighbours, tiles, &area, &blocks) else {
                 self.inner.fail_population();
                 return;
@@ -552,6 +557,34 @@ fn block_kind(chunk: &Chunk, at: BlockPos) -> Option<u16> {
         )
         .map(|state| BlockState(state).block().info().block_entity)
         .filter(|&kind| kind != u16::MAX)
+}
+
+/// Borrow only from the same proto chunks that supplied the block array. No chunk
+/// is mutated or cloned until the synchronous callback has consumed the records.
+fn existing_tiles(chunk: &ProtoChunk, area: u32, out: &mut Vec<GenBlockEntity>) {
+    for tile in &chunk.block_entities {
+        let pos = tile.pos;
+        if pos.chunk() != chunk.pos || block_kind(&chunk.chunk, pos) != tile.kind {
+            continue;
+        }
+        let Some(kind) = tile
+            .kind
+            .and_then(|k| soulshale_data::registry::BLOCK_ENTITY_TYPE.name(k))
+        else {
+            continue;
+        };
+        out.push(GenBlockEntity {
+            size: abi::size_of::<GenBlockEntity>(),
+            area,
+            pos: abi::BlockPos {
+                x: pos.x,
+                y: pos.y,
+                z: pos.z,
+            },
+            kind: abi::Str::new(kind),
+            nbt: abi::Bytes::new(&tile.nbt),
+        });
+    }
 }
 
 fn prune_tiles(chunk: &mut ProtoChunk) {
@@ -1070,6 +1103,59 @@ fn valid_biome(biome: u32, count: usize) -> Option<u16> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn population_reads_only_matching_owned_block_entities() {
+        use soulshale_data::block::ids;
+        soulshale_chunk::facts::install_vanilla(&[], &[], 1);
+        let world = WorldInfo {
+            dimension: String::new(),
+            dir: std::path::PathBuf::new(),
+            min_y: -16,
+            height: 16,
+            seed: 0,
+            has_sky_light: false,
+            biomes: Arc::from([]),
+            default_biome: 0,
+            air: ids::AIR.default_state().0,
+        };
+        let mut chunk = ProtoChunk::empty(ChunkPos::new(-1, 0), &world);
+        let chest = ids::CHEST.default_state();
+        chunk.chunk.set_block(0, -16, 15, chest.0);
+        let mut bytes = Vec::new();
+        assert!(
+            soulshale_nbt::write::write_network_compound(
+                &Compound::new().with("CustomName", "Box"),
+                &mut bytes
+            )
+            .is_ok()
+        );
+        let tile = soulshale_chunk::slots::BlockEntityData {
+            pos: BlockPos::new(-16, -16, 15),
+            kind: Some(chest.block().info().block_entity),
+            nbt: bytes.into(),
+        };
+        for pos in [
+            tile.pos,
+            BlockPos::new(0, -16, 15),
+            BlockPos::new(-16, -17, 15),
+            BlockPos::new(-16, -16, 14),
+        ] {
+            chunk
+                .block_entities
+                .push(soulshale_chunk::slots::BlockEntityData {
+                    pos,
+                    ..tile.clone()
+                });
+        }
+        let mut views = Vec::new();
+        existing_tiles(&chunk, 2, &mut views);
+        assert_eq!(views.len(), 1);
+        assert_eq!(views[0].area, 2);
+        assert_eq!(views[0].pos.x, -16);
+        assert_eq!(views[0].nbt.ptr, tile.nbt.as_ptr());
+        assert_eq!(views[0].nbt.len, tile.nbt.len());
+    }
 
     #[test]
     fn block_records_stay_in_their_own_population_area() {
