@@ -411,9 +411,24 @@ pub fn player_attack(
     attacker: EntityId,
     target: EntityId,
 ) {
+    if let Some(hit) = prepare_attack(level, ents, env, cx, attacker, target) {
+        let hurt = combat::hurt(level, ents, env, cx, target, hit.source, hit.total());
+        finish_hit(level, ents, env, cx, hit, hurt);
+        post_piercing_attack(level, ents, env, cx, attacker);
+    }
+}
+
+fn prepare_attack(
+    level: &Level,
+    ents: &mut Entities,
+    env: &mut Env<'_>,
+    cx: &mut MobContext,
+    attacker: EntityId,
+    target: EntityId,
+) -> Option<PreparedHit> {
     // `cannotAttack` (a player may hit itself through the API; the packet handler refuses it).
     if !is_attackable(ents, target) {
-        return;
+        return None;
     }
     // `ArmorStand.skipAttackInteraction`: no hit where the player may not interact (spawn
     // protection, outside the world border).
@@ -421,17 +436,13 @@ pub fn player_attack(
         e.kind() == soulshale_data::entity::ids::ARMOR_STAND
             && !level.may_interact(attacker, player::block_pos(e.pos()))
     }) {
-        return;
+        return None;
     }
-    let Some(e) = ents.store.get(attacker) else {
-        return;
-    };
+    let e = ents.store.get(attacker)?;
     let ppos = e.pos();
     let flags = e.flags();
     let y_rot = e.rot().y_rot;
-    let Some(p) = ents.player(attacker) else {
-        return;
-    };
+    let p = ents.player(attacker)?;
     // `getWeaponItem`: the riptide trident while spinning.
     let spin = p
         .survival
@@ -490,11 +501,11 @@ pub fn player_attack(
         p.survival.attack_ticker = 0;
     }
     if deflect_projectile(ents, env, attacker, target) {
-        return;
+        return None;
     }
     if base_damage > 0.0 || magic_boost > 0.0 {
         let hit = Hit {
-            weapon: &weapon,
+            weapon,
             source,
             base_damage,
             magic_boost,
@@ -508,96 +519,16 @@ pub fn player_attack(
             flags,
             y_rot,
         };
-        attack_hit(level, ents, env, cx, attacker, target, hit);
+        return Some(prepare_hit(level, ents, env, attacker, target, hit));
     }
     post_piercing_attack(level, ents, env, cx, attacker);
+    None
 }
 
-/// Runs `attack` with the attacker as its `attack` packet found it ([`AttackPose`]):
-/// position, rotation, ground, sprint and gliding state, hotbar slot, known movement and fall
-/// distance. Afterwards the attacker is as the tick's later packets left it, keeping what the
-/// attack changed: a knockback attack stops sprinting unless the client changed sprinting
-/// after the attack, and a smash attack's fall reset stays.
-pub fn with_attack_pose<R>(
-    ents: &mut Entities,
-    player: EntityId,
-    pose: &AttackPose,
-    attack: impl FnOnce(&mut Entities) -> R,
-) -> R {
-    use soulshale_world::entity::Rotation;
-    let Some(e) = ents.store.get(player) else {
-        return attack(ents);
-    };
-    let (pos, rot, flags) = (e.pos(), e.rot(), e.flags());
-    let Some(p) = ents.player_mut(player) else {
-        return attack(ents);
-    };
-    let selected = p.inventory.selected;
-    let known = p.connection.movement.known_movement;
-    let fall = p.survival.fall_distance;
-    let pose_fall = pose.fall_distance.unwrap_or(fall);
-    p.inventory.selected = pose.selected;
-    p.connection.movement.known_movement = pose.known_movement;
-    p.survival.fall_distance = pose_fall;
-    let poses = [
-        (EntityFlags::ON_GROUND, pose.on_ground),
-        (EntityFlags::SPRINTING, pose.sprinting),
-        (EntityFlags::FALL_FLYING, pose.fall_flying),
-    ];
-    if let Some(mut e) = ents.store.get_mut(player) {
-        if pos != pose.pos {
-            e.set_pos(pose.pos);
-        }
-        e.set_rot(Rotation {
-            y_rot: pose.y_rot,
-            x_rot: pose.x_rot,
-            ..rot
-        });
-        for (flag, on) in poses {
-            if flags.contains(flag) != on {
-                e.set_flags(flag, on);
-            }
-        }
-    }
-    let result = attack(ents);
-    let Some(p) = ents.player_mut(player) else {
-        return result;
-    };
-    p.inventory.selected = selected;
-    p.connection.movement.known_movement = known;
-    if p.survival.fall_distance == pose_fall {
-        p.survival.fall_distance = fall;
-    }
-    let sprint_later = p.connection.sprint_changes != pose.sprint_changes;
-    if let Some(mut e) = ents.store.get_mut(player) {
-        let sprinting = if sprint_later {
-            flags.contains(EntityFlags::SPRINTING)
-        } else {
-            e.as_ref().flags().contains(EntityFlags::SPRINTING)
-        };
-        if e.as_ref().pos() == pose.pos && pos != pose.pos {
-            e.set_pos(pos);
-        }
-        let y_head_rot = e.as_ref().rot().y_head_rot;
-        e.set_rot(Rotation { y_head_rot, ..rot });
-        for (flag, on) in [
-            (
-                EntityFlags::ON_GROUND,
-                flags.contains(EntityFlags::ON_GROUND),
-            ),
-            (EntityFlags::SPRINTING, sprinting),
-            (
-                EntityFlags::FALL_FLYING,
-                flags.contains(EntityFlags::FALL_FLYING),
-            ),
-        ] {
-            if e.as_ref().flags().contains(flag) != on {
-                e.set_flags(flag, on);
-            }
-        }
-    }
-    result
-}
+mod packet;
+pub use packet::PacketAttack;
+mod pose;
+pub use pose::{SavedPose, with_attack_pose};
 
 /// `LivingEntity.postPiercingAttack` of a player after a melee attack or a jab
 /// (`EnchantmentHelper.doPostPiercingAttackEffects`): the `post_piercing_attack` effects of
@@ -655,8 +586,8 @@ pub fn post_piercing_attack(
 }
 
 /// The attack values `Player.attack` computed before the hit.
-struct Hit<'a> {
-    weapon: &'a ItemStack,
+struct Hit {
+    weapon: ItemStack,
     source: DamageSource,
     base_damage: f32,
     magic_boost: f32,
@@ -677,15 +608,14 @@ struct Hit<'a> {
     clippy::needless_pass_by_value,
     reason = "destructured into its fields like the locals of Vanilla"
 )]
-fn attack_hit(
+fn prepare_hit(
     level: &Level,
     ents: &mut Entities,
     env: &mut Env<'_>,
-    cx: &mut MobContext,
     attacker: EntityId,
     target: EntityId,
-    hit: Hit<'_>,
-) {
+    hit: Hit,
+) -> PreparedHit {
     let Hit {
         weapon,
         source,
@@ -701,8 +631,6 @@ fn attack_hit(
         flags,
         y_rot,
     } = hit;
-    let combat = combat_data(env.data);
-    let (enchants, tags): (&Enchantments, &dyn EntityTags) = (&combat.enchants, combat);
     let living = is_living_target(ents, target);
     let full = scale > 0.9;
     let sprinting = flags.contains(EntityFlags::SPRINTING);
@@ -711,7 +639,7 @@ fn attack_hit(
     if knockback_attack {
         player_sound(env, ppos, "minecraft:entity.player.attack.knockback");
     }
-    base_damage += mace_bonus(ents, env, attacker, target, weapon, &source, fall_distance);
+    base_damage += mace_bonus(ents, env, attacker, target, &weapon, &source, fall_distance);
     let passenger = ents.vehicle_of(attacker).is_some();
     // `canCriticalAttack`: only living entities.
     let crit = full
@@ -726,7 +654,6 @@ fn attack_hit(
     if crit {
         base_damage *= 1.5;
     }
-    let total = base_damage + magic_boost;
     // `isSweepAttack`: a full strength sword hit on the ground while moving slower than 2.5
     // times the speed (`getSpeed`: the movement speed attribute; the sprint modifier never
     // counts, a sprinting full strength hit is a knockback attack).
@@ -742,7 +669,85 @@ fn attack_hit(
     };
     let old_movement = ents.store.get(target).map(|e| e.velocity());
     let old_health = living_health(ents, target);
-    let hurt = combat::hurt(level, ents, env, cx, target, source, total);
+    PreparedHit {
+        attacker,
+        target,
+        weapon,
+        source,
+        base_damage,
+        magic_boost,
+        scale,
+        smash,
+        fall_distance,
+        ppos,
+        y_rot,
+        living,
+        knockback_attack,
+        crit,
+        sweep,
+        old_movement,
+        old_health,
+    }
+}
+
+#[derive(Debug)]
+struct PreparedHit {
+    attacker: EntityId,
+    target: EntityId,
+    weapon: ItemStack,
+    source: DamageSource,
+    base_damage: f32,
+    magic_boost: f32,
+    scale: f32,
+    smash: bool,
+    fall_distance: f64,
+    ppos: Vec3,
+    y_rot: f32,
+    living: bool,
+    knockback_attack: bool,
+    crit: bool,
+    sweep: bool,
+    old_movement: Option<Vec3>,
+    old_health: Option<f32>,
+}
+
+impl PreparedHit {
+    fn total(&self) -> f32 {
+        self.base_damage + self.magic_boost
+    }
+}
+
+fn finish_hit(
+    level: &Level,
+    ents: &mut Entities,
+    env: &mut Env<'_>,
+    cx: &mut MobContext,
+    hit: PreparedHit,
+    hurt: bool,
+) {
+    let total = hit.total();
+    let PreparedHit {
+        attacker,
+        target,
+        ref weapon,
+        source,
+        base_damage,
+        magic_boost,
+        scale,
+        smash,
+        fall_distance,
+        ppos,
+        y_rot,
+        living,
+        knockback_attack,
+        crit,
+        sweep,
+        old_movement,
+        old_health,
+    } = hit;
+    let full = scale > 0.9;
+    let combat = combat_data(env.data);
+    let (enchants, tags): (&Enchantments, &dyn EntityTags) = (&combat.enchants, combat);
     if !hurt {
         player_sound(env, ppos, "minecraft:entity.player.attack.nodamage");
         return;

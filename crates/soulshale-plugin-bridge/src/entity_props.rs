@@ -562,7 +562,16 @@ fn set_mob(w: &mut PluginWorld<'_>, id: EntityId, prop: u32, value: f64, on: boo
         });
         return Ok(());
     }
-    let entities = w.0.entities_mut();
+    set_live_mob(w.0.entities_mut(), id, prop, value, on)
+}
+
+pub(super) fn set_live_mob(
+    entities: &mut Entities,
+    id: EntityId,
+    prop: u32,
+    value: f64,
+    on: bool,
+) -> Result<()> {
     let live_max = live_max_health(entities, id);
     let m = entities.mob_mut(id).ok_or(status::NOT_FOUND)?;
     // Whether the synched entity data changed.
@@ -853,12 +862,11 @@ pub(super) fn viewers(w: &PluginWorld<'_>, entity: u128) -> Result<Vec<u128>> {
 
 /// `/attribute ... base set`; a base outside the attribute's range is `INVALID_ARGUMENT`.
 pub(super) fn set_attribute_base(
-    w: &mut PluginWorld<'_>,
+    entities: &mut Entities,
     entity: u128,
     name: &str,
     value: f64,
 ) -> Result<()> {
-    let entities = w.0.entities_mut();
     let id = any_entity(entities, entity)?;
     let a = attribute_of(entities, id, name, false)?;
     // `setBaseValue` keeps any value (the attribute's value is clamped to its range); one that
@@ -874,8 +882,7 @@ pub(super) fn set_attribute_base(
 
 /// `AttributeMap.getInstance` of an attribute the entity's type has (`NOT_FOUND` for one it
 /// does not have): its instance is saved from now on.
-pub(super) fn touch_attribute(w: &mut PluginWorld<'_>, entity: u128, name: &str) -> Result<()> {
-    let entities = w.0.entities_mut();
+pub(super) fn touch_attribute(entities: &mut Entities, entity: u128, name: &str) -> Result<()> {
     let id = any_entity(entities, entity)?;
     let a = attribute_named(name)?;
     soulshale_game::effect::attribute_map::touch(entities, id, a).map_err(|e| match e {
@@ -888,14 +895,13 @@ pub(super) fn touch_attribute(w: &mut PluginWorld<'_>, entity: u128, name: &str)
 /// `... modifier remove` (`NOT_FOUND` when it is not); the value and the trackers follow
 /// with the entity's next effect sync.
 pub(super) fn attribute_modifier(
-    w: &mut PluginWorld<'_>,
+    entities: &mut Entities,
     entity: u128,
     name: &str,
     modifier: &str,
     change: Option<(f64, Operation)>,
 ) -> Result<()> {
     use soulshale_game::effect::attribute_map as map;
-    let entities = w.0.entities_mut();
     let id = any_entity(entities, entity)?;
     let a = attribute_of(entities, id, name, false)?;
     let Some((amount, operation)) = change else {
@@ -909,6 +915,7 @@ pub(super) fn attribute_modifier(
 #[derive(Clone, Copy)]
 pub(super) enum AttributeWrite<'a> {
     Touch,
+    Base(f64),
     Modifier(&'a str, Option<(f64, Operation)>),
 }
 
@@ -920,6 +927,17 @@ pub(super) fn write_lent_attribute(
 ) -> soulshale_plugin_host::api::Result<()> {
     use soulshale_game::effect::attribute_map as map;
     use soulshale_plugin_host::api::Error;
+    if w.lent_play(entity).is_none() {
+        let entities = w.event_entities()?;
+        return match write {
+            AttributeWrite::Touch => touch_attribute(entities, entity, name),
+            AttributeWrite::Base(value) => set_attribute_base(entities, entity, name, value),
+            AttributeWrite::Modifier(id, change) => {
+                attribute_modifier(entities, entity, name, id, change)
+            }
+        }
+        .map_err(Error::code);
+    }
     let (entities, survival) = w
         .acting_player(entity)?
         .entities_and_survival()
@@ -939,6 +957,18 @@ pub(super) fn write_lent_attribute(
                 .base(attribute)
                 .unwrap_or_else(|| attribute.base_of(kind));
             survival.attributes.entry(attribute, base);
+            Ok(())
+        }
+        AttributeWrite::Base(value) => {
+            if !has && !map::registered(entities, id, attribute) {
+                return Err(Error::code(status::INVALID_ARGUMENT));
+            }
+            let value = if value.is_finite() {
+                value
+            } else {
+                attribute.sanitize(value)
+            };
+            map::lent_base(survival, kind, attribute, value);
             Ok(())
         }
         AttributeWrite::Modifier(modifier, change) => {

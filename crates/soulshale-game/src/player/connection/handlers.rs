@@ -60,17 +60,12 @@ impl Connection {
             DigAction::SwapItemWithOffhand => {
                 // Bukkit's `PlayerSwapHandItemsEvent`: cancelled, the hands stay.
                 if !spectator
-                    && !super::super::player_event(
-                        play.hooks,
-                        play.hook_world(),
-                        crate::hooks::EventKind::PlayerSwapHands,
-                        play.actor.uuid,
-                        |e| {
+                    && !play
+                        .player_event(crate::hooks::EventKind::PlayerSwapHands, |play, e| {
                             e.item = crate::hooks::item_snbt(play.inventory.selected_item());
                             e.other_item = crate::hooks::item_snbt(&play.inventory.offhand);
-                        },
-                    )
-                    .is_some_and(|e| e.cancelled)
+                        })
+                        .is_some_and(|e| e.cancelled)
                 {
                     let main = play.inventory.selected_item().clone();
                     let off = play.inventory.offhand.clone();

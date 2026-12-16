@@ -747,6 +747,16 @@ impl LevelView<'_> {
     }
 
     fn acting_inventory(&mut self, player: u128) -> Result<&mut PlayerInventory> {
+        if self.damage.is_some() {
+            let entities = self.event_entities()?;
+            let id = entities
+                .player_by_uuid(player)
+                .ok_or_else(Error::wrong_owner)?;
+            return entities
+                .player_mut(id)
+                .map(|p| &mut p.inventory)
+                .ok_or_else(Error::wrong_owner);
+        }
         if let Some(play) = &mut self.play {
             if play.world().player.is_some_and(|(id, _)| id == player) {
                 return Ok(play.inventory_mut());

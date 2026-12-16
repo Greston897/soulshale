@@ -354,13 +354,13 @@ fn merge_player_data(
             .respawn = respawn;
     }
     if let Some(list) = tags {
-        set_player_tags(entities, id, list)?;
+        set_tags(entities, id, list)?;
     }
     Ok(())
 }
 
-/// A player's tags as `/tag` changes them: the stale ones go, the wanted ones come.
-fn set_player_tags(
+/// An entity's tags as `/tag` changes them: the stale ones go, the wanted ones come.
+pub(super) fn set_tags(
     entities: &mut soulshale_game::entities::Entities,
     id: soulshale_world::entity::EntityId,
     list: &soulshale_nbt::List,
@@ -425,35 +425,31 @@ pub(super) fn effect_instance(
 /// `/effect give`: `INVALID_ARGUMENT` for an entity that cannot have the effect. A weaker
 /// effect than the one it has changes nothing, as in Vanilla.
 pub(super) fn add_effect(
-    w: &mut PluginWorld<'_>,
+    entities: &mut soulshale_game::entities::Entities,
+    data: Option<&soulshale_gamedata::GameData>,
     entity: u128,
     instance: EffectInstance,
 ) -> Result<()> {
-    let w_data = crate::game_data_of(&*w);
-    let entities = w.0.entities_mut();
     let id = any_entity(entities, entity)?;
     let kind = entities.store.get(id).ok_or(status::NOT_FOUND)?.kind();
     if entities.effects(id).is_none()
-        || !soulshale_game::effect::can_be_affected(w_data.as_deref(), kind, instance.effect)
+        || !soulshale_game::effect::can_be_affected(data, kind, instance.effect)
         || soulshale_game::effect::refuses_all_effects(kind)
     {
         return Err(status::INVALID_ARGUMENT);
     }
-    soulshale_game::effect::add_queued_by_plugin(w_data.as_deref(), entities, id, instance);
-    Ok(())
+    soulshale_game::effect::add_queued_by_plugin(data, entities, id, instance)
+        .then_some(())
+        .ok_or(status::ERROR)
 }
 
 /// `/effect clear`: one effect or all of them; removing what the entity does not have is no
 /// error.
 pub(super) fn remove_effect(
-    w: &mut PluginWorld<'_>,
-    entity: u128,
+    effects: &mut soulshale_game::effect::ActiveEffects,
     effect: Option<&str>,
 ) -> Result<()> {
     let only = effect.map(mob_effect).transpose()?;
-    let entities = w.0.entities_mut();
-    let id = any_entity(entities, entity)?;
-    let effects = entities.effects_mut(id).ok_or(status::INVALID_ARGUMENT)?;
     match only {
         Some(effect) => effects.remove(effect),
         None => effects.clear(),

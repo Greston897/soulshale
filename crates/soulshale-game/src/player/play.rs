@@ -252,6 +252,35 @@ impl PlayContext<'_> {
             ))
     }
 
+    pub(super) fn player_event(
+        &mut self,
+        kind: crate::hooks::EventKind,
+        fill: impl FnOnce(&Self, &mut crate::hooks::Event),
+    ) -> Option<crate::hooks::Event> {
+        if !self.hooks.wants(kind) {
+            return None;
+        }
+        let mut event = crate::hooks::Event {
+            entity: self.actor.uuid,
+            entity_type: "minecraft:player".to_owned(),
+            ..crate::hooks::Event::new(kind)
+        };
+        fill(self, &mut event);
+        self.lend_event(&mut event);
+        Some(event)
+    }
+
+    fn lend_event(&mut self, event: &mut crate::hooks::Event) {
+        self.hooks.event_play(
+            &mut breaking::PlayLoan {
+                ctx: self,
+                active: Vec::new(),
+                motion: None,
+            },
+            event,
+        );
+    }
+
     pub(super) fn event_play(&mut self, event: &mut crate::hooks::Event, motion: PacketMotion<'_>) {
         self.hooks.event_play(
             &mut breaking::PlayLoan {

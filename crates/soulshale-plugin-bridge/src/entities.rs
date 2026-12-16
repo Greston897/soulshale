@@ -25,6 +25,8 @@ use super::{
     LevelView, PluginWorld, ReadWorld, entity_actions, entity_objects, entity_ops, entity_props,
     player_props,
 };
+use soulshale_game::entities::Entities;
+use soulshale_game::hooks::DamageWorld;
 
 /// The largest radius of `near` in blocks.
 const MAX_RADIUS: f64 = 1024.0;
@@ -208,6 +210,50 @@ pub(super) trait PersistentData {
     fn persistent_mut(&mut self, entity: u128) -> Result<&mut Compound>;
 }
 
+fn persistent_mut(entities: &mut Entities, entity: u128) -> Result<&mut Compound> {
+    let id = entities
+        .store
+        .by_uuid(entity)
+        .ok_or_else(|| Error::not_found("no such entity"))?;
+    entities
+        .persistent_data_mut(id)
+        .ok_or_else(|| Error::not_found("the entity keeps no persistent data"))
+}
+
+impl LevelView<'_> {
+    fn merge_tags(&mut self, entity: Uuid, nbt: &Compound) -> Result<()> {
+        let Some(Tag::List(tags)) = nbt.get("Tags").filter(|_| nbt.len() == 1) else {
+            return Err(Error::wrong_owner());
+        };
+        let entities = self.event_entities()?;
+        let id = player_props::any_entity(entities, entity.to_u128()).map_err(err)?;
+        entity_ops::set_tags(entities, id, tags).map_err(err)
+    }
+
+    fn event_level(&mut self) -> Result<&mut soulshale_game::level::Level> {
+        if let Some(DamageWorld::Level(level)) = &mut self.damage {
+            return Ok(level);
+        }
+        self.play
+            .as_deref_mut()
+            .and_then(|play| play.level_mut())
+            .ok_or_else(Error::wrong_owner)
+    }
+
+    pub(super) fn event_entities(&mut self) -> Result<&mut Entities> {
+        match &mut self.damage {
+            Some(DamageWorld::Split(_, entities)) => Ok(entities),
+            Some(DamageWorld::Level(level)) => Ok(&mut level.entities),
+            _ => self
+                .play
+                .as_deref_mut()
+                .and_then(|play| play.level_mut())
+                .map(|level| &mut level.entities)
+                .ok_or_else(Error::wrong_owner),
+        }
+    }
+}
+
 impl PersistentData for PluginWorld<'_> {
     fn persistent(&self, entity: u128) -> Result<Option<&Compound>> {
         let entities = self.0.entities();
@@ -219,14 +265,7 @@ impl PersistentData for PluginWorld<'_> {
     }
 
     fn persistent_mut(&mut self, entity: u128) -> Result<&mut Compound> {
-        let entities = self.0.entities_mut();
-        let id = entities
-            .store
-            .by_uuid(entity)
-            .ok_or_else(|| Error::not_found("no such entity"))?;
-        entities
-            .persistent_data_mut(id)
-            .ok_or_else(|| Error::not_found("the entity keeps no persistent data"))
+        persistent_mut(self.0.entities_mut(), entity)
     }
 }
 
@@ -246,6 +285,9 @@ impl PersistentData for LevelView<'_> {
     }
 
     fn persistent_mut(&mut self, entity: u128) -> Result<&mut Compound> {
+        if self.entity_data.is_none() {
+            return persistent_mut(self.event_entities()?, entity);
+        }
         match &mut self.entity_data {
             Some((uuid, data)) if *uuid == entity => Ok(&mut **data),
             _ => Err(Error::wrong_owner()),
@@ -759,12 +801,13 @@ impl EntitiesWrite for PluginWorld<'_> {
 
     fn set_attribute_base(&mut self, entity: Uuid, attribute: Key, base: f64) -> Result<()> {
         let name = keys::require(attribute)?;
-        entity_props::set_attribute_base(self, entity.to_u128(), name, base).map_err(err)
+        entity_props::set_attribute_base(self.0.entities_mut(), entity.to_u128(), name, base)
+            .map_err(err)
     }
 
     fn touch_attribute(&mut self, entity: Uuid, attribute: Key) -> Result<()> {
         let name = keys::require(attribute)?;
-        entity_props::touch_attribute(self, entity.to_u128(), name).map_err(err)
+        entity_props::touch_attribute(self.0.entities_mut(), entity.to_u128(), name).map_err(err)
     }
 
     fn add_modifier(
@@ -775,8 +818,14 @@ impl EntitiesWrite for PluginWorld<'_> {
     ) -> Result<()> {
         let name = keys::require(attribute)?;
         let (id, change) = modifier_change(modifier)?;
-        entity_props::attribute_modifier(self, entity.to_u128(), name, &id, Some(change))
-            .map_err(err)
+        entity_props::attribute_modifier(
+            self.0.entities_mut(),
+            entity.to_u128(),
+            name,
+            &id,
+            Some(change),
+        )
+        .map_err(err)
     }
 
     fn act(&mut self, entity: Uuid, spec: &ActionSpec) -> Result<Value> {
@@ -833,16 +882,29 @@ impl EntitiesWrite for PluginWorld<'_> {
     fn remove_modifier(&mut self, entity: Uuid, attribute: Key, id: &str) -> Result<()> {
         let name = keys::require(attribute)?;
         let id = persistent::key(id)?;
-        entity_props::attribute_modifier(self, entity.to_u128(), name, &id, None).map_err(err)
+        entity_props::attribute_modifier(self.0.entities_mut(), entity.to_u128(), name, &id, None)
+            .map_err(err)
     }
 
     fn add_effect(&mut self, entity: Uuid, effect: &EffectSpec) -> Result<()> {
         let instance = effect_instance(effect)?;
-        entity_ops::add_effect(self, entity.to_u128(), instance).map_err(err)
+        let data = crate::game_data_of(self);
+        entity_ops::add_effect(
+            self.0.entities_mut(),
+            data.as_deref(),
+            entity.to_u128(),
+            instance,
+        )
+        .map_err(err)
     }
 
     fn remove_effect(&mut self, entity: Uuid, effect: Key) -> Result<()> {
-        entity_ops::remove_effect(self, entity.to_u128(), opt_name(effect)?).map_err(err)
+        let entities = self.0.entities_mut();
+        let id = player_props::any_entity(entities, entity.to_u128()).map_err(err)?;
+        let effects = entities
+            .effects_mut(id)
+            .ok_or_else(|| err(soulshale_abi::status::INVALID_ARGUMENT))?;
+        entity_ops::remove_effect(effects, opt_name(effect)?).map_err(err)
     }
 
     fn merge_nbt(&mut self, entity: Uuid, snbt: &str) -> Result<()> {
@@ -898,6 +960,33 @@ fn modifier_change(
 }
 
 impl EntitiesWrite for LevelView<'_> {
+    fn set_attribute_base(&mut self, entity: Uuid, attribute: Key, base: f64) -> Result<()> {
+        entity_props::write_lent_attribute(
+            self,
+            entity.to_u128(),
+            keys::require(attribute)?,
+            AttributeWrite::Base(base),
+        )
+    }
+
+    fn remove_effect(&mut self, entity: Uuid, effect: Key) -> Result<()> {
+        let uuid = entity.to_u128();
+        let effects = if self.lent_play(uuid).is_some() {
+            &mut self
+                .acting_player(uuid)?
+                .survival_mut()
+                .ok_or_else(Error::wrong_owner)?
+                .effects
+        } else {
+            let entities = self.event_entities()?;
+            let id = player_props::any_entity(entities, uuid).map_err(err)?;
+            entities
+                .effects_mut(id)
+                .ok_or_else(|| err(soulshale_abi::status::INVALID_ARGUMENT))?
+        };
+        entity_ops::remove_effect(effects, opt_name(effect)?).map_err(err)
+    }
+
     fn touch_attribute(&mut self, entity: Uuid, attribute: Key) -> Result<()> {
         entity_props::write_lent_attribute(
             self,
@@ -942,11 +1031,7 @@ impl EntitiesWrite for LevelView<'_> {
             "minecraft:armor_stand" => ids::ARMOR_STAND,
             _ => return Err(err(soulshale_abi::status::WRONG_OWNER)),
         };
-        let level = self
-            .play
-            .as_deref_mut()
-            .and_then(|play| play.level_mut())
-            .ok_or_else(|| err(soulshale_abi::status::WRONG_OWNER))?;
+        let level = self.event_level()?;
         spawn_in_play(level, kind, pos, &nbt).map(Uuid::from_u128)
     }
 
@@ -987,19 +1072,40 @@ impl EntitiesWrite for LevelView<'_> {
 
     fn set(&mut self, entity: Uuid, p: u32, value: &Value) -> Result<()> {
         let uuid = entity.to_u128();
-        if let Some(entities) = self.damage_entities.as_deref_mut() {
-            let id = player_props::any_entity(entities, uuid).map_err(err)?;
-            if p != prop::GLOWING || entities.decor(id).is_none() {
-                return Err(Error::wrong_owner());
-            }
+        if p == prop::GLOWING {
             let on = player_props::whole(number(value)?, 0..=1).map_err(err)? == 1;
+            let glowing = self.lent_attributes(uuid).map(|a| {
+                a.survival
+                    .effects
+                    .has(soulshale_game::effect::MobEffect::GLOWING)
+            });
+            let entities = self.event_entities()?;
+            let id = player_props::any_entity(entities, uuid).map_err(err)?;
+            if let Some(effect) = glowing {
+                return entity_props::set_lent_glowing(entities, id, on, effect).map_err(err);
+            }
             return entity_props::set_glowing(entities, id, on).map_err(err);
         }
-        let play = self
-            .play
-            .as_deref_mut()
-            .filter(|play| play.world().player.is_some_and(|(id, _)| id == uuid))
-            .ok_or_else(|| err(soulshale_abi::status::WRONG_OWNER))?;
+        if self.lent_play(uuid).is_none() {
+            let entities = self.event_entities()?;
+            let id = player_props::any_entity(entities, uuid).map_err(err)?;
+            let value = number(value)?;
+            if let Some(player) = entities.player_mut(id) {
+                if player_props::set_survival(&mut player.survival, p, value).map_err(err)?
+                    && let Some(mut entity) = entities.store.get_mut(id)
+                {
+                    entity.mark_data_dirty();
+                }
+                return Ok(());
+            }
+            if entities.mob(id).is_none() || (p == prop::HEALTH && value == 0.0) {
+                return Err(Error::wrong_owner());
+            }
+            let on = matches!(p, prop::NO_AI | prop::SILENT | prop::PERSISTENT)
+                && player_props::whole(value, 0..=1).map_err(err)? == 1;
+            return entity_props::set_live_mob(entities, id, p, value, on).map_err(err);
+        }
+        let play = self.acting_player(uuid)?;
         let survival = play
             .survival_mut()
             .ok_or_else(|| err(soulshale_abi::status::WRONG_OWNER))?;
@@ -1011,6 +1117,14 @@ impl EntitiesWrite for LevelView<'_> {
             entity.mark_data_dirty();
         }
         Ok(())
+    }
+
+    fn merge_nbt(&mut self, entity: Uuid, snbt: &str) -> Result<()> {
+        self.merge_tags(entity, &parse_snbt(snbt)?)
+    }
+
+    fn merge_nbt_bytes(&mut self, entity: Uuid, nbt: &[u8]) -> Result<()> {
+        self.merge_tags(entity, &super::items::read_nbt(nbt)?)
     }
 
     fn set_data(&mut self, entity: Uuid, k: &str, value: &DataValue) -> Result<()> {
@@ -1050,6 +1164,10 @@ impl EntitiesWrite for LevelView<'_> {
         let instance = effect_instance(effect)?;
         let data = crate::game_data_of(self);
         let uuid = entity.to_u128();
+        if self.lent_play(uuid).is_none() {
+            return entity_ops::add_effect(self.event_entities()?, data.as_deref(), uuid, instance)
+                .map_err(err);
+        }
         let (entities, survival) = self
             .acting_player(uuid)?
             .entities_and_survival()

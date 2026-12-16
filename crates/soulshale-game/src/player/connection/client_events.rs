@@ -85,21 +85,20 @@ impl Connection {
 
     /// Paper's `PlayerClientLoadedWorldEvent`: once per `player_loaded` (or the end of the
     /// wait for it) after joining or respawning (`PLAYER_CLIENT_LOADED`).
-    pub(super) fn client_loaded_event(&mut self, play: &PlayContext<'_>) {
+    pub(super) fn client_loaded_event(&mut self, play: &mut PlayContext<'_>) {
         let Some(timed_out) = self.movement.take_loaded_event() else {
             return;
         };
         if play.hooks.wants(EventKind::PlayerClientLoaded) {
-            let world = play.hook_world();
             let kind = EventKind::PlayerClientLoaded;
-            super::super::player_event(play.hooks, world, kind, play.actor.uuid, |e| {
+            play.player_event(kind, |_, e| {
                 e.flags = u32::from(timed_out);
             });
         }
     }
 
     /// Bukkit's `PlayerInputEvent` for a `player_input` of a loaded client (`PLAYER_INPUT`).
-    pub(super) fn input_event(play: &PlayContext<'_>, input: Input) {
+    pub(super) fn input_event(play: &mut PlayContext<'_>, input: Input) {
         use crate::hooks::codes::input_key as key;
         if !play.hooks.wants(EventKind::PlayerInput) {
             return;
@@ -116,38 +115,26 @@ impl Connection {
         .into_iter()
         .filter(|&(held, _)| held)
         .fold(0, |keys, (_, bit)| keys | bit);
-        let world = play.hook_world();
-        super::super::player_event(
-            play.hooks,
-            world,
-            EventKind::PlayerInput,
-            play.actor.uuid,
-            |e| {
-                e.flags = keys;
-            },
-        );
+        play.player_event(EventKind::PlayerInput, |_, e| {
+            e.flags = keys;
+        });
     }
 
     /// Paper's `PlayerArmSwingEvent` for the main hand's swing of a `swing` packet
     /// (`PLAYER_ARM_SWING`): whether the swing is shown (not cancelled).
-    pub(super) fn arm_swing_event(play: &PlayContext<'_>) -> bool {
+    pub(super) fn arm_swing_event(play: &mut PlayContext<'_>) -> bool {
         let kind = EventKind::PlayerArmSwing;
         !play.hooks.wants(kind)
-            || super::super::player_event(
-                play.hooks,
-                play.hook_world(),
-                kind,
-                play.actor.uuid,
-                |e| {
+            || play
+                .player_event(kind, |_, e| {
                     e.cause = crate::hooks::codes::hand::MAIN;
-                },
-            )
-            .is_none_or(|e| !e.cancelled)
+                })
+                .is_none_or(|e| !e.cancelled)
     }
 
     /// Bukkit's `PlayerRecipeBookSettingsChangeEvent` (`PLAYER_RECIPE_BOOK_SETTINGS`).
     pub(super) fn recipe_book_settings_event(
-        play: &PlayContext<'_>,
+        play: &mut PlayContext<'_>,
         book: i32,
         open: bool,
         filtering: bool,
@@ -156,8 +143,7 @@ impl Connection {
         if !play.hooks.wants(kind) {
             return;
         }
-        let world = play.hook_world();
-        super::super::player_event(play.hooks, world, kind, play.actor.uuid, |e| {
+        play.player_event(kind, |_, e| {
             e.cause = u32::try_from(book).unwrap_or(0);
             e.flags = u32::from(open) | u32::from(filtering) << 1;
         });

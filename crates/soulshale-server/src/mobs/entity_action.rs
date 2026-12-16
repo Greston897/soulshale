@@ -237,20 +237,55 @@ fn attack(
 ) {
     // `handleAttack` runs when the packet arrives: the attacker as it was then.
     soulshale_game::mob::with_attack_pose(ents, player, pose, |ents| {
-        let Some(target) = attack_target(level, ents, player, network_id) else {
-            return;
-        };
-        if player_entity_event(env.hooks, ents, player, target, None) {
-            return;
+        if let Some(target) = begin_attack(level, ents, env, player, network_id) {
+            player::attack_entity(level, ents, env, cx, player, target);
         }
-        // The part the player hit takes the damage (`EnderDragon.hurt(part)`).
-        if let Some(i) = mob::part_of(ents, target, network_id)
-            && let Some(s) = ents.mob_mut(target).and_then(|m| m.boss.dragon_mut())
-        {
-            s.hit_part = Some(i);
-        }
-        player::attack_entity(level, ents, env, cx, player, target);
     });
+}
+
+fn begin_attack(
+    level: &Level,
+    ents: &mut Entities,
+    env: &soulshale_game::survival::Env<'_>,
+    player: EntityId,
+    network_id: i32,
+) -> Option<EntityId> {
+    let target = attack_target(level, ents, player, network_id)?;
+    if player_entity_event(env.hooks, ents, player, target, None) {
+        return None;
+    }
+    // The part the player hit takes the damage (`EnderDragon.hurt(part)`).
+    if let Some(i) = mob::part_of(ents, target, network_id)
+        && let Some(s) = ents.mob_mut(target).and_then(|m| m.boss.dragon_mut())
+    {
+        s.hit_part = Some(i);
+    }
+    Some(target)
+}
+
+type Hit = (mob::PacketAttack, mob::SavedPose);
+
+fn start_attack(
+    level: &Level,
+    ents: &mut Entities,
+    env: &mut soulshale_game::survival::Env<'_>,
+    cx: &mut MobContext,
+    player: EntityId,
+    network_id: i32,
+    pose: &player::AttackPose,
+) -> Option<Hit> {
+    let saved = mob::SavedPose::enter(ents, player, pose)?;
+    if let Some(target) = begin_attack(level, ents, env, player, network_id) {
+        if ents.mob(target).is_some() || ents.player(target).is_some() {
+            if let Some(hit) = mob::PacketAttack::start(level, ents, env, cx, player, target) {
+                return Some((hit, saved));
+            }
+        } else {
+            player::attack_entity(level, ents, env, cx, player, target);
+        }
+    }
+    saved.restore(ents);
+    None
 }
 
 /// `handleInteract` of `player` on the entity `entity` with `hand`, sneaking or not, at
@@ -644,5 +679,135 @@ fn back_to_later(
     }
     if now_rot.y_rot == y_rot && now_rot.x_rot == x_rot {
         e.set_rot(later_rot);
+    }
+}
+
+impl WorldMobs {
+    /// The attacks, interactions, entity item uses and vehicle input of the players since the
+    /// last tick (`handleAttack`, `handleInteract`, `handleUseItem`, `handleMoveVehicle`,
+    /// `handlePaddleBoat`, sneaking off a vehicle).
+    pub(crate) fn player_actions(
+        &mut self,
+        level: &mut Level,
+        survival: &mut WorldSurvival,
+        global: &Global,
+        frame: &std::sync::Arc<crate::frame::Frame>,
+        dimension: &str,
+    ) {
+        let mut pending: Vec<(EntityId, EntityAction)> = Vec::new();
+        let mut inputs: Vec<(EntityId, VehicleInput)> = Vec::new();
+        let riding = !level.entities.riding_is_empty();
+        for (id, p) in level.entities.all_players_mut() {
+            for action in p.connection.entity_actions.drain(..) {
+                pending.push((id, action));
+            }
+            let v = &mut p.connection.vehicle;
+            if riding || v.moved.is_some() {
+                inputs.push((id, *v));
+                v.moved = None;
+                v.jump = None;
+            }
+        }
+        if pending.is_empty() && inputs.is_empty() {
+            return;
+        }
+        let state = &global.world.level;
+        let hooks = crate::plugins::hooks(global, dimension);
+        let rules = state.rules().clone();
+        let network_ids = std::sync::Arc::clone(level.network_ids_arc());
+        let mut pending = pending.into_iter();
+        let mut resume: Option<Hit> = None;
+        loop {
+            let mut ents = std::mem::take(&mut level.entities);
+            let mut random = level.lend_random();
+            let pause = 'actions: {
+                let blocks = WorldBlocks(&level.chunks);
+                let (weather, climate) = (survival.weather, survival.climate().cloned());
+                let chunks = &level.chunks;
+                let raining = move |pos| raining_at(chunks, climate.as_deref(), &weather, pos);
+                let mut no_gateway = |_| false;
+                let names =
+                    |name: &str, uuid| crate::scoreboard::display_name(&global.parts(), name, uuid);
+                let teams = |holder: &str| crate::scoreboard::entity_team(&global.parts(), holder);
+                let mut env = survival.env(
+                    level.game_data(),
+                    &level.seeds,
+                    &mut random,
+                    state,
+                    &rules,
+                    &blocks,
+                    &raining,
+                    dimension,
+                    &mut no_gateway,
+                    &hooks,
+                    &names,
+                    &teams,
+                );
+                // The actions of the packets run on the packets' time (the level's, see
+                // `TickContext::packet_time`), not on the time the overworld advanced meanwhile.
+                env.game_time = level.game_time();
+                let level: &Level = level;
+                // Plugins read the level's blocks in the events of these actions (getting on and
+                // off vehicles); the entities are lent to the actions.
+                env.hook_world = soulshale_game::hooks::HookWorld {
+                    level: Some(level),
+                    entities: None,
+                    player: None,
+                    attributes: None,
+                };
+                if let Some((hit, saved)) = resume.take() {
+                    hit.finish(level, &mut ents, &mut env, &mut self.cx);
+                    saved.restore(&mut ents);
+                    mob::run_projectile_spawned(level, &mut ents, &mut env, &mut self.cx);
+                }
+                for (player, action) in pending.by_ref() {
+                    if let EntityAction::Attack { entity, pose } = action
+                        && env
+                            .hooks
+                            .wants(soulshale_game::hooks::EventKind::EntityDamage)
+                    {
+                        unknown_entity_event(env.hooks, &ents, player, &action);
+                        if ents.player(player).is_some_and(|p| {
+                            p.game_mode != GameMode::Spectator && !p.survival.is_dead_or_dying()
+                        }) && let Some(hit) = start_attack(
+                            level,
+                            &mut ents,
+                            &mut env,
+                            &mut self.cx,
+                            player,
+                            entity,
+                            &pose,
+                        ) {
+                            break 'actions Some(hit);
+                        }
+                        mob::run_projectile_spawned(level, &mut ents, &mut env, &mut self.cx);
+                        continue;
+                    }
+                    player_entity_action(
+                        level,
+                        &mut ents,
+                        &mut env,
+                        &mut self.cx,
+                        &network_ids,
+                        player,
+                        action,
+                    );
+                }
+                for &(player, input) in &inputs {
+                    player_vehicle_input(level, &mut ents, &mut env, &mut self.cx, player, input);
+                }
+                None
+            };
+            level.restore_random(random);
+            level.entities = ents;
+            let Some((mut hit, saved)) = pause else {
+                break;
+            };
+            hit.ask(level, &hooks, &state.damage_types);
+            resume = Some((hit, saved));
+        }
+        self.apply_actions(level, survival, global, frame, dimension);
+        soulshale_game::menu::open_requests(level, std::mem::take(&mut self.cx.menus));
+        survival.deliver(level, global, frame);
     }
 }

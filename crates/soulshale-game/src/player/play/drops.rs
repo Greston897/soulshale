@@ -162,20 +162,22 @@ pub fn throw_item(
 /// [`throw_item`] of a stack the player throws while a plugin listens to `PLAYER_DROP_ITEM`
 /// (Bukkit's `PlayerDropItemEvent`): the item entity is made and the plugins see it before it
 /// joins the world. Cancelled, the entity goes again and the stack comes back (`Err`).
+/// An already removed entity is neither announced nor refunded.
 pub fn throw_item_event(
-    level: &mut crate::state::Level,
-    hooks: &dyn crate::hooks::GameHooks,
-    inventory: &crate::inventory::PlayerInventory,
+    play: &mut PlayContext<'_>,
     actor: &Actor,
     stack: ItemStack,
-    random: &mut soulshale_base::random::LegacyRandom,
-) -> Result<(), ItemStack> {
+) -> Result<bool, ItemStack> {
+    let (Some(level), Some(survival)) = (play.level.level_mut(), play.survival.as_deref_mut())
+    else {
+        return Err(stack);
+    };
     let (from, velocity) = throw_motion(
         actor.pos,
         actor.eye_height,
         actor.y_rot,
         actor.x_rot,
-        random,
+        &mut survival.random,
     );
     let (uuid, y_rot, _, item_random) = crate::seeds::new_item_entity(&level.seeds);
     let network_id = level.network_ids().next();
@@ -195,16 +197,24 @@ pub fn throw_item_event(
         item: crate::hooks::item_snbt(&stack),
         ..crate::hooks::Event::new(crate::hooks::EventKind::PlayerDropItem)
     };
-    hooks.event(
-        crate::hooks::HookWorld::of(level).with_player(actor.uuid, inventory),
-        &mut ev,
-    );
+    play.lend_event(&mut ev);
+    let Some(level) = play.level.level_mut() else {
+        return Ok(false);
+    };
+    if level
+        .entities
+        .store
+        .get(id)
+        .is_none_or(|e| e.uuid() != uuid)
+    {
+        return Ok(false);
+    }
     if ev.cancelled {
         level.entities.despawn_unspawned(id);
         return Err(stack);
     }
     level.spawned(id, crate::hooks::codes::spawn_reason::DEFAULT, 0);
-    Ok(())
+    Ok(true)
 }
 
 /// `createItemStackToDrop(stack, false, _)`'s start position and motion for a player at `pos`

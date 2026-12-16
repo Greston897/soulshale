@@ -576,14 +576,11 @@ impl Connection {
                     Self::input_event(play, p.0);
                     // Against the last input; a cancelled toggle leaves the shift key as it was.
                     let cancelled = p.0.shift != self.vehicle.input.shift
-                        && super::player_event(
-                            play.hooks,
-                            play.hook_world(),
-                            crate::hooks::EventKind::PlayerToggleSneak,
-                            play.actor.uuid,
-                            |e| e.flags = u32::from(p.0.shift),
-                        )
-                        .is_some_and(|e| e.cancelled);
+                        && play
+                            .player_event(crate::hooks::EventKind::PlayerToggleSneak, |_, e| {
+                                e.flags = u32::from(p.0.shift)
+                            })
+                            .is_some_and(|e| e.cancelled);
                     if !cancelled {
                         state.shift_key_down = p.0.shift;
                     }
@@ -666,12 +663,9 @@ impl Connection {
                         PlayerAction::StartSprinting | PlayerAction::StopSprinting => {
                             let sprinting = p.action == PlayerAction::StartSprinting;
                             if sprinting != state.sprinting {
-                                super::player_event(
-                                    play.hooks,
-                                    play.hook_world(),
+                                play.player_event(
                                     crate::hooks::EventKind::PlayerToggleSprint,
-                                    play.actor.uuid,
-                                    |e| e.flags = u32::from(sprinting),
+                                    |_, e| e.flags = u32::from(sprinting),
                                 );
                                 self.sprint_changes = self.sprint_changes.wrapping_add(1);
                             }
@@ -919,14 +913,11 @@ impl Connection {
                 let flying = p.is_flying() && play.actor.abilities.mayfly;
                 // Bukkit's `PlayerToggleFlightEvent`: cancelled, the client is corrected.
                 let cancelled = flying != state.flying
-                    && super::player_event(
-                        play.hooks,
-                        play.hook_world(),
-                        crate::hooks::EventKind::PlayerToggleFlight,
-                        play.actor.uuid,
-                        |e| e.flags = u32::from(flying),
-                    )
-                    .is_some_and(|e| e.cancelled);
+                    && play
+                        .player_event(crate::hooks::EventKind::PlayerToggleFlight, |_, e| {
+                            e.flags = u32::from(flying)
+                        })
+                        .is_some_and(|e| e.cancelled);
                 if cancelled {
                     sink.send(&super::join::abilities_packet(
                         &play.actor.abilities,
@@ -1000,16 +991,10 @@ impl Connection {
             // Payloads of other namespaces may be plugin messages; Vanilla ignores them.
             // Bukkit's `PlayerResourcePackStatusEvent` (the network task answered the status).
             ServerboundPlay::ResourcePack(p) => {
-                super::player_event(
-                    play.hooks,
-                    play.hook_world(),
-                    crate::hooks::EventKind::PlayerResourcePack,
-                    play.actor.uuid,
-                    |e| {
-                        e.key = p.id.to_string();
-                        e.cause = resource_pack_status(p.action);
-                    },
-                );
+                play.player_event(crate::hooks::EventKind::PlayerResourcePack, |_, e| {
+                    e.key = p.id.to_string();
+                    e.cause = resource_pack_status(p.action);
+                });
             }
             ServerboundPlay::CustomPayload(p) if p.channel.is_plugin_channel() => {
                 self.admin(AdminRequest::PluginMessage {
@@ -1182,17 +1167,12 @@ impl Connection {
                 // cancelled, the client goes back.
                 let old = play.inventory.selected;
                 let cancelled = slot != old
-                    && super::player_event(
-                        play.hooks,
-                        play.hook_world(),
-                        crate::hooks::EventKind::PlayerItemHeld,
-                        play.actor.uuid,
-                        |e| {
+                    && play
+                        .player_event(crate::hooks::EventKind::PlayerItemHeld, |_, e| {
                             e.value = i64::try_from(slot).unwrap_or(0);
                             e.extra = i64::try_from(old).unwrap_or(0);
-                        },
-                    )
-                    .is_some_and(|e| e.cancelled);
+                        })
+                        .is_some_and(|e| e.cancelled);
                 if cancelled {
                     sink.send(&SetHeldSlot {
                         slot: i32::try_from(old).unwrap_or(0),

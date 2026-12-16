@@ -63,7 +63,7 @@ impl GameHooks for Witness {
 
     fn entity_damage(
         &self,
-        world: HookWorld<'_>,
+        world: crate::hooks::DamageWorld<'_>,
         entity: u128,
         _entity_type: &str,
         _damage_type: &str,
@@ -71,9 +71,8 @@ impl GameHooks for Witness {
         _protection: f32,
         _attacker: Option<u128>,
         _direct: Option<u128>,
-        _entities: Option<&mut crate::state::Entities>,
     ) -> Option<f32> {
-        self.read(world, EventKind::EntityDamage, entity);
+        self.read(world.read(), EventKind::EntityDamage, entity);
         Some(amount)
     }
 

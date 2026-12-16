@@ -80,7 +80,11 @@ pub fn hurt_with(
         }
         let (hooks, types, world) = (env.hooks, env.types, env.hook_world);
         lend_world(env, entity, player, |lent| {
-            hurt.ask(hooks, types, lent.unwrap_or(world));
+            hurt.ask(
+                hooks,
+                types,
+                lent.unwrap_or(crate::hooks::DamageWorld::Read(world)),
+            );
         });
     }
 }
@@ -184,6 +188,9 @@ impl PlayerHurt {
                     let Some(damage) = damage else {
                         return Some(false);
                     };
+                    if entity.as_ref().uuid() != self.uuid || player.survival.is_dead_or_dying() {
+                        return Some(false);
+                    }
                     let names = std::mem::take(&mut self.names);
                     let Some((tail, took_full)) = hurt_apply(
                         entity,
@@ -258,7 +265,7 @@ impl PlayerHurt {
         &mut self,
         hooks: &dyn crate::hooks::GameHooks,
         types: &crate::state::damage::DamageTypes,
-        world: crate::hooks::HookWorld<'_>,
+        world: crate::hooks::DamageWorld<'_>,
     ) {
         let damage_type = &types.get(self.source.kind).id;
         let (uuid, (attacker, direct)) = (self.uuid, self.attackers);
@@ -275,24 +282,24 @@ impl PlayerHurt {
                         protection,
                         attacker,
                         direct,
-                        None,
                     );
                 }
             }
             HurtStage::Totem { hand, revive, .. } => {
-                let saved = hooks.entity_resurrect(world, uuid, "minecraft:player", hand.is_none());
+                let saved =
+                    hooks.entity_resurrect(world.read(), uuid, "minecraft:player", hand.is_none());
                 if !saved {
                     *hand = None;
                 }
                 *revive = saved && hand.is_none();
             }
             HurtStage::Death { death, .. } => {
-                hooks.player_death(world, uuid, damage_type, attacker, &mut death.death);
+                hooks.player_death(world.read(), uuid, damage_type, attacker, &mut death.death);
             }
             HurtStage::Drops { drops, .. } => {
                 if let Some(ev) = &mut drops.event {
                     ev.other = attacker.unwrap_or(0);
-                    hooks.event(world, ev);
+                    hooks.event(world.read(), ev);
                 }
             }
             HurtStage::Start(_) | HurtStage::Done => {}

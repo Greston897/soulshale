@@ -1008,7 +1008,7 @@ fn damage_and_death_read_live_player_distances() {
 
         fn entity_damage(
             &self,
-            world: HookWorld<'_>,
+            world: soulshale_game::hooks::DamageWorld<'_>,
             entity: u128,
             _: &str,
             _: &str,
@@ -1016,9 +1016,13 @@ fn damage_and_death_read_live_player_distances() {
             _: f32,
             _: Option<u128>,
             _: Option<u128>,
-            _: Option<&mut soulshale_game::entities::Entities>,
         ) -> Option<f32> {
-            self.read(world, entity, EventKind::EntityDamage);
+            self.read(world.read(), entity, EventKind::EntityDamage);
+            let soulshale_game::hooks::DamageWorld::Level(level) = world else {
+                panic!("damage outside the tick must lend the live level");
+            };
+            let id = level.entities.player_by_uuid(entity).unwrap();
+            level.entities.player_mut(id).unwrap().survival.xp.level = 34;
             Some(amount)
         }
 
@@ -1059,6 +1063,7 @@ fn damage_and_death_read_live_player_distances() {
     let dimension = "minecraft:overworld";
     assert!(server.frame.hurt_player(level, dimension, id, source, 2.0));
     assert_eq!(level.entities.player(id).unwrap().survival.health, 18.0);
+    assert_eq!(level.entities.player(id).unwrap().survival.xp.level, 34);
     world.set_rule_view_distance(6);
     world.set_rule_simulation_distance(5);
     server.frame.kill_player(world.level_mut(), dimension, id);
