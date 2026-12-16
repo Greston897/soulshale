@@ -21,12 +21,15 @@
 # The archive is <out dir>/soulshale-<version>-mc<minecraft>-<os>-<arch>.<zip|tar.xz>.
 set -euo pipefail
 root="$(cd "$(dirname "$0")/../.." && pwd)"
+library=false
+if [[ "$1" == --library ]]; then library=true; shift; fi
 binary="$1" os="$2" arch="$3" out="$4"
 shift 4
 
 third_party="${SOULSHALE_THIRD_PARTY_LICENSES:?set SOULSHALE_THIRD_PARTY_LICENSES (scripts/release/third-party-licenses.py)}"
 eval "$("$root/scripts/release/meta.sh")"
 stem="${name}-${os}-${arch}"
+if $library; then stem="soulshale-embed-${stem#soulshale-}"; fi
 stage="$(mktemp -d)"
 trap 'rm -rf "$stage"' EXIT
 mkdir -p "$stage/$stem" "$out"
@@ -34,6 +37,11 @@ out="$(cd "$out" && pwd)"
 
 exe=soulshale
 [[ "$os" == windows ]] && exe=soulshale.exe
+if $library; then
+    exe="$(basename "$binary")"
+    cp "$root/crates/soulshale-abi/include/soulshale_embed.h" "$stage/$stem/"
+    if [[ "$os" == windows ]]; then cp "$(dirname "$binary")/soulshale.lib" "$stage/$stem/"; fi
+fi
 cp "$binary" "$stage/$stem/$exe"
 chmod 755 "$stage/$stem/$exe"
 for extra in "$@"; do
@@ -41,6 +49,9 @@ for extra in "$@"; do
 done
 cp "$root/LICENSE" "$root/NOTICE" "$stage/$stem/"
 cp "$third_party" "$stage/$stem/THIRD-PARTY-LICENSES"
+if $library; then
+    cp "$root/scripts/release/embed.txt" "$stage/$stem/README.txt"
+else
 start='./soulshale'
 [[ "$os" == windows ]] && start='soulshale.exe'
 sed -e "s/@VERSION@/$version/g" -e "s/@MC@/$mc/g" -e "s|@START@|$start|g" \
@@ -51,6 +62,7 @@ for other in Windows macOS; do
         sed -i.bak "/^$other:\$/,/^\$/d" "$stage/$stem/README.txt" && rm "$stage/$stem/README.txt.bak"
     fi
 done
+fi
 if [[ "$os" == windows ]]; then
     # Windows text files: CRLF line ends.
     for file in README.txt LICENSE NOTICE THIRD-PARTY-LICENSES; do
@@ -68,6 +80,7 @@ else
     tar -C "$stage" ${opts[@]+"${opts[@]}"} -cf - "$stem" | xz -T1 -9e > "$archive"
 fi
 echo "$archive"
+if $library; then exit 0; fi
 bare="$out/$stem"
 [[ "$os" == windows ]] && bare="$out/$stem.exe"
 install -m 755 "$binary" "$bare"
