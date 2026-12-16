@@ -109,6 +109,14 @@ static SoulStatus conf_cb_PermissionFn(void *user, SoulUuid player, SoulStr node
     conf_callback(user, "PermissionFn");
     return SOUL_STATUS_OK;
 }
+static SoulStatus conf_cb_PermissionWithLocationFn(void *user, SoulUuid player, SoulStr node, const SoulLocation *location, uint32_t *out) {
+    (void)player;
+    (void)node;
+    (void)location;
+    (void)out;
+    conf_callback(user, "PermissionWithLocationFn");
+    return SOUL_STATUS_OK;
+}
 static void conf_cb_PlayerDataCloseFn(void *user) {
     conf_callback(user, "PlayerDataCloseFn");
 }
@@ -2058,6 +2066,13 @@ static SoulStatus conf_call_Players_move_now(ConfCall *c, const void *table) {
     conf_fill_Location(c, &(*p3));
     a2 = p3; }
     return conf_done(c, t->move_now(conf_ctx(c), a1, a2));
+}
+
+static SoulStatus conf_call_Players_hidden_by_default(ConfCall *c, const void *table) {
+    const SoulPlayers *t = (const SoulPlayers *)table;
+    SoulListSink_Uuid sink = {(uint32_t)sizeof sink, c, conf_push_Uuid};
+    const SoulListSink_Uuid *out = &sink;
+    return conf_done(c, t->hidden_by_default(c->plugin, out));
 }
 
 static SoulStatus conf_call_Scoreboard_objective_add(ConfCall *c, const void *table) {
@@ -5936,6 +5951,15 @@ static SoulStatus conf_call_Slots_player_data(ConfCall *c, const void *table) {
     return conf_done(c, t->player_data(c->plugin, a1));
 }
 
+static SoulStatus conf_call_Slots_permissions_with_location(ConfCall *c, const void *table) {
+    const SoulSlots *t = (const SoulSlots *)table;
+    SoulPermissionWithLocationFn a1;
+    a1 = conf_cb_PermissionWithLocationFn;
+    const void *a2;
+    a2 = conf_user(c);
+    return conf_done(c, t->permissions_with_location(c->plugin, a1, a2));
+}
+
 static SoulStatus conf_call_Hosting_set_hosted(ConfCall *c, const void *table) {
     const SoulHosting *t = (const SoulHosting *)table;
     SoulItems_HostedPlugin a1;
@@ -6970,7 +6994,7 @@ static const ConfInterface conf_interfaces[CONF_INTERFACES] = {
     {"soulshale.trim", SOUL_TRIM_MAJOR, SOUL_TRIM_MINOR, sizeof(SoulTrim), CONF_TIER_EXTENSION},
 };
 
-#define CONF_FUNCTIONS 554
+#define CONF_FUNCTIONS 556
 static const ConfFunction conf_functions[CONF_FUNCTIONS] = {
     {0, "data_dir", offsetof(SoulLifecycle, data_dir), CONF_TIER_CORE, CONF_OWNER_HOST, CONF_F_STR_OUT, conf_call_Lifecycle_data_dir},
     {0, "plugins", offsetof(SoulLifecycle, plugins), CONF_TIER_CORE, CONF_OWNER_HOST, CONF_F_LIST_OUT, conf_call_Lifecycle_plugins},
@@ -7077,6 +7101,7 @@ static const ConfFunction conf_functions[CONF_FUNCTIONS] = {
     {4, "request_respawn", offsetof(SoulPlayers, request_respawn), CONF_TIER_CORE, CONF_OWNER_WRITE, CONF_F_CTX, conf_call_Players_request_respawn},
     {4, "spectator_target", offsetof(SoulPlayers, spectator_target), CONF_TIER_CORE, CONF_OWNER_READ, CONF_F_CTX, conf_call_Players_spectator_target},
     {4, "move_now", offsetof(SoulPlayers, move_now), CONF_TIER_CORE, CONF_OWNER_HOST, CONF_F_CTX, conf_call_Players_move_now},
+    {4, "hidden_by_default", offsetof(SoulPlayers, hidden_by_default), CONF_TIER_CORE, CONF_OWNER_GLOBAL, CONF_F_LIST_OUT, conf_call_Players_hidden_by_default},
     {5, "objective_add", offsetof(SoulScoreboard, objective_add), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, CONF_F_STR_IN, conf_call_Scoreboard_objective_add},
     {5, "objective_remove", offsetof(SoulScoreboard, objective_remove), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, CONF_F_STR_IN, conf_call_Scoreboard_objective_remove},
     {5, "objective_display", offsetof(SoulScoreboard, objective_display), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, CONF_F_STR_IN, conf_call_Scoreboard_objective_display},
@@ -7435,6 +7460,7 @@ static const ConfFunction conf_functions[CONF_FUNCTIONS] = {
     {21, "populator", offsetof(SoulSlots, populator), CONF_TIER_COMMON, CONF_OWNER_HOST, 0, conf_call_Slots_populator},
     {21, "permissions", offsetof(SoulSlots, permissions), CONF_TIER_COMMON, CONF_OWNER_HOST, 0, conf_call_Slots_permissions},
     {21, "player_data", offsetof(SoulSlots, player_data), CONF_TIER_COMMON, CONF_OWNER_HOST, 0, conf_call_Slots_player_data},
+    {21, "permissions_with_location", offsetof(SoulSlots, permissions_with_location), CONF_TIER_COMMON, CONF_OWNER_HOST, 0, conf_call_Slots_permissions_with_location},
     {22, "set_hosted", offsetof(SoulHosting, set_hosted), CONF_TIER_EXTENSION, CONF_OWNER_HOST, 0, conf_call_Hosting_set_hosted},
     {22, "vanilla_server_jar", offsetof(SoulHosting, vanilla_server_jar), CONF_TIER_EXTENSION, CONF_OWNER_HOST, CONF_F_STR_OUT, conf_call_Hosting_vanilla_server_jar},
     {22, "reserve_entity_ids", offsetof(SoulHosting, reserve_entity_ids), CONF_TIER_EXTENSION, CONF_OWNER_GLOBAL, 0, conf_call_Hosting_reserve_entity_ids},

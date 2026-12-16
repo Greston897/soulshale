@@ -27,7 +27,7 @@ use std::sync::PoisonError;
 use soulshale_abi::status;
 
 use crate::api::{Error, HostCall, Result};
-use crate::{Inner, PermissionProvider, Plugin, Shared};
+use crate::{Inner, PermissionCheck, PermissionProvider, Plugin, Shared};
 
 impl Inner {
     /// Refuses a registration of a provider outside `load`; `Ok(false)` during a development
@@ -175,7 +175,7 @@ impl Inner {
     pub(crate) fn set_permission_provider(
         &self,
         plugin: &Plugin,
-        check: PermissionFn,
+        check: PermissionCheck,
         user: *mut c_void,
     ) -> Result<()> {
         if !self.may_register(plugin) {
@@ -257,8 +257,23 @@ impl SlotsHost for HostCall<'_> {
     }
 
     fn permissions(&self, provider: PermissionFn, user: Ptr) -> Result<()> {
-        self.inner
-            .set_permission_provider(self.plugin, provider, user.cast_mut())
+        self.inner.set_permission_provider(
+            self.plugin,
+            PermissionCheck::Plain(provider),
+            user.cast_mut(),
+        )
+    }
+
+    fn permissions_with_location(
+        &self,
+        provider: PermissionWithLocationFn,
+        user: Ptr,
+    ) -> Result<()> {
+        self.inner.set_permission_provider(
+            self.plugin,
+            PermissionCheck::Located(provider),
+            user.cast_mut(),
+        )
     }
 
     fn player_data(&self, spec: &PlayerDataSpec) -> Result<()> {

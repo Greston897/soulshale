@@ -352,6 +352,15 @@ impl PlayerList {
         self.lock().iter().map(|p| p.uuid).collect()
     }
 
+    /// Online players hidden by default, before viewer-specific overrides.
+    pub fn hidden_by_default(&self) -> Vec<Uuid> {
+        self.lock()
+            .iter()
+            .filter(|p| p.presence.hidden_by_default())
+            .map(|p| p.uuid)
+            .collect()
+    }
+
     /// The world an online player is in.
     pub fn world_of(&self, uuid: Uuid) -> Option<WorldId> {
         self.lock().iter().find(|p| p.uuid == uuid).map(|p| p.world)

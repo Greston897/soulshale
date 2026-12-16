@@ -846,6 +846,12 @@ typedef SoulStatus (*SoulPopulateFn)(void *user, const SoulGenWorld *world, Soul
 typedef SoulStatus (*SoulPermissionFn)(void *user, SoulUuid player, SoulStr node, uint32_t *out);
 
 /**
+ * Since 1.6. Like `PermissionFn`, with the checked player's original location
+ * for a command, or null outside a player command source. Valid only during the call.
+ */
+typedef SoulStatus (*SoulPermissionWithLocationFn)(void *user, SoulUuid player, SoulStr node, const SoulLocation *location, uint32_t *out);
+
+/**
  * Since 1.2. Opens the player data store for the server's world, once at startup
  * before any other call (again after `close` when the server starts anew in the same
  * process). A failure stops the start.
@@ -11510,7 +11516,7 @@ struct SoulCommands {
 /* Tier: core. */
 #define SOUL_PLAYERS_NAME "soulshale.players"
 #define SOUL_PLAYERS_MAJOR 1
-#define SOUL_PLAYERS_MINOR 18
+#define SOUL_PLAYERS_MINOR 19
 struct SoulPlayers {
     uint32_t size;
     uint16_t major;
@@ -11830,6 +11836,11 @@ struct SoulPlayers {
      * moving the player. Never queues a move.
      */
     SoulStatus (*move_now)(SoulContext *ctx, SoulUuid player, const SoulLocation *to);
+    /**
+     * Since 1.19. Online players whose VISIBLE_BY_DEFAULT is off, before any
+     * viewer-specific overrides. Collected in one call without world access.
+     */
+    SoulStatus (*hidden_by_default)(SoulPluginId plugin, const SoulListSink_Uuid *out);
 };
 
 /**
@@ -13871,7 +13882,7 @@ struct SoulNetwork {
 /* Tier: common. */
 #define SOUL_SLOTS_NAME "soulshale.slots"
 #define SOUL_SLOTS_MAJOR 1
-#define SOUL_SLOTS_MINOR 5
+#define SOUL_SLOTS_MINOR 6
 struct SoulSlots {
     uint32_t size;
     uint16_t major;
@@ -13896,6 +13907,10 @@ struct SoulSlots {
      * `status::ERROR` when the slot is taken.
      */
     SoulStatus (*player_data)(SoulPluginId plugin, const SoulPlayerDataSpec *spec);
+    /**
+     * Since 1.6. Registers a location-aware provider in the same slot as `permissions`.
+     */
+    SoulStatus (*permissions_with_location)(SoulPluginId plugin, SoulPermissionWithLocationFn provider, const void *user);
 };
 
 /**

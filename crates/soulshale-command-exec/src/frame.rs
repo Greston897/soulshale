@@ -179,10 +179,22 @@ pub trait CommandFrame: Send + Sync + 'static {
     ) -> Option<i32>;
 
     /// Whether a player has a plugin permission node (`operator`: whether it is an operator).
-    fn has_permission(&self, player: u128, node: &str, operator: bool) -> bool;
+    fn has_permission(
+        &self,
+        player: u128,
+        node: &str,
+        operator: bool,
+        at: Option<soulshale_plugin_host::Location>,
+    ) -> bool;
 
     /// What the plugins answer for a player's permission node, `None` when none decides.
-    fn permission_answer(&self, player: u128, node: &str, operator: bool) -> Option<bool>;
+    fn permission_answer(
+        &self,
+        player: u128,
+        node: &str,
+        operator: bool,
+        at: Option<soulshale_plugin_host::Location>,
+    ) -> Option<bool>;
 
     /// Whether plugins compute tab completions off the tick (Paper's async tab complete).
     fn async_suggestions(&self) -> bool;

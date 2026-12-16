@@ -1,4 +1,4 @@
-abi 1.5
+abi 1.6
 type GeneratorCreateFn = unsafeextern"C"fn(user:*mutc_void,world:*constGenWorld,instance:*mut*mutc_void,)->Status
 type GeneratorDestroyFn = unsafeextern"C"fn(instance:*mutc_void)
 type GeneratorStepsFn = unsafeextern"C"fn(instance:*mutc_void,out:*mutGenStepMask)->Status
@@ -8,6 +8,7 @@ type GeneratorPopulateDataFn = unsafeextern"C"fn(instance:*mutc_void,chunks:Item
 type GeneratorBiomesFn = unsafeextern"C"fn(instance:*mutc_void,positions:Items<BlockPos>,out:ItemsMut<u32>,)->Status
 type PopulateFn = unsafeextern"C"fn(user:*mutc_void,world:*constGenWorld,chunks:Items<GenChunk>,)->Status
 type PermissionFn = unsafeextern"C"fn(user:*mutc_void,player:Uuid,node:Str,out:*mutu32)->Status
+type PermissionWithLocationFn = unsafeextern"C"fn(user:*mutc_void,player:Uuid,node:Str,location:*constLocation,out:*mutu32,)->Status
 type PlayerDataOpenFn = unsafeextern"C"fn(user:*mutc_void,world:*constPlayerDataWorld)->Status
 type PlayerDataReadFn = unsafeextern"C"fn(user:*mutc_void,player:Uuid,record:u32,out:*constByteSink,)->Status
 type PlayerDataWriteFn = unsafeextern"C"fn(user:*mutc_void,player:Uuid,record:u32,data:Bytes,)->Status
@@ -86,8 +87,9 @@ struct PlayerDataSpec size=56 align=8
   write: PlayerDataWriteFn @32
   known: PlayerDataKnownFn @40
   close: Option<PlayerDataCloseFn> @48
-struct Slots size=40 align=8
+struct Slots size=48 align=8
   generator(plugin:PluginId,spec:In<GeneratorSpec>) [host] @8
   populator(plugin:PluginId,spec:In<PopulatorSpec>) [host] @16
   permissions(plugin:PluginId,provider:PermissionFn,user:Ptr) [host] @24
   player_data(plugin:PluginId,spec:In<PlayerDataSpec>) [host] @32
+  permissions_with_location(plugin:PluginId,provider:PermissionWithLocationFn,user:Ptr) [host] @40

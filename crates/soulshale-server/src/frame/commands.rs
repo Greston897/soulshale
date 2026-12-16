@@ -165,18 +165,30 @@ impl CommandFrame for Frame {
             .execute_command(command, sender, input, args, Some(&mut view))
     }
 
-    fn has_permission(&self, player: u128, node: &str, operator: bool) -> bool {
+    fn has_permission(
+        &self,
+        player: u128,
+        node: &str,
+        operator: bool,
+        at: Option<soulshale_plugin_host::Location>,
+    ) -> bool {
         self.global
             .plugin
             .plugins
-            .has_permission(player, node, operator)
+            .has_permission_at(player, node, operator, at)
     }
 
-    fn permission_answer(&self, player: u128, node: &str, operator: bool) -> Option<bool> {
+    fn permission_answer(
+        &self,
+        player: u128,
+        node: &str,
+        operator: bool,
+        at: Option<soulshale_plugin_host::Location>,
+    ) -> Option<bool> {
         self.global
             .plugin
             .plugins
-            .permission_answer(player, node, operator)
+            .permission_answer_at(player, node, operator, at)
     }
 
     fn async_suggestions(&self) -> bool {

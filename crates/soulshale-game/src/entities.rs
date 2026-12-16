@@ -3,7 +3,9 @@
 use soulshale_base::{BlockPos, Vec3};
 use soulshale_data::block::BlockState;
 use soulshale_data::entity::{EntityTypeId, ids};
-use soulshale_world::entity::{EntityId, NetworkId, NetworkIds, NewEntity, Removed, Rotation};
+use soulshale_world::entity::{
+    EntityFlags, EntityId, NetworkId, NetworkIds, NewEntity, Removed, Rotation,
+};
 
 use crate::experience_orb::ExperienceOrbData;
 
@@ -338,6 +340,10 @@ impl Entities {
     ) -> EntityId {
         let mut new = NewEntity::new(ids::PLAYER, network_id, uuid, pos);
         new.rot = rot;
+        new.flags.set(
+            EntityFlags::HIDDEN_BY_DEFAULT,
+            data.connection.presence.hidden_by_default(),
+        );
         let id = self.spawn_with(new, |kinds, id| kinds.players.push(id, data));
         self.by_network_id.insert(network_id.0, id);
         self.players_by_uuid.insert(uuid, id);
