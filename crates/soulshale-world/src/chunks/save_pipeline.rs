@@ -67,6 +67,10 @@ pub(super) struct SavePipeline {
     round: Option<SaveRound>,
     /// Number of the last commit started.
     commits: u64,
+    pub(super) finished: u64,
+    confirmed: u64,
+    encode_failed: bool,
+    failed_through: u64,
     /// Callbacks waiting for a commit, by commit number.
     commit_waiters: Vec<(u64, SavedCallback)>,
     /// A commit is running.
@@ -102,6 +106,10 @@ impl SavePipeline {
             saved: None,
             round: None,
             commits: 0,
+            finished: 0,
+            confirmed: 0,
+            encode_failed: false,
+            failed_through: 0,
             commit_waiters: Vec::new(),
             committing: false,
             uncommitted: false,
@@ -175,6 +183,7 @@ impl SavePipeline {
     pub(super) fn when_saved(&mut self, then: SavedCallback) {
         match &mut self.round {
             Some(round) => round.waiters.push(then),
+            None if self.confirmed < self.commits => self.commit_waiters.push((self.commits, then)),
             None => then(),
         }
     }
@@ -202,15 +211,13 @@ impl SavePipeline {
         self.commits
     }
 
-    /// Runs `then` once commit `round` is done.
-    pub(super) fn when_committed(&mut self, round: u64, then: SavedCallback) {
-        self.commit_waiters.push((round, then));
-    }
-
     /// Commits everything submitted so far; `waiters` run when it is done.
     fn commit(&mut self, waiters: Vec<SavedCallback>, tick: u64) {
         self.commits += 1;
         let round = self.commits;
+        if std::mem::take(&mut self.encode_failed) || !self.unsaved_unloaded.is_empty() {
+            self.failed_through = round;
+        }
         self.committing = true;
         self.uncommitted = false;
         self.last_commit = tick;
@@ -221,10 +228,17 @@ impl SavePipeline {
 
     /// A commit is done: runs its waiters.
     pub(super) fn committed(&mut self, round: u64, result: io::Result<()>) {
-        self.committing = false;
+        self.finished = self.finished.max(round);
+        self.committing = self.finished < self.commits;
         if let Err(e) = result {
             log::error!("Couldn't commit saved chunks of {}: {e}", self.name);
+            self.uncommitted |= self.confirmed < round;
+            return;
         }
+        if round <= self.failed_through {
+            return;
+        }
+        self.confirmed = self.confirmed.max(round);
         let mut index = 0;
         while index < self.commit_waiters.len() {
             if self.commit_waiters[index].0 <= round {
@@ -248,6 +262,7 @@ impl SavePipeline {
         self.encode_jobs -= 1;
         self.round_jobs -= usize::from(round);
         self.uncommitted = true;
+        self.encode_failed |= !errors.is_empty();
         for (pos, e) in errors {
             log::error!(
                 "Couldn't save chunk {}, {} in {}, it is kept in memory and saved again later: {e}",
@@ -313,7 +328,30 @@ impl SavePipeline {
         } else {
             job_priority(MAX_LEVEL + 1 + NOT_URGENT, MAX_LEVEL + 1, 0)
         };
-        for (batch, submitted) in chunks.chunks(per_job).zip(submitted.chunks(per_job)) {
+        let mut start = 0;
+        while start < chunks.len() {
+            let mut end = start;
+            let mut bytes = 0;
+            while end < chunks.len() && end - start < per_job {
+                let chunk = &chunks[end].chunk;
+                let size = chunk.chunk.heap_bytes()
+                    + chunk.extra.as_ref().map_or(0, |b| b.len())
+                    + chunk.entities.iter().map(|b| b.len()).sum::<usize>()
+                    + chunk
+                        .block_entities
+                        .iter()
+                        .map(|e| e.nbt.len())
+                        .sum::<usize>()
+                    + chunk.poi.as_ref().map_or(0, |b| b.len());
+                if end > start && bytes + size > 4 * 1024 * 1024 {
+                    break;
+                }
+                bytes += size;
+                end += 1;
+            }
+            let batch = &chunks[start..end];
+            let submitted = &submitted[start..end];
+            start = end;
             let job = EncodeJob {
                 batch: batch.to_vec(),
                 submitted: submitted.to_vec(),

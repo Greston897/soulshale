@@ -157,8 +157,7 @@ pub(super) struct ProtoHolder {
     /// The forming group that reserved this chunk (busy) as a member or as a chunk its
     /// features write ([`group`]).
     pub(super) group: Option<u32>,
-    /// The stored chunk is too old to upgrade
-    /// ([`TooOldRecord`](soulshale_chunk::slots::TooOldRecord)): the holder keeps an empty
+    /// A stored stream could not be loaded: the holder keeps an empty
     /// placeholder that takes no step and is never saved, so the record stays as it is.
     pub(super) refused: bool,
 }
@@ -312,7 +311,7 @@ pub(super) struct ChunkSystem {
     pub(super) waste: ChunkWaste,
     /// Chunks unloaded lately, to count those loaded again soon ([`ChunkWaste::reloaded`]).
     recent_unloads: RecentUnloads,
-    /// The chunks refused as too old to upgrade that were reported (once each).
+    /// The chunks refused on load that were reported (once each).
     refused: FxHashSet<ChunkPos>,
     /// Chunk versions the system let go, freed by a job ([`ChunkSystem::free_dead`]).
     dead: Dead,

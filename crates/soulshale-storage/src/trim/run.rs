@@ -169,8 +169,15 @@ fn judge_one(
         StoreResult::Missing => Vec::new(),
         _ => return Err(Keep::Unreadable),
     };
-    if matches!(records[2], StoreResult::Failed(_)) {
-        return Err(Keep::Unreadable);
+    match &records[2] {
+        StoreResult::Record(meta, bytes) => {
+            target
+                .codec
+                .decode_poi(pos, meta, bytes)
+                .map_err(|_| Keep::Unreadable)?;
+        }
+        StoreResult::Missing => {}
+        _ => return Err(Keep::Unreadable),
     }
     rules::judge(&rules, &chunk, &entities)
 }
@@ -467,14 +474,43 @@ fn restore(
     let d = target.dimension;
     let metas = positions
         .iter()
-        .map(|&p| StoreOp::Meta(RecordKey::chunk(d, p)))
+        .flat_map(|&p| {
+            [
+                StoreOp::Meta(RecordKey::chunk(d, p)),
+                StoreOp::Meta(RecordKey::entities(d, p)),
+                StoreOp::Meta(RecordKey::poi(d, p)),
+            ]
+        })
         .collect();
     let mut missing = Vec::new();
-    for (&pos, result) in positions.iter().zip(ops(&*target.store, metas)) {
-        match result {
-            StoreResult::Missing => missing.push(pos),
-            StoreResult::Failed(e) => return Err(e),
-            _ => {}
+    let mut results = ops(&*target.store, metas).into_iter();
+    for &pos in positions {
+        let mut empty = true;
+        for _ in 0..3 {
+            match results.next() {
+                Some(StoreResult::Missing) => {}
+                Some(StoreResult::Failed(e)) => return Err(e),
+                _ => empty = false,
+            }
+        }
+        if empty {
+            // The undo file may predate a format switch.
+            for entry in &by_pos[&pos] {
+                match entry.stream {
+                    Stream::Chunk => {
+                        target.codec.decode(pos, &entry.meta, &entry.bytes)?;
+                    }
+                    Stream::Entities => {
+                        target
+                            .codec
+                            .decode_entities(pos, &entry.meta, &entry.bytes)?;
+                    }
+                    Stream::Poi => {
+                        target.codec.decode_poi(pos, &entry.meta, &entry.bytes)?;
+                    }
+                }
+            }
+            missing.push(pos);
         }
     }
     let counts: FxHashMap<ChunkPos, usize> = by_pos.iter().map(|(p, e)| (*p, e.len())).collect();

@@ -125,6 +125,37 @@ macro_rules! with_const_bits {
     };
 }
 
+/// Count palette indices, folding a uniform word into a single increment.
+/// Neither padding bits nor the unused slots of the last word contribute.
+pub(crate) fn histogram(data: &[Word], bits: u8, entries: usize, counts: &mut [u32; 256]) {
+    macro_rules! count {
+        ($b:literal) => {{
+            const PER: usize = 64 / $b;
+            const MASK: u64 = (1 << $b) - 1;
+            const USED: u64 = u64::MAX >> (64 - PER * $b);
+            let full = entries / PER;
+            for word in &data[..full] {
+                let value = u64::from_be_bytes(*word) & USED;
+                let first = value & MASK;
+                if value == first * (USED / MASK) {
+                    counts[first as usize] += PER as u32;
+                } else {
+                    for i in 0..PER {
+                        counts[((value >> (i * $b)) & MASK) as usize] += 1;
+                    }
+                }
+            }
+            if let Some(word) = data.get(full) {
+                let value = u64::from_be_bytes(*word);
+                for i in 0..entries % PER {
+                    counts[((value >> (i * $b)) & MASK) as usize] += 1;
+                }
+            }
+        }};
+    }
+    with_const_bits!(bits, count, unreachable!("indirect palette width"));
+}
+
 /// Packs `values` into fresh storage of `bits` bits.
 pub fn pack(entries: usize, bits: u8, mut value_at: impl FnMut(usize) -> u32) -> Box<[Word]> {
     let mut data = zeroed(entries, bits);

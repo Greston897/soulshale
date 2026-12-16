@@ -101,7 +101,16 @@ impl OwnCodec {
 
     /// The uncompressed record of a chunk and its metadata.
     pub fn encode_raw(&self, chunk: &ProtoChunk) -> (RecordMeta, Vec<u8>) {
-        let mut out = Vec::with_capacity(48 * 1024);
+        let capacity = if chunk.status < ChunkStatus::Terrain {
+            1024
+        } else {
+            48 * 1024
+        };
+        self.encode_into(chunk, Vec::with_capacity(capacity))
+    }
+
+    fn encode_into(&self, chunk: &ProtoChunk, mut out: Vec<u8>) -> (RecordMeta, Vec<u8>) {
+        out.clear();
         let c = &chunk.chunk;
         let mut flags = 0;
         if chunk.light_on {
@@ -269,6 +278,9 @@ impl OwnCodec {
             .get(usize::from(r.u8()?))
             .ok_or_else(|| invalid(pos, "unknown status"))?;
         let flags = r.u8()?;
+        if flags & !31 != 0 {
+            return Err(invalid(pos, "unsupported terrain flags"));
+        }
         let data_version = r.u32()?;
         let ids = if data_version == DATA_VERSION as u32 {
             None
@@ -296,6 +308,9 @@ impl OwnCodec {
         let last_update = if version >= 2 { r.i64()? } else { 0 };
 
         let mask = r.u8()?;
+        if mask & !63 != 0 {
+            return Err(invalid(pos, "unsupported heightmap mask"));
+        }
         let words = Heightmap::new(info.height).raw().len();
         let mut stored: [Option<Heightmap>; 6] = Default::default();
         for kind in HeightmapKind::ALL {
@@ -329,11 +344,14 @@ impl OwnCodec {
         let mut block_entities = Vec::with_capacity(entities.min(4096));
         for _ in 0..entities {
             let at = r.pos()?;
+            if crate::chunk_nbt::in_chunk(pos, at) != at {
+                return Err(invalid(pos, "block entity belongs to another chunk"));
+            }
             let kind = r.u16()?;
             let len = r.u32()? as usize;
             let kind = (kind != NO_KIND).then_some(kind);
             block_entities.push(BlockEntityData {
-                pos: crate::chunk_nbt::in_chunk(pos, at),
+                pos: at,
                 kind: match ids {
                     None => kind,
                     Some(ids) => kind.and_then(|kind| ids.block_entity_type(kind)),
@@ -342,6 +360,12 @@ impl OwnCodec {
             });
         }
         let ticks = read_saved_ticks(&mut r, ids)?;
+        if (entities != 0) != (flags & FLAG_BLOCK_ENTITIES != 0)
+            || (ids.is_none()
+                && ticks.iter().any(|list| !list.is_empty()) != (flags & FLAG_TICKS != 0))
+        {
+            return Err(invalid(pos, "record flags disagree with content"));
+        }
         let [block_ticks, fluid_ticks] = ticks;
         let n = r.u32()? as usize;
         let mut post_processing = Vec::with_capacity(n.min(65_536));
@@ -408,6 +432,10 @@ impl OwnCodec {
                 info.default_biome
             });
             remap.push((id, current));
+        }
+        remap.sort_unstable_by_key(|&(old, _)| old);
+        if remap.windows(2).any(|ids| ids[0].0 == ids[1].0) {
+            return Err(invalid(pos, "duplicate biome id"));
         }
         Ok(remap)
     }
@@ -496,8 +524,10 @@ fn read_noise_biomes(
     if version < 3 {
         return Ok(Some(old_noise));
     }
-    if r.u8()? != 1 {
-        return Ok(None);
+    match r.u8()? {
+        0 => return Ok(None),
+        1 => {}
+        _ => return Err(invalid(r.pos, "unknown noise biome flag")),
     }
     let mut noise = Vec::with_capacity(count);
     for _ in 0..count {
@@ -513,7 +543,10 @@ fn read_light(r: &mut Reader<'_>, pos: ChunkPos, count: usize) -> io::Result<Chu
     for layer in 0..2 * (count + 2) {
         let value = match r.u8()? {
             LIGHT_ABSENT => LightNibbles::Absent,
-            LIGHT_UNIFORM => LightNibbles::Uniform(r.u8()? & 15),
+            LIGHT_UNIFORM => match r.u8()? {
+                level @ 0..=15 => LightNibbles::Uniform(level),
+                _ => return Err(invalid(pos, "invalid light level")),
+            },
             LIGHT_DATA => {
                 let data: [u8; NIBBLE_BYTES] = r.array()?;
                 LightNibbles::Data(Arc::new(data))
@@ -643,9 +676,15 @@ fn read_biomes<S: Strategy>(
 ) -> io::Result<PalettedContainer<S>> {
     let pos = r.pos;
     let map = |id: u16| {
-        remap
-            .iter()
-            .find(|(old, _)| *old == id)
+        let entry = if remap.len() <= 16 {
+            remap.iter().find(|(old, _)| *old == id)
+        } else {
+            remap
+                .binary_search_by_key(&id, |&(old, _)| old)
+                .ok()
+                .map(|index| &remap[index])
+        };
+        entry
             .map(|(_, new)| *new)
             .ok_or_else(|| invalid(pos, format!("biome id {id} without a name")))
     };
@@ -701,6 +740,19 @@ fn read_biomes<S: Strategy>(
         .as_chunks::<8>()
         .0;
     if identity && bits == S::global_bits() {
+        let mut missing = None;
+        bits::for_each(data, bits, S::ENTRIES, |_, id| {
+            if missing.is_none()
+                && remap
+                    .binary_search_by_key(&(id as u16), |&(old, _)| old)
+                    .is_err()
+            {
+                missing = Some(id);
+            }
+        });
+        if let Some(id) = missing {
+            return Err(invalid(pos, format!("biome id {id} without a name")));
+        }
         return PalettedContainer::from_parts(bits, &[], data).map_err(|e| invalid(pos, e));
     }
     let mut container = PalettedContainer::new(map(bits::get(data, bits, 0) as u16)?);
@@ -773,20 +825,62 @@ impl<'a> Reader<'a> {
     }
 }
 
+fn stream_root(
+    pos: ChunkPos,
+    meta: &RecordMeta,
+    record: &[u8],
+) -> io::Result<soulshale_nbt::Compound> {
+    let nbt = zstd_decompress(record).map_err(|e| invalid(pos, e))?;
+    let root = crate::read_root(pos, &nbt)?;
+    // Converted NBT streams in V1 only carried the raw length.
+    if nbt.len() != meta.raw_len as usize
+        || meta.flags != 0
+        || (meta.data_version == 0 && meta.status != 0)
+        || (meta.data_version != 0
+            && (meta.status != RecordMeta::STATUS_UNKNOWN
+                || root.get("DataVersion").and_then(soulshale_nbt::Tag::as_i64)
+                    != Some(i64::from(meta.data_version))))
+    {
+        return Err(invalid(pos, "NBT metadata differs from index"));
+    }
+    Ok(root)
+}
+
 impl ChunkCodec for OwnCodec {
     fn decode(
         &self,
         pos: ChunkPos,
-        _: &RecordMeta,
+        meta: &RecordMeta,
         record: &[u8],
     ) -> io::Result<Decoded<ProtoChunk>> {
         let raw = zstd_decompress(record).map_err(|e| invalid(pos, e))?;
+        if raw.len() != meta.raw_len as usize
+            || raw.len() < 7
+            || raw[1] != meta.status
+            || raw[2] & 7 != meta.flags
+            || raw[3..7] != meta.data_version.to_le_bytes()
+        {
+            return Err(invalid(pos, "terrain header differs from index"));
+        }
         self.decode_record(pos, &raw)
     }
 
     fn encode(&self, chunk: &ProtoChunk) -> io::Result<(RecordMeta, Arc<[u8]>)> {
-        let (meta, raw) = self.encode_raw(chunk);
-        Ok((meta, Arc::from(zstd_compress(&raw, self.level)?)))
+        thread_local! {
+            static RAW: std::cell::RefCell<Vec<u8>> = const { std::cell::RefCell::new(Vec::new()) };
+        }
+        RAW.with_borrow_mut(|buffer| {
+            let (meta, raw) = if chunk.status < ChunkStatus::Terrain || buffer.capacity() == 0 {
+                self.encode_raw(chunk)
+            } else {
+                self.encode_into(chunk, std::mem::take(buffer))
+            };
+            let compressed = zstd_compress(&raw, self.level)?;
+            if chunk.status >= ChunkStatus::Terrain && raw.capacity() <= 128 * 1024 {
+                *buffer = raw;
+            }
+            Ok((meta, Arc::from(compressed)))
+        })
     }
 
     /// An entities record is Vanilla's entities NBT (`DataVersion`, `Position`, `Entities`,
@@ -794,11 +888,11 @@ impl ChunkCodec for OwnCodec {
     fn decode_entities(
         &self,
         pos: ChunkPos,
-        _: &RecordMeta,
+        meta: &RecordMeta,
         record: &[u8],
     ) -> io::Result<Decoded<Vec<Arc<[u8]>>>> {
-        let nbt = zstd_decompress(record).map_err(|e| invalid(pos, e))?;
-        crate::chunk_nbt::read_entities(pos, &crate::read_root(pos, &nbt)?)
+        let root = stream_root(pos, meta, record)?;
+        crate::chunk_nbt::read_entities(pos, &root)
     }
 
     fn encode_entities(&self, chunk: &ProtoChunk) -> io::Result<(RecordMeta, Arc<[u8]>)> {
@@ -820,11 +914,11 @@ impl ChunkCodec for OwnCodec {
     fn decode_poi(
         &self,
         pos: ChunkPos,
-        _: &RecordMeta,
+        meta: &RecordMeta,
         record: &[u8],
     ) -> io::Result<Decoded<Option<Arc<[u8]>>>> {
-        let nbt = zstd_decompress(record).map_err(|e| invalid(pos, e))?;
-        crate::chunk_nbt::read_poi(pos, crate::read_root(pos, &nbt)?).map(|poi| poi.map(Some))
+        let root = stream_root(pos, meta, record)?;
+        crate::chunk_nbt::read_poi(pos, root).map(|poi| poi.map(Some))
     }
 
     fn encode_poi(&self, chunk: &ProtoChunk) -> io::Result<(RecordMeta, Arc<[u8]>)> {

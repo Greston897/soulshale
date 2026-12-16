@@ -243,7 +243,7 @@ pub(super) fn hex(bytes: &[u8]) -> String {
 }
 
 /// SHA-256 (hex) of the rest of `reader`, read through `buf`.
-pub(super) fn hash_reader(reader: &mut impl Read, buf: &mut [u8]) -> io::Result<String> {
+pub(crate) fn hash_reader(reader: &mut impl Read, buf: &mut [u8]) -> io::Result<String> {
     let mut hasher = Sha256::new();
     loop {
         match reader.read(buf) {

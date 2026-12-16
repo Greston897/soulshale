@@ -11,7 +11,7 @@ use super::*;
 use crate::blocking;
 use crate::compression::Compression;
 use soulshale_base::jcast;
-use soulshale_chunk::store::Completion;
+use soulshale_chunk::store::{Completion, DimensionId};
 
 fn temp_dir(name: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!("soulshale-{name}-{}", std::process::id()));
@@ -251,10 +251,9 @@ fn killed_while_saving() {
     }
 }
 
-/// A damaged own-format file is kept aside when it is written to; a new one takes the
-/// writes (#167).
+/// A damaged index cannot be replaced by an empty region.
 #[test]
-fn damaged_own_files_are_kept_aside() {
+fn damaged_own_files_stay_in_place() {
     let dir = temp_dir("store-damaged-vwr");
     soulshale_platform::fs::create_dir_all(dir.join("region")).unwrap();
     let path = dir.join("region").join("r.0.0.vwr");
@@ -268,24 +267,16 @@ fn damaged_own_files_are_kept_aside() {
     );
     let pos = ChunkPos::new(2, 3);
     assert!(blocking::get(&store, &[key(pos)]).pop().unwrap().is_err());
-    blocking::put(&store, vec![(key(pos), record(pos, 1))])
-        .pop()
-        .unwrap()
-        .unwrap();
-    blocking::commit(&store).unwrap();
-    let kept: Vec<_> = soulshale_platform::fs::read_dir(dir.join("region"))
-        .unwrap()
-        .map(|e| e.unwrap().file_name().into_string().unwrap())
-        .filter(|n| n.starts_with("r.0.0.vwr.damaged-"))
-        .collect();
-    assert_eq!(kept.len(), 1, "{kept:?}");
-    assert_eq!(
-        soulshale_platform::fs::read(dir.join("region").join(&kept[0])).unwrap(),
-        vec![7u8; 100_000]
+    assert!(
+        blocking::put(&store, vec![(key(pos), record(pos, 1))])
+            .pop()
+            .unwrap()
+            .is_err()
     );
+    assert!(blocking::commit(&store).is_err());
     assert_eq!(
-        blocking::get(&store, &[key(pos)]).pop().unwrap().unwrap(),
-        Some(record(pos, 1))
+        soulshale_platform::fs::read(&path).unwrap(),
+        vec![7u8; 100_000]
     );
     pool.shutdown();
     soulshale_platform::fs::remove_dir_all(dir).unwrap();

@@ -111,7 +111,7 @@ impl RegionFile {
     }
 
     /// Opens a region file only for reading: the file is never written, not even a short
-    /// header padded (it reads as empty); `None` when it does not exist. Writes through it
+    /// header padded; `None` when it does not exist. Writes through it
     /// fail.
     pub fn open_read_only(path: &Path) -> io::Result<Option<RegionFile>> {
         Self::open_with(path, false, false)
@@ -146,10 +146,13 @@ impl RegionFile {
         };
         let len = region.file.metadata()?.len() as usize;
         if len < HEADER_SECTORS * SECTOR {
+            if len != 0 {
+                return Err(invalid(format!("{}: truncated region header", region.name)));
+            }
             if !writable {
                 return Ok(Some(region));
             }
-            // New or truncated: start with an empty header (Vanilla pads the same way).
+            // New: start with an empty header (Vanilla pads the same way).
             region.file.set_len((HEADER_SECTORS * SECTOR) as u64)?;
             fs::write_all_at(&region.file, &[0; HEADER_SECTORS * SECTOR], 0)?;
             return Ok(Some(region));
@@ -166,18 +169,21 @@ impl RegionFile {
                     .unwrap_or_default(),
             );
             let (start, count) = ((offset >> 8) as usize, (offset & 255) as usize);
-            // Vanilla drops entries that point into the header or past the file end.
-            if offset == 0
-                || start < HEADER_SECTORS
-                || count == 0
-                || start + count > sectors_in_file
-            {
+            if offset == 0 {
                 continue;
             }
-            if region.is_free(start, count) {
-                region.mark(start, count, true);
-                region.offsets[i] = offset;
+            if start < HEADER_SECTORS
+                || count == 0
+                || start + count > sectors_in_file
+                || !region.is_free(start, count)
+            {
+                return Err(invalid(format!(
+                    "{}: invalid or overlapping slot {i}",
+                    region.name
+                )));
             }
+            region.mark(start, count, true);
+            region.offsets[i] = offset;
         }
         Ok(Some(region))
     }

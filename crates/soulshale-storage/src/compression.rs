@@ -159,9 +159,12 @@ pub fn zstd_decompress(data: &[u8]) -> io::Result<Vec<u8>> {
         return Err(too_large());
     }
     ZSTD_UNPACK.with_borrow_mut(|context| {
-        let decompressor = match context {
-            Some(decompressor) => decompressor,
-            None => context.insert(zstd::bulk::Decompressor::new()?),
+        let decompressor = if let Some(decoder) = context {
+            decoder
+        } else {
+            let mut decoder = zstd::bulk::Decompressor::new()?;
+            decoder.window_log_max(27)?;
+            context.insert(decoder)
         };
         let out = decompressor.decompress(data, size)?;
         if out.len() != size {

@@ -80,7 +80,7 @@ fn keep_previous(path: &Path) {
 
 /// A new temp file next to `path`: `<name>.<pid>-<n>.tmp`, created exclusively, so neither a
 /// leftover file nor a symbolic link of that name is written through.
-fn create_temp(path: &Path) -> io::Result<(PathBuf, File)> {
+pub(crate) fn create_temp(path: &Path) -> io::Result<(PathBuf, File)> {
     static NEXT: AtomicU64 = AtomicU64::new(0);
     loop {
         let n = NEXT.fetch_add(1, Ordering::Relaxed);
@@ -235,6 +235,16 @@ pub fn read_gzip_nbt_or_old(path: &Path) -> io::Result<Option<Compound>> {
         }
         _ => err.map_or(Ok(None), Err),
     }
+}
+
+pub(crate) fn sync_parent(path: &Path) -> io::Result<()> {
+    #[cfg(unix)]
+    if let Some(dir) = path.parent().filter(|dir| !dir.as_os_str().is_empty()) {
+        File::open(dir)?.sync_all()?;
+    }
+    #[cfg(not(unix))]
+    let _ = path;
+    Ok(())
 }
 
 #[cfg(test)]

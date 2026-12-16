@@ -16,10 +16,8 @@
 //! Crash safety (copy on write, A/B index like LMDB's meta pages): a record is never written
 //! over a record the index on disk points to. Writes change only the index in memory;
 //! [`VwrFile::flush`] syncs the records, writes the index into the older copy with the next
-//! generation and its checksum, and syncs again. Opening takes the newest copy whose checksum
-//! is valid, so a crash at any point leaves the file as of its last flush. Space of replaced
-//! records is reused only after that flush. A record whose checksum fails is taken from the
-//! older index copy if that one still has an intact version of it.
+//! generation and its checksum, and syncs again. An ambiguous generation or failed checksum
+//! blocks access. The older copy may point at reused space and is never replayed.
 #![allow(
     clippy::cast_possible_truncation,
     reason = "fixed-width fields of a file format: each length, index or hash is bounded to its field (or cut to it on purpose)"
@@ -156,6 +154,28 @@ fn index_offset(copy: usize) -> u64 {
     if copy == 0 { INDEX_A } else { INDEX_B }
 }
 
+fn empty_header() -> Vec<u8> {
+    let mut head = vec![0; DATA_START as usize];
+    head[..4].copy_from_slice(&MAGIC);
+    head[4..8].copy_from_slice(&FORMAT_VERSION.to_le_bytes());
+    let index = &mut head[INDEX_A as usize..][..INDEX_BYTES];
+    index[..8].copy_from_slice(&1u64.to_le_bytes());
+    let sum = index_checksum(1, &index[TRAILER..]);
+    index[8..12].copy_from_slice(&sum.to_le_bytes());
+    head
+}
+
+fn initialize(path: &Path) -> io::Result<()> {
+    let (tmp, file) = crate::files::create_temp(path)?;
+    let result = fs::write_all_at(&file, &empty_header(), 0)
+        .and_then(|()| file.sync_all())
+        .and_then(|()| fs::hard_link(&tmp, path));
+    drop(file);
+    let _ = fs::remove_file(tmp);
+    result?;
+    crate::files::sync_parent(path)
+}
+
 /// One open own-format region file.
 #[derive(Debug)]
 pub struct VwrFile {
@@ -178,21 +198,22 @@ pub struct VwrFile {
     fresh: Vec<bool>,
     /// The index in memory differs from the one on disk.
     dirty: bool,
+    /// Until the same index is successfully synced no pending record may be reused.
+    publishing: bool,
+    committed_end: u64,
 }
 
 impl VwrFile {
-    /// Opens a file; creates it if `create` is set, otherwise returns `None` when it does not
-    /// exist or is empty.
+    /// Only a missing path is absent. Publish a new, complete empty file without replacing one.
     pub fn open(path: &Path, create: bool) -> io::Result<Option<VwrFile>> {
-        let file = match OpenOptions::new()
-            .read(true)
-            .write(true)
-            .create(create)
-            .truncate(false)
-            .open(path)
-        {
+        let open = || OpenOptions::new().read(true).write(true).open(path);
+        let file = match open() {
             Ok(file) => file,
             Err(e) if e.kind() == io::ErrorKind::NotFound && !create => return Ok(None),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => {
+                initialize(path)?;
+                open()?
+            }
             Err(e) => return Err(e),
         };
         let name = path
@@ -212,26 +233,22 @@ impl VwrFile {
             freed: Vec::new(),
             fresh: vec![false; ENTRIES],
             dirty: false,
+            publishing: false,
+            committed_end: DATA_START,
         };
-        if length == 0 && !create {
-            // Created by a write that failed (a full disk): it holds no chunk, and a read
-            // must not write.
-            return Ok(None);
-        }
-        if length == 0 {
-            // A new file: header and a valid empty index, so a file without one is damaged.
-            let mut header = vec![0u8; HEADER as usize];
-            header[..4].copy_from_slice(&MAGIC);
-            header[4..8].copy_from_slice(&FORMAT_VERSION.to_le_bytes());
-            fs::write_all_at(&region.file, &header, 0)?;
-            region.dirty = true;
-            region.flush(true)?;
-            return Ok(Some(region));
-        }
+        let mut head = vec![0u8; DATA_START as usize];
         if length < DATA_START {
+            // The original writer stopped immediately after the first empty index.
+            if length == INDEX_A + INDEX_BYTES as u64 {
+                fs::read_exact_at(&region.file, &mut head[..length as usize], 0)?;
+                if head == empty_header() {
+                    region.active = 0;
+                    region.generation = 1;
+                    return Ok(Some(region));
+                }
+            }
             return Err(invalid(format!("{}: truncated header", region.name)));
         }
-        let mut head = vec![0u8; DATA_START as usize];
         fs::read_exact_at(&region.file, &mut head, 0)?;
         if head[..4] != MAGIC {
             return Err(invalid(format!(
@@ -246,48 +263,55 @@ impl VwrFile {
                 format!("{}: format version {version} is not supported", region.name),
             ));
         }
-        let copies = [0, 1].map(|copy| {
-            let at = index_offset(copy) as usize;
-            parse_index(&head[at..at + INDEX_BYTES])
-        });
-        // The newest valid copy; on equal generations the second one, like before.
-        let [a, b] = copies;
-        let (active, (generation, entries)) = match (a, b) {
-            (Some(a), Some(b)) if a.0 > b.0 => (0, a),
-            (_, Some(b)) => (1, b),
-            (Some(a), None) => (0, a),
-            (None, None) => {
-                // Both copies damaged: keep the file untouched for recovery.
-                return Err(invalid(format!("{}: no valid index", region.name)));
-            }
+        let ambiguous = || {
+            invalid(format!(
+                "{}: ambiguous or damaged VWR index",
+                path.display()
+            ))
         };
-        region.entries = entries;
-        region.generation = generation;
-        region.active = active;
-        region.rebuild_free(length)?;
+        if head[8..HEADER as usize].iter().any(|&v| v != 0) {
+            return Err(ambiguous());
+        }
+
+        for copy in 0..2 {
+            let at = index_offset(copy) as usize;
+            let bytes = &head[at..at + INDEX_BYTES];
+            if copy == 1
+                && region.generation == 1
+                && length == DATA_START
+                && bytes.iter().all(|&b| b == 0)
+            {
+                break;
+            }
+            let (generation, entries) = parse_index(bytes).ok_or_else(ambiguous)?;
+            if generation % 2 == copy as u64
+                || (generation == 1 && entries.iter().any(|e| *e != Entry::default()))
+                || bytes[12..TRAILER] != [0; 4]
+                || (copy == 1 && generation.abs_diff(region.generation) != 1)
+            {
+                return Err(ambiguous());
+            }
+            if generation < region.generation {
+                Self::validate(&entries, length, &region.name)?;
+            } else {
+                region.entries = entries;
+                region.generation = generation;
+                region.active = copy;
+                region.rebuild_free(length)?;
+            }
+        }
+
+        region.committed_end = region.end;
         Ok(Some(region))
     }
 
     /// Rebuilds the free space from the entries; checks that records lie inside the file, do
     /// not overlap and are not larger than a record may be.
     fn rebuild_free(&mut self, length: u64) -> io::Result<()> {
-        let mut used: Vec<(u64, u64, u64)> = self
-            .entries
-            .iter()
-            .filter(|e| e.offset != 0)
-            .map(|e| (e.offset, e.space(), u64::from(e.len)))
-            .collect();
-        used.sort_unstable();
+        let used = Self::validate(&self.entries, length, &self.name)?;
         let mut at = DATA_START;
         self.free.clear();
-        for (start, space, len) in used {
-            // The writer never stores more than a record may hold.
-            if len > MAX_DECOMPRESSED as u64 {
-                return Err(invalid(format!("{}: record of {len} bytes", self.name)));
-            }
-            if start < at || start % ALIGN != 0 || start + len > length {
-                return Err(invalid(format!("{}: overlapping records", self.name)));
-            }
+        for (start, space, _) in used {
             if start > at {
                 self.free.push((at, start - at));
             }
@@ -295,6 +319,38 @@ impl VwrFile {
         }
         self.end = at;
         Ok(())
+    }
+
+    fn validate(entries: &[Entry], length: u64, name: &str) -> io::Result<Vec<(u64, u64, u64)>> {
+        for entry in entries {
+            if (entry.offset == 0 && *entry != Entry::default())
+                || (entry.offset != 0 && entry.len == 0)
+                || entry.meta.raw_len as usize > MAX_DECOMPRESSED
+                || entry.meta.flags & !7 != 0
+                || (entry.meta.status != RecordMeta::STATUS_UNKNOWN
+                    && entry.meta.status as usize >= soulshale_chunk::ChunkStatus::ALL.len())
+            {
+                return Err(invalid(format!("{name}: invalid record metadata")));
+            }
+        }
+        let mut used: Vec<(u64, u64, u64)> = entries
+            .iter()
+            .filter(|e| e.offset != 0)
+            .map(|e| (e.offset, e.space(), u64::from(e.len)))
+            .collect();
+        used.sort_unstable();
+        let mut at = DATA_START;
+        for &(start, space, len) in &used {
+            if len > MAX_DECOMPRESSED as u64
+                || start < at
+                || start % ALIGN != 0
+                || start + len > length
+            {
+                return Err(invalid(format!("{name}: invalid or overlapping records")));
+            }
+            at = start + space;
+        }
+        Ok(used)
     }
 
     /// The file name (`r.<x>.<z>.vwr`).
@@ -369,7 +425,16 @@ impl VwrFile {
         meta: RecordMeta,
         record: &[u8],
     ) -> io::Result<()> {
-        if record.is_empty() || record.len() > MAX_DECOMPRESSED {
+        if self.publishing {
+            self.flush(true)?;
+        }
+        if record.is_empty()
+            || record.len() > MAX_DECOMPRESSED
+            || meta.raw_len as usize > MAX_DECOMPRESSED
+            || meta.flags & !7 != 0
+            || (meta.status != RecordMeta::STATUS_UNKNOWN
+                && meta.status as usize >= soulshale_chunk::ChunkStatus::ALL.len())
+        {
             return Err(invalid(format!(
                 "chunk {pos:?}: record of {} bytes",
                 record.len()
@@ -387,6 +452,10 @@ impl VwrFile {
         };
         let space = entry.space();
         let start = self.allocate(space);
+        if start >= 1 << 48 {
+            self.release(start, space);
+            return Err(invalid(format!("{}: offset overflow", self.name)));
+        }
         if let Err(e) = fs::write_all_at(&self.file, record, start) {
             self.release(start, space);
             return Err(e);
@@ -404,6 +473,9 @@ impl VwrFile {
     /// Removes a chunk; durable with the next flush.
     pub fn delete(&mut self, pos: ChunkPos) -> io::Result<()> {
         let index = slot(pos);
+        if self.publishing {
+            self.flush(true)?;
+        }
         if self.entries[index].offset != 0 {
             let _gate = gate(&self.name);
             self.replace(index, Entry::default());
@@ -433,10 +505,13 @@ impl VwrFile {
             return Ok(());
         }
         let _gate = gate(&self.name);
-        if sync {
+        if sync || self.publishing {
             self.file.sync_data()?;
         }
-        let generation = self.generation + 1;
+        let generation = self
+            .generation
+            .checked_add(1)
+            .ok_or_else(|| invalid(format!("{}: generation overflow", self.name)))?;
         let copy = 1 - self.active;
         let mut bytes = Vec::with_capacity(INDEX_BYTES);
         bytes.extend_from_slice(&generation.to_le_bytes());
@@ -446,10 +521,21 @@ impl VwrFile {
         }
         let sum = index_checksum(generation, &bytes[TRAILER..]);
         bytes[8..12].copy_from_slice(&sum.to_le_bytes());
+        let sync = sync || self.publishing;
+        let retrying = self.publishing;
+        self.publishing = true;
         fs::write_all_at(&self.file, &bytes, index_offset(copy))?;
         if sync {
             self.file.sync_data()?;
         }
+        if retrying {
+            let mut observed = vec![0; INDEX_BYTES];
+            fs::read_exact_at(&self.file, &mut observed, index_offset(copy))?;
+            if observed != bytes {
+                return Err(invalid(format!("{}: index not confirmed", self.name)));
+            }
+        }
+        self.publishing = false;
         self.generation = generation;
         self.active = copy;
         self.dirty = false;
@@ -457,12 +543,38 @@ impl VwrFile {
         for (start, space) in std::mem::take(&mut self.freed) {
             self.release(start, space);
         }
+        let protected = self.end.max(self.committed_end);
+        self.committed_end = self.end;
+        if sync
+            && let Ok(meta) = self.file.metadata()
+            && meta.len() > protected
+            && let Err(e) = self.file.set_len(protected)
+        {
+            log::warn!("Cannot shorten {}: {e}", self.name);
+        }
         Ok(())
     }
 
     /// Whether writes wait for a flush.
     pub fn is_dirty(&self) -> bool {
         self.dirty
+    }
+
+    /// Bound both retained frames and the work handed to decoders. One
+    /// oversized (but legal) record always fits a job by itself.
+    pub(crate) fn batch_len(&self, slots: impl Iterator<Item = usize>) -> usize {
+        let mut bytes = 0;
+        let mut count = 0;
+        for slot in slots {
+            let entry = self.entries[slot & 1023];
+            let cost = entry.len.max(entry.meta.raw_len) as usize;
+            if count != 0 && bytes + cost > MAX_DECOMPRESSED {
+                break;
+            }
+            bytes += cost;
+            count += 1;
+        }
+        count
     }
 
     /// Reads the record of a chunk with its metadata.
@@ -500,7 +612,10 @@ impl VwrFile {
                 records.push((entry.offset, u64::from(entry.len), slot, false));
             }
         }
-        for &slot in ahead {
+        let n = self
+            .batch_len(wanted.iter().chain(ahead).copied())
+            .saturating_sub(wanted.len());
+        for &slot in &ahead[..n] {
             let entry = self.entries[slot & 1023];
             if entry.offset != 0 && !wanted.contains(&slot) {
                 records.push((entry.offset, u64::from(entry.len), slot, true));
@@ -532,7 +647,8 @@ impl VwrFile {
             buffer.resize((run_end - run_start) as usize, 0);
             reads += 1;
             bytes += buffer.len();
-            let result = fs::read_exact_at(&self.file, &mut buffer, run_start);
+            let result =
+                crate::service::retry(|| fs::read_exact_at(&self.file, &mut buffer, run_start));
             for &(start, len, slot, ahead) in run {
                 let entry = self.entries[slot & 1023];
                 let record = match &result {
@@ -542,8 +658,7 @@ impl VwrFile {
                         if checksum(record) == entry.meta.checksum {
                             Ok((entry.meta, record.to_vec()))
                         } else {
-                            let older = self.older_version(slot, region);
-                            if older.is_err() && !ahead {
+                            if !ahead {
                                 crate::unreadable::keep_raw(
                                     &self.dir,
                                     ChunkPos::new(
@@ -553,7 +668,10 @@ impl VwrFile {
                                     record,
                                 );
                             }
-                            older
+                            Err(invalid(format!(
+                                "{}: slot {slot} checksum mismatch; older index for offline recovery only",
+                                self.name
+                            )))
                         }
                     }
                     Err(e) => Err(io::Error::new(e.kind(), e.to_string())),
@@ -576,59 +694,7 @@ impl VwrFile {
         }
         (reads, bytes)
     }
-
-    /// The record of `slot` from the older index copy, for a record whose checksum failed;
-    /// an error if that one is gone or damaged too.
-    fn older_version(&self, slot: usize, region: (i32, i32)) -> io::Result<(RecordMeta, Vec<u8>)> {
-        let pos = ChunkPos::new(
-            region.0 * 32 + jcast::len(slot & 31),
-            region.1 * 32 + jcast::len(slot / 32),
-        );
-        let damaged = || {
-            invalid(format!(
-                "{}: chunk {}, {}: checksum mismatch, the record is damaged",
-                self.name, pos.x, pos.z
-            ))
-        };
-        let mut bytes = vec![0u8; INDEX_BYTES];
-        fs::read_exact_at(&self.file, &mut bytes, index_offset(1 - self.active))?;
-        let Some((generation, entries)) = parse_index(&bytes) else {
-            return Err(damaged());
-        };
-        let entry = entries[slot];
-        if generation >= self.generation
-            || entry.offset == 0
-            || entry.offset == self.entries[slot].offset
-        {
-            return Err(damaged());
-        }
-        let mut record = vec![0u8; entry.len as usize];
-        fs::read_exact_at(&self.file, &mut record, entry.offset)?;
-        if checksum(&record) != entry.meta.checksum {
-            return Err(damaged());
-        }
-        log::warn!(
-            "{}: chunk {}, {} is damaged; using its previous version",
-            self.name,
-            pos.x,
-            pos.z
-        );
-        Ok((entry.meta, record))
-    }
 }
-
-impl Drop for VwrFile {
-    /// Writes the index of writes that were never flushed (a safety net; the store flushes
-    /// on commit and before it closes a file).
-    fn drop(&mut self) {
-        if self.dirty
-            && let Err(e) = self.flush(true)
-        {
-            log::error!("Couldn't write the index of {}: {e}", self.name);
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -665,7 +731,9 @@ mod tests {
     fn write_flush_reopen() {
         let dir = temp("basic");
         let path = dir.join("r.0.0.vwr");
-        let mut file = VwrFile::open(&path, true).unwrap().unwrap();
+        drop(VwrFile::open(&path, true).unwrap().unwrap());
+        assert_eq!(fs::metadata(&path).unwrap().len(), DATA_START);
+        let mut file = VwrFile::open(&path, false).unwrap().unwrap();
         for slot in 0..40 {
             file.write_record(pos(slot), meta(1), &record(slot, 1, 300 + slot * 50))
                 .unwrap();
@@ -729,7 +797,7 @@ mod tests {
         let now = soulshale_platform::fs::read(&path).unwrap();
         assert_eq!(now[..flushed.len()], flushed[..]);
 
-        // Flush a new version, but tear its index copy: the previous one is used.
+        // Flush a new version, but tear its index copy: the generation is ambiguous.
         let mut file = VwrFile::open(&path, false).unwrap().unwrap();
         for slot in 0..64 {
             file.write_record(pos(slot), meta(5), &record(slot, 5, 3000))
@@ -742,11 +810,11 @@ mod tests {
         let mut bytes = soulshale_platform::fs::read(&path).unwrap();
         bytes[index_offset(copy) as usize + TRAILER + 100] ^= 0xff;
         soulshale_platform::fs::write(&path, &bytes).unwrap();
-        check(1, 4000);
+        assert!(VwrFile::open(&path, false).is_err());
         soulshale_platform::fs::remove_dir_all(dir).unwrap();
     }
 
-    /// A damaged record is reported (or replaced by its previous version), never returned.
+    /// A damaged record is reported, never returned.
     #[test]
     fn checksums_catch_damage() {
         let dir = temp("damage");
@@ -772,8 +840,7 @@ mod tests {
         assert_eq!(error.kind(), io::ErrorKind::InvalidData);
         assert!(error.to_string().contains("checksum"), "{error}");
         // Chunk 1 still has its version 1 in the older index copy.
-        let (meta, bytes) = file.read_record(pos(1)).unwrap().unwrap();
-        assert_eq!((meta.data_version, bytes), (4001, record(1, 1, 2000)));
+        assert!(file.read_record(pos(1)).is_err());
         soulshale_platform::fs::remove_dir_all(dir).unwrap();
     }
 
