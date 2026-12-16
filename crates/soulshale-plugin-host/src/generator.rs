@@ -333,6 +333,11 @@ impl GeneratorInstance {
         true
     }
 
+    /// Whether this generator opted into tagged block entity records in its population sink.
+    pub fn population_blocks(&self) -> bool {
+        self.spec.flags & slots::generator_flag::BLOCK_ENTITIES != 0
+    }
+
     /// Runs population once, forwarding generated entities to the batch's owner. An
     /// invalid entity fails generation just like a failed block callback.
     pub fn populate(&self, records: &[GenChunk], mut add: impl FnMut(&[u8]) -> bool) -> bool {

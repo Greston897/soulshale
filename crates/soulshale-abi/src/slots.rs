@@ -136,6 +136,11 @@ decl! {
             /// it the generator is named and only worlds that choose it with
             /// `generator = "plugin:<name>[:<id>]"` use it.
             REPLACE = 1,
+            /// Since 1.4. The populate sink also accepts UTF-8 SNBT records with
+            /// integer chunk coordinates cx, cz of a supplied center and a block_entity
+            /// compound containing id and absolute integer x, y, z inside that area.
+            /// The final block must have the given block entity type.
+            BLOCK_ENTITIES = 2,
         }
     }
     structs {
@@ -271,7 +276,7 @@ decl! {
 
 interface! {
     /// Providers of replaceable systems.
-    pub interface Slots = "soulshale.slots" (1, 3), export soulshale_slots {
+    pub interface Slots = "soulshale.slots" (1, 4), export soulshale_slots {
         /// Adds a chunk generator (`load` only); [`status::ERROR`] when the name or the slot is
         /// taken.
         fn generator(plugin: PluginId, spec: In<GeneratorSpec>) [host];

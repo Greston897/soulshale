@@ -1,4 +1,4 @@
-abi 1.3
+abi 1.4
 type GeneratorCreateFn = unsafeextern"C"fn(user:*mutc_void,world:*constGenWorld,instance:*mut*mutc_void,)->Status
 type GeneratorDestroyFn = unsafeextern"C"fn(instance:*mutc_void)
 type GeneratorStepsFn = unsafeextern"C"fn(instance:*mutc_void,out:*mutGenStepMask)->Status
@@ -27,6 +27,7 @@ const player_record::DATA: u32 = 1
 const player_record::STATS: u32 = 2
 const player_record::ADVANCEMENTS: u32 = 3
 const generator_flag::REPLACE: u32 = 1
+const generator_flag::BLOCK_ENTITIES: u32 = 2
 struct GenWorld size=88 align=8
   size: u32 @0
   dimension: Str @8

@@ -1,4 +1,4 @@
-abi 1.10
+abi 1.11
 const set_mode::UPDATE: u32 = 0
 const set_mode::NO_PHYSICS: u32 = 1
 const set_mode::SKIP_BLOCK_ENTITY_DROPS: u32 = 256
@@ -13,6 +13,11 @@ const block_prop::BREWING_RECIPE_TIME: u32 = 7
 const block_prop::SCULK_LISTENER_RANGE: u32 = 8
 const block_prop::CREAKING_HEART_CREAKING: u32 = 9
 const block_prop::ENDER_CHEST_BLOCKED: u32 = 10
+const block_prop::CLEAR_CUSTOM_NAME: u32 = 11
+const block_prop::CLEAR_PROFILE: u32 = 12
+const block_prop::CLEAR_NOTE_BLOCK_SOUND: u32 = 13
+const block_prop::CLEAR_EXIT_PORTAL: u32 = 14
+const block_prop::CLEAR_FLOWER: u32 = 15
 const block_action::JUKEBOX_START: u32 = 1
 const block_action::JUKEBOX_EJECT: u32 = 2
 const block_action::POT_WOBBLE: u32 = 3

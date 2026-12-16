@@ -1034,7 +1034,11 @@ fn new_global(
             ),
             own_interventions: std::sync::atomic::AtomicU64::new(0),
         },
-        plugin: crate::global::PluginParts::new(parts.plugins, parts.packet_tap),
+        plugin: crate::global::PluginParts::new(
+            config.server.proxy.bungeecord || !config.server.proxy.velocity_secret.is_empty(),
+            parts.plugins,
+            parts.packet_tap,
+        ),
         edge: crate::global::Edge {
             bedrock: std::sync::OnceLock::new(),
             connections: std::sync::OnceLock::new(),

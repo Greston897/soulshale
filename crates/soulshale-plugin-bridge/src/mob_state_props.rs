@@ -33,8 +33,9 @@ const HORSE_STANDING: u8 = 32;
 const SNIFFER_LAST_STATE: i32 = 6;
 
 fn ours(p: u32) -> bool {
-    (prop::FOX_INTERESTED..=prop::VEX_OWNER).contains(&p)
-        && !(prop::TRIDENT_LOYALTY..=prop::FIREWORK_ATTACHED).contains(&p)
+    p == prop::CREEPER_IGNITER
+        || (prop::FOX_INTERESTED..=prop::VEX_OWNER).contains(&p)
+            && !(prop::TRIDENT_LOYALTY..=prop::FIREWORK_ATTACHED).contains(&p)
 }
 
 /// The kinds a property belongs to.
@@ -68,6 +69,7 @@ fn kind_has(p: u32, k: Kind) -> bool {
             matches!(k, Kind::Cod | Kind::Salmon | Kind::TropicalFish)
         }
         prop::DRAGON_DEATH_TICKS => k == Kind::EnderDragon,
+        prop::CREEPER_IGNITER => k == Kind::Creeper,
         prop::VEX_OWNER => k == Kind::Vex,
         _ => false,
     }
@@ -139,6 +141,7 @@ fn read(ents: &Entities, entity: u128, p: u32) -> Result<Value> {
                 .and_then(|s| s.targets.get(head).copied().flatten());
             uuid_of(ents, target.map(|(t, _)| t))
         }
+        prop::CREEPER_IGNITER => uuid(mob::creeper(m).igniter),
         prop::HORSE_EATING => flag(comp.horse_flags & HORSE_EATING != 0),
         prop::HORSE_REARING => flag(comp.horse_flags & HORSE_STANDING != 0),
         prop::COPPER_GOLEM_STATE => int(golem_state_id(mob::golem(m).state)),
@@ -234,6 +237,17 @@ fn write(w: &mut PluginWorld<'_>, entity: u128, p: u32, v: &Value) -> Result<()>
     }
     let ents = w.0.entities_mut();
     match p {
+        prop::CREEPER_IGNITER => {
+            let source = match v.tag {
+                value_tag::UUID => Some(v.uuid.to_u128()),
+                value_tag::BOOL if v.i == 0 => None,
+                _ => return Err(status::INVALID_ARGUMENT),
+            };
+            let c = mob::creeper_mut(mob_mut(ents, id)?);
+            c.ignited = source.is_some();
+            c.igniter = source.unwrap_or(0);
+            return Ok(());
+        }
         prop::LLAMA_CARAVAN_HEAD => return caravan(ents, id, v),
         prop::FISH_SCHOOL_LEADER => return follow(ents, id, v),
         prop::VEX_OWNER => {

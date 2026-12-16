@@ -12,6 +12,8 @@ pub struct Creeper {
     pub explosion_radius: i32,
     pub powered: bool,
     pub ignited: bool,
+    /// Transient source of manual ignition, zero for none.
+    pub igniter: u128,
     /// `droppedSkulls`: a charged creeper's kill dropped its head.
     pub dropped_skulls: bool,
 }

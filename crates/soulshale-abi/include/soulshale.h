@@ -11854,7 +11854,7 @@ struct SoulBossBars {
 /* Tier: core. */
 #define SOUL_SERVER_NAME "soulshale.server"
 #define SOUL_SERVER_MAJOR 1
-#define SOUL_SERVER_MINOR 6
+#define SOUL_SERVER_MINOR 7
 struct SoulServer {
     uint32_t size;
     uint16_t major;
@@ -12011,7 +12011,7 @@ struct SoulServer {
 /* Tier: common. */
 #define SOUL_ENTITIES_NAME "soulshale.entities"
 #define SOUL_ENTITIES_MAJOR 1
-#define SOUL_ENTITIES_MINOR 17
+#define SOUL_ENTITIES_MINOR 18
 struct SoulEntities {
     uint32_t size;
     uint16_t major;
@@ -12624,7 +12624,7 @@ struct SoulWorlds {
 /* Tier: common. */
 #define SOUL_BLOCKS_NAME "soulshale.blocks"
 #define SOUL_BLOCKS_MAJOR 1
-#define SOUL_BLOCKS_MINOR 10
+#define SOUL_BLOCKS_MINOR 11
 struct SoulBlocks {
     uint32_t size;
     uint16_t major;
@@ -13561,7 +13561,7 @@ struct SoulNetwork {
 /* Tier: common. */
 #define SOUL_SLOTS_NAME "soulshale.slots"
 #define SOUL_SLOTS_MAJOR 1
-#define SOUL_SLOTS_MINOR 3
+#define SOUL_SLOTS_MINOR 4
 struct SoulSlots {
     uint32_t size;
     uint16_t major;
@@ -15408,6 +15408,8 @@ struct SoulTrim {
 #define SOUL_TICK_FLAG_FROZEN 1u
 #define SOUL_TICK_FLAG_SPRINTING 2u
 #define SOUL_TICK_FLAG_STEPPING 4u
+#define SOUL_TICK_FLAG_PAUSED 8u
+#define SOUL_TICK_FLAG_PROXY_ENABLED 16u
 
 /**
  * The server's access lists (`access_set`, `access_get`).
@@ -15655,6 +15657,10 @@ struct SoulTrim {
 #define SOUL_PROP_XP_ORB_TRIGGER 283u
 #define SOUL_PROP_SNIFFER_CAN_DIG 284u
 #define SOUL_PROP_HURT_DIRECTION 285u
+#define SOUL_PROP_CLEAR_POTION_COLOR 286u
+#define SOUL_PROP_CLEAR_BASE_POTION 287u
+#define SOUL_PROP_FORGET_MEMORY 288u
+#define SOUL_PROP_CREEPER_IGNITER 289u
 
 /**
  * Since 1.13. Why an experience orb was added (`prop::XP_ORB_REASON`; Paper's
@@ -15989,6 +15995,11 @@ struct SoulTrim {
 #define SOUL_BLOCK_PROP_SCULK_LISTENER_RANGE 8u
 #define SOUL_BLOCK_PROP_CREAKING_HEART_CREAKING 9u
 #define SOUL_BLOCK_PROP_ENDER_CHEST_BLOCKED 10u
+#define SOUL_BLOCK_PROP_CLEAR_CUSTOM_NAME 11u
+#define SOUL_BLOCK_PROP_CLEAR_PROFILE 12u
+#define SOUL_BLOCK_PROP_CLEAR_NOTE_BLOCK_SOUND 13u
+#define SOUL_BLOCK_PROP_CLEAR_EXIT_PORTAL 14u
+#define SOUL_BLOCK_PROP_CLEAR_FLOWER 15u
 
 /**
  * Since 1.7. Actions of `Blocks::act` on the block at a position. Each says what it
@@ -16206,6 +16217,7 @@ struct SoulTrim {
  * Flags of `GeneratorSpec::flags`.
  */
 #define SOUL_GENERATOR_FLAG_REPLACE 1u
+#define SOUL_GENERATOR_FLAG_BLOCK_ENTITIES 2u
 
 /**
  * Limits of hosting.

@@ -14,6 +14,10 @@ decl! {
             SPRINTING = 2,
             /// It steps while frozen (`/tick step`).
             STEPPING = 4,
+            /// Since 1.7. World ticks are paused because the server is empty.
+            PAUSED = 8,
+            /// Since 1.7. Proxy forwarding is enabled.
+            PROXY_ENABLED = 16,
         }
         /// The server's access lists (`access_set`, `access_get`).
         pub mod access_list: u32 {
@@ -67,7 +71,7 @@ output_by_pointer!(ServerStats);
 
 interface! {
     /// The server as a whole.
-    pub interface Server = "soulshale.server" (1, 6), export soulshale_server {
+    pub interface Server = "soulshale.server" (1, 7), export soulshale_server {
         /// Tick statistics and player counts.
         fn stats(plugin: PluginId) -> ServerStats [global];
         /// Replaces the server list's message of the day.

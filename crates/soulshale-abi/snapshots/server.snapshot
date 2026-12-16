@@ -1,7 +1,9 @@
-abi 1.6
+abi 1.7
 const tick_flag::FROZEN: u32 = 1
 const tick_flag::SPRINTING: u32 = 2
 const tick_flag::STEPPING: u32 = 4
+const tick_flag::PAUSED: u32 = 8
+const tick_flag::PROXY_ENABLED: u32 = 16
 const access_list::OPERATOR: u32 = 0
 const access_list::WHITELIST: u32 = 1
 const access_list::BAN: u32 = 2

@@ -20,6 +20,10 @@ use soulshale_world::entity::EntityId;
 /// The plugins and what they hold. Owner: the plugin bridge.
 #[derive(Debug)]
 pub struct PluginParts {
+    /// True between entering the empty-server pause and resuming world ticks.
+    pub paused: std::sync::atomic::AtomicBool,
+    /// Forwarded player logins are configured.
+    pub proxy_enabled: bool,
     /// The world's configured features, shared with generator callbacks after setup.
     pub trees: std::sync::OnceLock<Arc<soulshale_game::block::TreeFeatures>>,
     /// The plugins.
@@ -39,10 +43,13 @@ pub struct PluginParts {
 impl PluginParts {
     /// Initializes plugin state before the world factory supplies its configured features.
     pub fn new(
+        proxy_enabled: bool,
         plugins: soulshale_plugin_host::PluginHost,
         packet_tap: Arc<soulshale_protocol::tap::PacketTap>,
     ) -> Self {
         Self {
+            paused: std::sync::atomic::AtomicBool::new(false),
+            proxy_enabled,
             trees: std::sync::OnceLock::new(),
             plugins,
             packet_tap,

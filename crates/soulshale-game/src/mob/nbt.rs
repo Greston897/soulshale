@@ -520,6 +520,9 @@ fn read_mob(m: &mut MobData, tag: &Compound) {
             c.explosion_radius = int(tag, "ExplosionRadius").unwrap_or(3);
             c.powered = tag.get_bool_or("powered", false);
             c.ignited = tag.get_bool_or("ignited", false);
+            if !c.ignited {
+                c.igniter = 0;
+            }
         }
         Kind::Cow | Kind::Pig | Kind::Sheep | Kind::Chicken => {
             m.age = int(tag, "Age").unwrap_or(0);

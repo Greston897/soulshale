@@ -20,7 +20,7 @@ use std::sync::Arc;
 
 use soulshale_abi::slots::{GenChunk, gen_step};
 use soulshale_abi::{self as abi, ItemsMut};
-use soulshale_base::ChunkPos;
+use soulshale_base::{BlockPos, ChunkPos};
 use soulshale_chunk::chunk::Chunk;
 use soulshale_chunk::slots::{
     ChunkGenerator, ChunkGeneratorProvider, ChunkStatus, FeatureSteps, Neighbours, ProtoChunk,
@@ -374,8 +374,25 @@ impl PluginGenerator {
                 .map(|(t, (b, q))| area.record(t.pos, Some(b), q))
                 .collect();
             let mut entities = std::collections::BTreeMap::<ChunkPos, Vec<Tag>>::new();
+            let mut tiles = std::collections::BTreeMap::<ChunkPos, TileChanges>::new();
             if !self.inner.populate(&records, |bytes| {
-                let Some((pos, entity)) = population_entity(bytes, &records) else {
+                let Some(mut data) = std::str::from_utf8(bytes)
+                    .ok()
+                    .and_then(|s| soulshale_nbt::snbt::parse_compound(s).ok())
+                else {
+                    return false;
+                };
+                if self.inner.population_blocks() && data.get("id").is_none() {
+                    let Some((at, kind, tile)) = population_block(&mut data, &records) else {
+                        return false;
+                    };
+                    tiles
+                        .entry(at.chunk())
+                        .or_default()
+                        .insert(at, (kind, tile));
+                    return true;
+                }
+                let Some((pos, entity)) = population_entity(data, &records) else {
                     return false;
                 };
                 entities.entry(pos).or_default().push(Tag::Compound(entity));
@@ -384,6 +401,10 @@ impl PluginGenerator {
                 return;
             }
             drop(records);
+            let Some(changes) = prepare_tiles(group, neighbours, tiles, &area, &blocks) else {
+                self.inner.fail_population();
+                return;
+            };
             for (pos, added) in entities {
                 let chunk = group
                     .iter_mut()
@@ -398,14 +419,41 @@ impl PluginGenerator {
                 for (ox, oz, pos) in area.chunks(t.pos) {
                     if pos == t.pos {
                         area.write(&mut t.chunk, ox, oz, Some(b), q, None, count);
+                        if self.inner.population_blocks() {
+                            prune_tiles(t);
+                        }
                     } else if neighbours
                         .get(pos)
                         .is_some_and(|n| area.differs(&n.chunk, ox, oz, b, q, count))
                         && let Some(n) = neighbours.get_mut(pos)
                     {
                         area.write(&mut n.chunk, ox, oz, Some(b), q, None, count);
+                        if self.inner.population_blocks() {
+                            prune_tiles(n);
+                        }
                     }
                 }
+            }
+            for (pos, added) in changes {
+                let Some(chunk) = group
+                    .iter_mut()
+                    .find(|t| t.pos == pos)
+                    .or_else(|| neighbours.get_mut(pos))
+                else {
+                    self.inner.fail_population();
+                    return;
+                };
+                if added
+                    .values()
+                    .any(|tile| block_kind(&chunk.chunk, tile.pos) != tile.kind)
+                {
+                    self.inner.fail_population();
+                    return;
+                }
+                chunk
+                    .block_entities
+                    .retain(|old| !added.contains_key(&old.pos));
+                chunk.block_entities.extend(added.into_values());
             }
         }
     }
@@ -452,8 +500,7 @@ impl PluginGenerator {
 }
 
 /// Only positions in the batch's writable area can receive generation entities.
-fn population_entity(bytes: &[u8], records: &[GenChunk]) -> Option<(ChunkPos, Compound)> {
-    let entity = soulshale_nbt::snbt::parse_compound(std::str::from_utf8(bytes).ok()?).ok()?;
+fn population_entity(entity: Compound, records: &[GenChunk]) -> Option<(ChunkPos, Compound)> {
     entity.get("id")?.as_str()?;
     let at = soulshale_game::mob::nbt_vec3(entity.get("Pos"))?;
     if !at.x.is_finite() || !at.y.is_finite() || !at.z.is_finite() {
@@ -468,6 +515,132 @@ fn population_entity(bytes: &[u8], records: &[GenChunk]) -> Option<(ChunkPos, Co
                 && (f64::from(r.min_y)..f64::from(r.min_y) + f64::from(r.height)).contains(&at.y)
         })
         .then_some((pos, entity))
+}
+
+fn population_block(
+    record: &mut Compound,
+    records: &[GenChunk],
+) -> Option<(BlockPos, u16, Compound)> {
+    let int = |c: &Compound, k: &str| match c.get(k) {
+        Some(Tag::Int(n)) => Some(*n),
+        _ => None,
+    };
+    let (cx, cz) = (int(record, "cx")?, int(record, "cz")?);
+    let r = records.iter().find(|r| r.x == cx && r.z == cz)?;
+    let Tag::Compound(data) = record.remove("block_entity")? else {
+        return None;
+    };
+    let pos = BlockPos::new(int(&data, "x")?, int(&data, "y")?, int(&data, "z")?);
+    let chunk = pos.chunk();
+    if chunk.x.abs_diff(cx) > r.radius
+        || chunk.z.abs_diff(cz) > r.radius
+        || pos.y < r.min_y
+        || pos.y.abs_diff(r.min_y) >= r.height
+    {
+        return None;
+    }
+    let kind = soulshale_data::registry::BLOCK_ENTITY_TYPE.id(data.get("id")?.as_str()?)?;
+    Some((pos, kind, data))
+}
+
+fn block_kind(chunk: &Chunk, at: BlockPos) -> Option<u16> {
+    chunk
+        .block(
+            (at.x & 15).cast_unsigned(),
+            at.y,
+            (at.z & 15).cast_unsigned(),
+        )
+        .map(|state| BlockState(state).block().info().block_entity)
+        .filter(|&kind| kind != u16::MAX)
+}
+
+fn prune_tiles(chunk: &mut ProtoChunk) {
+    chunk
+        .block_entities
+        .retain(|tile| tile.kind.is_none() || block_kind(&chunk.chunk, tile.pos) == tile.kind);
+}
+
+type TileChanges = std::collections::BTreeMap<BlockPos, (u16, Compound)>;
+type StoredTiles = std::collections::BTreeMap<BlockPos, soulshale_chunk::slots::BlockEntityData>;
+
+/// A populator sees the block array, not the contents of containers made by features.
+/// Keep unmentioned fields on the current block entity. Loot and explicit items are exclusive.
+fn prepare_tiles(
+    group: &[ProtoChunk],
+    neighbours: &Neighbours<'_>,
+    tiles: std::collections::BTreeMap<ChunkPos, TileChanges>,
+    area: &Area,
+    blocks: &[Vec<u32>],
+) -> Option<Vec<(ChunkPos, StoredTiles)>> {
+    let mut changes = Vec::new();
+    for (pos, mut added) in tiles {
+        let chunk = group
+            .iter()
+            .find(|c| c.pos == pos)
+            .or_else(|| neighbours.get(pos))?;
+        // Check the returned array before altering any chunk, including its stored entities.
+        let (ox, oz, states) = group.iter().zip(blocks).find_map(|(center, states)| {
+            area.chunks(center.pos)
+                .find(|&(_, _, p)| p == pos)
+                .map(|(x, z, _)| (x, z, states))
+        })?;
+        for (at, (kind, data)) in &added {
+            let y = at.y.abs_diff(area.min_y) as usize;
+            let index = area.block_index(
+                ox,
+                oz,
+                y / 16,
+                (at.x & 15) as usize,
+                y % 16,
+                (at.z & 15) as usize,
+            );
+            let block = BlockState(valid_state(*states.get(index)?)?).block();
+            if block.info().block_entity != *kind
+                || (data.get("Items").is_some()
+                    && data.get("LootTable").and_then(Tag::as_str).is_some())
+            {
+                return None;
+            }
+        }
+        for old in &chunk.block_entities {
+            let Some((kind, patch)) = added.get_mut(&old.pos) else {
+                continue;
+            };
+            if *kind != old.kind? || old.kind != block_kind(&chunk.chunk, old.pos) {
+                continue;
+            }
+            let mut input = &*old.nbt;
+            let mut budget = soulshale_nbt::Budget::network();
+            let Tag::Compound(mut data) =
+                soulshale_nbt::read::read_network(&mut input, &mut budget).ok()??
+            else {
+                return None;
+            };
+            if patch.get("Items").is_some() {
+                data.remove("LootTable");
+                data.remove("LootTableSeed");
+            } else if patch.get("LootTable").and_then(Tag::as_str).is_some() {
+                data.remove("Items");
+            }
+            data.merge(patch);
+            *patch = data;
+        }
+        let mut stored = StoredTiles::new();
+        for (at, (kind, data)) in added {
+            let mut bytes = Vec::new();
+            soulshale_nbt::write::write_network_compound(&data, &mut bytes).ok()?;
+            stored.insert(
+                at,
+                soulshale_chunk::slots::BlockEntityData {
+                    pos: at,
+                    kind: Some(kind),
+                    nbt: bytes.into(),
+                },
+            );
+        }
+        changes.push((pos, stored));
+    }
+    Some(changes)
 }
 
 /// Use the same stored list as terrain features. The world consumes it once on
@@ -897,6 +1070,34 @@ fn valid_biome(biome: u32, count: usize) -> Option<u16> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn block_records_stay_in_their_own_population_area() {
+        let area = Area {
+            radius: 1,
+            w: 48,
+            min_y: -64,
+            height: 384,
+            default_biome: 0,
+        };
+        let records = [
+            area.record(ChunkPos::new(0, 0), None, &mut []),
+            area.record(ChunkPos::new(2, 0), None, &mut []),
+        ];
+        let valid = |x, y| {
+            let mut data = Compound::new().with("cx", 0).with("cz", 0).with(
+                "block_entity",
+                Compound::new()
+                    .with("id", "minecraft:chest")
+                    .with("x", x)
+                    .with("y", y)
+                    .with("z", 0),
+            );
+            population_block(&mut data, &records).is_some()
+        };
+        assert!(valid(-16, -64) && valid(31, 319));
+        assert!(!valid(32, 0) && !valid(-17, 0) && !valid(0, 320) && !valid(0, -65));
+    }
 
     #[test]
     fn structure_pieces_come_only_with_the_decorations() {
