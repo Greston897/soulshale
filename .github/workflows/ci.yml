@@ -171,6 +171,69 @@ jobs:
       # such as the website (which shows versions by itself); under 1 s.
       - run: bash scripts/release-guard.sh
 
+  microbench-poi:
+    name: POI A/B benchmark
+    needs: [vanilla-data, test-game]
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      CARGO_TERM_COLOR: always
+      CARGO_INCREMENTAL: "0"
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_PROFILE_TEST_DEBUG: "0"
+      SCCACHE_GHA_ENABLED: "true"
+      RUSTC_WRAPPER: sccache
+      SOULSHALE_CACHE: ${{ github.workspace }}/target/vanilla-cache
+      CARGO_NET_RETRY: "10"
+      RUSTUP_MAX_RETRIES: "10"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.rustup/toolchains/1.*
+            ~/.rustup/update-hashes/1.*
+          key: rustup-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml') }}
+      - run: rustup toolchain install --profile minimal
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/soulshale/vanilla-data
+          key: vanilla-data-v2-${{ hashFiles('data/**/version.toml', 'tools/extractor/src/**/*.java', '!tools/extractor/src/**/golden/**', 'crates/soulshale-datagen/src/cache.rs', 'crates/soulshale-datagen/src/vanilla.rs', 'crates/soulshale-datagen/src/normalize.rs', 'crates/soulshale-datagen/src/keep.rs') }}
+          restore-keys: vanilla-data-v2-
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
+        with:
+          version: v0.19.0
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: target/vanilla-cache
+          key: vanilla-pack-${{ hashFiles('data/vanilla/version.toml') }}
+      - name: Tools present
+        run: bash scripts/ci-tools.sh cargo sccache
+      - name: Check Vanilla pack cache
+        run: |
+          pack=$(find target/vanilla-cache/vanilla -name .complete -type f -print -quit 2>/dev/null || true)
+          test -n "$pack" || { echo "::error::Vanilla pack cache is missing; refusing an uncached download"; exit 1; }
+      - name: Add the village scenario to the pre-optimization baseline
+        run: |
+          baseline=703a2ab8315bc55191e7bb24674abf831ccfeb6a
+          worktree="$RUNNER_TEMP/poi-bench-base"
+          git worktree add --quiet --detach "$worktree" "$baseline"
+          cp crates/soulshale-test/benches/tick.rs "$worktree/crates/soulshale-test/benches/tick.rs"
+          git -C "$worktree" add crates/soulshale-test/benches/tick.rs
+          git -C "$worktree" -c user.name='GitHub Actions' -c user.email=actions@github.com commit --quiet -m 'bench: add village AI scenario to baseline'
+          echo "POI_BASE_BENCH=$(git -C "$worktree" rev-parse HEAD)" >> "$GITHUB_ENV"
+      - name: Compare pre-optimization and current POI performance
+        run: |
+          cargo xtask microbench ab "$POI_BASE_BENCH" . village_ai_poi -p soulshale-test --rounds 12 --measure-ms 1000
+          summary=$(find target/microbench/runs -mindepth 2 -maxdepth 2 -name summary.md -type f | sort | tail -n 1)
+          test -n "$summary"
+          cat "$summary" >> "$GITHUB_STEP_SUMMARY"
+          row=$(grep '^| tick/village_ai_poi |' "$summary")
+          printf '::notice title=POI A/B benchmark::%s\n' "$row"
+
   clippy:
     name: Clippy
     needs: vanilla-data
