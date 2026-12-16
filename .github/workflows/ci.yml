@@ -161,7 +161,18 @@ jobs:
       # The workflows (actionlint, with shellcheck over every `run:`), rustup installs that
       # silently skip components and keys Cargo ignores in a Cargo.toml; about 1 s.
       - run: python3 scripts/ci-lint.py
-      - run: cargo fmt --all --check
+      - name: Check format
+        run: |
+          if ! cargo fmt --all --check > /tmp/fmt.out 2>&1; then
+            python3 -c '
+          import pathlib
+          s = pathlib.Path("/tmp/fmt.out").read_text(errors="replace")
+          s = s.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+          for i in range(0, min(len(s), 30000), 3500):
+              print(f"::error title=fmt-{i // 3500}::{s[i:i+3500]}")
+          '
+            exit 1
+          fi
       - run: cargo fmt --check --manifest-path fuzz/Cargo.toml
       # No foreign licence headers, decompiler artefacts or Minecraft assets (#534); about 1 s.
       - run: python3 scripts/provenance.py headers
@@ -201,7 +212,21 @@ jobs:
       - name: Tools present
         run: bash scripts/ci-tools.sh cargo-clippy
       # Clippy with the clean-code rules: no warning (#502).
-      - run: cargo xtask lints
+      - name: Run lints
+        run: |
+          if ! cargo xtask lints > /tmp/lint.out 2>&1; then
+            python3 -c '
+          import pathlib, re
+          s = pathlib.Path("/tmp/lint.out").read_text(errors="replace")
+          s = re.sub(r"\x1b\[[0-9;]*m", "", s)
+          lines = [l for l in s.splitlines() if not l.lstrip().startswith(("Compiling ", "Checking ", "Fresh ", "Blocking ", "Downloading ", "Downloaded "))]
+          s = "\n".join(lines)
+          s = s.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+          for i in range(0, min(len(s), 30000), 3500):
+              print(f"::error title=lint-{i // 3500}::{s[i:i+3500]}")
+          '
+            exit 1
+          fi
 
   # The tests run in parallel jobs: the world generation goldens and the game and world crates
   # (menu fuzz and chunk level tests) in two parts each, the test harness (parity scenarios) in
