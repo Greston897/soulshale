@@ -13425,7 +13425,7 @@ struct SoulMenuTargets {
 /* Tier: common. */
 #define SOUL_MENU_STORAGE_NAME "soulshale.menu_storage"
 #define SOUL_MENU_STORAGE_MAJOR 1
-#define SOUL_MENU_STORAGE_MINOR 0
+#define SOUL_MENU_STORAGE_MINOR 1
 struct SoulMenuStorage {
     uint32_t size;
     uint16_t major;
@@ -13449,6 +13449,12 @@ struct SoulMenuStorage {
      * Return the entire stack only if it fits. False leaves the inventory unchanged.
      */
     SoulStatus (*restore)(SoulContext *ctx, SoulUuid player, SoulItemStack stack, SoulBool *out);
+    /**
+     * Commit a saved stack and its unique receipt together before exposing the items.
+     * Replaying the last receipt succeeds without adding anything. Finish cleanup
+     * before starting another receipt for this player. False means no room.
+     */
+    SoulStatus (*restore_saved)(SoulContext *ctx, SoulUuid player, SoulItemStack stack, SoulUuid receipt, SoulBool *out);
 };
 
 /**

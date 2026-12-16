@@ -156,6 +156,24 @@ impl soulshale_plugin_host::api::MenuStorageWrite for PluginWorld<'_> {
         Ok(true)
     }
 
+    fn restore_saved(
+        &mut self,
+        player: Uuid,
+        stack: soulshale_abi::ItemStack,
+        receipt: Uuid,
+    ) -> Result<bool> {
+        let stack = self.1.plugin().item_stacks.get(stack)?;
+        if stack.is_empty() {
+            return Err(Error::invalid("empty deposit"));
+        }
+        self.0
+            .restore_saved(player.to_u128(), stack, receipt.to_u128())
+            .map_err(|e| {
+                log::error!("Failed to commit a saved menu return: {e}");
+                Error::new(status::ERROR, "cannot commit menu return")
+            })
+    }
+
     fn attach(&mut self, player: Uuid, session: u64, first: u64, second: u64) -> Result<()> {
         let stores = &self.1.plugin().item_stacks.containers;
         let first = stores.get(first)?;

@@ -3,7 +3,7 @@ use super::prelude::*;
 
 interface! {
     /// Tracks player contributions to virtual inventories, independent of their viewers.
-    pub interface MenuStorage = "soulshale.menu_storage" (1, 0), export soulshale_menu_storage {
+    pub interface MenuStorage = "soulshale.menu_storage" (1, 1), export soulshale_menu_storage {
         /// Start tracking player deposits. Existing stacks belong to the plugin.
         fn track(plugin: PluginId, container: u64) [global];
         /// Outstanding deposits when no menu holds the container. One line per contribution,
@@ -15,6 +15,10 @@ interface! {
         fn attach(ctx: Ctx, player: Uuid, session: u64, first: u64, second: u64) [write(player)];
         /// Return the entire stack only if it fits. False leaves the inventory unchanged.
         fn restore(ctx: Ctx, player: Uuid, stack: ItemStack) -> Bool [write(player)];
+        /// Commit a saved stack and its unique receipt together before exposing the items.
+        /// Replaying the last receipt succeeds without adding anything. Finish cleanup
+        /// before starting another receipt for this player. False means no room.
+        fn restore_saved(ctx: Ctx, player: Uuid, stack: ItemStack, receipt: Uuid) -> Bool [write(player)];
     }
 }
 decl! { types {} consts {} structs {} }

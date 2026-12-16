@@ -27,7 +27,7 @@ use soulshale_protocol::packets::play::clientbound::{
     BlockChangedAck, SetEquipment, TakeItemEntity, UpdateAttributes,
 };
 use soulshale_protocol::text::{Component, style};
-use soulshale_storage::player_data::JsonFile;
+use soulshale_storage::player_data::{JsonFile, MenuReturn, PlayerData as SavedPlayer};
 use soulshale_world::entity::{EntityFlags, EntityId};
 
 impl WorldPlayers {
@@ -477,10 +477,66 @@ impl WorldPlayers {
     ///
     /// [`PlayerDataStore::load`]: soulshale_storage::player_data::PlayerDataStore::load
     pub(crate) fn save_data(&self, level: &Level, global: Option<&Global>, id: EntityId) {
-        let entities = &level.entities;
-        let (Some(entity), Some(player)) = (entities.store.get(id), entities.player(id)) else {
-            return;
+        if let Some((uuid, change)) = self.data_change(level, global, id, None) {
+            self.store.update(uuid, change);
+        }
+    }
+
+    /// Keep the inventory private until the writer confirms the snapshot and receipt.
+    pub(crate) fn restore_saved(
+        &self,
+        level: &mut Level,
+        global: &Global,
+        player: u128,
+        stack: ItemStack,
+        receipt: u128,
+    ) -> std::io::Result<bool> {
+        let id = level
+            .entities
+            .player_by_uuid(player)
+            .ok_or_else(|| std::io::Error::other("missing player"))?;
+        let mut inventory = level
+            .entities
+            .player(id)
+            .ok_or_else(|| std::io::Error::other("missing inventory"))?
+            .inventory
+            .clone();
+        let fits = inventory.restore_deposit(stack);
+        let change = if fits {
+            Some(
+                self.data_change(level, Some(global), id, Some(&inventory))
+                    .ok_or_else(|| std::io::Error::other("missing player snapshot"))?
+                    .1,
+            )
+        } else {
+            None
         };
+        match self.store.commit_menu_return(player, receipt, change)? {
+            MenuReturn::AlreadyCommitted => Ok(true),
+            MenuReturn::NoRoom => Ok(false),
+            MenuReturn::Committed => {
+                let entities = &mut level.entities;
+                let live = entities
+                    .player_mut(id)
+                    .ok_or_else(|| std::io::Error::other("missing inventory"))?;
+                live.inventory.items = inventory.items;
+                live.inventory.offhand = inventory.offhand;
+                soulshale_game::player::send_inventory(entities, id);
+                Ok(true)
+            }
+        }
+    }
+
+    fn data_change(
+        &self,
+        level: &Level,
+        global: Option<&Global>,
+        id: EntityId,
+        inventory: Option<&soulshale_game::inventory::PlayerInventory>,
+    ) -> Option<(u128, impl FnOnce(&mut SavedPlayer) + Send + use<>)> {
+        let entities = &level.entities;
+        let entity = entities.store.get(id)?;
+        let player = entities.player(id)?;
         let pos = entity.pos();
         let pos = [pos.x, pos.y, pos.z];
         let rotation = [entity.rot().y_rot, entity.rot().x_rot];
@@ -506,7 +562,7 @@ impl WorldPlayers {
         if let Some(data) = entities.persistent_data(id) {
             live.insert(PERSISTENT_DATA, data.clone());
         }
-        player.inventory.save(&mut live);
+        inventory.unwrap_or(&player.inventory).save(&mut live);
         player.survival.save(&mut live);
         live.insert(
             "post_effects",
@@ -556,7 +612,7 @@ impl WorldPlayers {
         }
         let (abilities, flying) = (player.survival.abilities, player.survival.flying);
         let icon_is_live = icon.is_some();
-        self.store.update(uuid, move |data| {
+        let change = move |data: &mut SavedPlayer| {
             data.pos = pos;
             data.rotation = rotation;
             data.on_ground = on_ground;
@@ -590,7 +646,8 @@ impl WorldPlayers {
             for (key, tag) in live.iter() {
                 data.other.insert(key, tag.clone());
             }
-        });
+        };
+        Some((uuid, change))
     }
 
     /// Saves all players of this world.

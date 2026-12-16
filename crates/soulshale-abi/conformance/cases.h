@@ -5288,6 +5288,20 @@ static SoulStatus conf_call_MenuStorage_restore(ConfCall *c, const void *table) 
     return conf_done(c, t->restore(conf_ctx(c), a1, a2, out));
 }
 
+static SoulStatus conf_call_MenuStorage_restore_saved(ConfCall *c, const void *table) {
+    const SoulMenuStorage *t = (const SoulMenuStorage *)table;
+    SoulUuid a1;
+    a1 = conf_uuid(c);
+    SoulItemStack a2;
+    a2 = conf_stack(c);
+    SoulUuid a3;
+    a3 = conf_uuid(c);
+    struct { SoulBool v; uint8_t canary[CONF_CANARY]; } o;
+    SoulBool *out = &o.v;
+    conf_out(c, out, sizeof o.v, o.canary, CONF_OUT_VALUE);
+    return conf_done(c, t->restore_saved(conf_ctx(c), a1, a2, a3, out));
+}
+
 static SoulStatus conf_call_Recipes_list(ConfCall *c, const void *table) {
     const SoulRecipes *t = (const SoulRecipes *)table;
     SoulListSink_Str sink = {(uint32_t)sizeof sink, c, conf_push_Str};
@@ -6724,7 +6738,7 @@ static const ConfInterface conf_interfaces[CONF_INTERFACES] = {
     {"soulshale.trim", SOUL_TRIM_MAJOR, SOUL_TRIM_MINOR, sizeof(SoulTrim), CONF_TIER_EXTENSION},
 };
 
-#define CONF_FUNCTIONS 533
+#define CONF_FUNCTIONS 534
 static const ConfFunction conf_functions[CONF_FUNCTIONS] = {
     {0, "data_dir", offsetof(SoulLifecycle, data_dir), CONF_TIER_CORE, CONF_OWNER_HOST, CONF_F_STR_OUT, conf_call_Lifecycle_data_dir},
     {0, "plugins", offsetof(SoulLifecycle, plugins), CONF_TIER_CORE, CONF_OWNER_HOST, CONF_F_LIST_OUT, conf_call_Lifecycle_plugins},
@@ -7127,6 +7141,7 @@ static const ConfFunction conf_functions[CONF_FUNCTIONS] = {
     {16, "deposits", offsetof(SoulMenuStorage, deposits), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, CONF_F_STR_OUT, conf_call_MenuStorage_deposits},
     {16, "attach", offsetof(SoulMenuStorage, attach), CONF_TIER_COMMON, CONF_OWNER_WRITE, CONF_F_CTX, conf_call_MenuStorage_attach},
     {16, "restore", offsetof(SoulMenuStorage, restore), CONF_TIER_COMMON, CONF_OWNER_WRITE, CONF_F_CTX | CONF_F_STACK_IN, conf_call_MenuStorage_restore},
+    {16, "restore_saved", offsetof(SoulMenuStorage, restore_saved), CONF_TIER_COMMON, CONF_OWNER_WRITE, CONF_F_CTX | CONF_F_STACK_IN, conf_call_MenuStorage_restore_saved},
     {17, "list", offsetof(SoulRecipes, list), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, CONF_F_LIST_OUT, conf_call_Recipes_list},
     {17, "info", offsetof(SoulRecipes, info), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, CONF_F_STR_IN | CONF_F_LIST_OUT, conf_call_Recipes_info},
     {17, "add", offsetof(SoulRecipes, add), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, 0, conf_call_Recipes_add},

@@ -18,6 +18,17 @@ impl ServerWorld {
         true
     }
 
+    pub(crate) fn restore_saved(
+        &mut self,
+        global: &Global,
+        player: u128,
+        stack: soulshale_game::item::ItemStack,
+        receipt: u128,
+    ) -> std::io::Result<bool> {
+        self.players
+            .restore_saved(&mut self.level, global, player, stack, receipt)
+    }
+
     /// Paper's `Player.loadData` on an online player of this world: its saved data over the
     /// live state ([`WorldPlayers::reload_player`]). A saved position other than the live one
     /// moves the player there in this world as the server corrects a client that is

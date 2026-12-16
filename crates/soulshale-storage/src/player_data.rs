@@ -86,7 +86,7 @@ pub trait PlayerDataStoreProvider: Send + Sync {
 /// The records of the players of one server, whole records per UUID. Blocking and
 /// thread-safe:
 /// - writes come one after another, in the order the server made them, from its storage writer
-///   thread, never from a tick; a slow store delays the queue, not the game;
+///   thread, never from a tick; a saved menu return waits for its commit;
 /// - reads come from any thread, also while a write runs: the joining player's read on the
 ///   server thread where Vanilla reads (`PlayerList.placeNewPlayer`), the reload of a player,
 ///   plugins asking for offline players, and the read of a change on the writer thread. The
@@ -137,6 +137,17 @@ impl DamagedRecord {
     pub fn is(error: &io::Error) -> bool {
         matches!(error.get_ref(), Some(e) if e.is::<DamagedRecord>())
     }
+}
+
+/// Result of committing a saved deposit under the player's exclusive world access.
+#[derive(Debug, PartialEq, Eq)]
+pub enum MenuReturn {
+    /// Publish the new inventory.
+    Committed,
+    /// The player already received this deposit.
+    AlreadyCommitted,
+    /// The full stack did not fit.
+    NoRoom,
 }
 
 /// What a joining player reads ([`PlayerDataStore::load_join`]).
@@ -429,6 +440,59 @@ impl PlayerDataStore {
                 );
             }
         });
+    }
+
+    /// Commit a staged player snapshot and the receipt of its saved deposit together.
+    /// The caller serializes returns per player until cleanup, so only the last ID is needed.
+    /// Even with no room (no snapshot), a replay must still acknowledge that ID.
+    pub fn commit_menu_return(
+        &self,
+        uuid: u128,
+        receipt: u128,
+        change: Option<impl FnOnce(&mut PlayerData) + Send + 'static>,
+    ) -> io::Result<MenuReturn> {
+        const KEY: &str = "soulshale:menu_return";
+        if self.writes_refused(uuid, "data") {
+            return Err(io::Error::other("player data unavailable"));
+        }
+        let records = Arc::clone(&self.records);
+        let unsaved = Arc::clone(&self.unsaved);
+        let online = self.lock_online().get(&uuid).cloned();
+        let keys = self.keys;
+        let commit = move || {
+            // On the writer, after earlier saves. A retained retry could overwrite the
+            // receipt. Nor may this write itself be retried after the caller rolls back.
+            if unsaved_get(&unsaved, (uuid, None)).is_some() {
+                return Err(io::Error::other("player has an unsaved record"));
+            }
+            let mut data = records
+                .read_data(uuid)?
+                .map(PlayerData::from_nbt)
+                .unwrap_or_default();
+            if let Some(tag) = data.other.get(KEY) {
+                let last = tag
+                    .as_uuid()
+                    .ok_or_else(|| io::Error::other("invalid menu receipt"))?;
+                if last == receipt {
+                    return Ok(MenuReturn::AlreadyCommitted);
+                }
+            }
+            let Some(change) = change else {
+                return Ok(MenuReturn::NoRoom);
+            };
+            change(&mut data);
+            if let Some((times, name)) = online {
+                data.write_play_times(keys, &times, &name, now_millis());
+            }
+            data.other.insert(KEY, Tag::uuid(receipt));
+            records.write_data(uuid, &data.to_nbt())?;
+            Ok(MenuReturn::Committed)
+        };
+        let (send, receive) = std::sync::mpsc::channel();
+        self.queue(uuid, move || {
+            let _ = send.send(commit());
+        });
+        receive.recv().map_err(io::Error::other)?
     }
 
     fn lock_online(&self) -> std::sync::MutexGuard<'_, FxHashMap<u128, (PlayTimes, String)>> {
@@ -893,6 +957,53 @@ mod tests {
             spigot.other.iter().map(|(k, _)| k).collect::<Vec<_>>(),
             vec!["bukkit"]
         );
+    }
+
+    #[test]
+    fn saved_menu_return_survives_rejoin_and_cleanup_retry() {
+        let dir = std::env::temp_dir().join(format!("soulshale-menu-{}", std::process::id()));
+        let store = PlayerDataStore::files(&dir).with_writer(FileWriter::start().unwrap());
+        store.update(7, |data| {
+            data.other.insert("custom", 17_i32);
+        });
+        let add = |data: &mut PlayerData| {
+            let mut slot = Compound::new();
+            slot.insert("id", "minecraft:emerald");
+            slot.insert("count", 5_i32);
+            data.other
+                .insert("Inventory", List(vec![Tag::Compound(slot)]));
+        };
+        assert_eq!(
+            store
+                .commit_menu_return(7, 42, None::<fn(&mut PlayerData)>)
+                .unwrap(),
+            MenuReturn::NoRoom
+        );
+        assert_eq!(
+            store.commit_menu_return(7, 42, Some(add)).unwrap(),
+            MenuReturn::Committed
+        );
+        let restart = PlayerDataStore::files(&dir);
+        let saved = restart.load_join(7).unwrap().data.unwrap();
+        assert_eq!(saved.other.get("custom"), Some(&Tag::Int(17)));
+        assert!(saved.other.get("Inventory").is_some());
+        restart.update(7, |data| {
+            data.other.remove("Inventory");
+        });
+        assert_eq!(
+            restart.commit_menu_return(7, 42, Some(add)).unwrap(),
+            MenuReturn::AlreadyCommitted
+        );
+        assert!(
+            restart
+                .load(7)
+                .unwrap()
+                .unwrap()
+                .other
+                .get("Inventory")
+                .is_none()
+        );
+        soulshale_platform::fs::remove_dir_all(&dir).ok();
     }
 
     #[test]
