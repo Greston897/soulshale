@@ -268,11 +268,10 @@ fn glowing_tag_and_effect_control_the_client_outline() {
     let stacks = crate::items::Stacks::default();
     let mut level = crate::test_level::flat_level();
     for (uuid, kind) in [(1, "cow"), (2, "armor_stand"), (3, "item_display")] {
-        let tag = crate::entities::parse_snbt(&format!(
-            r#"{{id:"minecraft:{kind}",Pos:[0.5d,-59.0d,0.5d]}}"#
-        ))
-        .expect("entity")
-        .with("UUID", Tag::uuid(uuid));
+        let tag = crate::entities::parse_snbt("{Pos:[0.5d,-59.0d,0.5d]}")
+            .expect("entity")
+            .with("id", Tag::String(qualify(kind).into_owned()))
+            .with("UUID", Tag::uuid(uuid));
         assert!(level.load_entity(tag), "{kind}");
         let id = level.entities.store.by_uuid(uuid).expect("spawned");
         for (on, effect) in [(true, false), (false, false), (true, false), (false, true)] {
