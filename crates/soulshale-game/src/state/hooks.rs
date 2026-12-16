@@ -200,6 +200,11 @@ pub trait GameHooks<C: WorldTypes = World>: Sync {
         self.event(lent.hook_world(), event);
     }
 
+    /// Notify the global owner of a click parked on this player's shared plugin menu.
+    fn queue_menu_click(&self, _player: u128) -> bool {
+        false
+    }
+
     /// How many changes plugins deferred on this thread so far (writes they could not make
     /// inside an event): a player's packet after which it changed ends the player's packets
     /// of the tick, so the next one sees the change.

@@ -241,6 +241,7 @@ pub struct Server {
     /// Console commands and global tasks waiting for the next global pre-phase.
     global_queue: VecDeque<ServerMsg>,
     remote_menus: Vec<lent::RemoteMenu>,
+    menu_clicks: Receiver<(u32, u128)>,
     tick_count: u64,
     next_tick: u64,
     empty_ticks: u64,
@@ -682,10 +683,11 @@ impl Server {
         }
         let global = Arc::clone(&self.global);
         let tick = self.tick_count;
-        global
-            .plugin
-            .plugins
-            .run_global_tasks(tick, &mut lent::LentWorlds::new(self));
+        {
+            let mut worlds = lent::LentWorlds::new(self);
+            worlds.menu_clicks();
+            global.plugin.plugins.run_global_tasks(tick, &mut worlds);
+        }
         crate::plugins::permission_grants::expire(&*self.frame, tick);
         self.plugin_reload_tick();
     }

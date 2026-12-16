@@ -1390,7 +1390,10 @@ impl Server {
         )
         .map_err(|e| StartError::io(&parts.dir, &e))?;
 
+        let (clicks, menu_clicks) = soulshale_platform::thread::mailbox::channel();
+        let _ = global.plugin.item_stacks.containers.clicks.set(clicks);
         let mut server = Server {
+            menu_clicks,
             dir: parts.dir,
             config: parts.config,
             hardware: parts.hardware,

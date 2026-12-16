@@ -1200,7 +1200,12 @@ impl Connection {
 fn close_container(play: &mut PlayContext<'_>) {
     // `doCloseContainer`: whatever menu is open (Vanilla does not check the id).
     let infinite = play.actor.game_mode == soulshale_config::GameMode::Creative;
-    if play.inventory.container.is_some() {
+    if let Some(menu) = play.inventory.container.as_mut() {
+        if menu.shared.is_some()
+            && crate::menu::shared_click::park_close(menu, play.hooks, play.actor.uuid)
+        {
+            return;
+        }
         let who = crate::menu::container::Opener {
             spectator: play.actor.game_mode == soulshale_config::GameMode::Spectator,
             infinite,

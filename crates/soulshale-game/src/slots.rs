@@ -433,12 +433,32 @@ pub fn click_event<S: MenuSlots + crate::hooks::LentMenu>(
     button: i8,
     input: ContainerInput,
 ) -> bool {
+    let Some(mut ev) = click_record(s, hooks, info, slot, button, input) else {
+        return true;
+    };
+    // The handlers' changes to the player's slots, cursor and menu are made at once: the
+    // click goes on with them (Bukkit's `setCurrentItem`, `setCursor`).
+    hooks.event_lent(info.world, &mut ev, info.player, s);
+    if ev.cancelled && input == ContainerInput::QuickCraft {
+        s.state().reset_quickcraft();
+    }
+    !ev.cancelled
+}
+
+pub(crate) fn click_record(
+    s: &impl MenuSlots,
+    hooks: &dyn crate::hooks::GameHooks,
+    info: MenuEventInfo<'_>,
+    slot: i16,
+    button: i8,
+    input: ContainerInput,
+) -> Option<crate::hooks::Event> {
     use crate::hooks::EventKind;
     let st = s.state_ref();
-    let mut ev = if input == ContainerInput::QuickCraft {
+    let ev = if input == ContainerInput::QuickCraft {
         let ends = i32::from(button) & 3 == 2 && st.quickcraft_status == 1;
         if !ends || st.quickcraft_slots.is_empty() || !hooks.wants(EventKind::InventoryDrag) {
-            return true;
+            return None;
         }
         crate::hooks::Event {
             entity: info.player,
@@ -454,7 +474,7 @@ pub fn click_event<S: MenuSlots + crate::hooks::LentMenu>(
         }
     } else {
         if !hooks.wants(EventKind::InventoryClick) {
-            return true;
+            return None;
         }
         let item = usize::try_from(slot)
             .ok()
@@ -472,13 +492,7 @@ pub fn click_event<S: MenuSlots + crate::hooks::LentMenu>(
             ..crate::hooks::Event::new(EventKind::InventoryClick)
         }
     };
-    // The handlers' changes to the player's slots, cursor and menu are made at once: the
-    // click goes on with them (Bukkit's `setCurrentItem`, `setCursor`).
-    hooks.event_lent(info.world, &mut ev, info.player, s);
-    if ev.cancelled && input == ContainerInput::QuickCraft {
-        s.state().reset_quickcraft();
-    }
-    !ev.cancelled
+    Some(ev)
 }
 
 /// The id of the crafting recipe a `width` × `height` grid makes (empty for none): the `key`

@@ -47,6 +47,25 @@ pub struct MenuRequest {
     pub block: BlockId,
 }
 
+#[derive(Clone, Debug)]
+pub(crate) enum PendingAction {
+    Click(Box<PendingClick>),
+    Close,
+    Closing,
+}
+
+/// A shared menu action waiting for its listeners. The stacks are comparison guards only.
+#[derive(Clone, Debug)]
+pub(crate) struct PendingClick {
+    pub event: Option<crate::event::Event>,
+    pub input: soulshale_protocol::packets::play::serverbound::ContainerInput,
+    pub slot: i16,
+    pub button: i8,
+    pub version: u64,
+    pub cursor: ItemStack,
+    pub items: Vec<ItemStack>,
+}
+
 /// The player's open container menu (`player.containerMenu`).
 #[derive(Clone, Debug)]
 pub struct ContainerMenu {
@@ -108,6 +127,7 @@ pub struct ContainerMenu {
     pub shared: Option<std::sync::Arc<SharedContainer>>,
     /// The version of the plugin container's slots `local` holds.
     pub shared_version: u64,
+    pub(crate) pending_action: Option<PendingAction>,
     /// Storage kept by the layer for an unrestricted view after block replacement.
     pub fallback: Option<Box<plugin::Fallback>>,
     /// Optional caller session. Range checks are independent of owner validity.

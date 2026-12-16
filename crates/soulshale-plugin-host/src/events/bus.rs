@@ -375,6 +375,11 @@ macro_rules! record {
 
 pub(crate) use record;
 
+pub(super) enum Scope<'a> {
+    Local(Option<&'a mut dyn crate::api::World>),
+    Global(&'a mut dyn crate::GlobalWorlds),
+}
+
 impl Inner {
     /// Delivers an event to the subscribers of its slot (`kind` for logs and crash
     /// attribution) except those of plugin `except`, in priority order; returns whether it
@@ -391,7 +396,7 @@ impl Inner {
         let Some(list) = self.events.list(slot) else {
             return cancelled;
         };
-        self.fire_list(&list, kind, world, except, cancelled, event)
+        self.fire_list(&list, kind, Scope::Local(world), except, cancelled, event)
     }
 
     /// Delivers a batch record of `kind` ([`ev::subscribe_flag::BATCH`]) to the subscribers of
@@ -416,16 +421,16 @@ impl Inner {
         {
             return false;
         }
-        self.fire_list(&list, kind, world, None, false, event);
+        self.fire_list(&list, kind, Scope::Local(world), None, false, event);
         true
     }
 
     /// [`Inner::fire`] to the subscribers in `list`.
-    fn fire_list(
+    pub(super) fn fire_list(
         &self,
         list: &Arc<[Subscriber]>,
         kind: u32,
-        mut world: Option<&mut dyn crate::api::World>,
+        mut scope: Scope<'_>,
         except: Option<u32>,
         cancelled: bool,
         event: &mut dyn Fire,
@@ -434,7 +439,10 @@ impl Inner {
         let Some(first) = list.first() else {
             return cancelled;
         };
-        let here = world.as_deref_mut().map(|w| w.handle());
+        let here = match &mut scope {
+            Scope::Local(world) => world.as_deref_mut().map(|w| w.handle()),
+            Scope::Global(_) => None,
+        };
         let mut conv = Conv::new(self, first.plugin, here);
         let mut handlers = |header: *mut abi::EventHeader| {
             // A handler of a nested dispatch must not see or end the outer one's take.
@@ -442,7 +450,7 @@ impl Inner {
             let sole = sole_from(list, except);
             for (i, subscriber) in list.iter().enumerate() {
                 if Some(subscriber.plugin) != except
-                    && self.call_handler(kind, subscriber, &mut world, header, i >= sole)
+                    && self.call_handler(kind, subscriber, &mut scope, header, i >= sole)
                 {
                     break;
                 }
@@ -464,7 +472,7 @@ impl Inner {
         &self,
         kind: u32,
         subscriber: &Subscriber,
-        world: &mut Option<&mut dyn crate::api::World>,
+        scope: &mut Scope<'_>,
         header: *mut abi::EventHeader,
         last_plugin: bool,
     ) -> bool {
@@ -476,7 +484,10 @@ impl Inner {
         if cancelled != 0 && subscriber.flags & ev::subscribe_flag::IGNORE_CANCELLED != 0 {
             return false;
         }
-        let mut ctx = CallCtx::new(crate::context::reborrow(world), &plugin);
+        let mut ctx = match scope {
+            Scope::Local(world) => CallCtx::new(crate::context::reborrow(world), &plugin),
+            Scope::Global(worlds) => CallCtx::global(*worlds, &plugin),
+        };
         TAKE.set(if last_plugin {
             Take::Open(std::ptr::from_mut(&mut ctx).addr())
         } else {

@@ -82,11 +82,10 @@ impl Connection {
             // they do not act on what it changed (a cancelled click paid twice).
             if !disconnected
                 && (play.hooks.deferred_writes() != deferred
-                    || play
-                        .inventory
-                        .container
-                        .as_ref()
-                        .is_some_and(|m| m.remote.as_ref().is_some_and(|q| !q.is_empty())))
+                    || play.inventory.container.as_ref().is_some_and(|m| {
+                        m.pending_action.is_some()
+                            || m.remote.as_ref().is_some_and(|q| !q.is_empty())
+                    }))
             {
                 self.inbound.put_back(packets.by_ref());
                 break;

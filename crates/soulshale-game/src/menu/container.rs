@@ -33,6 +33,7 @@ mod detached;
 mod kind;
 pub mod plugin;
 pub mod remote;
+pub mod shared_click;
 
 pub use data::{
     AnvilFields, anvil_fields, anvil_text, open_container, open_menu_data, set_anvil_fields,
@@ -839,6 +840,7 @@ fn open_with(
         opener: request.player,
         shared: None,
         shared_version: 0,
+        pending_action: None,
         fallback: None,
         session: 0,
         reachable: true,
@@ -1063,7 +1065,11 @@ pub fn close(
     let Some(mut menu) = inv.container.take() else {
         return;
     };
-    if let Some(hooks) = level.hooks_for(crate::hooks::EventKind::InventoryClose) {
+    if !matches!(
+        menu.pending_action,
+        Some(crate::state::menu::container::PendingAction::Closing)
+    ) && let Some(hooks) = level.hooks_for(crate::hooks::EventKind::InventoryClose)
+    {
         let mut ev = menu_event(&menu, crate::hooks::EventKind::InventoryClose);
         ev.pos = menu.pos;
         if sink.is_none() && !who.disconnected {
