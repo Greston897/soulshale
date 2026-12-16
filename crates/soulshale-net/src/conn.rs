@@ -21,7 +21,7 @@ use soulshale_protocol::sets::{
 use soulshale_protocol::tap::{PacketTap, Peer, Verdict};
 use soulshale_protocol::text::{Component, JsonComponent, style};
 use soulshale_protocol::types::{GameProfile, Identifier, RawBytes, Uuid};
-use soulshale_protocol::{Bucket, Direction, Error, State};
+use soulshale_protocol::{Bucket, Direction, Error, InboundSender, State};
 use std::net::SocketAddr;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
@@ -202,21 +202,16 @@ fn tap_in(
 /// Decodes a received body and returns it from `recv_packet`, unless a packet listener
 /// cancelled it; a listener's replacement is decoded and validated like the client's packet.
 macro_rules! deliver {
-    ($conn:ident, $decode:ident, $body:expr) => {{
+    ($conn:ident, $decode:ident, $play:ident, $body:expr) => {{
         let body: &[u8] = $body;
-        let tap = &$conn.shared.config.tap;
+        let config = &$conn.shared.config;
+        let tap = &config.tap;
         match $conn.out.inbound(tap, || {
-            tap_in(
-                tap,
-                $conn.peer,
-                $conn.state,
-                body,
-                &$conn.shared.config.multiversion,
-            )
+            tap_in(tap, $conn.peer, $conn.state, body, &config.multiversion)
         }) {
             Verdict::Pass => return Ok(Some($decode(body)?)),
             Verdict::Replace(replaced) => return Ok(Some($decode(&replaced)?)),
-            Verdict::Drop => {}
+            Verdict::Drop => playing::note_drop($play, body),
         }
     }};
 }
@@ -545,7 +540,7 @@ impl Conn {
     /// Receives and decodes the next packet and counts it for `rate-limit`.
     async fn recv<T>(&mut self, decode: fn(&[u8]) -> soulshale_protocol::Result<T>) -> Result<T> {
         loop {
-            if let Some(packet) = self.recv_or_released(decode).await? {
+            if let Some(packet) = self.recv_or_released(decode, None).await? {
                 return Ok(packet);
             }
         }
@@ -555,13 +550,14 @@ impl Conn {
     async fn recv_or_released<T>(
         &mut self,
         decode: fn(&[u8]) -> soulshale_protocol::Result<T>,
+        play: Option<&InboundSender>,
     ) -> Result<Option<T>> {
-        let Some(packet) = self.recv_packet(decode).await? else {
-            return Ok(None);
-        };
-        self.details.count_received();
-        self.count_packet()?;
-        Ok(Some(packet))
+        let packet = self.recv_packet(decode, play).await?;
+        if packet.is_some() {
+            self.details.count_received();
+            self.count_packet()?;
+        }
+        Ok(packet)
     }
 
     /// `Connection.tickSecond` of `RateKickingConnection`: once per second the average is
@@ -633,6 +629,7 @@ impl Conn {
     async fn recv_packet<T>(
         &mut self,
         decode: fn(&[u8]) -> soulshale_protocol::Result<T>,
+        play: Option<&InboundSender>,
     ) -> Result<Option<T>> {
         loop {
             // Packets a plugin fed in: validated and counted like the client's own.
@@ -640,13 +637,13 @@ impl Conn {
                 if skip_listeners {
                     return Ok(Some(decode(&body)?));
                 }
-                deliver!(self, decode, &body);
+                deliver!(self, decode, play, &body);
                 self.cancelled()?;
                 continue;
             }
             // Packets the multi-version layer added to the last one come first.
             if let Some(t) = self.adapter.as_mut().and_then(|a| a.pending()) {
-                deliver!(self, decode, t);
+                deliver!(self, decode, play, t);
                 self.cancelled()?;
                 continue;
             }
@@ -658,11 +655,11 @@ impl Conn {
                     return Err(exceeded_rate());
                 }
                 match &mut self.adapter {
-                    None => deliver!(self, decode, frame),
+                    None => deliver!(self, decode, play, frame),
                     // Packets the translation drops count against the rate limits too.
                     Some(a) => {
                         if let Some(t) = a.translate(frame)? {
-                            deliver!(self, decode, t);
+                            deliver!(self, decode, play, t);
                         }
                     }
                 }
@@ -697,10 +694,10 @@ impl Conn {
                                 return Err(exceeded_rate());
                             }
                             match &mut self.adapter {
-                                None => deliver!(self, decode, &f),
+                                None => deliver!(self, decode, play, &f),
                                 Some(a) => {
                                     if let Some(t) = a.translate(&f)? {
-                                        deliver!(self, decode, t);
+                                        deliver!(self, decode, play, t);
                                     }
                                 }
                             }
@@ -1179,7 +1176,7 @@ impl Conn {
         };
         loop {
             let Some(packet) = self
-                .recv_or_released(ServerboundConfiguration::decode)
+                .recv_or_released(ServerboundConfiguration::decode, None)
                 .await?
             else {
                 if task == Task::Plugins && self.holds.is_free() {

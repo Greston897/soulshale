@@ -115,7 +115,14 @@ impl Connection {
         if self.taken_ahead.is_none() {
             self.put_back_waiting();
             self.taken.clear();
-            self.taken_ahead = Some(self.inbound.take(budget, &mut self.taken).is_err());
+            let result = self.inbound.take_with_drops(budget, &mut self.taken);
+            self.taken_ahead = Some(result.is_err());
+            let ticks = &mut self.movement.dropped_position_ticks;
+            *ticks = if result == Ok(true) {
+                ticks.saturating_add(1)
+            } else {
+                0
+            };
         }
     }
 
@@ -271,6 +278,71 @@ mod tests {
     use super::super::{ChatContext, Connection};
     use crate::player::ChatRequest;
     use crate::player::chat::ChatSettings;
+
+    #[test]
+    fn filtered_spectator_positions_resync_only_after_repeated_drops() {
+        use soulshale_base::Vec3;
+        use soulshale_protocol::packets::play::serverbound::{MoveFlags, MovePlayerPos};
+        let (tx, inbound) = inbound_queue(8);
+        let pos = Vec3::new(9219.5, 102.0, -4377.5);
+        let mut conn = Connection::new(
+            std::sync::Arc::new(crate::player::NoSink),
+            inbound,
+            pos,
+            false,
+            false,
+            &ChatSettings::default(),
+            std::sync::Arc::default(),
+        );
+        conn.movement.mark_client_loaded();
+        let mut body = crate::player::Body {
+            pos,
+            velocity: Vec3::ZERO,
+            y_rot: 90.0,
+            x_rot: 0.0,
+            on_ground: false,
+            horizontal_collision: false,
+            fall_flying: false,
+        };
+        let mut tick = |free_flight| {
+            conn.movement.tick(&body);
+            conn.take_tick(8);
+            conn.taken_ahead = None;
+            conn.movement
+                .sync_filtered_flight(free_flight, &mut body, conn.sink.as_ref());
+            conn.movement.pending_teleport()
+        };
+        for _ in 0..4 {
+            tx.position_dropped();
+            assert_eq!(tick(false), None);
+        }
+        for _ in 0..8 {
+            tx.position_dropped();
+        }
+        assert_eq!(tick(true), None);
+        tx.position_dropped();
+        assert!(tx.try_send(Inbound {
+            seq: 1,
+            packet: ServerboundPlay::MovePlayerPos(MovePlayerPos {
+                x: pos.x,
+                y: pos.y,
+                z: pos.z,
+                flags: MoveFlags::default(),
+            }),
+        }));
+        assert_eq!(tick(true), None);
+        for _ in 0..2 {
+            tx.position_dropped();
+            assert_eq!(tick(true), None);
+        }
+        tx.position_dropped();
+        let correction = tick(true);
+        assert_eq!(correction.map(|(_, target)| target), Some(pos));
+        for _ in 0..4 {
+            tx.position_dropped();
+            assert_eq!(tick(true), correction);
+        }
+    }
 
     /// A command sent right after a block use in the same tick runs first, as Vanilla runs
     /// commands between ticks and block uses at the next tick's start (a probe of the flint

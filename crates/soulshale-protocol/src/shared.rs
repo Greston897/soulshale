@@ -301,6 +301,7 @@ pub fn inbound_queue(max: usize) -> (InboundSender, InboundReceiver) {
 #[derive(Debug, Default)]
 struct InboundState {
     packets: VecDeque<Inbound>,
+    position_dropped: bool,
     sender_gone: bool,
     receiver_gone: bool,
 }
@@ -320,6 +321,11 @@ pub struct InboundSender {
 }
 
 impl InboundSender {
+    /// Coalesce position packets cancelled by listeners behind the packets already queued.
+    pub fn position_dropped(&self) {
+        lock(&self.queue).position_dropped = true;
+    }
+
     /// Queues a packet. Returns false (and drops it) if `max` packets wait or the receiver is
     /// gone.
     pub fn try_send(&self, inbound: Inbound) -> bool {
@@ -335,6 +341,16 @@ impl InboundSender {
         } else if queue.packets.len() >= self.max {
             Offer::Full(inbound)
         } else {
+            if queue.position_dropped
+                && matches!(
+                    inbound.packet,
+                    ServerboundPlay::MovePlayerPos(_)
+                        | ServerboundPlay::MovePlayerPosRot(_)
+                        | ServerboundPlay::AcceptTeleportation(_)
+                )
+            {
+                queue.position_dropped = false;
+            }
             queue.packets.push_back(inbound);
             Offer::Queued
         }
@@ -387,6 +403,15 @@ impl InboundReceiver {
     /// calls of [`Self::try_recv`]: fails with [`TryRecvError::Disconnected`] (after filling
     /// `out`) if fewer than `max` waited and the sender is gone.
     pub fn take(&self, max: usize, out: &mut Vec<Inbound>) -> Result<(), TryRecvError> {
+        self.take_with_drops(max, out).map(|_| ())
+    }
+
+    /// Like [`Self::take`], also reporting a filtered position once the queue has drained.
+    pub fn take_with_drops(
+        &self,
+        max: usize,
+        out: &mut Vec<Inbound>,
+    ) -> Result<bool, TryRecvError> {
         let mut queue = lock(&self.queue);
         let n = queue.packets.len().min(max);
         out.extend(queue.packets.drain(..n));
@@ -396,7 +421,7 @@ impl InboundReceiver {
         if n < max && queue.sender_gone {
             return Err(TryRecvError::Disconnected);
         }
-        Ok(())
+        Ok(queue.packets.is_empty() && std::mem::take(&mut queue.position_dropped))
     }
 }
 

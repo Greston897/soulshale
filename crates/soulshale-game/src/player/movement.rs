@@ -235,6 +235,7 @@ impl Movement {
             received_move_packets: 0,
             known_move_packets: 0,
             received_position_this_tick: false,
+            dropped_position_ticks: 0,
             tick_count: 0,
             last_supported_blocks_send: 0,
             awaiting_teleport: 0,
@@ -294,6 +295,7 @@ impl Movement {
     /// `teleport(TeleportTransition)` into another dimension: the player is changing
     /// dimension until the client accepts a teleport.
     pub fn start_changing_dimension(&mut self) {
+        self.dropped_position_ticks = 0;
         self.changing_dimension = true;
     }
 
@@ -395,6 +397,26 @@ impl Movement {
         self.received_position_this_tick = false;
     }
 
+    /// A packet listener can keep rejecting positions beyond the sent terrain without
+    /// correcting a spectator. Bring the client back into its view before it flies on.
+    pub(super) fn sync_filtered_flight(
+        &mut self,
+        free_flight: bool,
+        body: &mut Body,
+        sink: &dyn PacketSink,
+    ) {
+        if !free_flight
+            || self.passenger
+            || self.changing_dimension
+            || self.awaiting_teleport()
+            || !self.has_client_loaded()
+        {
+            self.dropped_position_ticks = 0;
+        } else if self.dropped_position_ticks >= 3 {
+            self.teleport(body, body.pos, body.y_rot, body.x_rot, sink);
+        }
+    }
+
     /// `ServerGamePacketListenerImpl.teleport` to an absolute position and rotation.
     pub fn teleport(
         &mut self,
@@ -466,6 +488,7 @@ impl Movement {
             rel(relative::DELTA_Z, velocity.z, 0.0),
         );
         snap_rotation(body, abs_y, abs_x);
+        self.dropped_position_ticks = 0;
         self.awaiting_position = Some(body.pos);
         sink.send(&PlayerPosition {
             teleport_id: self.awaiting_teleport,
@@ -525,6 +548,7 @@ impl Movement {
         self.last_good = target;
         // `hasChangedDimension`.
         self.changing_dimension = false;
+        self.dropped_position_ticks = 0;
         self.awaiting_position = None;
         self.position_change(
             reached,
@@ -556,6 +580,7 @@ impl Movement {
             if self.received_position_this_tick {
                 return Err(Kick::invalid_movement());
             }
+            self.dropped_position_ticks = 0;
             self.received_position_this_tick = true;
         }
         if self.tick_count == 0 {
