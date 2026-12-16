@@ -145,7 +145,16 @@ fn area(ctx: &Ctx, center: i32, radius: i32) -> Result<(f64, u64)> {
             "confirm",
         ],
     )?;
-    let line = done["line"].as_str().unwrap_or_default();
+    let line = done["line"]
+        .as_str()
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| {
+            format!(
+                "pregen: soulshale-bench timed returned no log line on {}. \
+             Update soulshale-bench from scripts/testserver/provision.sh",
+                ctx.host
+            )
+        })?;
     let seconds = done["seconds"].as_f64().ok_or("pregen: no time")?;
     let chunks: String = line
         .split_once("finished: ")
