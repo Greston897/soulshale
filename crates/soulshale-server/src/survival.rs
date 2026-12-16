@@ -787,25 +787,26 @@ impl WorldSurvival {
         // The End fight is the world's: it takes these before its next tick.
         level.output().dragon_events.append(&mut cx.dragon_events);
         // To the trackers with the world's next delivery.
-        let (tracking, out): (Vec<Effect>, Vec<Effect>) = out
-            .into_iter()
-            .partition(|e| matches!(e, Effect::Tracking { .. } | Effect::TrackingAt { .. }));
-        level.tracking_effects.extend(tracking);
-        let mut random = level.lend_random();
-        let seeds = level.seeds.clone();
-        level.with_spawn_world(|entities, level, network_ids| {
-            deliver_simple(
-                &seeds,
-                &out,
-                entities,
-                level,
-                network_ids,
-                &mut random,
-                global,
-                frame,
-            );
-        });
-        level.restore_random(random);
+        level.tracking_effects.extend(out.extract_if(.., |e| {
+            matches!(e, Effect::Tracking { .. } | Effect::TrackingAt { .. })
+        }));
+        if out.iter().any(|e| !matches!(e, Effect::GameEvent { .. })) {
+            let mut random = level.lend_random();
+            let seeds = level.seeds.clone();
+            level.with_spawn_world(|entities, level, network_ids| {
+                deliver_simple(
+                    &seeds,
+                    &out,
+                    entities,
+                    level,
+                    network_ids,
+                    &mut random,
+                    global,
+                    frame,
+                );
+            });
+            level.restore_random(random);
+        }
         for effect in &out {
             if let Effect::GameEvent {
                 event,
