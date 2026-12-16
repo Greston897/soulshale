@@ -209,10 +209,20 @@ jobs:
           status=$?
           if [ "$status" -ne 0 ]; then
             python3 - "$RUNNER_TEMP/clippy-diagnostics.log" <<'PY'
-          import sys
+          import re, sys
           from pathlib import Path
           lines = Path(sys.argv[1]).read_text(errors="replace").splitlines()
-          text = "\n".join(lines[-100:])
+          lines = [re.sub(r"\x1b\[[0-9;]*[A-Za-z]", "", line) for line in lines]
+          pattern = re.compile(r"(^error(?::|\[)|\bwarning:|lints:|clean-code violations|could not compile|signal:|killed)", re.I)
+          hits = [i for i, line in enumerate(lines) if pattern.search(line)]
+          if hits:
+              keep = {j for i in hits[-20:] for j in range(max(0, i - 2), min(len(lines), i + 4))}
+              selected = [lines[i] for i in sorted(keep)]
+          else:
+              selected = lines[-25:]
+          text = "\n".join(selected)
+          if len(text) > 3000:
+              text = "...\n" + text[-3000:]
           text = text.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
           print(f"::error title=Clippy diagnostics::{text}")
           PY
@@ -576,10 +586,20 @@ jobs:
           status=$?
           if [ "$status" -ne 0 ]; then
             python3 - "$RUNNER_TEMP/portability-wasm.log" <<'PY'
-          import sys
+          import re, sys
           from pathlib import Path
           lines = Path(sys.argv[1]).read_text(errors="replace").splitlines()
-          text = "\n".join(lines[-100:])
+          lines = [re.sub(r"\x1b\[[0-9;]*[A-Za-z]", "", line) for line in lines]
+          pattern = re.compile(r"(^error(?::|\[)|\bwarning:|lints:|clean-code violations|could not compile|signal:|killed)", re.I)
+          hits = [i for i, line in enumerate(lines) if pattern.search(line)]
+          if hits:
+              keep = {j for i in hits[-20:] for j in range(max(0, i - 2), min(len(lines), i + 4))}
+              selected = [lines[i] for i in sorted(keep)]
+          else:
+              selected = lines[-25:]
+          text = "\n".join(selected)
+          if len(text) > 3000:
+              text = "...\n" + text[-3000:]
           text = text.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
           print(f"::error title=Portability WASM diagnostics::{text}")
           PY
@@ -593,10 +613,20 @@ jobs:
           status=$?
           if [ "$status" -ne 0 ]; then
             python3 - "$RUNNER_TEMP/portability-windows.log" <<'PY'
-          import sys
+          import re, sys
           from pathlib import Path
           lines = Path(sys.argv[1]).read_text(errors="replace").splitlines()
-          text = "\n".join(lines[-100:])
+          lines = [re.sub(r"\x1b\[[0-9;]*[A-Za-z]", "", line) for line in lines]
+          pattern = re.compile(r"(^error(?::|\[)|\bwarning:|lints:|clean-code violations|could not compile|signal:|killed)", re.I)
+          hits = [i for i, line in enumerate(lines) if pattern.search(line)]
+          if hits:
+              keep = {j for i in hits[-20:] for j in range(max(0, i - 2), min(len(lines), i + 4))}
+              selected = [lines[i] for i in sorted(keep)]
+          else:
+              selected = lines[-25:]
+          text = "\n".join(selected)
+          if len(text) > 3000:
+              text = "...\n" + text[-3000:]
           text = text.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
           print(f"::error title=Portability Windows diagnostics::{text}")
           PY
