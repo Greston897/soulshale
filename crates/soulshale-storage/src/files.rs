@@ -238,12 +238,11 @@ pub fn read_gzip_nbt_or_old(path: &Path) -> io::Result<Option<Compound>> {
 }
 
 pub(crate) fn sync_parent(path: &Path) -> io::Result<()> {
-    #[cfg(unix)]
-    if let Some(dir) = path.parent().filter(|dir| !dir.as_os_str().is_empty()) {
+    if cfg!(unix)
+        && let Some(dir) = path.parent().filter(|dir| !dir.as_os_str().is_empty())
+    {
         File::open(dir)?.sync_all()?;
     }
-    #[cfg(not(unix))]
-    let _ = path;
     Ok(())
 }
 
