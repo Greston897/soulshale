@@ -679,6 +679,9 @@ impl<'a> WorldGenRegion<'a> {
         if matches!(tag.get("id"), Some(Tag::String(id)) if id == "DUMMY") {
             let kind = block_entity_type(state)?;
             tag.insert("id", Tag::String(kind.into()));
+            if kind == "minecraft:end_gateway" {
+                tag.insert("Age", Tag::Long(0));
+            }
         }
         Some(tag)
     }
