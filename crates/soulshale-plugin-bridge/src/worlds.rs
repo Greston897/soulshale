@@ -815,7 +815,7 @@ impl WorldsWrite for PluginWorld<'_> {
         at: &Location,
         forced: bool,
     ) -> Result<Location> {
-        super::world_props::respawn_position(self, world, at, forced)
+        super::world_props::respawn_position(self.0.level_mut(), world, at, forced)
     }
 
     fn set_spawn(&mut self, _world: WorldHandle, to: &Location) -> Result<()> {
@@ -975,9 +975,22 @@ impl WorldsWrite for PluginWorld<'_> {
     }
 }
 
-/// The server's weather flags, which no world owns, are set at once; every other write is
-/// `WRONG_OWNER` during a hook.
 impl WorldsWrite for LevelView<'_> {
+    fn respawn_position(
+        &mut self,
+        world: WorldHandle,
+        at: &Location,
+        forced: bool,
+    ) -> Result<Location> {
+        // Validation can load chunks, but is not a block write by the plugin.
+        let level = self
+            .play
+            .as_deref_mut()
+            .and_then(|play| play.level_mut())
+            .ok_or_else(Error::wrong_owner)?;
+        super::world_props::respawn_position(level, world, at, forced)
+    }
+
     fn set_prop(&mut self, _world: WorldHandle, prop: u32, value: &Value) -> Result<()> {
         match self.weather() {
             Some(weather) if matches!(prop, world_prop::RAINING | world_prop::THUNDERING) => {
