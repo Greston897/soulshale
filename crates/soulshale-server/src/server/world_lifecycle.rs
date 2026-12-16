@@ -141,7 +141,7 @@ impl Server {
         let built = self.build_extra(
             id,
             (&key, &kind),
-            &place,
+            place,
             &files,
             &world_gen,
             (&spec.generator, new_world),
@@ -296,7 +296,7 @@ impl Server {
         &mut self,
         id: WorldId,
         (key, kind): (&str, &str),
-        place: &crate::worlds::WorldFolder,
+        place: crate::worlds::WorldFolder,
         files: &str,
         world_gen: &crate::world_setup::WorldGen,
         (generator, new_world): (&str, bool),
@@ -351,7 +351,7 @@ impl Server {
             WorldFormat::Anvil => soulshale_storage::upgrade::Upgrades::none(),
         };
         let mut level_data =
-            crate::worlds::read_level_data(place).map_err(|e| StartError::io(folder, &e))?;
+            crate::worlds::read_level_data(&place).map_err(|e| StartError::io(folder, &e))?;
         let saved_spawn = level_data
             .as_ref()
             .filter(|l| l.initialized)
@@ -402,7 +402,7 @@ impl Server {
             spawn,
         );
         let players = crate::players::WorldPlayers::new(level, self.player_store.clone());
-        let place = crate::worlds::WorldPlace {
+        let build = crate::worlds::WorldPlace {
             dir,
             seed: world_gen.seed,
             format,
@@ -418,7 +418,7 @@ impl Server {
             &self.config,
             id,
             (key, kind),
-            &place,
+            &build,
             players,
         )?;
         world.level_mut().own_spawn = saved_spawn
@@ -428,19 +428,19 @@ impl Server {
         if store {
             let data = level_data
                 .get_or_insert_with(|| soulshale_storage::level_dat::LevelData::new(&name));
-            data.set_generator(key, &place.generator);
+            data.set_generator(key, &build.generator);
             if saved_spawn.is_some() {
                 data.write(folder).map_err(|e| StartError::io(folder, &e))?;
             }
         }
         let prep = WorldPrep {
+            folder: place,
             spawn: saved_spawn.is_none().then(|| NewSpawn {
                 flat_height: world_gen.flat_spawn_height_of(key),
                 plugin_generator,
                 key: key.to_owned(),
                 level_data: level_data
                     .unwrap_or_else(|| soulshale_storage::level_dat::LevelData::new(&name)),
-                folder: folder.to_owned(),
                 fixed: None,
                 paper_defaults: direct
                     .then(|| crate::worlds::level_overrides_defaults(&self.global.world.level)),

@@ -196,6 +196,7 @@ pub struct ServerWorld {
     /// The dimension's saved data (`<dimension>/data/`: world border, chunk tickets, raids,
     /// ...); systems register here when they come.
     pub(crate) data: soulshale_storage::saved_data::SavedDataStore,
+    pub(crate) extra_spawn: Option<Box<crate::worlds::ExtraSpawn>>,
     /// The saved chunk tickets of types Soulshale does not know, written back unchanged.
     kept_tickets: Vec<soulshale_nbt::Tag>,
     /// The portal tickets changed since the last save.
@@ -387,6 +388,7 @@ impl ServerWorld {
             player_scratch: Vec::new(),
             plates_ahead: Vec::new(),
             data,
+            extra_spawn: None,
             kept_tickets: Vec::new(),
             tickets_dirty: false,
             memory_released: true,
@@ -1156,6 +1158,16 @@ impl ServerWorld {
         }
         if self.level.forced.take_dirty() | std::mem::take(&mut self.tickets_dirty) {
             crate::chunk_tickets::save(&self.data, &self.level, &self.saved_tickets());
+        }
+        if let (Some(extra), Some(spawn)) = (&mut self.extra_spawn, self.level.own_spawn)
+            && extra.submitted != spawn
+        {
+            extra.save(
+                spawn,
+                &self.dimension,
+                &self.data,
+                &self.frame.global.world.level,
+            );
         }
         self.data.save();
         self.level.save(flush);
