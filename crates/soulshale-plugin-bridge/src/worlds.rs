@@ -385,13 +385,14 @@ impl WorldsGlobal for Services {
         let id = current(&*global, world)?;
         let distance = distance_of(distance)?;
         distances(&*global, id)?;
+        if !global.run_in_world(id, move |w| w.set_rule_view_distance(distance)) {
+            return Err(Error::wrong_phase());
+        }
         global
             .parts()
             .world
             .dimensions
             .set_view_distance(id, distance);
-        self.live()?
-            .run_in_world(id, move |w| w.set_rule_view_distance(distance));
         Ok(())
     }
 
@@ -411,13 +412,14 @@ impl WorldsGlobal for Services {
         let id = current(&*global, world)?;
         let distance = distance_of(distance)?;
         distances(&*global, id)?;
+        if !global.run_in_world(id, move |w| w.set_rule_simulation_distance(distance)) {
+            return Err(Error::wrong_phase());
+        }
         global
             .parts()
             .world
             .dimensions
             .set_simulation_distance(id, distance);
-        self.live()?
-            .run_in_world(id, move |w| w.set_rule_simulation_distance(distance));
         Ok(())
     }
 
