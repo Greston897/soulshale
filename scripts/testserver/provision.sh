@@ -1275,6 +1275,11 @@ props() {
     echo "eula=true" > "$(dirname "$file")/eula.txt"
 }
 
+# Writing to a systemd console FIFO can start a new server after the measured one died.
+console_ready() {
+    [ -p "$2" ] && systemctl is-active --quiet "$1"
+}
+
 # Sends the lines of stdin to the console of $target; prints the JSON summary.
 send_cmds() {
     local unit=$1 rcon=$2 fifo=$3
@@ -1311,7 +1316,7 @@ print(json.dumps({"sent": sent, "failed": len(errors), "errors": errors[:5]}))
 ' "$rcon"
         return
     fi
-    [ -p "$fifo" ] || { echo '{"sent": 0, "failed": 0, "errors": ["no console"]}'; exit 3; }
+    console_ready "$unit" "$fifo" || { echo '{"sent": 0, "failed": 0, "errors": ["no console"]}'; exit 3; }
     local start marker sent tmp
     start=$(date '+%Y-%m-%d %H:%M:%S')
     marker="bench-marker-$RANDOM$RANDOM"
@@ -1611,7 +1616,7 @@ print(json.dumps({
         else
             [ "$regex" != - ] || { echo "$target has no RCON: give a log regex" >&2; exit 2; }
             fifo=/run/soulshale-console/$([ "$target" = soulshale ] && echo 30901 || echo "$target")
-            [ -p "$fifo" ] || { echo "$target has no console" >&2; exit 3; }
+            console_ready "$unit" "$fifo" || { echo "$target has no console" >&2; exit 3; }
             t0=$(now)
             echo "$*" > "$fifo"
         fi
@@ -2001,6 +2006,7 @@ case $unit in
                 esac
             done &
         while sleep 5; do
+            systemctl is-active --quiet "$unit" || break
             [ -p /run/soulshale-console/pumpkin ] && echo "tick query" > /run/soulshale-console/pumpkin
         done &
         ;;
