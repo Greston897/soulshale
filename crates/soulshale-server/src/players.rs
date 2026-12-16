@@ -452,9 +452,6 @@ pub(crate) fn joined_message(
 /// The players' side of a world.
 pub(crate) struct WorldPlayers {
     pub(crate) level: LevelInfo,
-    /// A plugin's own spawn of the default world's Nether or End (Paper's level overrides);
-    /// the server's respawn data stays untouched.
-    pub(crate) own_spawn: Option<soulshale_storage::level_dat::Spawn>,
     store: PlayerDataStore,
     view_distance: i32,
     leaving: Vec<(EntityId, Option<Box<Component>>)>,
@@ -497,7 +494,6 @@ impl WorldPlayers {
         WorldPlayers {
             view_distance: level.view_distance,
             level,
-            own_spawn: None,
             store,
             leaving: Vec::new(),
             left: Vec::new(),

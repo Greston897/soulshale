@@ -459,9 +459,11 @@ impl WorldFactory {
                 .is_some_and(|t| t.has_ender_dragon_fight),
             Arc::clone(frame),
         );
-        if dimension != "minecraft:overworld" {
-            world.players.own_spawn =
-                crate::plugins::block_spawn::own_spawn(&world.data, global.world.extra_data);
+        if dimension != "minecraft:overworld" && global.world.dimensions.folder(id).is_none() {
+            world.level_mut().own_spawn =
+                crate::plugins::block_spawn::own_spawn(&world.data, global.world.extra_data)
+                    .as_ref()
+                    .map(soulshale_server_state::level::spawn_place);
         }
         world.set_lent_levels(lent_levels);
         world.set_memory_limit(self.memory_limit, &self.memory_plan);

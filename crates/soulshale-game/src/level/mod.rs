@@ -277,6 +277,7 @@ impl Level {
             tree_features: None,
             block_entities: BlockEntities::default(),
             pushed_up_players: Vec::new(),
+            own_spawn: None,
             border: border::WorldBorder::default(),
             forced: forced::ForcedChunks::default(),
             generation: None,

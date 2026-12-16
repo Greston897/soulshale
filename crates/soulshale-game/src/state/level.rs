@@ -177,6 +177,8 @@ pub struct Level {
     /// Tracking effects of commands and plugins outside the world's delivery: the world
     /// sends them to the entities' trackers with its next one.
     pub tracking_effects: Vec<crate::output::Effect>,
+    /// This world's own spawn, when it does not use the server spawn.
+    pub own_spawn: Option<crate::event::Place>,
     /// The world border (`getWorldBorder`).
     pub border: border::WorldBorder,
     /// Force-loaded chunks (`getForceLoadedChunks`).

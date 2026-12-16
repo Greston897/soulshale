@@ -577,16 +577,23 @@ fn collide_move(w: &impl ReadWorld, q: &MoveQuery) -> Result<MoveResult> {
     })
 }
 
+fn spawn(
+    w: &(impl ReadWorld + Owned),
+    server: Option<&soulshale_server_state::level::SpawnReader>,
+) -> Result<Location> {
+    let spawn = block_spawn::spawn(w.level()?, server).ok_or_else(Error::wrong_owner)?;
+    let [x, y, z] = spawn.pos;
+    Ok(Location {
+        world: w.handle(),
+        pos: Vec3 { x, y, z },
+        yaw: spawn.yaw,
+        pitch: spawn.pitch,
+    })
+}
+
 impl WorldsRead for PluginWorld<'_> {
     fn spawn(&self, _world: WorldHandle) -> Result<Location> {
-        let spawn = block_spawn::spawn(self);
-        let [x, y, z] = spawn.pos;
-        Ok(Location {
-            world: self.handle(),
-            pos: Vec3 { x, y, z },
-            yaw: spawn.yaw,
-            pitch: spawn.pitch,
-        })
+        spawn(self, Some(self.1.parts().world.level.spawn_reader()))
     }
 
     fn border(&self, _world: WorldHandle) -> Result<BorderInfo> {
@@ -690,9 +697,8 @@ impl WorldsRead for PluginWorld<'_> {
 }
 
 impl WorldsRead for LevelView<'_> {
-    /// The spawn is kept beside the level, which a view while the world ticks does not reach.
     fn spawn(&self, _world: WorldHandle) -> Result<Location> {
-        Err(Error::wrong_owner())
+        spawn(self, self.spawn)
     }
 
     fn border(&self, _world: WorldHandle) -> Result<BorderInfo> {

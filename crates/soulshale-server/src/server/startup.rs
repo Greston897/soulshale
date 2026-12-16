@@ -30,7 +30,7 @@ pub(super) fn prepare_dimensions(worlds: &mut [ServerWorld], global: &crate::glo
             let id = world.id();
             // A world without its generator (#763) cannot search: it keeps the default spawn.
             if id == crate::world::WorldId(0)
-                || world.players.own_spawn.is_some()
+                || world.level().own_spawn.is_some()
                 || global.world.dimensions.folder(id).is_some()
                 || world.level().chunks.generator_failed()
             {
@@ -45,12 +45,14 @@ pub(super) fn prepare_dimensions(worlds: &mut [ServerWorld], global: &crate::glo
             let keys = global.world.extra_data;
             searches.push(scope.spawn(move || {
                 let pos = world.search_dimension_spawn(has_ceiling);
-                world.players.own_spawn = Some(crate::plugins::block_spawn::init_own_spawn(
+                let spawn = crate::plugins::block_spawn::init_own_spawn(
                     &world.data,
                     keys,
                     dimension.clone(),
                     pos,
-                ));
+                );
+                world.level_mut().own_spawn =
+                    Some(soulshale_server_state::level::spawn_place(&spawn));
                 (dimension, pos)
             }));
         }

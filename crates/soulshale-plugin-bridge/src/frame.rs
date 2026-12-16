@@ -7,13 +7,12 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use soulshale_base::Vec3;
 use soulshale_command_exec::{CommandFrame, WorldPorts};
 use soulshale_game::level::Level;
 use soulshale_protocol::packets::play::clientbound::{GameEvent, SetTime};
 use soulshale_protocol::text::Component;
 use soulshale_server_state::WorldId;
-use soulshale_storage::level_dat::Spawn;
+use soulshale_server_state::parts::WorldState;
 use soulshale_storage::saved_data::SavedDataStore;
 use soulshale_world::entity::EntityId;
 
@@ -56,6 +55,32 @@ impl PluginParts {
             item_stacks: Arc::default(),
             client_views: crate::client_views::ClientViews::default(),
             plugin_chunk_work: std::sync::atomic::AtomicBool::new(false),
+        }
+    }
+}
+
+impl<'a> crate::Hooks<'a> {
+    /// The hooks of a world by its id.
+    pub fn of_world(plugin: &'a PluginParts, state: &'a WorldState, world: WorldId) -> Self {
+        Self::for_id(plugin, state, Some(world))
+    }
+
+    /// The hooks of the world with this dimension key.
+    pub fn of(plugin: &'a PluginParts, state: &'a WorldState, dimension: &str) -> Self {
+        Self::for_id(plugin, state, state.dimensions.world(dimension))
+    }
+
+    fn for_id(plugin: &'a PluginParts, state: &'a WorldState, world: Option<WorldId>) -> Self {
+        Self {
+            packet_frame: None,
+            host: &plugin.plugins,
+            world: world.map_or(0, |w| u32::from(w.0)),
+            generation: world
+                .and_then(|w| state.dimensions.generation(w))
+                .unwrap_or(0),
+            stacks: &plugin.item_stacks,
+            spawn: state.level.spawn_reader(),
+            weather: state.level.weather_cell(),
         }
     }
 }
@@ -222,16 +247,6 @@ pub trait PluginPorts: WorldPorts {
 
     /// The dimension's saved data (`<dimension>/data/`).
     fn saved_data(&self) -> &SavedDataStore;
-
-    /// The spawn the world's players respawn at, with its yaw (set with
-    /// [`WorldPorts::set_spawn`]).
-    fn spawn(&self) -> (Vec3, f32);
-
-    /// The own spawn a plugin set for the Nether or End.
-    fn own_spawn(&self) -> Option<&Spawn>;
-
-    /// Sets the own spawn of the Nether or End.
-    fn set_own_spawn(&mut self, spawn: Spawn);
 
     /// Whether the world is hardcore.
     fn hardcore(&self) -> bool;

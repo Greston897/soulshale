@@ -5,7 +5,6 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use soulshale_abi::{Status, status};
-use soulshale_base::Vec3;
 use soulshale_game::boss_bar::BossBar;
 use soulshale_game::level::{Level, VoidDamage};
 use soulshale_game::mob::{DragonFight, PluginAct};
@@ -15,7 +14,6 @@ use soulshale_plugin_bridge::{
 use soulshale_plugin_host::api::{Error, Result as ApiResult};
 use soulshale_protocol::packets::play::clientbound::{GameEvent, SetTime};
 use soulshale_protocol::text::Component;
-use soulshale_storage::level_dat::Spawn;
 use soulshale_storage::saved_data::SavedDataStore;
 use soulshale_world::entity::EntityId;
 
@@ -273,18 +271,6 @@ impl PluginPorts for ServerWorld {
 
     fn saved_data(&self) -> &SavedDataStore {
         &self.data
-    }
-
-    fn spawn(&self) -> (Vec3, f32) {
-        self.players.level.spawn
-    }
-
-    fn own_spawn(&self) -> Option<&Spawn> {
-        self.players.own_spawn.as_ref()
-    }
-
-    fn set_own_spawn(&mut self, spawn: Spawn) {
-        self.players.own_spawn = Some(spawn);
     }
 
     fn hardcore(&self) -> bool {
