@@ -850,7 +850,7 @@ impl WorldSurvival {
                     }
                     let types = env.types;
                     survival::event_world(env, e, data, |hooks, world| {
-                        hurt.ask(hooks, types, world)
+                        hurt.ask(hooks, types, world);
                     });
                 }
             },
