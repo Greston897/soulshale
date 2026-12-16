@@ -146,7 +146,7 @@ pub(super) fn remove_entity(w: &mut PluginWorld<'_>, entity: u128) -> Result<()>
 
 /// The entities whose bounding box intersects the box from `min` to `max`, in section order.
 pub(super) fn entities_in_box(
-    w: &impl ReadWorld,
+    entities: &soulshale_game::entities::Entities,
     min: [f64; 3],
     max: [f64; 3],
     kind: Option<&str>,
@@ -158,9 +158,6 @@ pub(super) fn entities_in_box(
             None => return,
         },
         None => None,
-    };
-    let Ok(entities) = w.entities() else {
-        return;
     };
     let store = &entities.store;
     let area = soulshale_base::Aabb::new(min[0], min[1], min[2], max[0], max[1], max[2]);
@@ -183,7 +180,7 @@ pub(super) fn entities_in_box(
 /// The entities whose position lies within `radius` of `center`, nearest first, through the
 /// section index; nothing for an unknown type or a radius that is no distance.
 pub(super) fn entities_near(
-    w: &impl ReadWorld,
+    entities: &soulshale_game::entities::Entities,
     center: [f64; 3],
     radius: f64,
     kind: Option<&str>,
@@ -200,9 +197,6 @@ pub(super) fn entities_near(
             None => return Vec::new(),
         },
         None => None,
-    };
-    let Ok(entities) = w.entities() else {
-        return Vec::new();
     };
     let store = &entities.store;
     let area = soulshale_base::Aabb::new(

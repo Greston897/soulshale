@@ -292,7 +292,7 @@ fn near(
     if !valid_pos(center) || !radius.is_finite() || !(0.0..=MAX_RADIUS).contains(&radius) {
         return Err(Error::invalid("the center or radius is out of range"));
     }
-    for uuid in entity_ops::entities_near(w, center, radius, opt_name(kind)?) {
+    for uuid in entity_ops::entities_near(w.entities()?, center, radius, opt_name(kind)?) {
         out(&Uuid::from_u128(uuid));
     }
     Ok(())
@@ -310,7 +310,7 @@ fn in_box(
     if !valid_pos(min) || !valid_pos(max) || !sides_ok {
         return Err(Error::invalid("the box is out of range"));
     }
-    entity_ops::entities_in_box(w, min, max, opt_name(kind)?, &mut |e| {
+    entity_ops::entities_in_box(w.entities()?, min, max, opt_name(kind)?, &mut |e| {
         out(&EntityInfo {
             uuid: Uuid::from_u128(e.uuid),
             pos: to_vec3(e.pos),
