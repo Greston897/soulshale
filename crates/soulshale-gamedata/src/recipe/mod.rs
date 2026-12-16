@@ -608,6 +608,12 @@ impl Recipes {
                 info.insert(id, book::RecipeInfo::of(&json));
             }
         }
+        // A plugin mix can specialize a built-in mix, for example with an exact bottle.
+        if !extra.is_empty() {
+            recipes
+                .brewing
+                .sort_by_key(|r| recipe_files.contains_key(&r.id));
+        }
         recipes.crafting.shrink_to_fit();
         recipes.book = book::Book::build(&recipes, &info);
         recipes.info = info;

@@ -159,6 +159,88 @@ pub const BONEMEAL_FEATURES: [&str; 7] = [
 ];
 
 impl TreeFeatures {
+    /// Plans a configured tree on a population snapshot, including earlier edits by
+    /// populators. The area starts at `min` and stores 48 by 48 layers in row order.
+    pub fn plan_feature(
+        &self,
+        name: &str,
+        origin: BlockPos,
+        seed: i64,
+        min: BlockPos,
+        states: &[u32],
+    ) -> Option<Vec<(BlockPos, BlockState)>> {
+        let id = *self.ids.get(&*qualify(name))?;
+        let height = i32::try_from(states.len() / (48 * 48)).ok()?;
+        if !states.len().is_multiple_of(48 * 48 * 16)
+            || !(16..=4064).contains(&height)
+            || min.y < -2032
+            || min.y > 2032 - height
+            || min.x.unsigned_abs() > 30_000_048
+            || min.z.unsigned_abs() > 30_000_048
+            || (min.x | min.y | min.z) & 15 != 0
+            || !(min.x..min.x + 48).contains(&origin.x)
+            || !(min.z..min.z + 48).contains(&origin.z)
+            || !(min.y..min.y + height).contains(&origin.y)
+        {
+            return None;
+        }
+        let mut chunks = Vec::with_capacity(9);
+        let corner = min.chunk();
+        for dz in 0..3 {
+            for dx in 0..3 {
+                let pos = soulshale_base::ChunkPos::new(corner.x + dx, corner.z + dz);
+                chunks.push(ProtoChunk::new(pos, min.y, height, 0));
+            }
+        }
+        for (i, &raw) in states.iter().enumerate() {
+            if raw == u32::from(BlockState::AIR.0) {
+                continue;
+            }
+            let state = BlockState(u16::try_from(raw).ok()?);
+            if !state.is_valid() {
+                return None;
+            }
+            let (x, z) = (i % 48, i / 48 % 48);
+            let y = min.y + i32::try_from(i / (48 * 48)).ok()?;
+            chunks[z / 16 * 3 + x / 16].set_block_raw(
+                min.x + i32::try_from(x).ok()?,
+                y,
+                min.z + i32::try_from(z).ok()?,
+                state,
+            );
+        }
+        for chunk in &mut chunks {
+            chunk.finish_terrain();
+        }
+        let mut region = WorldGenRegion::new(
+            chunks.iter_mut().collect(),
+            1,
+            1,
+            &self.random_state,
+            self.sea_level,
+        );
+        region.record_writes();
+        let mut random = DecorationRandom::legacy(LegacyRandom::new(seed));
+        let mut ctx = FeatureContext {
+            level: &mut region,
+            env: &self.env,
+            random: &mut random,
+        };
+        if !ctx.place_feature(id, origin) {
+            return Some(Vec::new());
+        }
+        let mut writes = Vec::new();
+        let mut index = FxHashMap::default();
+        for (pos, state, _) in region.take_writes() {
+            let at = *index.entry(pos).or_insert_with(|| {
+                writes.push((pos, state));
+                writes.len() - 1
+            });
+            writes[at] = (pos, state);
+        }
+        Some(writes)
+    }
+
     /// Parses every tree a sapling grows into from the data packs.
     pub fn load(
         packs: &LoadedPacks,

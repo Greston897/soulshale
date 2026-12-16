@@ -20,6 +20,8 @@ use soulshale_world::entity::EntityId;
 /// The plugins and what they hold. Owner: the plugin bridge.
 #[derive(Debug)]
 pub struct PluginParts {
+    /// The world's configured features, shared with generator callbacks after setup.
+    pub trees: std::sync::OnceLock<Arc<soulshale_game::block::TreeFeatures>>,
     /// The plugins.
     pub plugins: soulshale_plugin_host::PluginHost,
     /// The packet tap the network layer asks about every packet (the plugins' packet

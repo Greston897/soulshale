@@ -12311,7 +12311,7 @@ struct SoulAi {
 /* Tier: core. */
 #define SOUL_WORLDS_NAME "soulshale.worlds"
 #define SOUL_WORLDS_MAJOR 1
-#define SOUL_WORLDS_MINOR 17
+#define SOUL_WORLDS_MINOR 18
 struct SoulWorlds {
     uint32_t size;
     uint16_t major;
@@ -12607,6 +12607,13 @@ struct SoulWorlds {
      * them.
      */
     SoulStatus (*play_sound)(SoulPluginId plugin, SoulWorldHandle world, const SoulSoundSpec *sound, const SoulBroadcast *to);
+    /**
+     * Since 1.18. Plans a seeded feature on a generator's 3 by 3 chunk area, without
+     * touching the live world. `min` is the lowest block corner. `states` contains the
+     * numeric block states in generator order (X fastest, then Z, then Y). Returns
+     * each position once with its final state, or no blocks if placement failed.
+     */
+    SoulStatus (*plan_feature)(SoulPluginId plugin, const SoulFeatureSpec *spec, SoulBlockPos min, SoulItems_u32 states, const SoulListSink_FeatureBlock *out);
 };
 
 /**
@@ -13298,7 +13305,7 @@ struct SoulInventories {
 /* Tier: common. */
 #define SOUL_RECIPES_NAME "soulshale.recipes"
 #define SOUL_RECIPES_MAJOR 1
-#define SOUL_RECIPES_MINOR 3
+#define SOUL_RECIPES_MINOR 4
 struct SoulRecipes {
     uint32_t size;
     uint16_t major;
@@ -16082,6 +16089,7 @@ struct SoulTrim {
 #define SOUL_RECIPE_TYPE_STONECUTTING 8u
 #define SOUL_RECIPE_TYPE_SMITHING_TRANSFORM 9u
 #define SOUL_RECIPE_TYPE_SMITHING_TRIM 10u
+#define SOUL_RECIPE_TYPE_BREWING 11u
 
 /**
  * Recipe book categories, as the recipe files name them.
