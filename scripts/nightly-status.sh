@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Usage: scripts/nightly-status.sh [--signals <file>]
 #        scripts/nightly-status.sh --heavy-steps < summary.md
+#        scripts/nightly-status.sh --replays < probe.txt
 #
 # The latest result of every unattended test run in one report, so that a red nightly or a new
 # finding reaches the team without anyone looking at a job summary or a test server. Exits 1
@@ -98,8 +99,6 @@ probe() {
 }
 hours_since() { echo $((($(date +%s) - $1) / 3600)); }
 
-git fetch -q origin dev 2> /dev/null || echo "note: cannot fetch dev, using the local origin/dev"
-
 # --- 1. GitHub nightly -----------------------------------------------------------------------
 gh_nightly() {
     local run id conclusion created url
@@ -172,12 +171,20 @@ heavy_nightly() {
 
 # --- 3. Session replays ----------------------------------------------------------------------
 replays() {
-    local out registered known
+    local out registered registry
     out=$(probe "$heavy" replays 2>&1) || { red replays unreadable "cannot read the replay results: $out"; return; }
     registered=$(git ls-tree --name-only origin/dev crates/soulshale-test/scenarios/divergences/ |
         sed -n 's#.*/\(.*\)\.toml$#\1#p')
-    known=$(git show origin/dev:scripts/testserver/replays-known.txt 2> /dev/null |
-        awk '/^[0-9]/ {print $1 ($3 == "stray" ? " " $4 : "")}')
+    registry=$(git show origin/dev:scripts/testserver/replays-known.txt)
+    replay_report "$registered" "$registry" <<< "$out"
+}
+
+replay_report() {
+    local registered=$1 known
+    known=$(awk '
+        /^[0-9]+\// && $3 == "stray" {print $1, $3, $4}
+        /^[0-9]+\// && $3 == "legacy-abort" {print $1, $3}
+    ' <<< "$2")
     local stray='^not compared, the replay strays: (p[0-9]+) does not follow its recorded moves from tick ([0-9]+) on:'
     local before=$reds diverging=0 kind session rest name
     # Unregistered divergence name -> its recordings, one red line per name; the same for the
@@ -194,16 +201,20 @@ replays() {
                 ;;
             FAIL)
                 if [[ "$rest" =~ $stray ]] &&
-                    grep -qxF "$session ${BASH_REMATCH[1]}@${BASH_REMATCH[2]}" <<< "$known"; then
+                    grep -qxF "$session stray ${BASH_REMATCH[1]}@${BASH_REMATCH[2]}" <<< "$known"; then
                     continue
                 fi
-                grep -qxF "${session##*/}" <<< "$known" || failed[$rest]+=" $session"
+                if [ "$rest" = "replay aborted twice (killed or out of memory)" ] &&
+                    grep -qxF "$session legacy-abort" <<< "$known"; then
+                    continue
+                fi
+                failed[${rest:-missing verdict}]+=" $session"
                 ;;
             WORKER)
                 [ "$session" = success ] || red replays worker "the last replay worker run failed ($session)"
                 ;;
         esac
-    done <<< "$out"
+    done
     local sessions verdict
     while IFS= read -r verdict; do
         [ -n "$verdict" ] || continue
@@ -269,6 +280,14 @@ bot_arena() {
     fi
 }
 
+# Evaluate a saved replay probe against the working tree without contacting any hosts.
+if [ "${1:-}" = --replays ]; then
+    registered=$(find crates/soulshale-test/scenarios/divergences -name '*.toml' -printf '%f\n' | sed 's/\.toml$//')
+    replay_report "$registered" "$(< scripts/testserver/replays-known.txt)"
+    exit
+fi
+
+git fetch -q origin dev 2> /dev/null || echo "note: cannot fetch dev, using the local origin/dev"
 echo "Nightly status, $(date -u '+%Y-%m-%d %H:%M UTC')"
 gh_nightly
 gh_release_dry_run
