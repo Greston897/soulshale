@@ -657,6 +657,11 @@ fn spawner_ref(level: &Level, holder: Holder) -> Option<&MobSpawner> {
     }
 }
 
+fn spawner_should_tick(level: &Level, holder: Holder, pos: BlockPos) -> bool {
+    level.spawner_env.spawner_blocks_work
+        && spawner_ref(level, holder).is_some_and(|s| s.is_near_player(level, pos))
+}
+
 fn spawner_mut(level: &mut Level, holder: Holder) -> Option<&mut MobSpawner> {
     match holder {
         Holder::Block(pos) => match level.block_entity_mut(pos) {
@@ -748,13 +753,7 @@ pub fn tick_minecart(level: &mut Level, id: EntityId) {
 
 /// `BaseSpawner.serverTick(level, pos)`.
 fn server_tick(level: &mut Level, holder: Holder, pos: BlockPos) {
-    if !level.spawner_env.spawner_blocks_work {
-        return;
-    }
-    let Some(s) = spawner_ref(level, holder) else {
-        return;
-    };
-    if !s.is_near_player(level, pos) {
+    if !spawner_should_tick(level, holder, pos) {
         return;
     }
     let Some(s) = spawner_mut(level, holder) else {
