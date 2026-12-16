@@ -688,6 +688,9 @@ impl InventoriesRead for LevelView<'_> {
     }
 
     fn menu_offers(&self, player: Uuid) -> Result<String> {
+        if let Some(lent) = self.lent_ref(player.to_u128()) {
+            return Ok(menu_extras::offers_text(menu_extras::lent_offers(lent)?));
+        }
         menu_extras::menu_offers(self, player)
     }
 
@@ -719,7 +722,11 @@ impl InventoriesRead for LevelView<'_> {
     }
 
     fn offers(&self, holder: &Holder, out: &mut dyn FnMut(&MerchantOffer)) -> Result<()> {
-        let offers = holders::offers(self.level()?, holders::checked(holder)?)?;
+        let holder = holders::checked(holder)?;
+        if let Some(Lent::Menu(lent)) = self.lent_holder(holder) {
+            return holders::deliver_offers(self.stacks, menu_extras::lent_offers(lent)?, out);
+        }
+        let offers = holders::offers(self.level()?, holder)?;
         holders::deliver_offers(self.stacks, &offers, out)
     }
 }

@@ -4,7 +4,9 @@
 
 use soulshale_abi::inventories::MerchantMenuInfo;
 use soulshale_abi::{BlockPos as AbiPos, Key, Uuid};
+use soulshale_game::hooks::LentMenu;
 use soulshale_game::menu;
+use soulshale_gamedata::trading::MerchantOffers;
 use soulshale_nbt::Tag;
 use soulshale_plugin_host::api::{Error, Result, keys};
 
@@ -50,14 +52,21 @@ pub(super) fn menu_offers(w: &impl ReadWorld, uuid: Uuid) -> Result<String> {
     let id = player(w, uuid)?;
     let offers = menu::own_offers(w.level()?, id)
         .ok_or_else(|| Error::not_found("the player has no open plugin merchant"))?;
+    Ok(offers_text(&offers))
+}
+
+pub(super) fn lent_offers(menu: &dyn LentMenu) -> Result<&MerchantOffers> {
+    menu.own_offers()
+        .ok_or_else(|| Error::not_found("the player has no open plugin merchant"))
+}
+
+pub(super) fn offers_text(offers: &MerchantOffers) -> String {
     let list: Vec<Tag> = offers
         .0
         .iter()
         .map(|o| Tag::Compound(soulshale_gamedata::trading::nbt::offer_to_nbt(o)))
         .collect();
-    Ok(soulshale_nbt::snbt::to_string(&Tag::List(
-        soulshale_nbt::List(list),
-    )))
+    soulshale_nbt::snbt::to_string(&Tag::List(soulshale_nbt::List(list)))
 }
 
 /// Opens a menu bound to live storage or a workstation at `pos` of the player's world.
