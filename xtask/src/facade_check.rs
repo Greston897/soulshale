@@ -336,7 +336,7 @@ mod tests {
         for (top, child, public) in [
             ("mob", "fam", true),
             ("mob", "spawn", false),
-            ("hooks", "codes", true),
+            ("event", "codes", true),
             ("level", "update", true),
             ("effect", "attribute_map", true),
             ("player", "using", true),
