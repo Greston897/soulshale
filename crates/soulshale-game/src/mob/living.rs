@@ -753,7 +753,7 @@ fn block_jump_factor(t: &Tick<'_, '_>) -> f32 {
 fn block_speed_factor(t: &Tick<'_, '_>) -> f32 {
     let state = t.level.block(t.block_pos());
     let here = state.block().info().speed_factor;
-    let water = state.is(soulshale_data::block::ids::WATER);
+    let water = state.block() == soulshale_data::block::ids::WATER;
     let factor = if water || t.env.facts.is_bubble_column(state) || here != 1.0 {
         here
     } else {

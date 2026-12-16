@@ -729,7 +729,8 @@ fn detector_analog_output(
                     container = Some(crate::minecart::container_signal(m));
                 }
             }
-        });
+        },
+    );
     command_block.or(container).unwrap_or(0)
 }
 
