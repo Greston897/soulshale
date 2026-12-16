@@ -166,8 +166,8 @@ impl SavePipeline {
         }
     }
 
-    /// Starts a save round over `changed` or adds them to the running one; `then` runs once
-    /// it is committed. Returns the unloaded chunks that could not be saved before, for the
+    /// Starts a save round over `changed` or adds them to the running one; `then` gets
+    /// the commit result. Returns the unloaded chunks that could not be saved before, for the
     /// owner to submit again unless they were loaded again.
     pub(super) fn start_round(
         &mut self,
@@ -193,12 +193,12 @@ impl SavePipeline {
             .unwrap_or_default()
     }
 
-    /// Runs `then` once the running save round is committed, at once if none runs.
+    /// Runs `then` with the running save round's result, at once if none runs.
     pub(super) fn when_saved(&mut self, then: SavedCallback) {
         match &mut self.round {
             Some(round) => round.waiters.push(then),
-            None if self.confirmed < self.commits => self.commit_waiters.push((self.commits, then)),
-            None => then(),
+            None if self.finished < self.commits => self.commit_waiters.push((self.commits, then)),
+            None => then(self.confirmed == self.commits),
         }
     }
 
@@ -244,20 +244,18 @@ impl SavePipeline {
     pub(super) fn committed(&mut self, round: u64, result: io::Result<()>) {
         self.finished = self.finished.max(round);
         self.committing = self.finished < self.commits;
+        let saved = result.is_ok() && round > self.failed_through;
         if let Err(e) = result {
             log::error!("Couldn't commit saved chunks of {}: {e}", self.name);
             self.uncommitted |= self.confirmed < round;
-            return;
+        } else if saved {
+            self.confirmed = self.confirmed.max(round);
         }
-        if round <= self.failed_through {
-            return;
-        }
-        self.confirmed = self.confirmed.max(round);
         let mut index = 0;
         while index < self.commit_waiters.len() {
-            if self.commit_waiters[index].0 <= round {
+            if self.commit_waiters[index].0 == round {
                 let (_, then) = self.commit_waiters.swap_remove(index);
-                then();
+                then(saved);
             } else {
                 index += 1;
             }

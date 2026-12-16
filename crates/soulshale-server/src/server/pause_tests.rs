@@ -151,7 +151,7 @@ fn a_save_while_paused_finishes_without_ticks() {
     server.save_everything(
         false,
         true,
-        Some(Box::new(move || done.store(true, Ordering::SeqCst))),
+        Some(Box::new(move |ok| done.store(ok, Ordering::SeqCst))),
     );
     let deadline = Instant::now() + Duration::from_secs(60);
     while !saved.load(Ordering::SeqCst) && Instant::now() < deadline {

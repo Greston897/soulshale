@@ -37,7 +37,7 @@ impl Chunks {
 
     /// Starts a save round (autosave, `/save-all`): every chunk changed so far is captured by
     /// [`Chunks::autosave_step`] from the remaining time of the next ticks. A round that is
-    /// still running takes the new changes over. `then` runs once the round is committed.
+    /// still running takes the new changes over. `then` runs with the round's result.
     pub fn start_save_round(&mut self, then: Option<SavedCallback>) {
         let mut retry = self.save.start_round(self.changed.drain(..), then);
         // A chunk loaded again took the kept snapshot and is saved from its holder.
@@ -139,7 +139,7 @@ impl Chunks {
             .spawn(0, Box::new(move || generator.prepare()));
     }
 
-    /// Runs `then` once the running save round is committed, at once if none runs.
+    /// Runs `then` with the running save round's result, at once if none runs.
     pub fn when_saved(&mut self, then: SavedCallback) {
         self.save.when_saved(then);
     }

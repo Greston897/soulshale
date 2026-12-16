@@ -234,30 +234,35 @@ impl Server {
                 sources.push(dir);
             }
         }
-        let (saved, wait) = mpsc::channel::<()>();
+        let (saved, wait) = mpsc::channel();
         self.save_everything(
             false,
             false,
-            Some(Box::new(move || {
-                let _ = saved.send(());
+            Some(Box::new(move |ok| {
+                let _ = saved.send(ok);
             })),
         );
         let writer = self.global.world.level.writer().clone();
         let frame = Arc::clone(&self.frame);
         let thread = soulshale_platform::thread::named("Backup".to_owned()).spawn(move || {
-            // A crashed world drops the sender; the backup is made anyway.
-            let _ = wait.recv();
-            writer.flush();
-            log::info!("Backing up level '{level_name}'");
+            // A crashed world drops the sender; still try to back up the remaining files.
+            let saved = wait
+                .recv()
+                .unwrap_or_else(|_| writer.barrier() && writer.health().unwritten() == 0);
             let started = soulshale_platform::time::now();
-            let archive = soulshale_storage::backup::create_backup(
-                &level_name,
-                label.as_deref(),
-                &base,
-                &sources,
-                &settings,
-            )
-            .map_err(|e| e.to_string());
+            let archive = if saved {
+                log::info!("Backing up level '{level_name}'");
+                soulshale_storage::backup::create_backup(
+                    &level_name,
+                    label.as_deref(),
+                    &base,
+                    &sources,
+                    &settings,
+                )
+                .map_err(|e| e.to_string())
+            } else {
+                Err("World save failed".to_owned())
+            };
             match &archive {
                 Ok(path) => log::info!(
                     "Backup saved to {} ({:.1}s)",

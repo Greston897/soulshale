@@ -140,7 +140,13 @@ impl ServerHandle {
                 server.save_everything(
                     true,
                     true,
-                    Some(Box::new(move || reply(json!({"ok": true})))),
+                    Some(Box::new(move |saved| {
+                        reply(if saved {
+                            json!({"ok": true})
+                        } else {
+                            error("World save failed")
+                        });
+                    })),
                 );
             }),
             "backup" => match text("name").map(|n| backup_name(&n)) {

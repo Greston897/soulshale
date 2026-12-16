@@ -637,6 +637,55 @@ fn extra_worlds_tick_on_their_own_threads() {
 }
 
 #[test]
+fn save_all_reports_level_dat_failure_and_recovery() {
+    let (dir, mut server) = start("save-all-failure", "");
+    let (events, received) = std::sync::mpsc::channel();
+    server.events = crate::events::Events::new(Arc::new(move |event| {
+        if let crate::ServerEvent::Saved {
+            generation,
+            flushed,
+        } = event
+        {
+            events.send((*generation, *flushed)).unwrap();
+        }
+    }));
+    let level = &server.global.world.level;
+    let path = level.data.dir().join("level.dat");
+    level.writer().flush();
+    if path.exists() {
+        fs::remove_file(&path).unwrap();
+    }
+    fs::create_dir(&path).unwrap();
+
+    let save = |server: &mut Server, flush| {
+        let (done, result) = std::sync::mpsc::channel();
+        server.save_everything(
+            flush,
+            true,
+            Some(Box::new(move |ok| done.send(ok).unwrap())),
+        );
+        let deadline = Instant::now() + WAIT;
+        loop {
+            if let Ok(ok) = result.try_recv() {
+                return ok;
+            }
+            assert!(Instant::now() < deadline, "save did not finish");
+            server.step_once();
+        }
+    };
+    assert!(!save(&mut server, false));
+    assert!(!save(&mut server, true));
+    assert!(server.global.world.level.level_writes.pending());
+    fs::remove_dir(&path).unwrap();
+    assert!(save(&mut server, true));
+    assert!(path.is_file());
+    assert!(!server.global.world.level.level_writes.pending());
+    assert_eq!(received.recv_timeout(WAIT).unwrap(), (1, true));
+    server.shutdown();
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn failed_save_keeps_a_lent_world_and_its_generation() {
     use soulshale_plugin_host::GlobalWorlds;
 
