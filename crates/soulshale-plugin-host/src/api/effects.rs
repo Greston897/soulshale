@@ -339,6 +339,7 @@ pub(crate) const NO_CHANGE: &[(&str, &[&str])] = &[
             "known",
             "send_chat",
             "delete_chat",
+            "hidden_by_default",
         ],
     ),
     ("Recipes", &["list", "info"]),
@@ -386,7 +387,10 @@ pub(crate) const NO_CHANGE: &[(&str, &[&str])] = &[
             "default_game_mode",
         ],
     ),
-    ("Slots", &["permissions", "player_data"]),
+    (
+        "Slots",
+        &["permissions", "player_data", "permissions_with_location"],
+    ),
     ("Structures", &["load", "save", "find", "info", "release"]),
     (
         "Trim",
