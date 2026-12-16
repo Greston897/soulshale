@@ -150,5 +150,94 @@ impl CommandsWrite for PluginWorld<'_> {
     }
 }
 
-/// Read-only views run no commands (`WRONG_OWNER`).
-impl CommandsWrite for LevelView<'_> {}
+impl CommandsWrite for LevelView<'_> {
+    fn run(&mut self, _world: WorldHandle, from: &Sender, line: &str) -> Result<CommandResult> {
+        use soulshale_command_exec::{
+            CommandSource, Env, SourceKind, dispatch, permission_level, select, syntax::CommandId,
+        };
+        if (from.size as usize) < size_of::<Sender>() || from.kind != sender::PLAYER {
+            return Err(Error::wrong_owner());
+        }
+        let uuid = from.entity.to_u128();
+        let mode = super::ReadWorld::lent_attributes(self, uuid)
+            .ok_or_else(Error::wrong_owner)?
+            .game_mode;
+        let (level, world, frame) = self.packet_level()?;
+        let parts = frame.parts();
+        let (name, sink) = parts
+            .roster
+            .players
+            .with(crate::player_list::Uuid(uuid), |entry| {
+                (entry.name.clone(), entry.sink.clone())
+            })
+            .ok_or_else(Error::wrong_owner)?;
+        let id = level
+            .entities
+            .player_by_uuid(uuid)
+            .ok_or_else(Error::wrong_owner)?;
+        let mut target =
+            select::local(&level.entities, world, id).ok_or_else(Error::wrong_owner)?;
+        target.name.clone_from(&name);
+        target.game_mode = mode;
+        let (pos, yaw, pitch) = target.place.ok_or_else(Error::wrong_owner)?;
+        let source = CommandSource::new(
+            frame.plugin_arc(),
+            SourceKind::Player { uuid, name, sink },
+            permission_level(&parts, uuid),
+            world,
+            pos,
+            (yaw, pitch),
+            Some(target.source_entity(&parts)),
+        );
+        let command = line.trim();
+        let command = command.strip_prefix('/').unwrap_or(command);
+        let parsed = parts
+            .systems
+            .commands()
+            .parse_command(command, &source)
+            .map_err(|_| Error::invalid("invalid player command"))?;
+        // A namespaced alias redirects without changing the source. Reject
+        // execution modifiers and selectors that need the borrowed player store.
+        if parsed
+            .stages
+            .iter()
+            .any(|stage| stage.modifier.is_some() || stage.forks)
+            || !matches!(parsed.command, CommandId::Tag(_))
+            || !parsed
+                .args
+                .selector("targets")
+                .is_some_and(|s| s.current_entity && s.level.is_none() && s.filters.is_empty())
+        {
+            return Err(Error::wrong_owner());
+        }
+        let mut env = Env {
+            level,
+            world,
+            frame,
+            global: &parts,
+            others: Vec::new(),
+        };
+        match dispatch::execute(
+            &source,
+            &mut env,
+            &parsed,
+            &soulshale_command_exec::SignedArguments::new(),
+        ) {
+            Ok(result) => Ok(CommandResult {
+                known: 1,
+                parsed: 1,
+                successes: 1,
+                result,
+            }),
+            Err(e) => {
+                soulshale_command_exec::send_error(&source, &parts, &e, command);
+                Ok(CommandResult {
+                    known: 1,
+                    parsed: 1,
+                    successes: 0,
+                    result: 0,
+                })
+            }
+        }
+    }
+}

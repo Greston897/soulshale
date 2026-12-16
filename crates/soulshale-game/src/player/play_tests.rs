@@ -515,7 +515,7 @@ fn pending_teleport_keeps_block_and_stack_unchanged() {
     let mut level = TestLevel::default();
     let mut digging = Digging::new();
     let inventory = with_ctx(None, &mut level, GameMode::Survival, stone, |ctx| {
-        digging.handle_use_item_on(ctx, &use_on(FLOOR, 1.0), &Sink::default(), true);
+        digging.handle_use_item_on(ctx, &use_on(FLOOR, 1.0), &Sink::default(), true, None);
     });
     assert!(level.block(BlockPos::new(1, 0, 0)).is_air());
     assert_eq!(inventory.items[0].count, 2);

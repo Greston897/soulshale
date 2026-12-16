@@ -567,6 +567,10 @@ impl RecipesGlobal for Services {
 // ----- Players' recipe books
 
 fn discovered(w: &impl ReadWorld, player: u128, out: &mut dyn FnMut(&Str)) -> Result<()> {
+    if let Some(play) = w.lent_play(player) {
+        play.known_recipes(&mut |id| out(&Str::new(id)));
+        return Ok(());
+    }
     let entities = w.entities()?;
     let p = entities
         .player_by_uuid(player)
@@ -700,7 +704,13 @@ macro_rules! recipes_read {
 recipes_read!(PluginWorld<'_>);
 recipes_read!(LevelView<'_>);
 
-impl RecipesWrite for LevelView<'_> {}
+impl RecipesWrite for LevelView<'_> {
+    fn discover(&mut self, player: AbiUuid, key: &str, discovered: bool) -> Result<bool> {
+        self.acting_player(player.to_u128())?
+            .discover(&qualified(key, "minecraft")?, discovered)
+            .ok_or_else(Error::wrong_owner)
+    }
+}
 
 impl RecipesWrite for PluginWorld<'_> {
     /// `/recipe give` and `/recipe take` of one recipe.

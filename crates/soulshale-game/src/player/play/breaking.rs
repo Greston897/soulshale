@@ -356,6 +356,7 @@ impl PlayContext<'_> {
         PlayLoan {
             ctx: self,
             active: Vec::new(),
+            motion: None,
         }
         .destroy_block(pos, sink)
     }
@@ -364,6 +365,7 @@ impl PlayContext<'_> {
 pub(super) struct PlayLoan<'a, 'b> {
     pub(super) ctx: &'a mut PlayContext<'b>,
     pub(super) active: Vec<BlockPos>,
+    pub(super) motion: Option<super::PacketMotion<'a>>,
 }
 
 impl crate::hooks::LentPlay for PlayLoan<'_, '_> {
@@ -390,6 +392,102 @@ impl crate::hooks::LentPlay for PlayLoan<'_, '_> {
 
     fn survival_mut(&mut self) -> Option<&mut crate::survival::Survival> {
         self.ctx.survival.as_deref_mut()
+    }
+
+    fn entities_and_survival(
+        &mut self,
+    ) -> Option<(&crate::entities::Entities, &mut crate::survival::Survival)> {
+        Some((
+            &self.ctx.level.level()?.entities,
+            self.ctx.survival.as_deref_mut()?,
+        ))
+    }
+
+    fn teleport(&mut self, to: crate::hooks::Place) -> bool {
+        let ctx = &mut *self.ctx;
+        let (Some(motion), Some(id)) = (&mut self.motion, ctx.actor.entity) else {
+            return false;
+        };
+        let Some(place) = crate::player::teleport_event(
+            Some(ctx.hooks),
+            ctx.hook_world(),
+            id,
+            crate::hooks::codes::teleport_cause::PLUGIN,
+            to,
+        ) else {
+            return false;
+        };
+        let Some((pos, yaw, pitch)) = crate::player::movement::checked_place(&place) else {
+            return false;
+        };
+        if place.world.is_some()
+            || !ctx
+                .level
+                .is_loaded(BlockPos::containing(pos.x, pos.y, pos.z))
+        {
+            return false;
+        }
+        let Some(mut entity) = ctx
+            .level
+            .level_mut()
+            .and_then(|l| l.entities.store.get_mut(id))
+        else {
+            return false;
+        };
+        let body = &mut *motion.body;
+        motion.movement.teleport(body, pos, yaw, pitch, motion.sink);
+        motion.movement.reset_position(body.pos);
+        motion.movement.floating.reset_ticks();
+        if let Some(connection) = &mut ctx.connection {
+            connection.teleport = motion.movement.pending_teleport().map(|(id, _)| id);
+        }
+        if let Some(survival) = &mut ctx.survival {
+            survival.teleported();
+        }
+        ctx.actor.pos = body.pos;
+        ctx.actor.y_rot = body.y_rot;
+        ctx.actor.x_rot = body.x_rot;
+        body.on_ground = !body.fall_flying;
+        ctx.actor.on_ground = body.on_ground;
+        entity.set_pos(body.pos);
+        entity.set_rot(soulshale_world::entity::Rotation {
+            y_rot: body.y_rot,
+            x_rot: body.x_rot,
+            y_head_rot: body.y_rot,
+        });
+        entity.set_old_pos();
+        entity.set_velocity(body.velocity);
+        entity.set_flags(
+            soulshale_world::entity::EntityFlags::ON_GROUND,
+            body.on_ground,
+        );
+        true
+    }
+
+    fn known_recipes(&self, out: &mut dyn FnMut(&str)) {
+        if let Some(book) = &self.ctx.recipe_book {
+            book.known().for_each(out);
+        }
+    }
+
+    fn discover(&mut self, key: &str, unlock: bool) -> Option<bool> {
+        let sink = self.motion.as_ref()?.sink;
+        let ctx = &mut *self.ctx;
+        let book = ctx.recipe_book.as_deref_mut()?;
+        let advancements = ctx.advancements.as_deref_mut()?;
+        let changed = if unlock {
+            crate::player::unlock_recipes(
+                book,
+                advancements,
+                sink,
+                ctx.data,
+                Some((ctx.hooks, ctx.actor.uuid)),
+                &[key],
+            )
+        } else {
+            crate::player::lock_recipes(book, sink, ctx.data, &[key])
+        };
+        Some(changed > 0)
     }
 
     fn break_block(&mut self, pos: BlockPos) -> bool {
