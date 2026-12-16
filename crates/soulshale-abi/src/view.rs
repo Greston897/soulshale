@@ -7,20 +7,29 @@
 
 use crate::{Bytes, Items, ItemsMut, Str};
 
-impl Str {
-    /// The string's bytes.
-    ///
-    /// # Safety
-    /// `ptr` points to `len` readable bytes that stay valid and unchanged for `'a`, or `len` is
-    /// 0 or `ptr` null.
-    pub unsafe fn as_bytes<'a>(self) -> &'a [u8] {
-        if self.len == 0 || self.ptr.is_null() {
-            return &[];
+macro_rules! byte_view {
+    ($record:ty, $method:ident) => {
+        impl $record {
+            /// The bytes.
+            ///
+            /// # Safety
+            /// `ptr` points to `len` readable bytes that stay valid and unchanged for `'a`, or
+            /// `len` is 0 or `ptr` null.
+            pub unsafe fn $method<'a>(self) -> &'a [u8] {
+                if self.len == 0 || self.ptr.is_null() {
+                    return &[];
+                }
+                // SAFETY: guaranteed by the caller.
+                unsafe { core::slice::from_raw_parts(self.ptr, self.len) }
+            }
         }
-        // SAFETY: guaranteed by the caller.
-        unsafe { core::slice::from_raw_parts(self.ptr, self.len) }
-    }
+    };
+}
 
+byte_view!(Str, as_bytes);
+byte_view!(Bytes, as_slice);
+
+impl Str {
     /// The string, or `None` when it is not UTF-8.
     ///
     /// # Safety
@@ -28,20 +37,6 @@ impl Str {
     pub unsafe fn to_str<'a>(self) -> Option<&'a str> {
         // SAFETY: guaranteed by the caller.
         core::str::from_utf8(unsafe { self.as_bytes() }).ok()
-    }
-}
-
-impl Bytes {
-    /// The bytes.
-    ///
-    /// # Safety
-    /// As [`Str::as_bytes`].
-    pub unsafe fn as_slice<'a>(self) -> &'a [u8] {
-        if self.len == 0 || self.ptr.is_null() {
-            return &[];
-        }
-        // SAFETY: guaranteed by the caller.
-        unsafe { core::slice::from_raw_parts(self.ptr, self.len) }
     }
 }
 

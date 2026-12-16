@@ -30,6 +30,8 @@ decl! {
             SMITHING_TRANSFORM = 9,
             /// `smithing_trim`: `ingredients` are template, base and addition; `trim_pattern`.
             SMITHING_TRIM = 10,
+            /// Since 1.4. `brewing`: the two ingredients are the input and the reagent.
+            BREWING = 11,
         }
         /// Recipe book categories, as the recipe files name them.
         pub mod recipe_category: u32 {
@@ -119,7 +121,7 @@ interface! {
     /// manager; after a change every player gets the recipes and the recipe book again
     /// (changes are applied together at the next tick). A plugin's recipes go when it is
     /// disabled. From any thread.
-    pub interface Recipes = "soulshale.recipes" (1, 3), export soulshale_recipes {
+    pub interface Recipes = "soulshale.recipes" (1, 4), export soulshale_recipes {
         /// The ids of all loaded recipes.
         fn list(plugin: PluginId) -> Each<Str> [global];
         /// A recipe (one element); [`status::NOT_FOUND`] for an unknown id. Special recipes

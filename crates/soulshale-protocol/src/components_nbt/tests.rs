@@ -26,8 +26,13 @@ impl Registries for TestNames {
 }
 
 impl RegistryNames for TestNames {
-    fn entry_name(&self, registry: &str, id: usize) -> Option<&str> {
-        self.entries.borrow().get(registry)?.get(id).copied()
+    fn entry_name(&self, registry: &str, id: usize) -> Option<std::borrow::Cow<'_, str>> {
+        self.entries
+            .borrow()
+            .get(registry)?
+            .get(id)
+            .copied()
+            .map(Into::into)
     }
 
     fn entry_id(&self, registry: &str, name: &str) -> Option<usize> {

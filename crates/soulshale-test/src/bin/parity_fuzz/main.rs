@@ -585,26 +585,32 @@ fn evaluate(
 
 /// Where a replayed player of the scenario `text` stops following its recorded moves in
 /// Vanilla's trace `expected`.
-fn stray(text: &str, expected: &Trace) -> Option<soulshale_test::follow::Stray> {
+fn stray(text: &str, expected: &Trace) -> Option<(u32, String)> {
     let scenario: Value = serde_json::from_str(text).ok()?;
-    soulshale_test::follow::stray(&scenario, expected)
+    let moves = soulshale_test::follow::stray(&scenario, expected).map(|s| (s.tick, s.to_string()));
+    moves
+        .into_iter()
+        .chain(soulshale_test::follow::encounter_mismatch(
+            &scenario, expected,
+        ))
+        .min_by_key(|s| s.0)
 }
 
 /// `outcome` for a replay whose player strays: a divergence or a Soulshale failure before the
 /// stray stays, anything after it compares a session that did not happen.
-fn with_stray(outcome: Outcome, stray: Option<soulshale_test::follow::Stray>) -> Outcome {
+fn with_stray(outcome: Outcome, stray: Option<(u32, String)>) -> Outcome {
     let Some(stray) = stray else {
         return outcome;
     };
     let before = match &outcome {
-        Outcome::Diverges(t, ..) => *t < stray.tick,
+        Outcome::Diverges(t, ..) => *t < stray.0,
         Outcome::SoulshaleError(_) => true,
         _ => false,
     };
     if before {
         outcome
     } else {
-        Outcome::Strays(stray.to_string())
+        Outcome::Strays(stray.1)
     }
 }
 

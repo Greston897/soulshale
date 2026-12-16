@@ -6,6 +6,7 @@ tick runs, where Soulshale is meant to be extended, and how to add a mechanic or
 blurring the structure. The pages next to it go into detail:
 
 - [Server, configuration and tick loop](server-and-config.md)
+- [Embedding the server](embedding.md)
 - [World access: reads, writes and chunk loads](world-access.md)
 - [Tile region mode](region-threading.md): parallel work inside one world's tick
 - [Worlds: formats, layouts, saving and backups](../worlds.md)
@@ -49,7 +50,7 @@ a higher one. `cargo xtask lints` checks this against the layer table in
 
 ```mermaid
 flowchart TB
-    server["Server: soulshale-server (tick loop, world threads, wiring), soulshale-command-exec, soulshale-plugin-bridge, soulshale-server-state, the shells soulshale and soulshale-web, the harness soulshale-test"]
+    server["Server: soulshale-server (tick loop, world threads, wiring), soulshale-command-exec, soulshale-plugin-bridge, soulshale-server-state, the shells soulshale, soulshale-embed and soulshale-web, the harness soulshale-test"]
     edge["Edge: soulshale-net, soulshale-multiversion, soulshale-bedrock, soulshale-proxy"]
     game["Simulation: soulshale-game"]
     gamedata["Game data: soulshale-gamedata"]
@@ -130,7 +131,7 @@ change.
 | `soulshale-light` | `soulshale-base`, `soulshale-chunk`, `soulshale-data` | The built-in light engine. |
 | `soulshale-storage` | `soulshale-base`, `soulshale-chunk`, `soulshale-data`, `soulshale-datafix`, `soulshale-nbt`, `soulshale-platform` | Persistence: the own world format and Anvil, entities, POI, player data, `level.dat`, folder layouts, conversion, backups; the built-in chunk storage on the disk I/O threads. |
 | `soulshale-command` | `soulshale-data`, `soulshale-nbt`, `soulshale-protocol` | Brigadier-compatible command tree, argument parsers and suggestions. No command logic. |
-| `soulshale-abi` | — | The plugin C ABI v1: `#[repr(C)]` records, function tables, event kinds. Append-only. |
+| `soulshale-abi` | — | The plugin and embedding C ABIs v1: `#[repr(C)]` records, function tables, event kinds. Append-only. |
 | `soulshale-plugin` | `soulshale-abi` | The Rust SDK plugins are written with. |
 | `soulshale-plugin-host` | `soulshale-abi`, `soulshale-nbt`, `soulshale-platform` | Loads plugins, runs their callbacks on the right owner, isolates crashes and hangs. Knows the ABI, not the game: the server fills its world access. |
 | `soulshale-item` | `soulshale-base`, `soulshale-data`, `soulshale-nbt`, `soulshale-protocol` | Items as values: `ItemStack` and its data components, item NBT and names, consumables, status effect and potion data, attribute modifiers, damage types and the typed tags of the data packs (`GameTags`). Reads no level: rules that need the loaded data packs take a `TagSource` (implemented by the game data) as a generic argument. |
@@ -145,6 +146,7 @@ change.
 | `soulshale-server` | `soulshale-abi`, `soulshale-base`, `soulshale-bedrock`, `soulshale-block`, `soulshale-chunk`, `soulshale-command`, `soulshale-command-exec`, `soulshale-config`, `soulshale-data`, `soulshale-datapack`, `soulshale-game`, `soulshale-gamedata`, `soulshale-light`, `soulshale-multiversion`, `soulshale-nbt`, `soulshale-net`, `soulshale-platform`, `soulshale-plugin-bridge`, `soulshale-plugin-host`, `soulshale-protocol`, `soulshale-server-state`, `soulshale-storage`, `soulshale-world`, `soulshale-worldgen` | Wires everything: startup, slots (`ServerBuilder`), tick loop, world threads, compute pool, the server's own commands (`/soulshale`), the `CommandFrame` of command execution and the `PluginFrame` of the plugin bridge, autosave, shutdown, watchdog. |
 | `soulshale` | `soulshale-base`, `soulshale-config`, `soulshale-data`, `soulshale-net`, `soulshale-platform`, `soulshale-plugin-host`, `soulshale-protocol`, `soulshale-server`, `soulshale-storage` | The program shell: command line, logging, terminal, allocator, control socket, update handover. Everything else goes through `soulshale-server`. |
 | `soulshale-proxy` | `soulshale-base`, `soulshale-bedrock`, `soulshale-config`, `soulshale-multiversion`, `soulshale-net`, `soulshale-platform`, `soulshale-protocol` | The proxy program in front of several servers. |
+| `soulshale-embed` | `soulshale-abi`, `soulshale-net`, `soulshale-platform`, `soulshale-protocol`, `soulshale-server` | The [embedding boundary](embedding.md) owns server and connection handles and translates C calls into server operations. |
 | `soulshale-web` | `soulshale-config`, `soulshale-platform`, `soulshale-server` | The web shell: the server in a browser tab (`wasm32-wasip1-threads`) with its JavaScript host in `web/` (WASI over the tab's private file system, streams to the relay over WebSocket); installs the platform's WASI allocator. |
 | `soulshale-test` | `soulshale-base`, `soulshale-block`, `soulshale-chunk`, `soulshale-config`, `soulshale-data`, `soulshale-datapack`, `soulshale-game`, `soulshale-gamedata`, `soulshale-item`, `soulshale-light`, `soulshale-nbt`, `soulshale-protocol`, `soulshale-server`, `soulshale-storage`, `soulshale-world`, `soulshale-worldgen` | Test harness: headless worlds, parity scenarios against Vanilla, goldens. |
 

@@ -275,6 +275,7 @@ fn normalise(packet: Vec<u8>) -> Vec<u8> {
 /// its hand.
 fn player(name: &str, pos: [f64; 3], yaw: f32, index: usize) -> EntitySpec {
     EntitySpec {
+        random_state: None,
         name: name.to_owned(),
         kind: "minecraft:player".to_owned(),
         pos,

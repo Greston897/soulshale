@@ -533,7 +533,10 @@ impl Session {
             }) else {
                 return;
             };
-            let name = format!("record.{}", song.strip_prefix("minecraft:").unwrap_or(song));
+            let name = format!(
+                "record.{}",
+                song.strip_prefix("minecraft:").unwrap_or(&song)
+            );
             let pos = block_center(e.pos);
             self.send(
                 id::PLAY_SOUND,

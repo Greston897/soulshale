@@ -405,6 +405,7 @@ pub(crate) const NO_CHANGE: &[(&str, &[&str])] = &[
             "open",
             "particles",
             "play_sound",
+            "plan_feature",
         ],
     ),
 ];

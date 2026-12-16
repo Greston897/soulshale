@@ -50,6 +50,11 @@ impl ParitySeeds {
         self.pending = None;
     }
 
+    /// Seed that resumes the deterministic constructor stream at its current draw.
+    pub fn resume_seed(&self) -> Option<i64> {
+        self.stream.as_ref().map(|r| r.state() ^ 0x5_DEEC_E66D)
+    }
+
     /// From now on every new shuffled behaviour list seeds its random with `seed` (`None`:
     /// unique seeds).
     pub fn set_shuffle_seed(&mut self, seed: Option<i64>) {

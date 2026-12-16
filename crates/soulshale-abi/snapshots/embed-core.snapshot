@@ -1,0 +1,85 @@
+abi 1.0
+type Status = i32
+type Bool = u32
+type Instance = u64
+type Conn = u64
+type EmbedAbiFn = unsafeextern"C"fn(major:u16)->*constEmbedRoot
+type LogFn = Option<unsafeextern"C"fn(user:*mutc_void,level:u32,target:Str,text:Str)>
+type EventFn = Option<unsafeextern"C"fn(user:*mutc_void,state:u32,text:Str)>
+type WakeFn = Option<unsafeextern"C"fn(user:*mutc_void)>
+type UserData = *mutc_void
+const embed_abi::MAJOR: u16 = 1
+const embed_abi::MINOR: u16 = 0
+const embed_state::STARTING: u32 = 1
+const embed_state::READY: u32 = 2
+const embed_state::STOPPING: u32 = 3
+const embed_state::STOPPED: u32 = 4
+const embed_state::CRASHED: u32 = 5
+const status::OK: Status = 0
+const status::ERROR: Status = 1
+const status::UNSUPPORTED: Status = 2
+const status::NOT_FOUND: Status = 3
+const status::INVALID_ARGUMENT: Status = 5
+const status::PANICKED: Status = 6
+const status::WRONG_PHASE: Status = 7
+const status::LIMIT: Status = 10
+const status::BUFFER_TOO_SMALL: Status = 11
+const status::DENIED: Status = 12
+const status::CRASHED: Status = 100
+const status::TIMEOUT: Status = 101
+const status::WOULD_BLOCK: Status = 102
+const status::CLOSED: Status = 103
+const status::BUSY: Status = 104
+const log_level::ERROR: u32 = 1
+const log_level::WARN: u32 = 2
+const log_level::INFO: u32 = 3
+const log_level::DEBUG: u32 = 4
+const log_level::TRACE: u32 = 5
+struct Str size=16 align=8
+  ptr: *constu8 @0
+  len: usize @8
+struct StrBuf size=24 align=8
+  ptr: *mutu8 @0
+  cap: usize @8
+  len: usize @16
+struct Uuid size=16 align=8
+  hi: u64 @0
+  lo: u64 @8
+struct EmbedRoot size=64 align=8
+  size: u32 @0
+  abi_major: u16 @4
+  abi_minor: u16 @6
+  version: Str @8
+  minecraft: Str @24
+  protocol: u32 @40
+  interface: unsafeextern"C"fn(name:Str,major:u16,min_minor:u16)->*constc_void @48
+  last_error: unsafeextern"C"fn(out:*mutStrBuf)->Status @56
+struct KeyValue size=56 align=8
+  size: u32 @0
+  key: Str @8
+  value: Str @24
+  signature: Str @40
+struct StartOptions size=128 align=8
+  size: u32 @0
+  server_dir: Str @8
+  cache_dir: Str @24
+  eula_accepted: Bool @40
+  tcp: Bool @44
+  tcp_port: u16 @48
+  memory_limit_mib: u32 @52
+  worker_threads: u32 @56
+  env_overrides: Bool @60
+  properties: Items<KeyValue> @64
+  log: LogFn @80
+  log_user: UserData @88
+  event: EventFn @96
+  event_user: UserData @104
+  server_jar: Str @112
+struct ConnOptions size=80 align=8
+  size: u32 @0
+  uuid: Uuid @8
+  name: Str @24
+  properties: Items<KeyValue> @40
+  address: Str @56
+  paced: Bool @72
+  reserved: u32 @76

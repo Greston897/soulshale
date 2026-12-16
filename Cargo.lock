@@ -1739,6 +1739,7 @@ version = "0.1.0-beta.33"
 name = "soulshale-base"
 version = "0.1.0-beta.33"
 dependencies = [
+ "arc-swap",
  "bumpalo",
  "libm",
  "log",
@@ -1913,6 +1914,19 @@ dependencies = [
  "soulshale-plugin",
  "soulshale-protocol",
  "zstd",
+]
+
+[[package]]
+name = "soulshale-embed"
+version = "0.1.0-beta.33"
+dependencies = [
+ "log",
+ "soulshale-abi",
+ "soulshale-net",
+ "soulshale-platform",
+ "soulshale-protocol",
+ "soulshale-server",
+ "tokio",
 ]
 
 [[package]]

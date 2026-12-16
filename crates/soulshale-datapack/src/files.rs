@@ -249,6 +249,15 @@ pub(crate) fn unmount_pack(dir: &Path) {
     let _ = soulshale_platform::fs::remove_file(bundle_path(dir));
 }
 
+/// Release all bundle handles between embedded servers.
+#[cfg(feature = "embedding")]
+pub fn retire() {
+    MOUNTS
+        .write()
+        .unwrap_or_else(PoisonError::into_inner)
+        .clear();
+}
+
 #[cfg(test)]
 #[allow(clippy::unwrap_used, reason = "tests")]
 mod tests {

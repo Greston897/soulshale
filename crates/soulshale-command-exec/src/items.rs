@@ -269,13 +269,13 @@ impl soulshale_protocol::components::Registries for ServerNames {
 }
 
 impl components_nbt::RegistryNames for ServerNames {
-    fn entry_name(&self, registry: &str, id: usize) -> Option<&str> {
+    fn entry_name(&self, registry: &str, id: usize) -> Option<std::borrow::Cow<'_, str>> {
         if registry == "minecraft:enchantment" {
             return self
                 .0
                 .enchanting
                 .get(u32::try_from(id).ok()?)
-                .map(|e| e.name.as_str());
+                .map(|e| e.name.as_str().into());
         }
         if registry == "minecraft:block_transformer" {
             return self
@@ -283,7 +283,7 @@ impl components_nbt::RegistryNames for ServerNames {
                 .block_transformers
                 .entries
                 .get(id)
-                .map(|(name, _)| name.as_str());
+                .map(|(name, _)| name.as_str().into());
         }
         InstalledRegistries.entry_name(registry, id)
     }

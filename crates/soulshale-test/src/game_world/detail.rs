@@ -236,21 +236,18 @@ pub(crate) fn entity_detail(
         .filter(|m| m.kind.family() != soulshale_game::mob::Family::Decor)
     {
         d.insert("rng".into(), json!(m.random.state()));
-        // `Mob.getTarget()` (`asValidTarget`): no creative or spectator player, and none
-        // `canAttack` turns down for being dead.
-        if let Some(t) = m.target.filter(|&t| {
-            ents.player(t)
-                .is_none_or(|p| !p.unseen_or_creative() && !p.survival.is_dead_or_dying())
-                && ents
+        // A respawn removes the old player before the goal selector clears its raw
+        // target. Like Mob.getTarget(), report only a living, attackable target.
+        if let Some(t) = m.target
+            && let Some(target) = ents.store.get(t)
+            && (ents
+                .player(t)
+                .is_some_and(|p| !p.unseen_or_creative() && !p.survival.is_dead_or_dying())
+                || ents
                     .mob(t)
-                    .is_none_or(soulshale_game::mob::MobData::is_alive)
-        }) {
-            let name = name_of(t).unwrap_or_else(|| {
-                ents.store
-                    .get(t)
-                    .map_or("?", |e| e.kind().name())
-                    .to_owned()
-            });
+                    .is_some_and(soulshale_game::mob::MobData::is_alive))
+        {
+            let name = name_of(t).unwrap_or_else(|| target.kind().name().to_owned());
             d.insert("target".into(), json!(name));
         }
         d.insert("goals".into(), running(m.kind, &m.goals.slots));

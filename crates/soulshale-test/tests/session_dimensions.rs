@@ -21,7 +21,8 @@ use soulshale_protocol::client::TestClient;
 use soulshale_protocol::codec::write_varint;
 use soulshale_protocol::packets::handshake::Intent;
 use soulshale_protocol::packets::play::serverbound::{
-    AcceptTeleportation, ChatCommand, ClientTickEnd, MoveFlags, MovePlayerPos, PlayerLoaded,
+    AcceptTeleportation, ChatCommand, ClientCommand, ClientCommandAction, ClientTickEnd, MoveFlags,
+    MovePlayerPos, PlayerLoaded,
 };
 use soulshale_protocol::sets::ClientboundPlay;
 use soulshale_protocol::types::{GameProfile, Uuid, Vec3};
@@ -153,13 +154,13 @@ impl Player {
             client,
             pos: Vec3::new(0.0, 0.0, 0.0),
         };
-        player.placed();
+        player.placed(true);
         player
     }
 
     /// Waits for the server's teleport (a join, a dimension change), accepts it and reports
     /// the world loaded.
-    fn placed(&mut self) {
+    fn placed(&mut self, new_world: bool) {
         let deadline = Instant::now() + TIMEOUT;
         let teleport = loop {
             if let ClientboundPlay::PlayerPosition(t) = self.recv() {
@@ -178,7 +179,7 @@ impl Player {
                 x_rot: teleport.change.x_rot,
             })
             .unwrap();
-        while !matches!(self.recv(), ClientboundPlay::LevelChunkWithLight(_)) {
+        while new_world && !matches!(self.recv(), ClientboundPlay::LevelChunkWithLight(_)) {
             assert!(Instant::now() < deadline, "no chunks");
         }
         self.client.send(&PlayerLoaded).unwrap();
@@ -225,7 +226,7 @@ impl Player {
         while !matches!(self.recv(), ClientboundPlay::Respawn(_)) {
             assert!(Instant::now() < deadline, "no dimension change");
         }
-        self.placed();
+        self.placed(true);
     }
 }
 
@@ -308,6 +309,52 @@ fn copy_tree(from: &Path, to: &Path) {
     }
 }
 
+fn respawn_in_place(p: &mut Player) {
+    // Commands run ahead of play packets. Wait for PlayerLoaded to take effect
+    // before /kill, and for the checkpoint tick before travelling again.
+    let loaded = |p: &mut Player| {
+        p.client
+            .send(&ClientCommand {
+                action: ClientCommandAction::RequestStats,
+            })
+            .unwrap();
+        let deadline = Instant::now() + TIMEOUT;
+        while !matches!(p.recv(), ClientboundPlay::AwardStats(_)) {
+            assert!(Instant::now() < deadline, "no stats");
+        }
+    };
+    loaded(p);
+    p.command("kill @s");
+    let deadline = Instant::now() + TIMEOUT;
+    while !matches!(p.recv(), ClientboundPlay::PlayerCombatKill(_)) {
+        assert!(Instant::now() < deadline, "no death");
+    }
+    p.client
+        .send(&ClientCommand {
+            action: ClientCommandAction::PerformRespawn,
+        })
+        .unwrap();
+    while !matches!(p.recv(), ClientboundPlay::Respawn(_)) {
+        assert!(Instant::now() < deadline, "no respawn");
+    }
+    p.placed(false);
+    loaded(p);
+}
+
+fn check_respawn(setup: &Path) {
+    let respawn = entries(setup)
+        .into_iter()
+        .find(|e| e["cause"] == "respawn")
+        .expect("respawn in the same dimension");
+    assert_eq!(respawn["dimension"], "minecraft:overworld");
+    let tick = respawn["tick"].as_u64().unwrap() + 1;
+    let state: serde_json::Value = serde_json::from_slice(
+        &std::fs::read(setup.join(format!("checkpoints/{tick}/state.json"))).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(state["players"][0]["pos"], respawn["pos"]);
+}
+
 #[test]
 fn sessions_across_dimensions_are_recorded_and_replay() {
     let dir = std::env::temp_dir().join(format!("soulshale-session-dims-{}", std::process::id()));
@@ -343,6 +390,7 @@ fn sessions_across_dimensions_are_recorded_and_replay() {
     // (a move into a block is rejected, and the chunks a replay loads at once may still have
     // been loading when the session's moves came), so the next sessions' snapshots hold them.
     let mut p = Player::join(&opener);
+    respawn_in_place(&mut p);
     let home = p.pos;
     p.command("gamemode creative");
     p.travel("execute in minecraft:the_nether run tp @s 8.5 100 8.5");
@@ -357,6 +405,7 @@ fn sessions_across_dimensions_are_recorded_and_replay() {
     ));
     drop(p);
     let setup = wait_session_end(&dir, 0);
+    check_respawn(&setup);
 
     // Overworld → Nether → overworld; then the console sends the player into the End, which
     // the recording marks untracked.

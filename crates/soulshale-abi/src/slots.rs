@@ -25,6 +25,14 @@ decl! {
             step: u32,
             chunks: Items<GenChunk>,
         ) -> Status;
+        /// Since 1.3. Replaces the POPULATE call to `run_step`. Each synchronous sink write
+        /// on the calling thread adds one entity as UTF-8 SNBT with id and absolute Pos
+        /// inside a supplied area. The sink is valid only during the call.
+        pub type GeneratorPopulateFn = unsafe extern "C" fn(
+            instance: *mut c_void,
+            chunks: Items<GenChunk>,
+            entities: *const ByteSink,
+        ) -> Status;
         /// Writes the biomes the plugin's biome step gives at `positions` to `out` (one
         /// [`GenWorld::biomes`] id per position; `out` is pre-filled with the world's default
         /// biome). Positions are the lowest corners of 4×4×4 cells, which the built-in
@@ -216,6 +224,8 @@ decl! {
             /// null: those ask the built-in biome source. Records that end before this field
             /// have none.
             pub biomes: Option<GeneratorBiomesFn>,
+            /// Since 1.3. Optional population with entities. Older records use `run_step`.
+            pub populate: Option<GeneratorPopulateFn>,
         }
         /// A chunk populator: runs on generated chunks after a stage of the built-in
         /// generation, from many threads at once.
@@ -261,7 +271,7 @@ decl! {
 
 interface! {
     /// Providers of replaceable systems.
-    pub interface Slots = "soulshale.slots" (1, 2), export soulshale_slots {
+    pub interface Slots = "soulshale.slots" (1, 3), export soulshale_slots {
         /// Adds a chunk generator (`load` only); [`status::ERROR`] when the name or the slot is
         /// taken.
         fn generator(plugin: PluginId, spec: In<GeneratorSpec>) [host];

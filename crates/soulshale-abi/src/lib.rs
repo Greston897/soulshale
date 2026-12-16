@@ -102,6 +102,7 @@ pub mod chunks;
 pub mod client;
 pub mod commands;
 pub mod data;
+pub mod embed;
 pub mod entities;
 pub mod events;
 pub mod hosting;

@@ -60,7 +60,7 @@ pub struct PlayerState {
 }
 
 pub use crate::state::player::connection::{
-    AttackPose, Connection, EntityAction, HeldAt, VehicleInput,
+    AttackPose, Connection, EntityAction, HeldAt, RecordedPlay, VehicleInput,
 };
 
 impl HeldAt {

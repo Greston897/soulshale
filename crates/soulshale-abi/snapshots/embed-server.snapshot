@@ -1,0 +1,9 @@
+abi 1.0
+struct EmbedServer size=64 align=8
+  start(options:In<StartOptions>,out:InOut<Instance>) [host] @8
+  wait_ready(instance:Instance,timeout_ms:u32) [host] @16
+  state(instance:Instance,out:InOut<u32>) [host] @24
+  command(instance:Instance,line:Str) [host] @32
+  stop(instance:Instance,timeout_ms:u32) [host] @40
+  release(instance:Instance) [host] @48
+  local_port(instance:Instance,out:InOut<u16>) [host] @56

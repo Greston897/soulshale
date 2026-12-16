@@ -409,7 +409,7 @@ mod tests {
 
     /// Compares `abi` with `snapshots/<name>.snapshot`: fails on a breaking change and on any
     /// change that is not recorded (`SOULSHALE_BLESS=1` records extensions).
-    fn check_snapshot(name: &str, abi: &Abi) {
+    pub(crate) fn check_snapshot(name: &str, abi: &Abi) {
         let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("snapshots")
             .join(std::format!("{name}.snapshot"));
@@ -442,6 +442,7 @@ mod tests {
         ignore = "snapshots record 64-bit layouts"
     )]
     fn snapshots() {
+        crate::embed::tests::check(check_snapshot);
         for (name, abi) in crate::UNITS {
             check_snapshot(name, abi);
         }
@@ -454,7 +455,8 @@ mod tests {
                 .and_then(|s| s.to_str())
                 .unwrap_or_default();
             assert!(
-                crate::UNITS.iter().any(|(name, _)| *name == stem),
+                crate::UNITS.iter().any(|(name, _)| *name == stem)
+                    || crate::embed::SNAPSHOTS.contains(&stem),
                 "{}: no unit of the ABI has this snapshot (a removed unit breaks plugins and \
                  hosts built against it)",
                 path.display()

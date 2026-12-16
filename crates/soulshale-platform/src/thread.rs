@@ -64,6 +64,7 @@ pub const CLASSES: bool = <Current as Threads>::CLASSES;
 
 /// A builder for a thread named `name` with the stack of [`STACK`], on every system the same:
 /// the server starts its threads only through it (clippy.toml disallows the others).
+#[cfg(not(feature = "embedding"))]
 pub fn named(name: String) -> std::thread::Builder {
     <Current as Threads>::builder(name)
 }
@@ -139,3 +140,8 @@ mod tests {
         }
     }
 }
+
+#[cfg(feature = "embedding")]
+pub mod group;
+#[cfg(feature = "embedding")]
+pub use group::named;

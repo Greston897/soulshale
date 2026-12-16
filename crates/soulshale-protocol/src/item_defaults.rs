@@ -102,7 +102,7 @@ fn compute(item: u16) -> Defaults {
 /// The defaults of `item`, kept once the registries are installed.
 fn defaults(item: u16) -> Cow<'static, [(u16, Box<[u8]>)]> {
     static CACHE: OnceLock<Box<[OnceLock<Defaults>]>> = OnceLock::new();
-    if !crate::item::registries_installed() {
+    if cfg!(feature = "embedding") || !crate::item::registries_installed() {
         return Cow::Owned(compute(item).into_vec());
     }
     let cache = CACHE.get_or_init(|| {

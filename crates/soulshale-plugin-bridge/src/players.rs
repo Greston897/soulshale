@@ -934,6 +934,17 @@ fn sent_chunks(w: &impl ReadWorld, player: u128, out: &mut dyn FnMut(&i64)) -> R
 macro_rules! players_read {
     ($ty:ty) => {
         impl PlayersRead for $ty {
+            fn spectator_target(&self, player: AbiUuid) -> Result<AbiUuid> {
+                let entities = self.entities()?;
+                entities
+                    .player_by_uuid(player.to_u128())
+                    .and_then(|id| entities.player(id))
+                    .and_then(|p| p.connection.camera)
+                    .and_then(|id| entities.store.get(id))
+                    .map(|e| AbiUuid::from_u128(e.uuid()))
+                    .ok_or_else(|| Error::not_found("no spectator target"))
+            }
+
             fn state(&self, player: AbiUuid) -> Result<PlayerState> {
                 state(self, player)
             }
@@ -977,6 +988,25 @@ impl PlayersWrite for PluginWorld<'_> {
 
     fn set_profile(&mut self, player: AbiUuid, name: &str, properties: &str) -> Result<()> {
         super::player_profile::set_profile(self, player.to_u128(), name, properties)
+    }
+
+    fn resend_inventory(&mut self, player: AbiUuid) -> Result<()> {
+        use soulshale_game::menu;
+        let level = self.0.level_mut();
+        let id = level
+            .entities
+            .player_by_uuid(player.to_u128())
+            .ok_or_else(|| Error::not_found("no such player in this world"))?;
+        menu::with_open_menu(level, id, |slots, sink| menu::send_all(slots, sink))
+            .ok_or_else(Error::wrong_owner)
+    }
+
+    fn request_respawn(&mut self, player: AbiUuid) -> Result<()> {
+        if self.0.request_respawn(player.to_u128()) {
+            Ok(())
+        } else {
+            Err(Error::not_found("no such player in this world"))
+        }
     }
 
     fn refresh(&mut self, player: AbiUuid, respawn: bool) -> Result<()> {

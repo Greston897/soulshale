@@ -43,12 +43,14 @@
 //!   - `{"tick":0,"join":"p0","pos":[x,y,z],"rot":[yaw,pitch],"game_mode":"survival",
 //!     "food":20,"inventory":[[slot,"minecraft:stone",64],...],"edition":"java",
 //!     "dimension":"minecraft:overworld"}` (Vanilla `Inventory` slots; item components are not
-//!     kept; `edition` is `bedrock` for a player of the Bedrock frontend or with a Floodgate
+//!     kept; `random_state`: the player random at join; `edition` is `bedrock` for a player of the Bedrock frontend or with a Floodgate
 //!     UUID; `op`: an operator, exempt from spawn protection; `dimension`: where it joined);
 //!   - `{"tick":4,"dimension":"minecraft:the_nether","player":"p0","cause":"portal",
-//!     "pos":[x,y,z],"rot":[yaw,pitch]}`: the player was placed in another dimension, where
+//!     "pos":[x,y,z],"rot":[yaw,pitch]}`: the player changed dimension or respawned
 //!     (`cause`: `portal`, also riding through one, `respawn`, `ender_pearl` or `teleport`). It
 //!     follows from the recorded packets and commands; a replay checks the region there;
+//!   - `{"tick":8,"player":"p0","damage":[["minecraft:mob_attack",3.0]],"health":17.0}`:
+//!     damage types and amounts after absorption, and health at the end of that tick;
 //!   - `{"tick":3,"player":"p0","packet":"use_item_on","data":"<hex body>"}`, with
 //!     `"target"` for packets that name an entity (`attack`, `interact`, `player_command`,
 //!     `pick_item_from_entity`, `spectator_action`): the anonymous id of a recorded player,
@@ -75,7 +77,7 @@
 //!     A replay compares nothing from such an entry to the next checkpoint and counts those
 //!     ticks as not comparable;
 //! - `checkpoints/<tick>/` (`debug.session-checkpoint-minutes`): every few minutes, and as soon
-//!   as possible after an `untracked` entry (at most one per [`RESUME_GAP`] ticks), the
+//!   as possible after a respawn or an `untracked` entry (at most one per [`RESUME_GAP`] ticks), the
 //!   state before that tick's packets, from which the replay starts a segment of its own:
 //!   `world/` and `dimensions/<namespace>/<path>/` (`region/`, `entities/`, `poi/` in Anvil)
 //!   with the full chunks within the view distance of the recorded players in that dimension,
@@ -516,8 +518,9 @@ fn player_fields(
         }
     }
     format!(
-        "\"pos\":[{},{},{}],\"rot\":[{},{}],\"game_mode\":\"{}\",\"food\":{},\
+        "\"random_state\":{},\"pos\":[{},{},{}],\"rot\":[{},{}],\"game_mode\":\"{}\",\"food\":{},\
          \"inventory\":[{inventory}],\"edition\":\"{}\",\"dimension\":\"{dimension}\"",
+        player.survival.random.state(),
         json_f64(pos.x),
         json_f64(pos.y),
         json_f64(pos.z),

@@ -117,7 +117,7 @@ pub(super) struct Session {
     own_interventions: Option<u64>,
     /// The last `untracked` entry written (no repeats within a tick).
     untracked: Option<String>,
-    /// The first tick after an untracked change that has no checkpoint yet.
+    /// The first tick after an untracked change or respawn that has no checkpoint yet.
     resume: Option<u64>,
     /// The tick of the last checkpoint.
     checkpointed: Option<u64>,
@@ -608,7 +608,7 @@ impl Session {
     }
 
     /// Plans a checkpoint before this tick's packets when one is due: regularly every
-    /// `every` ticks, and as soon as possible after an untracked change (at most one per
+    /// `every` ticks, and as soon as possible after a respawn or untracked change (at most one per
     /// [`RESUME_GAP`] ticks). Not while a player travels between worlds (no world has it), nor
     /// while the last one is being written. The `overworld` captures the session's state.
     fn plan_checkpoint(&mut self, every: u64, overworld: Option<WorldId>) {

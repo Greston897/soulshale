@@ -11,10 +11,12 @@ homepage.workspace = true
 publish = false
 
 [features]
+embedding = ["dep:arc-swap"]
 # A counting global allocator for tests (`peak_alloc`).
 peak-alloc = []
 
 [dependencies]
+arc-swap = { workspace = true, optional = true }
 bumpalo.workspace = true
 # Java's fdlibm functions (`jmath`): `StrictMath`'s bits on every platform.
 libm.workspace = true

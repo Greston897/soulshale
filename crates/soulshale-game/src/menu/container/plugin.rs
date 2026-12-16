@@ -199,31 +199,72 @@ fn open_plugin_menu(
     .flatten()
 }
 
-/// Opens a workstation menu (the plugin workstations of [`plugin_kind`] and the enchanting
-/// table) as the block at `pos` opens it (Bukkit's `openAnvil(location)` and the like): it
-/// works as that block's menu and closes when the block is gone or the player walks away
-/// (`stillValid`). Returns the container id; `None` when it did not open (no workstation, the
-/// player is not in the level or a plugin cancelled the opening).
+/// Bind a plugin view to live slots. Resolve the block again after the plugin's open event:
+/// the container may have gone away or a chest may have acquired a second half.
 pub fn open_bound(
     level: &mut Level,
     player: EntityId,
-    kind: MenuKind,
+    name: &str,
     title: Component,
     pos: BlockPos,
 ) -> Option<i32> {
-    if !(kind.is_workstation() || kind == MenuKind::Crafting) {
-        return None;
-    }
-    let request = MenuRequest {
-        player: Some(player),
-        menu: kind,
-        storage: Storage::Local,
-        title,
-        pos,
-        block: level.block(pos).block(),
+    let ender = name == "minecraft:ender_chest";
+    let request = if ender {
+        MenuRequest {
+            player: Some(player),
+            menu: MenuKind::Generic { rows: 3 },
+            storage: Storage::Ender(pos),
+            title,
+            pos,
+            block: soulshale_data::block::ids::AIR,
+        }
+    } else {
+        let state = level.loaded_block(pos)?;
+        let kind = match name {
+            "minecraft:enchantment" => Some(MenuKind::Enchantment),
+            _ => plugin_kind(name),
+        };
+        let special = match (name, level.block_entity(pos)) {
+            ("minecraft:crafter_3x3", Some(crate::level::BlockEntity::Crafter(_))) => {
+                Some(MenuKind::Crafter)
+            }
+            ("minecraft:lectern", Some(crate::level::BlockEntity::Lectern(l)))
+                if !l.book.is_empty() =>
+            {
+                Some(MenuKind::Lectern)
+            }
+            _ => None,
+        };
+        if let Some(menu) =
+            special.or_else(|| kind.filter(|k| k.is_workstation() || *k == MenuKind::Crafting))
+        {
+            MenuRequest {
+                player: Some(player),
+                menu,
+                storage: if special.is_some() {
+                    Storage::Block(pos)
+                } else {
+                    Storage::Local
+                },
+                title,
+                pos,
+                block: state.block(),
+            }
+        } else {
+            let mut request = crate::block::container::menu_provider(level, state, pos)?;
+            if request.menu.name() != name
+                || !matches!(request.storage, Storage::Block(_) | Storage::Double(_, _))
+            {
+                return None;
+            }
+            request.player = Some(player);
+            request.title = title;
+            request
+        }
     };
+    let kind = request.menu;
     with_player(level, player, |inv, level, who, _, drops, sink| {
-        open_with(inv, level, request, who, drops, sink, None);
+        open_with(inv, level, request, who, drops, sink, ender.then(Vec::new));
         let menu = inv.container.as_ref()?;
         (menu.kind == kind && menu.pos == pos).then_some(menu.state.container_id)
     })

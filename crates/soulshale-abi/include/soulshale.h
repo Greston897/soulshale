@@ -805,6 +805,13 @@ typedef SoulStatus (*SoulGeneratorStepsFn)(void *instance, SoulGenStepMask *out)
 typedef SoulStatus (*SoulGeneratorStepFn)(void *instance, uint32_t step, SoulItems_GenChunk chunks);
 
 /**
+ * Since 1.3. Replaces the POPULATE call to `run_step`. Each synchronous sink write
+ * on the calling thread adds one entity as UTF-8 SNBT with id and absolute Pos
+ * inside a supplied area. The sink is valid only during the call.
+ */
+typedef SoulStatus (*SoulGeneratorPopulateFn)(void *instance, SoulItems_GenChunk chunks, const SoulByteSink *entities);
+
+/**
  * Writes the biomes the plugin's biome step gives at `positions` to `out` (one
  * `GenWorld::biomes` id per position; `out` is pre-filled with the world's default
  * biome). Positions are the lowest corners of 4×4×4 cells, which the built-in
@@ -9928,6 +9935,10 @@ struct SoulGeneratorSpec {
      * have none.
      */
     SoulGeneratorBiomesFn biomes;
+    /**
+     * Since 1.3. Optional population with entities. Older records use `run_step`.
+     */
+    SoulGeneratorPopulateFn populate;
 };
 
 /**
@@ -11350,7 +11361,7 @@ struct SoulCommands {
 /* Tier: core. */
 #define SOUL_PLAYERS_NAME "soulshale.players"
 #define SOUL_PLAYERS_MAJOR 1
-#define SOUL_PLAYERS_MINOR 16
+#define SOUL_PLAYERS_MINOR 17
 struct SoulPlayers {
     uint32_t size;
     uint16_t major;
@@ -11652,6 +11663,18 @@ struct SoulPlayers {
      * `status::INVALID` for another length.
      */
     SoulStatus (*delete_chat)(SoulPluginId plugin, SoulUuid player, SoulBytes signature);
+    /**
+     * Since 1.17. Sends the open menu, including the carried stack, again.
+     */
+    SoulStatus (*resend_inventory)(SoulContext *ctx, SoulUuid player);
+    /**
+     * Since 1.17. Requests a dead player's respawn through the normal client request path.
+     */
+    SoulStatus (*request_respawn)(SoulContext *ctx, SoulUuid player);
+    /**
+     * Since 1.17. Entity the player spectates, `NOT_FOUND` for the player's own view.
+     */
+    SoulStatus (*spectator_target)(SoulContext *ctx, SoulUuid player, SoulUuid *out);
 };
 
 /**
@@ -12288,7 +12311,7 @@ struct SoulAi {
 /* Tier: core. */
 #define SOUL_WORLDS_NAME "soulshale.worlds"
 #define SOUL_WORLDS_MAJOR 1
-#define SOUL_WORLDS_MINOR 17
+#define SOUL_WORLDS_MINOR 18
 struct SoulWorlds {
     uint32_t size;
     uint16_t major;
@@ -12584,6 +12607,13 @@ struct SoulWorlds {
      * them.
      */
     SoulStatus (*play_sound)(SoulPluginId plugin, SoulWorldHandle world, const SoulSoundSpec *sound, const SoulBroadcast *to);
+    /**
+     * Since 1.18. Plans a seeded feature on a generator's 3 by 3 chunk area, without
+     * touching the live world. `min` is the lowest block corner. `states` contains the
+     * numeric block states in generator order (X fastest, then Z, then Y). Returns
+     * each position once with its final state, or no blocks if placement failed.
+     */
+    SoulStatus (*plan_feature)(SoulPluginId plugin, const SoulFeatureSpec *spec, SoulBlockPos min, SoulItems_u32 states, const SoulListSink_FeatureBlock *out);
 };
 
 /**
@@ -13275,7 +13305,7 @@ struct SoulInventories {
 /* Tier: common. */
 #define SOUL_RECIPES_NAME "soulshale.recipes"
 #define SOUL_RECIPES_MAJOR 1
-#define SOUL_RECIPES_MINOR 3
+#define SOUL_RECIPES_MINOR 4
 struct SoulRecipes {
     uint32_t size;
     uint16_t major;
@@ -13531,7 +13561,7 @@ struct SoulNetwork {
 /* Tier: common. */
 #define SOUL_SLOTS_NAME "soulshale.slots"
 #define SOUL_SLOTS_MAJOR 1
-#define SOUL_SLOTS_MINOR 2
+#define SOUL_SLOTS_MINOR 3
 struct SoulSlots {
     uint32_t size;
     uint16_t major;
@@ -16059,6 +16089,7 @@ struct SoulTrim {
 #define SOUL_RECIPE_TYPE_STONECUTTING 8u
 #define SOUL_RECIPE_TYPE_SMITHING_TRANSFORM 9u
 #define SOUL_RECIPE_TYPE_SMITHING_TRIM 10u
+#define SOUL_RECIPE_TYPE_BREWING 11u
 
 /**
  * Recipe book categories, as the recipe files name them.

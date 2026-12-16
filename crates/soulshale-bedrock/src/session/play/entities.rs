@@ -284,8 +284,8 @@ impl Session {
                 "minecraft:painting_variant",
                 usize::try_from(variant).unwrap_or(0),
             )
-            .unwrap_or("minecraft:kebab");
-        let (w, h) = painting_size(java);
+            .unwrap_or("minecraft:kebab".into());
+        let (w, h) = painting_size(&java);
         let pos = painting_center(e.block, e.direction, w, h);
         if let Some(world) = &mut self.world
             && let Some(ent) = world.entities.get_mut(&d.entity_id)
@@ -298,7 +298,7 @@ impl Session {
             2 => 2,
             _ => 3,
         };
-        let title = entity::painting_title(java);
+        let title = entity::painting_title(&java);
         self.send(
             id::ADD_PAINTING,
             &bp::add_painting(uid(d.entity_id), pos, direction, &title),

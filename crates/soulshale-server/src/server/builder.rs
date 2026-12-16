@@ -5,7 +5,7 @@ use super::*;
 use soulshale_datapack::LoadedPacks;
 
 mod setup;
-use setup::{MemoryHooks, load_config, start_compute};
+use setup::{MemoryHooks, load_config, log_slot, start_compute};
 
 /// Configures and starts a server. Slots are filled here before startup; whatever is not
 /// filled gets the built-in implementation.
@@ -273,7 +273,7 @@ impl ServerBuilder {
 
     /// Loads the configuration, starts the threads and creates the worlds.
     pub fn start(self) -> Result<Server, StartError> {
-        crash::install_hook();
+        setup::install_hook();
         let started = soulshale_platform::time::now();
         let memory = self.memory_hooks();
         let events = self.events;
@@ -283,7 +283,7 @@ impl ServerBuilder {
         fs::create_dir_all(&dir).map_err(|e| StartError::io(&dir, &e))?;
         let (config, budget, hardware) =
             load_config(&dir, self.plugins, self.network, self.configure)?;
-        crate::open_files::raise(config.properties.max_players);
+        setup::raise_limit(&config);
         phases.lap("config");
 
         // Plugins load first: they register commands, events and slot providers. The Vanilla
@@ -295,6 +295,7 @@ impl ServerBuilder {
             });
         phases.lap("plugins");
         let (compute, workers) = start_compute(self.scheduler, memory, &config, &budget, &dir)?;
+        let mut starting = setup::Starting(Some(compute.clone()));
         phases.lap("pools");
         let tracker_provider = entity_tracker(self.entity_tracker);
 
@@ -428,7 +429,9 @@ impl ServerBuilder {
             events,
             configure: self.configure,
         };
-        Server::assemble(parts, &mut phases, started)
+        let server = Server::assemble(parts, &mut phases, started)?;
+        starting.0 = None;
+        Ok(server)
     }
 }
 
@@ -444,16 +447,6 @@ struct StartEnv<'a> {
     writer: &'a FileWriter,
     layout: WorldLayout,
     compute: &'a Compute,
-}
-
-/// Logs what fills the slot `name`: the built-in implementation only at debug level.
-fn log_slot(name: &str, origin: &Origin) {
-    let level = if *origin == Origin::BuiltIn {
-        log::Level::Debug
-    } else {
-        log::Level::Info
-    };
-    log::log!(level, "Slot {name}: {origin}");
 }
 
 /// Fills the `entity-tracker` slot: embedded or the built-in one.
@@ -1041,13 +1034,7 @@ fn new_global(
             ),
             own_interventions: std::sync::atomic::AtomicU64::new(0),
         },
-        plugin: crate::global::PluginParts {
-            plugins: parts.plugins,
-            packet_tap: parts.packet_tap,
-            item_stacks: Arc::default(),
-            client_views: crate::client_views::ClientViews::default(),
-            plugin_chunk_work: std::sync::atomic::AtomicBool::new(false),
-        },
+        plugin: crate::global::PluginParts::new(parts.plugins, parts.packet_tap),
         edge: crate::global::Edge {
             bedrock: std::sync::OnceLock::new(),
             connections: std::sync::OnceLock::new(),
@@ -1213,6 +1200,9 @@ fn create_worlds(
         trees: {
             let trees =
                 crate::world_setup::tree_features(packs.as_deref(), biomes.as_deref(), seed);
+            if let Some(trees) = &trees {
+                let _ = global.plugin.trees.set(Arc::clone(trees));
+            }
             phases.lap("tree features");
             trees
         },

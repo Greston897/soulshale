@@ -3,6 +3,57 @@
 The changes of each Soulshale release for players and server owners; the GitHub release of a
 version shows its section.
 
+## 0.1.0-beta.34
+
+### Worlds
+
+- Imported dimensions now load terrain, entities and points of interest together even when a
+  dimension folder contains a complete world save. If both locations contain conflicting data,
+  the server stops before opening either one.
+- Region files with missing padding at the end now load without regenerating the affected chunks.
+- Fixed lighting gaps in newly generated chunks, including chunks saved and reloaded before
+  lighting finished.
+- When converting an Anvil world to the Soulshale format, the server now recalculates incomplete
+  lighting during conversion if all eight neighbouring chunks are complete. This saves work
+  when players first visit the area.
+
+### Fixes
+
+- Delayed movement packets now account for earlier jumps and collisions before the server checks
+  speed, reducing cases where players get teleported back.
+- Players keep sprinting across dimension changes, enter End portals on the right tick and
+  slide down honey blocks even when the client still shows them level with the top.
+- Projectiles thrown while jumping use the player's ground contact at the moment of the throw.
+  Players who die while moving drop their items where they died.
+- Slimes, magma cubes and sulfur cubes no longer jump too high after being knocked upwards.
+- Loot functions and recipe components preserve large whole numbers in item data.
+
+### Server settings and connections
+
+- The new per-world setting `movement.too-fast-exempt` skips the player and vehicle speed checks
+  for the listed names or UUIDs. The list is empty by default.
+- During a burst of logins, extra connections can wait up to 10 seconds for a free login slot.
+- Empty servers can now sleep with the bundled plugins loaded. A running trim or a pending undo
+  keeps the server awake. A paused trim stays paused after the server wakes up.
+- When a relay asks a tunnel to move, players transfer automatically and see a short loading
+  screen. Players on clients older than 1.20.5 need to rejoin.
+
+### Performance
+
+- Data packs with frequent nearby entity searches benefit from faster command selectors.
+  The server also prepares item, block and entity tags once when it loads or reloads data packs.
+- Large pregeneration jobs switch from a spiral to 32 × 32 chunk regions so neighbouring chunks
+  stay in memory while they are needed.
+- The server only recompresses chunk packets when another player requests the chunk and a worker
+  is free. The default `performance.chunks.packet-recompression` level changes from 11 to 9.
+
+### Plugins
+
+- Bundles the Open Bukkit Layer 0.1.38, which fixes a hang on Windows when plugins create worlds.
+- Plugins can add custom brewing recipes. Brewing stands check these before the built-in recipes.
+- Fixed hand swings, wake-up animations and critical hit effects sent by plugins.
+- The tab list now refreshes server statistics every 10 seconds by default, up from once a minute.
+
 ## 0.1.0-beta.33
 
 ### Important
