@@ -26,8 +26,8 @@ use crate::mob::path::{MalusTable, PathType};
 use crate::mob::{Environment, Kind, MobData, Tick};
 use crate::player::encode::DataWriter;
 use crate::state::Level;
+use crate::state::context::Env;
 use crate::state::damage::DamageSource;
-use crate::state::survival::player::Env;
 
 pub use skeletons::skeleton_arrow;
 

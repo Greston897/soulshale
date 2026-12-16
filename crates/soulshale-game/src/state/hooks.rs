@@ -1,6 +1,6 @@
 use crate::event::{Death, Event, FishCatch, GoalAction, GoalMob, PhysicsEntry, codes};
 use crate::event::{EventKind, item_snbt};
-use crate::state::{Entities, Level};
+use crate::state::callback::{World, WorldTypes};
 use soulshale_base::BlockPos;
 use soulshale_data::block::BlockState;
 
@@ -8,11 +8,11 @@ use soulshale_data::block::BlockState;
 /// as far as the hook site can lend them (entities may be taken out of the level while mobs
 /// tick). The server answers plugin reads from it; writes wait as before.
 #[derive(Clone, Copy, Default)]
-pub struct HookWorld<'a> {
+pub struct HookWorld<'a, C: WorldTypes = World> {
     /// The level (blocks, block entities, biomes; its entities unless [`Self::entities`] is set).
-    pub level: Option<&'a Level>,
+    pub level: Option<&'a C::Level>,
     /// The entities, when they are not (only) in `level`.
-    pub entities: Option<&'a Entities>,
+    pub entities: Option<&'a C::Entities>,
     /// The acting player (UUID) and its inventory, which is out of the level while its own
     /// packets are handled: plugins read its slots from here.
     pub player: Option<(u128, &'a crate::state::inventory::PlayerInventory)>,
@@ -60,7 +60,7 @@ pub struct BlockPlaced<'a> {
 /// The acting player's inventory and open menu, lent to the plugins of its own click
 /// ([`GameHooks::event_lent`]): their reads see the live stacks and their writes change them
 /// at once, before the click goes on (as on Paper).
-pub trait LentMenu {
+pub trait LentMenu<C: WorldTypes = World> {
     /// The player's inventory.
     fn inventory(&self) -> &crate::state::inventory::PlayerInventory;
     /// The player's inventory, to change.
@@ -71,13 +71,13 @@ pub trait LentMenu {
     fn slots_mut(&mut self) -> &mut dyn crate::state::inventory::MenuSlots;
     /// The player's level, when the lent menu holds it (an open container's view): what the
     /// handlers read of the world besides [`HookWorld`].
-    fn level(&self) -> Option<&crate::state::Level> {
+    fn level(&self) -> Option<&C::Level> {
         None
     }
     /// The player's level to change, when the lent menu holds it: plugin block, block entity
     /// and block container writes inside the click apply at once. The click re-checks the
     /// menu afterwards when they did ([`crate::state::Level::plugin_writes`]).
-    fn level_mut(&mut self) -> Option<&mut crate::state::Level> {
+    fn level_mut(&mut self) -> Option<&mut C::Level> {
         None
     }
 }
@@ -100,9 +100,9 @@ pub enum LentWrites {
 /// [`Self::writes`] apply at once, as on Paper. The site owns the level for the event and,
 /// lending [`LentWrites::World`], re-validates its running action afterwards when
 /// [`crate::state::Level::plugin_writes`] moved; nested events stay read-only.
-pub struct LentLevel<'a> {
+pub struct LentLevel<'a, C: WorldTypes = World> {
     /// The level.
-    pub level: &'a mut Level,
+    pub level: &'a mut C::Level,
     /// What the handlers may change.
     pub writes: LentWrites,
     /// The acting player (UUID) and its inventory, out of the level while its own packets are
@@ -114,7 +114,7 @@ pub struct LentLevel<'a> {
 
 /// A plugin goal of one mob, run by the mob's goal selector like a Vanilla goal. Each call
 /// gets the mob's tick (`t.id` is the mob): a goal with a context lends it to the plugin.
-pub trait PluginGoal: Send + Sync + std::fmt::Debug {
+pub trait PluginGoal<C: WorldTypes = World>: Send + Sync + std::fmt::Debug {
     /// Priority (lower runs first).
     fn priority(&self) -> i32;
     /// `Goal.Flag` bits it controls ([`codes::goal_flag`]).
@@ -124,19 +124,19 @@ pub trait PluginGoal: Send + Sync + std::fmt::Debug {
     /// Its key (Paper's `GoalKey`) as `namespace:path`.
     fn key(&self) -> &str;
     /// Whether it should start.
-    fn can_use(&self, t: &mut crate::state::mob::Tick<'_, '_>, mob: &GoalMob) -> bool;
+    fn can_use(&self, t: &mut crate::state::callback::Tick<'_, '_, C>, mob: &GoalMob) -> bool;
     /// Whether it should go on.
-    fn can_continue(&self, t: &mut crate::state::mob::Tick<'_, '_>, mob: &GoalMob) -> bool;
+    fn can_continue(&self, t: &mut crate::state::callback::Tick<'_, '_, C>, mob: &GoalMob) -> bool;
     /// It starts.
-    fn start(&self, t: &mut crate::state::mob::Tick<'_, '_>, mob: &GoalMob);
+    fn start(&self, t: &mut crate::state::callback::Tick<'_, '_, C>, mob: &GoalMob);
     /// It stops.
-    fn stop(&self, t: &mut crate::state::mob::Tick<'_, '_>, mob: &GoalMob);
+    fn stop(&self, t: &mut crate::state::callback::Tick<'_, '_, C>, mob: &GoalMob);
     /// One tick.
-    fn tick(&self, t: &mut crate::state::mob::Tick<'_, '_>, mob: &GoalMob) -> GoalAction;
+    fn tick(&self, t: &mut crate::state::callback::Tick<'_, '_, C>, mob: &GoalMob) -> GoalAction;
 }
 
 /// Game events the server forwards to plugins.
-pub trait GameHooks: Sync {
+pub trait GameHooks<C: WorldTypes = World>: Sync {
     /// Whether a plugin listens to an event kind of [`Event`]. With no plugin at all the
     /// level holds no hooks, so this is only asked when plugins are loaded.
     fn wants(&self, _kind: EventKind) -> bool {
@@ -144,7 +144,7 @@ pub trait GameHooks: Sync {
     }
 
     /// Fires an event of the generic kinds; the handlers' changes are written back.
-    fn event(&self, _world: HookWorld<'_>, _event: &mut Event) {}
+    fn event(&self, _world: HookWorld<'_, C>, _event: &mut Event) {}
 
     /// Fires the `BLOCK_PHYSICS` events of one block change's neighbours (`entries`, in the
     /// order of their single events; `source` the state of the block that changed) in one
@@ -152,7 +152,7 @@ pub trait GameHooks: Sync {
     /// `false` when they do not: nothing was fired, the caller fires the single events.
     fn physics_batch(
         &self,
-        _world: HookWorld<'_>,
+        _world: HookWorld<'_, C>,
         _source: BlockState,
         _entries: &mut [PhysicsEntry],
     ) -> bool {
@@ -163,17 +163,17 @@ pub trait GameHooks: Sync {
     /// lent to the handlers ([`LentMenu`]).
     fn event_lent(
         &self,
-        world: HookWorld<'_>,
+        world: HookWorld<'_, C>,
         event: &mut Event,
         _player: u128,
-        _lent: &mut dyn LentMenu,
+        _lent: &mut dyn LentMenu<C>,
     ) {
         self.event(world, event);
     }
 
     /// [`Self::event`] with the level lent writable ([`LentLevel`]). The default lends it
     /// read-only, as [`Self::event`].
-    fn event_level(&self, lent: &mut LentLevel<'_>, event: &mut Event) {
+    fn event_level(&self, lent: &mut LentLevel<'_, C>, event: &mut Event) {
         self.event(lent.hook_world(), event);
     }
 
@@ -185,7 +185,7 @@ pub trait GameHooks: Sync {
     }
 
     /// Fires `event` when a plugin listens to its kind: whether it goes on (not cancelled).
-    fn cancellable(&self, world: HookWorld<'_>, mut event: Event) -> bool {
+    fn cancellable(&self, world: HookWorld<'_, C>, mut event: Event) -> bool {
         if !self.wants(event.kind) {
             return true;
         }
@@ -200,7 +200,7 @@ pub trait GameHooks: Sync {
     #[allow(clippy::too_many_arguments, reason = "one parameter per field")]
     fn entity_damage(
         &self,
-        _world: HookWorld<'_>,
+        _world: HookWorld<'_, C>,
         _entity: u128,
         _entity_type: &str,
         _damage_type: &str,
@@ -215,7 +215,7 @@ pub trait GameHooks: Sync {
     /// A player is about to break the block `state` at `pos`. `false` cancels it.
     fn block_break(
         &self,
-        _world: HookWorld<'_>,
+        _world: HookWorld<'_, C>,
         _player: u128,
         _pos: BlockPos,
         _state: BlockState,
@@ -226,7 +226,7 @@ pub trait GameHooks: Sync {
     /// A player is about to place `state` at `pos` as `placed` says. `false` cancels it.
     fn block_place(
         &self,
-        _world: HookWorld<'_>,
+        _world: HookWorld<'_, C>,
         _player: u128,
         _pos: BlockPos,
         _state: BlockState,
@@ -240,7 +240,7 @@ pub trait GameHooks: Sync {
     /// item stays.
     fn projectile_launch(
         &self,
-        world: HookWorld<'_>,
+        world: HookWorld<'_, C>,
         shooter: u128,
         projectile_type: &str,
     ) -> bool {
@@ -260,7 +260,7 @@ pub trait GameHooks: Sync {
     /// saves it unless a plugin allows it. `false` lets it die.
     fn entity_resurrect(
         &self,
-        world: HookWorld<'_>,
+        world: HookWorld<'_, C>,
         entity: u128,
         entity_type: &str,
         cancelled: bool,
@@ -284,7 +284,7 @@ pub trait GameHooks: Sync {
     /// catch, the hand and the experience of a fish (changeable).
     fn player_fish(
         &self,
-        world: HookWorld<'_>,
+        world: HookWorld<'_, C>,
         player: u128,
         state: &str,
         catch: &mut FishCatch,
@@ -318,7 +318,13 @@ pub trait GameHooks: Sync {
 
     /// `player` is about to dye the sheep `sheep` with the dye colour `color` (e.g. `lime`;
     /// Paper's `SheepDyeWoolEvent`). `false` cancels it: the dye stays.
-    fn sheep_dye_wool(&self, world: HookWorld<'_>, sheep: u128, color: &str, player: u128) -> bool {
+    fn sheep_dye_wool(
+        &self,
+        world: HookWorld<'_, C>,
+        sheep: u128,
+        color: &str,
+        player: u128,
+    ) -> bool {
         self.cancellable(
             world,
             Event {
@@ -336,7 +342,7 @@ pub trait GameHooks: Sync {
     /// `EntityTransformEvent`). `false` cancels it: the entity stays what it is.
     fn entity_transform(
         &self,
-        world: HookWorld<'_>,
+        world: HookWorld<'_, C>,
         entity: u128,
         from_type: &str,
         to_type: &str,
@@ -378,7 +384,7 @@ pub trait GameHooks: Sync {
     /// death message and whether it keeps its inventory.
     fn player_death(
         &self,
-        _world: HookWorld<'_>,
+        _world: HookWorld<'_, C>,
         _player: u128,
         _damage_type: &str,
         _killer: Option<u128>,
@@ -389,7 +395,7 @@ pub trait GameHooks: Sync {
     /// A mob of `entity_type` died of `damage_type`, caused by `killer` when known.
     fn entity_death(
         &self,
-        _world: HookWorld<'_>,
+        _world: HookWorld<'_, C>,
         _entity: u128,
         _entity_type: &str,
         _damage_type: &str,
@@ -403,7 +409,7 @@ pub trait GameHooks: Sync {
     /// too). `false` cancels it.
     fn player_interact(
         &self,
-        _world: HookWorld<'_>,
+        _world: HookWorld<'_, C>,
         _player: u128,
         _action: u32,
         _hand: u32,
@@ -417,7 +423,7 @@ pub trait GameHooks: Sync {
     /// lends it read-only.
     fn player_interact_level(
         &self,
-        lent: &mut LentLevel<'_>,
+        lent: &mut LentLevel<'_, C>,
         player: u128,
         action: u32,
         hand: u32,
@@ -432,8 +438,8 @@ pub trait GameHooks: Sync {
     /// [`crate::level::locate::search_with_event`].
     fn structures_locate(
         &self,
-        _world: HookWorld<'_>,
-        _locate: &mut crate::state::level::locate::StructuresLocate,
+        _world: HookWorld<'_, C>,
+        _locate: &mut crate::state::locate::StructuresLocate,
     ) {
     }
 }
@@ -441,3 +447,15 @@ pub trait GameHooks: Sync {
 /// The block of [`GameHooks::player_interact`]: its position, the clicked face as `Direction`
 /// index, its state and, for a use on it, where the cursor is on it (relative to its corner).
 pub type InteractBlock = (BlockPos, u32, BlockState, Option<soulshale_base::Vec3>);
+
+impl<C: WorldTypes> LentLevel<'_, C> {
+    /// The read-only view of it (what [`GameHooks::event`] gets).
+    pub fn hook_world(&self) -> HookWorld<'_, C> {
+        HookWorld {
+            level: Some(self.level),
+            entities: Some(C::entities(self.level)),
+            player: self.player,
+            attributes: self.attributes,
+        }
+    }
+}

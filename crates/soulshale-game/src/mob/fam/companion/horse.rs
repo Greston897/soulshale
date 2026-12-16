@@ -127,7 +127,7 @@ fn stand_if_possible(m: &mut MobData) {
 /// where it can (`standIfPossible`) and plays its jump sound (`playJumpSound`).
 pub fn handle_start_jump(
     ents: &mut crate::state::Entities,
-    env: &mut crate::state::survival::player::Env<'_>,
+    env: &mut crate::state::context::Env<'_>,
     id: EntityId,
 ) {
     let Some(pos) = ents.store.get(id).map(|e| e.pos()) else {
@@ -543,7 +543,7 @@ pub fn on_die(h: &mut Hurt<'_, '_>) {
 }
 
 /// An item entity at `pos` with the default random motion (`spawnAtLocation`).
-pub fn drop_item(env: &mut crate::state::survival::player::Env<'_>, pos: Vec3, stack: ItemStack) {
+pub fn drop_item(env: &mut crate::state::context::Env<'_>, pos: Vec3, stack: ItemStack) {
     let (uuid, y_rot, velocity, item_random) = crate::seeds::new_item_entity(env.seeds);
     env.out.push(Effect::DropItem {
         dropper: None,

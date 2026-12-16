@@ -5,7 +5,7 @@ use super::super::physics::{self, Blocks};
 use super::super::{MobContext, Tick, WorldAction, nav};
 use crate::state::Entities;
 use crate::state::Level;
-use crate::state::survival::player::Env;
+use crate::state::context::Env;
 use soulshale_base::random::RandomSource;
 use soulshale_base::{BlockPos, Vec3};
 use soulshale_data::block::{BlockState, ids};

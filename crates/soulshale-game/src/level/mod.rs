@@ -619,7 +619,7 @@ impl Level {
         &self.random
     }
 
-    /// Lends the level random out for an [`Env`](crate::state::survival::player::Env) while the level is
+    /// Lends the level random out for an [`Env`](crate::state::context::Env) while the level is
     /// borrowed elsewhere (entity ticks take `&Level` and draw `level.getRandom()` through the
     /// `Env`); [`Level::restore_random`] gives it back. Nothing may draw from the level's own
     /// random in between: it holds a marker that `restore_random` checks.

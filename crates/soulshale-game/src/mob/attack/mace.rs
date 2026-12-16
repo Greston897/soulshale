@@ -7,8 +7,8 @@ use super::{
 use crate::item::{self, ItemStack};
 use crate::output::Effect;
 use crate::state::Entities;
+use crate::state::context::Env;
 use crate::state::damage::DamageSource;
-use crate::state::survival::player::Env;
 use soulshale_base::Vec3;
 use soulshale_gamedata::enchant::Enchantments;
 use soulshale_gamedata::predicate::EntityTags;

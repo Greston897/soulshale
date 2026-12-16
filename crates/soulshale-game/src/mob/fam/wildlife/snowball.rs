@@ -19,7 +19,7 @@ use crate::mob::WorldAction;
 use crate::mob::missile::MissileData;
 use crate::output::play_sound;
 use crate::state::Entities;
-use crate::state::survival::player::Env;
+use crate::state::context::Env;
 
 use crate::mob::kinds::Kind;
 use crate::mob::missile::{MissileKind, MissileTick};

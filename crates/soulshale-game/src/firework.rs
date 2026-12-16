@@ -31,8 +31,8 @@ use crate::output::play_sound;
 use crate::player::encode::DataWriter;
 use crate::player::item_use::Used;
 use crate::state::Entities;
+use crate::state::context::Env;
 use crate::state::damage::DamageSource;
-use crate::state::survival::player::Env;
 
 const LIFETIME: usize = 0;
 const ATTACHED: usize = 1;

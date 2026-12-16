@@ -39,8 +39,8 @@ use crate::player::encode::DataWriter;
 use crate::rules::Difficulty;
 use crate::state::Entities;
 use crate::state::Level;
+use crate::state::context::Env;
 use crate::state::damage::DamageSource;
-use crate::state::survival::player::Env;
 
 pub use crate::mob_kind::Family;
 /// Why a mob spawns (`EntitySpawnReason`).
@@ -253,7 +253,8 @@ fn month_day(days: i64) -> (u32, u32) {
     )
 }
 
-pub use crate::state::mob::fam::{Ext, FamGoal, Interact};
+pub use crate::state::context::Interact;
+pub use crate::state::mob::fam::{Ext, FamGoal};
 
 impl Interact<'_, '_> {
     /// Bukkit's `PlayerBucketEntityEvent` (`BUCKET_ENTITY`) before the player puts the target

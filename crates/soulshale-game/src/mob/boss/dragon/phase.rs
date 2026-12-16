@@ -16,7 +16,7 @@ use super::{HEAD, PARTS, State, alive_crystals, fight, podium, st, st_ref, y_rot
 use crate::mob::Tick;
 use crate::rules::Difficulty;
 use crate::state::Entities;
-use crate::state::survival::player::Env;
+use crate::state::context::Env;
 
 pub use crate::state::mob::boss::dragon::phase::{Phase, Phases};
 

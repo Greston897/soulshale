@@ -36,3 +36,21 @@ pub(crate) use entities::Entities;
 pub(crate) use level::Level;
 pub(crate) use mob::MobData;
 pub(crate) use player::PlayerData;
+
+pub(crate) mod callback;
+pub(crate) mod context;
+pub(crate) mod environment;
+pub(crate) mod game_event;
+pub(crate) mod locate;
+pub(crate) mod using;
+
+impl callback::WorldTypes for callback::World {
+    type Level = Level;
+    type Entities = Entities;
+    type Env<'a> = context::Env<'a>;
+    type MobContext = context::MobContext;
+
+    fn entities(level: &Level) -> &Entities {
+        &level.entities
+    }
+}

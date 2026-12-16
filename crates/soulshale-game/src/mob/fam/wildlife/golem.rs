@@ -225,7 +225,7 @@ pub(super) fn snow_interact(ix: &mut Interact<'_, '_>) -> Interaction {
 pub(crate) fn snow_shear(
     level: &crate::state::Level,
     ents: &mut crate::state::Entities,
-    env: &mut crate::state::survival::player::Env<'_>,
+    env: &mut crate::state::context::Env<'_>,
     target: EntityId,
     source: SoundSource,
     tool: &crate::item::ItemStack,

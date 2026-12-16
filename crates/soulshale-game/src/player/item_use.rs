@@ -12,8 +12,8 @@ use crate::item::{self, ItemStack};
 use crate::mob::{MobContext, animal, attack, tame};
 use crate::state::Entities;
 use crate::state::Level;
+use crate::state::context::Env;
 use crate::state::damage::DamageSource;
-use crate::state::survival::player::Env;
 
 /// The inventory index of a hand.
 pub fn hand_index(ents: &Entities, player: EntityId, hand: Hand) -> usize {

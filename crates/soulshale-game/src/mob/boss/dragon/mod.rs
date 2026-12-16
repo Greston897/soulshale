@@ -29,8 +29,8 @@ use crate::mob::{MobContext, Tick, WorldAction, combat};
 use crate::rules::Rule;
 use crate::state::Entities;
 use crate::state::Level;
+use crate::state::context::Env;
 use crate::state::damage::{DamageSource, tag};
-use crate::state::survival::player::Env;
 
 pub use crystal::{Crystal, tick_crystal, tick_fireball};
 pub use fight::{DragonEvent, FightView};

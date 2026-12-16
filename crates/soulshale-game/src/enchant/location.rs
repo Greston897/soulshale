@@ -22,7 +22,7 @@ use crate::effect::attribute::Attribute;
 use crate::item::{EquipmentSlot, ItemStack};
 use crate::state::Level;
 use crate::state::PlayerData;
-use crate::state::survival::player::Env;
+use crate::state::context::Env;
 use soulshale_gamedata::enchant::slot_name;
 use soulshale_gamedata::predicate::EntityFacts;
 

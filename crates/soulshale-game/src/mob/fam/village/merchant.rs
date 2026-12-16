@@ -25,7 +25,7 @@ use crate::mob::fam::Interact;
 use crate::mob::{Kind, MobData, Tick};
 use crate::state::Entities;
 use crate::state::Level;
-use crate::state::survival::player::Env;
+use crate::state::context::Env;
 use soulshale_gamedata::trading::MerchantOffers;
 
 /// `getAmbientSoundInterval` of villagers and wandering traders (the `Mob` default).

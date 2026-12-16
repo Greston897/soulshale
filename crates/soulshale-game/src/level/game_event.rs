@@ -32,7 +32,7 @@ use super::Level;
 pub use crate::output::GameEventContext;
 
 pub use crate::game_events::{events, frequency, notification_radius, resonance_event};
-pub use crate::state::level::game_event::{EntityListener, GameEventListeners, Listener};
+pub use crate::state::game_event::{EntityListener, GameEventListeners, Listener};
 
 impl Listener {
     fn radius(self) -> i32 {

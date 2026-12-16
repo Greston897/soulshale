@@ -135,10 +135,10 @@ pub fn honey_slide_effects(level: &mut Level, entity: EntityId) {
 /// event (`HoneyBlock.fallOn`: both with event 54; `maybeDoSlideEffects`: either, the
 /// particles are event 53).
 ///
-/// [`Env`]: crate::state::survival::player::Env
+/// [`Env`]: crate::state::context::Env
 pub fn honey_effect(
     ents: &crate::state::Entities,
-    env: &mut crate::state::survival::player::Env<'_>,
+    env: &mut crate::state::context::Env<'_>,
     entity: EntityId,
     pos: Vec3,
     sound: bool,
@@ -178,10 +178,10 @@ pub fn honey_effect(
 /// honey block `block`: the slide, then `maybeDoSlideEffects` from the level random. Returns
 /// whether it slid (the caller resets its fall distance).
 ///
-/// [`Env`]: crate::state::survival::player::Env
+/// [`Env`]: crate::state::context::Env
 pub fn vehicle_honey_inside(
     ents: &mut crate::state::Entities,
-    env: &mut crate::state::survival::player::Env<'_>,
+    env: &mut crate::state::context::Env<'_>,
     entity: EntityId,
     block: BlockPos,
 ) -> bool {

@@ -14,7 +14,7 @@ use soulshale_world::entity::{EntityFlags, EntityId};
 use super::is_animal;
 use crate::mob::{Kind, physics};
 use crate::state::Entities;
-use crate::state::survival::player::Env;
+use crate::state::context::Env;
 
 /// `dismountTo`: players are teleported (a plugin may cancel or move it: Bukkit's
 /// `PlayerTeleportEvent` with `DISMOUNT`, which Bukkit's `connection.teleport` leaves out for a

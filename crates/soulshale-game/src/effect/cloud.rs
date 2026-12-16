@@ -24,7 +24,7 @@ use crate::item::ItemStack;
 use crate::mob::{MobContext, WorldAction};
 use crate::state::Entities;
 use crate::state::Level;
-use crate::state::survival::player::Env;
+use crate::state::context::Env;
 
 pub use crate::state::effect::cloud::CloudData;
 

@@ -373,7 +373,7 @@ pub fn interact(ix: &mut Interact<'_, '_>) -> Interaction {
 /// `CopperGolem.shear`: the sound, then the antenna item drops 1.5 blocks up.
 pub(crate) fn shear(
     ents: &mut crate::state::Entities,
-    env: &mut crate::state::survival::player::Env<'_>,
+    env: &mut crate::state::context::Env<'_>,
     target: EntityId,
     source: SoundSource,
 ) {
@@ -416,7 +416,7 @@ pub(crate) fn ready_for_shearing(data: Option<&soulshale_gamedata::GameData>, m:
 }
 
 fn drop_above(
-    env: &mut crate::state::survival::player::Env<'_>,
+    env: &mut crate::state::context::Env<'_>,
     pos: soulshale_base::Vec3,
     stack: ItemStack,
 ) {

@@ -819,7 +819,7 @@ impl FamilyHooks for Hooks {
 
     fn rider_jump(
         ents: &mut crate::state::Entities,
-        env: &mut crate::state::survival::player::Env<'_>,
+        env: &mut crate::state::context::Env<'_>,
         vehicle: EntityId,
         _strength: i32,
     ) {

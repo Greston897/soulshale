@@ -26,8 +26,8 @@ use crate::output::Effect;
 use crate::rules::Difficulty;
 use crate::state::Entities;
 use crate::state::Level;
+use crate::state::context::Env;
 use crate::state::damage::{DamageSource, DamageTypes, tag};
-use crate::state::survival::player::Env;
 
 /// `DATA_ID_MOVING`.
 const DATA_MOVING: u8 = 16;

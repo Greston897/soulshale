@@ -11,8 +11,8 @@ use crate::hooks::{GameHooks, HookWorld, Place};
 use crate::inventory_events as events;
 use crate::state::Entities;
 use crate::state::Level;
+use crate::state::context::Env;
 use crate::state::damage::DamageSource;
-use crate::state::survival::player::Env;
 
 /// The UUID and type name of entity `id`.
 fn ident(ents: &Entities, id: EntityId) -> Option<(u128, &'static str)> {

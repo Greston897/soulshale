@@ -30,8 +30,8 @@ use crate::output::play_sound;
 use crate::portal::{PearlArrival, TravelRequest};
 use crate::rules::{Difficulty, Rule};
 use crate::state::Entities;
+use crate::state::context::Env;
 use crate::state::damage::DamageSource;
-use crate::state::survival::player::Env;
 
 /// The item's cooldown group.
 pub const ITEM: &str = "minecraft:ender_pearl";

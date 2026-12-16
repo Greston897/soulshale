@@ -6,7 +6,7 @@ use soulshale_world::entity::EntityId;
 use crate::mob::MobContext;
 use crate::state::Entities;
 use crate::state::Level;
-use crate::state::survival::player::Env;
+use crate::state::context::Env;
 
 /// `Projectile.applyOnProjectileSpawned(level, ammo)` of an arrow beyond Flame's unconditional
 /// `ignite`: the ammo's enchantments, then the weapon's if it is another item; queued for

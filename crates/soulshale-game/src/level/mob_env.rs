@@ -12,8 +12,8 @@ use crate::mob::{MobContext, WorldAction};
 use crate::output::Effect;
 use crate::rules::GameRules;
 use crate::state::Entities;
+use crate::state::context::Env;
 use crate::state::damage::DamageTypes;
-use crate::state::survival::player::Env;
 use crate::survival::blocks::{BlockAccess, BlockFacts};
 
 struct Blocks<'a>(&'a Level);

@@ -9,7 +9,7 @@ use crate::mob::{MobContext, physics};
 use crate::player::floating;
 use crate::state::Entities;
 use crate::state::Level;
-use crate::state::survival::player::Env;
+use crate::state::context::Env;
 
 /// `ClientboundMoveVehiclePacket.fromEntity` of a refused move: the vehicle's old position with
 /// the rotation it has now.

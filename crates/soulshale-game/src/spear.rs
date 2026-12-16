@@ -33,8 +33,8 @@ use crate::mob::attack::{
 use crate::mob::{MobContext, combat};
 use crate::state::Entities;
 use crate::state::Level;
+use crate::state::context::Env;
 use crate::state::damage::DamageSource;
-use crate::state::survival::player::Env;
 use crate::survival::{Effect, play_sound};
 
 /// A sound event of a component: a registered name or an inline one.
@@ -1083,7 +1083,7 @@ fn piercing_attack(
 /// [`crate::player::using::tick`]): every player charging with a spear damages what its
 /// reach touches.
 pub fn tick_players(level: &Level, ents: &mut Entities, env: &mut Env<'_>, cx: &mut MobContext) {
-    let users: Vec<(EntityId, crate::state::player::using::UsingItem)> = ents
+    let users: Vec<(EntityId, crate::state::using::UsingItem)> = ents
         .all_players()
         .filter_map(|(id, p)| p.survival.using_item.map(|u| (id, u)))
         .collect();

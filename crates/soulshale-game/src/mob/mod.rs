@@ -49,8 +49,8 @@ use soulshale_world::entity::{EntityId, NetworkIds, NewEntity, Rotation};
 
 use crate::state::Entities;
 use crate::state::Level;
+use crate::state::context::Env;
 use crate::state::damage::DamageKind;
-use crate::state::survival::player::Env;
 use crate::survival::blocks::FluidContact;
 
 pub use fam::Family;
@@ -188,7 +188,10 @@ pub use tame::{
 pub use variants::Variants;
 pub use world_action::*;
 
-pub use crate::state::mob::{Attrs, Environment, MobContext, MobData, MobSettings, Tick};
+pub use crate::state::callback::Tick;
+pub use crate::state::context::MobContext;
+pub use crate::state::environment::Environment;
+pub use crate::state::mob::{Attrs, MobData, MobSettings};
 pub use crate::state::motion::LeashRef;
 
 impl Attrs {

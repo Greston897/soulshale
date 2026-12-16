@@ -240,7 +240,7 @@ pub fn dispense_ignite(level: &mut Level, pos: BlockPos) -> bool {
 /// sound; no pickup for 100 ticks.
 pub(crate) fn shear(
     ents: &mut crate::state::Entities,
-    env: &mut crate::state::survival::player::Env<'_>,
+    env: &mut crate::state::context::Env<'_>,
     target: soulshale_world::entity::EntityId,
 ) {
     let Some((pos, height)) = ents

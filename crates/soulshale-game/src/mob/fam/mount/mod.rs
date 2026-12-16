@@ -30,7 +30,7 @@ use crate::mob::{Environment, Kind, MobData, Tick};
 use crate::player::encode::DataWriter;
 use crate::state::Entities;
 use crate::state::Level;
-use crate::state::survival::player::Env;
+use crate::state::context::Env;
 
 /// The family's hooks.
 #[derive(Debug)]

@@ -30,7 +30,7 @@ use crate::mob::{Kind, MobContext};
 use crate::rules::Rule;
 use crate::seeds::random_uuid;
 use crate::state::Level;
-use crate::state::survival::player::Env;
+use crate::state::context::Env;
 
 pub use crate::state::mob::boss::dragon::fight::{DragonEvent, FightView};
 

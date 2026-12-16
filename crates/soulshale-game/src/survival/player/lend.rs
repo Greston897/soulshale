@@ -8,7 +8,7 @@ use super::Env;
 use crate::hooks::stat_events::StatEventsExt as _;
 use crate::state::PlayerData;
 
-pub use crate::state::survival::player::lend::{LendSpares, PlayerLend};
+pub use crate::state::context::lend::{LendSpares, PlayerLend};
 
 impl LendSpares {
     /// Empty places.

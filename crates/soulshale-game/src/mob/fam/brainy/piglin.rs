@@ -658,7 +658,7 @@ fn set_anger_target(t: &mut Tick<'_, '_>, target: EntityId) {
 pub fn anger_nearby_piglins(
     level: &crate::state::Level,
     ents: &mut crate::state::Entities,
-    env: &mut crate::state::survival::player::Env<'_>,
+    env: &mut crate::state::context::Env<'_>,
     cx: &mut crate::mob::MobContext,
     player: EntityId,
     only_if_seen: bool,

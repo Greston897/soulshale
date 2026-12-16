@@ -32,8 +32,8 @@ use crate::state::Level;
 /// The warden's memories: its brain.
 type Memories = Brain;
 use crate::mob::{Kind, MobContext, MobData, Tick, WorldAction};
+use crate::state::context::Env;
 use crate::state::damage::{DamageSource, tag};
-use crate::state::survival::player::Env;
 
 /// `Warden.VibrationUser.GAME_EVENT_LISTENER_RANGE`.
 const LISTENER_RANGE: i32 = 16;

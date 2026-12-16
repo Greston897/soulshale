@@ -13,7 +13,7 @@ use crate::mob::MobContext;
 use crate::mob::missile::{MissileData, MissileKind};
 use crate::state::Entities;
 use crate::state::Level;
-use crate::state::survival::player::Env;
+use crate::state::context::Env;
 
 /// `TridentItem.THROW_THRESHOLD_TIME`.
 const THROW_THRESHOLD: i32 = 10;

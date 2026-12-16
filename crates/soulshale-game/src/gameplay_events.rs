@@ -466,7 +466,7 @@ pub fn uuid_in(
 
 /// The experience a dead player (`dead`) drops at `pos`, with the killer's UUID as the trigger.
 pub fn player_death_orbs(
-    env: &mut crate::state::survival::player::Env<'_>,
+    env: &mut crate::state::context::Env<'_>,
     pos: soulshale_base::Vec3,
     amount: i32,
     dead: u128,

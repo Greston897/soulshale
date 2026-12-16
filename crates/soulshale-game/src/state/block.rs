@@ -1,38 +1,44 @@
-use crate::state::Level;
+use crate::state::callback::{World, WorldTypes};
 use soulshale_base::{BlockPos, Direction, Vec3};
 use soulshale_data::block::{BlockId, BlockState};
 use soulshale_world::entity::EntityId;
 
 /// `onPlace(state, level, pos, oldState, movedByPiston)`.
-pub type PlaceFn = fn(&mut Level, BlockState, BlockPos, BlockState, bool);
+pub type PlaceFn<C = World> =
+    fn(&mut <C as WorldTypes>::Level, BlockState, BlockPos, BlockState, bool);
 
 /// `affectNeighborsAfterRemoval(state, level, pos, movedByPiston)`.
-pub type RemovalFn = fn(&mut Level, BlockState, BlockPos, bool);
+pub type RemovalFn<C = World> = fn(&mut <C as WorldTypes>::Level, BlockState, BlockPos, bool);
 
 /// `neighborChanged(state, level, pos, sourceBlock, orientation, movedByPiston)`.
-pub type NeighborFn = fn(&mut Level, BlockState, BlockPos, BlockId, bool);
+pub type NeighborFn<C = World> =
+    fn(&mut <C as WorldTypes>::Level, BlockState, BlockPos, BlockId, bool);
 
 /// `tick` and `randomTick(state, level, pos, random)`; the random is the level's.
-pub type TickFn = fn(&mut Level, BlockState, BlockPos);
+pub type TickFn<C = World> = fn(&mut <C as WorldTypes>::Level, BlockState, BlockPos);
 
 /// `triggerEvent(state, level, pos, b0, b1)`: whether the event goes to clients.
-pub type EventFn = fn(&mut Level, BlockState, BlockPos, i32, i32) -> bool;
+pub type EventFn<C = World> =
+    fn(&mut <C as WorldTypes>::Level, BlockState, BlockPos, i32, i32) -> bool;
 
 /// `getSignal` and `getDirectSignal(state, level, pos, direction)`: the signal `state` at `pos`
 /// emits towards the neighbour at `pos - direction`.
-pub type SignalFn = fn(&Level, BlockState, BlockPos, Direction) -> i32;
+pub type SignalFn<C = World> =
+    fn(&<C as WorldTypes>::Level, BlockState, BlockPos, Direction) -> i32;
 
 /// `getAnalogOutputSignal(state, level, pos, direction)`: what a comparator facing away in
 /// `direction` reads.
-pub type AnalogFn = fn(&Level, BlockState, BlockPos, Direction) -> i32;
+pub type AnalogFn<C = World> =
+    fn(&<C as WorldTypes>::Level, BlockState, BlockPos, Direction) -> i32;
 
 /// `useWithoutItem(state, level, pos, player, hitResult)`.
-pub type UseFn = fn(&mut Level, BlockState, BlockPos, &UseContext) -> Interaction;
+pub type UseFn<C = World> =
+    fn(&mut <C as WorldTypes>::Level, BlockState, BlockPos, &UseContext) -> Interaction;
 
 /// `useItemOn(stack, state, level, pos, player, hand, hitResult)`: the stack is the one in
 /// the hand; a handler that uses items shrinks it (creative players keep theirs).
-pub type UseItemFn = fn(
-    &mut Level,
+pub type UseItemFn<C = World> = fn(
+    &mut <C as WorldTypes>::Level,
     BlockState,
     BlockPos,
     &UseContext,
@@ -40,10 +46,11 @@ pub type UseItemFn = fn(
 ) -> ItemInteraction;
 
 /// `entityInside(state, level, pos, entity, effectApplier, isPrecise)`.
-pub type EntityInsideFn = fn(&mut Level, BlockState, BlockPos, EntityId);
+pub type EntityInsideFn<C = World> =
+    fn(&mut <C as WorldTypes>::Level, BlockState, BlockPos, EntityId);
 
 /// `attack(state, level, pos, player)`: a player starts to break the block.
-pub type AttackFn = fn(&mut Level, BlockState, BlockPos, EntityId);
+pub type AttackFn<C = World> = fn(&mut <C as WorldTypes>::Level, BlockState, BlockPos, EntityId);
 
 /// What a block does to the player that used it; the player handlers apply it after the use
 /// (the player's data is not part of the level).
@@ -119,43 +126,43 @@ pub enum ItemInteraction {
 
 /// The behaviour of one block.
 #[derive(Clone, Copy, Debug, Default)]
-pub struct BlockBehaviour {
+pub struct BlockBehaviour<C: WorldTypes = World> {
     /// `onPlace`.
-    pub on_place: Option<PlaceFn>,
+    pub on_place: Option<PlaceFn<C>>,
     /// `affectNeighborsAfterRemoval`.
-    pub affect_neighbors_after_removal: Option<RemovalFn>,
+    pub affect_neighbors_after_removal: Option<RemovalFn<C>>,
     /// `neighborChanged`.
-    pub neighbor_changed: Option<NeighborFn>,
+    pub neighbor_changed: Option<NeighborFn<C>>,
     /// Scheduled `tick`.
-    pub tick: Option<TickFn>,
+    pub tick: Option<TickFn<C>>,
     /// `randomTick`; only called for states that tick randomly.
-    pub random_tick: Option<TickFn>,
+    pub random_tick: Option<TickFn<C>>,
     /// `triggerEvent`.
-    pub trigger_event: Option<EventFn>,
+    pub trigger_event: Option<EventFn<C>>,
     /// `getSignal`. Signals may read block states and block entities only: wire cascades
     /// keep what they read of blocks without a block entity while no block changes
     /// (the level's redstone memo).
-    pub signal: Option<SignalFn>,
+    pub signal: Option<SignalFn<C>>,
     /// `getDirectSignal`, read under the same rule as [`Self::signal`].
-    pub direct_signal: Option<SignalFn>,
+    pub direct_signal: Option<SignalFn<C>>,
     /// `getAnalogOutputSignal`.
-    pub analog_output: Option<AnalogFn>,
+    pub analog_output: Option<AnalogFn<C>>,
     /// `useWithoutItem`.
-    pub use_without_item: Option<UseFn>,
+    pub use_without_item: Option<UseFn<C>>,
     /// `useItemOn` (`TRY_WITH_EMPTY_HAND` without an entry).
-    pub use_item_on: Option<UseItemFn>,
+    pub use_item_on: Option<UseItemFn<C>>,
     /// `entityInside`.
-    pub entity_inside: Option<EntityInsideFn>,
+    pub entity_inside: Option<EntityInsideFn<C>>,
     /// `attack`.
-    pub attack: Option<AttackFn>,
+    pub attack: Option<AttackFn<C>>,
     /// `onProjectileHit`.
-    pub projectile_hit: Option<projectile_hit::ProjectileHitFn>,
+    pub projectile_hit: Option<projectile_hit::ProjectileHitFn<C>>,
 }
 
 /// The behaviour table of all blocks.
 #[derive(Debug)]
-pub struct Behaviours {
-    pub(crate) blocks: Box<[BlockBehaviour]>,
+pub struct Behaviours<C: WorldTypes = World> {
+    pub(crate) blocks: Box<[BlockBehaviour<C>]>,
     /// Redstone wire has Vanilla's behaviour (no plugin or rule replaced it).
     pub(crate) vanilla_wire: bool,
 }

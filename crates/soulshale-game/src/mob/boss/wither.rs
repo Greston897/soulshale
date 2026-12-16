@@ -37,8 +37,8 @@ pub use skull::*;
 
 use crate::mob::{ExplosionRequest, Kind, MobContext, MobData, Tick, WorldAction, kinds, living};
 use crate::rules::{Difficulty, Rule};
+use crate::state::context::Env;
 use crate::state::damage::{DamageSource, tag};
-use crate::state::survival::player::Env;
 
 /// `INVULNERABLE_TICKS`: the charge-up after summoning.
 pub const INVULNERABLE_TICKS: i32 = 220;

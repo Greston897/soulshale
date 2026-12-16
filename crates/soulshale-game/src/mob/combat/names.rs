@@ -5,8 +5,8 @@ use soulshale_protocol::text::{Component, HoverEvent};
 use soulshale_world::entity::EntityId;
 
 use crate::state::Entities;
+use crate::state::context::Env;
 use crate::state::damage::DamageSource;
-use crate::state::survival::player::Env;
 use crate::survival::combat::{AttackerName, SourceNames};
 
 /// `getDisplayName` of a mob without team: its custom name, else its type's name.

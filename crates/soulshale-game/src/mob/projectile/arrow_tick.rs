@@ -10,8 +10,8 @@ use super::{
 use crate::output::play_sound;
 use crate::state::Entities;
 use crate::state::Level;
+use crate::state::context::Env;
 use crate::state::damage::DamageSource;
-use crate::state::survival::player::Env;
 use soulshale_base::random::{LegacyRandom, RandomSource};
 use soulshale_base::{Aabb, BlockPos, Vec3, math::ceil};
 use soulshale_data::block::BlockState;

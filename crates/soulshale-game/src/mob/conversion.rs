@@ -6,7 +6,7 @@ use soulshale_world::entity::{EntityFlags, EntityId};
 use super::brain::{self, MemoryType};
 use super::{MobData, Tick, WorldAction};
 use crate::state::Entities;
-use crate::state::survival::player::Env;
+use crate::state::context::Env;
 
 /// The `MobData` part of `SINGLE.convert` and `convertCommon`, before the conversion's
 /// `afterConversion` runs: equipment with its drop chances, fall distance, hurt state, body

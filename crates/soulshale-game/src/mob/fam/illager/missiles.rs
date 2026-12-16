@@ -646,7 +646,7 @@ fn bullet_hit(t: &mut MissileTick<'_, '_>, d: &MissileData, hit: Hit) {
 /// (`destroy`: gone, with the `ENTITY_DAMAGE` game event).
 pub fn hurt_bullet(
     ents: &mut Entities,
-    env: &mut crate::state::survival::player::Env<'_>,
+    env: &mut crate::state::context::Env<'_>,
     cx: &mut super::super::super::MobContext,
     id: EntityId,
 ) -> bool {

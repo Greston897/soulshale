@@ -23,8 +23,8 @@ use crate::output::Effect;
 use crate::player::encode::{DataWriter, serializer};
 use crate::state::Entities;
 use crate::state::Level;
+use crate::state::context::Env;
 use crate::state::damage::DamageSource;
-use crate::state::survival::player::Env;
 
 /// `Cushion.DEFAULT_COLOR`: white.
 const DEFAULT_COLOR: u8 = 0;

@@ -12,7 +12,7 @@ use super::animal::Interaction;
 use super::{MobData, Tick};
 use crate::item::ItemStack;
 use crate::state::Entities;
-use crate::state::survival::player::Env;
+use crate::state::context::Env;
 
 /// `AGE_LOCK_COOLDOWN_TICKS`.
 const COOLDOWN: u8 = 40;

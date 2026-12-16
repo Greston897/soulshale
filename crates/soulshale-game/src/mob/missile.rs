@@ -19,7 +19,7 @@ use super::{MobContext, Tick};
 use crate::item::ItemStack;
 use crate::state::Entities;
 use crate::state::Level;
-use crate::state::survival::player::Env;
+use crate::state::context::Env;
 
 pub use crate::state::mob::missile::{MissileData, MissileKind};
 

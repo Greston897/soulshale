@@ -20,7 +20,7 @@ use crate::output::play_sound;
 use crate::player::item_use::Used;
 use crate::state::Entities;
 use crate::state::Level;
-use crate::state::survival::player::Env;
+use crate::state::context::Env;
 
 /// `EnderEyeItem.use`: nothing when the player looks at an end portal frame (the frame is
 /// filled by `useOn`), else the eye flies toward the nearest stronghold, if there is one.

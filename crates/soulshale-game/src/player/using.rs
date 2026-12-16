@@ -16,11 +16,11 @@ use soulshale_world::entity::EntityId;
 use crate::item::{self, ItemStack};
 use crate::output::play_sound;
 use crate::state::Entities;
-use crate::state::survival::player::Env;
+use crate::state::context::Env;
 use soulshale_gamedata::GameData;
 use soulshale_item::consumable::{Consumable, ConsumeEffect};
 
-pub use crate::state::player::using::UsingItem;
+pub use crate::state::using::UsingItem;
 
 /// The equipment slot of a hand.
 pub(crate) fn hand_slot(hand: Hand) -> crate::item::EquipmentSlot {

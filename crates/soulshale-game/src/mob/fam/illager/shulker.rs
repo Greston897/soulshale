@@ -462,7 +462,7 @@ fn rotate_towards(from: f32, to: f32, max: f32) -> f32 {
 pub fn teleport_somewhere(
     level: &Level,
     ents: &mut Entities,
-    env: &mut crate::state::survival::player::Env<'_>,
+    env: &mut crate::state::context::Env<'_>,
     cx: &mut super::super::super::MobContext,
     id: EntityId,
 ) -> bool {

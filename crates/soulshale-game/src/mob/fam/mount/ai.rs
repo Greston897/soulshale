@@ -850,7 +850,7 @@ mod tests {
         let names = |name: &str, _| soulshale_protocol::text::Component::text(name);
         {
             let blocks = LevelBlocks(level);
-            let mut env = crate::state::survival::player::Env {
+            let mut env = crate::state::context::Env {
                 types: &types,
                 data: level.game_data(),
                 seeds: &level.seeds,

@@ -75,7 +75,7 @@ pub(super) fn sulfur_tick(t: &mut Tick<'_, '_>) {
 pub fn prime(
     level: &Level,
     ents: &mut crate::state::Entities,
-    env: &mut crate::state::survival::player::Env<'_>,
+    env: &mut crate::state::context::Env<'_>,
     id: EntityId,
     imminent: bool,
 ) -> bool {
@@ -114,7 +114,7 @@ pub fn prime(
 /// Plays a sound of the cube at full volume and pitch (`playSound(sound)`).
 fn cube_sound(
     ents: &crate::state::Entities,
-    env: &mut crate::state::survival::player::Env<'_>,
+    env: &mut crate::state::context::Env<'_>,
     id: EntityId,
     name: &str,
 ) {
@@ -162,7 +162,7 @@ fn archetype_sound(
 pub fn sulfur_hurt(
     level: &Level,
     ents: &mut crate::state::Entities,
-    env: &mut crate::state::survival::player::Env<'_>,
+    env: &mut crate::state::context::Env<'_>,
     target: EntityId,
     source: &crate::state::damage::DamageSource,
     amount: f32,
@@ -251,7 +251,7 @@ fn rotate((x, y): (f32, f32), angle: f64) -> (f32, f32) {
 #[allow(clippy::too_many_arguments, reason = "split borrows of world state")]
 pub fn knockback(
     ents: &mut crate::state::Entities,
-    env: &mut crate::state::survival::player::Env<'_>,
+    env: &mut crate::state::context::Env<'_>,
     target: EntityId,
     power: f64,
     xd: f64,
@@ -349,7 +349,7 @@ pub fn knockback(
 pub fn contact_damage(
     level: &Level,
     ents: &mut crate::state::Entities,
-    env: &mut crate::state::survival::player::Env<'_>,
+    env: &mut crate::state::context::Env<'_>,
     cx: &mut crate::mob::MobContext,
     cube: EntityId,
     other: EntityId,
@@ -390,7 +390,7 @@ pub fn contact_damage(
 pub(super) fn player_push(
     level: &Level,
     ents: &mut crate::state::Entities,
-    env: &mut crate::state::survival::player::Env<'_>,
+    env: &mut crate::state::context::Env<'_>,
     cx: &mut crate::mob::MobContext,
     cube: EntityId,
     player: EntityId,

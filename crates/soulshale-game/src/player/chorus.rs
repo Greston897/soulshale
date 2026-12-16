@@ -9,7 +9,7 @@ use soulshale_world::entity::EntityId;
 
 use crate::mob::physics::{self, Blocks as _};
 use crate::state::Entities;
-use crate::state::survival::player::Env;
+use crate::state::context::Env;
 
 /// The world's blocks for the collision checks (air where nothing is loaded).
 struct EnvBlocks<'a>(&'a dyn crate::state::survival::blocks::BlockAccess);

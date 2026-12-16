@@ -3,7 +3,7 @@ use crate::state::block::bell::Bell;
 use crate::state::block::lectern::Lectern;
 use crate::state::block::piston::moving::MovingPiston;
 use crate::state::block::sculk::SculkSensor;
-use crate::state::level::game_event::GameEventListeners;
+use crate::state::game_event::GameEventListeners;
 use soulshale_base::hash::{FxHashMap, FxHashSet};
 use soulshale_base::{BlockPos, ChunkPos};
 use soulshale_nbt::Compound;

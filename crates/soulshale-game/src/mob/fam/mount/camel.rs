@@ -14,7 +14,7 @@ use crate::mob::{Kind, MobData, Tick};
 use crate::player::encode::{DataWriter, serializer};
 use crate::state::Entities;
 use crate::state::Level;
-use crate::state::survival::player::Env;
+use crate::state::context::Env;
 
 /// `DASH_COOLDOWN_TICKS`.
 pub const DASH_COOLDOWN_TICKS: i32 = 55;

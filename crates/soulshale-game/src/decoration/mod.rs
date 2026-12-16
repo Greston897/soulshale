@@ -31,8 +31,8 @@ use crate::mob::animal::Interaction;
 use crate::player::encode::DataWriter;
 use crate::state::Entities;
 use crate::state::Level;
+use crate::state::context::Env;
 use crate::state::damage::{DamageSource, tag};
-use crate::state::survival::player::Env;
 
 pub use crate::state::decoration::{Decor, DecorData};
 

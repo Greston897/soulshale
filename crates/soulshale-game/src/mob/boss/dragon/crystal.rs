@@ -24,8 +24,8 @@ use crate::mob::physics::{self, Blocks};
 use crate::mob::{MobContext, WorldAction};
 use crate::state::Entities;
 use crate::state::Level;
+use crate::state::context::Env;
 use crate::state::damage::{DamageSource, tag};
-use crate::state::survival::player::Env;
 
 pub use crate::state::mob::boss::dragon::crystal::{Crystal, Fireball};
 

@@ -24,8 +24,8 @@ use crate::output::Effect;
 use crate::player::encode::{DataWriter, serializer};
 use crate::state::Entities;
 use crate::state::Level;
+use crate::state::context::Env;
 use crate::state::damage::{DamageSource, tag};
-use crate::state::survival::player::Env;
 
 /// `CLIENT_FLAG_SMALL`.
 pub const SMALL: u8 = 1;

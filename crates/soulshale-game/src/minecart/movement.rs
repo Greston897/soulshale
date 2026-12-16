@@ -22,7 +22,7 @@ use crate::level::signal::powered;
 use crate::mob::{MobContext, WorldAction, physics};
 use crate::state::Entities;
 use crate::state::Level;
-use crate::state::survival::player::Env;
+use crate::state::context::Env;
 use crate::survival::inside::Movement;
 
 /// `AbstractMinecart.EXITS`: the two block offsets a rail shape connects, as (x, y, z).

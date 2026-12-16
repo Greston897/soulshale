@@ -28,7 +28,7 @@ use crate::mob::boss::special::{SpecialData, SpecialTick};
 use crate::mob::physics::{self, Blocks};
 use crate::output::play_sound;
 use crate::state::Entities;
-use crate::state::survival::player::Env;
+use crate::state::context::Env;
 
 pub use crate::state::effect::thrown::ThrownPotion;
 

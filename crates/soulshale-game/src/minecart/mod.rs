@@ -34,8 +34,8 @@ use crate::output::Effect;
 use crate::rules::Rule;
 use crate::state::Entities;
 use crate::state::Level;
+use crate::state::context::Env;
 use crate::state::damage::{DamageSource, tag};
-use crate::state::survival::player::Env;
 
 pub use movement::{exits, max_speed, push_by};
 

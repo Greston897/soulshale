@@ -9,7 +9,7 @@ use soulshale_world::entity::EntityId;
 use super::physics;
 use crate::state::Entities;
 use crate::state::Level;
-use crate::state::survival::player::Env;
+use crate::state::context::Env;
 
 /// `randomTeleport(x, y, z, showParticles, avoid)`: walks down from the target (clamped into
 /// the world border) to the first block of `#entities_can_teleport_to`; that block and the

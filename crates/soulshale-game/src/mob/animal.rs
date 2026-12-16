@@ -24,7 +24,7 @@ use crate::item::{self, ItemStack};
 use crate::rules::Rule;
 use crate::state::Entities;
 use crate::state::Level;
-use crate::state::survival::player::Env;
+use crate::state::context::Env;
 use crate::survival::{Effect, play_sound};
 mod held_wear;
 pub use held_wear::hurt_held;

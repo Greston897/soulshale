@@ -241,7 +241,7 @@ pub fn mob_set_item_slot(
 /// `setItemSlot(slot, stack)` of the mob a tick runs: [`mob_on_equip`] into the tick's
 /// effects.
 pub fn tick_set_item_slot(
-    t: &mut crate::state::mob::Tick<'_, '_>,
+    t: &mut crate::state::callback::Tick<'_, '_>,
     slot: EquipmentSlot,
     stack: ItemStack,
 ) {

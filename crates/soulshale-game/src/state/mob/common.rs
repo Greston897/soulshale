@@ -1,4 +1,4 @@
-use crate::state::mob::Tick;
+use crate::state::callback::Tick;
 use crate::state::mob::goals::TargetState;
 use soulshale_base::{BlockPos, Vec3};
 use soulshale_world::entity::{EntityId, KindSet};

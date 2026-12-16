@@ -176,7 +176,7 @@ fn aabb_center_bottom(aabb: &Aabb) -> Vec3 {
 pub fn apply_falling_hurts(
     level: &Level,
     ents: &mut crate::state::Entities,
-    env: &mut crate::state::survival::player::Env<'_>,
+    env: &mut crate::state::context::Env<'_>,
     cx: &mut crate::mob::MobContext,
     hurts: Vec<FallingHurt>,
 ) {

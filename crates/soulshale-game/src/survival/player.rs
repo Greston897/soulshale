@@ -113,8 +113,9 @@ pub mod entity_event {
     pub const HONEY_SLIDE: i8 = 54;
 }
 
+pub use crate::state::context::Env;
 pub use crate::state::survival::player::{
-    Abilities, Env, Experience, MoveCollision, MoveRecord, PlayerTime, RespawnConfig, Survival,
+    Abilities, Experience, MoveCollision, MoveRecord, PlayerTime, RespawnConfig, Survival,
 };
 use crate::state::survival::player::{Recorded, Sent};
 

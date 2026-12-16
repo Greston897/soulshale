@@ -20,7 +20,7 @@ use crate::item::ItemStack;
 use crate::mob::animal::Interaction as Result;
 use crate::player::encode::{DataWriter, serializer};
 use crate::state::Entities;
-use crate::state::survival::player::Env;
+use crate::state::context::Env;
 
 /// Whether `kind` is a display entity.
 #[inline]

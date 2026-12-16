@@ -1,4 +1,4 @@
-use crate::state::Level;
+use crate::state::callback::{World, WorldTypes};
 use soulshale_base::{BlockPos, Direction, Vec3};
 use soulshale_data::block::BlockState;
 use soulshale_world::entity::EntityId;
@@ -17,4 +17,5 @@ pub struct ProjectileHit {
 }
 
 /// `onProjectileHit(level, state, hitResult, projectile)`.
-pub type ProjectileHitFn = fn(&mut Level, BlockState, BlockPos, &ProjectileHit);
+pub type ProjectileHitFn<C = World> =
+    fn(&mut <C as WorldTypes>::Level, BlockState, BlockPos, &ProjectileHit);

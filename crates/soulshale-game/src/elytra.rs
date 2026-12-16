@@ -19,7 +19,7 @@ use crate::output::play_sound;
 use crate::player::item_use::Used;
 use crate::state::Entities;
 use crate::state::PlayerData;
-use crate::state::survival::player::Env;
+use crate::state::context::Env;
 
 /// Whether the stack has the `glider` component (elytras).
 pub fn is_glider(stack: &ItemStack) -> bool {

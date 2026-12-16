@@ -29,7 +29,7 @@ use crate::player::encode::DataWriter;
 use crate::player::item_use::Used;
 use crate::state::Entities;
 use crate::state::Level;
-use crate::state::survival::player::Env;
+use crate::state::context::Env;
 
 pub use crate::state::fishing::{Bobber, HookState};
 

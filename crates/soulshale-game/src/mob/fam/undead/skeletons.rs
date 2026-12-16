@@ -440,7 +440,7 @@ pub(crate) fn ready_for_shearing(m: &MobData) -> bool {
 pub(crate) fn shear(
     level: &crate::state::Level,
     ents: &mut crate::state::Entities,
-    env: &mut crate::state::survival::player::Env<'_>,
+    env: &mut crate::state::context::Env<'_>,
     target: soulshale_world::entity::EntityId,
     source: soulshale_protocol::packets::play::clientbound::SoundSource,
     tool: &crate::item::ItemStack,

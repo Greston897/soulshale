@@ -71,3 +71,13 @@ pub enum LeashRef {
     Entity(u128),
     Knot(BlockPos),
 }
+
+/// The result of `EntityFluidInteraction.update` for water and lava.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct FluidContact {
+    /// Height of the water above the box bottom (`getFluidHeight(WATER)`).
+    pub water_height: f64,
+    pub lava_height: f64,
+    pub eye_in_water: bool,
+    pub eye_in_lava: bool,
+}

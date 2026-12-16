@@ -25,8 +25,8 @@ use super::{
 use crate::rules::Rule;
 use crate::state::Entities;
 use crate::state::Level;
+use crate::state::context::Env;
 use crate::state::damage::DamageSource;
-use crate::state::survival::player::Env;
 
 pub use super::fam::Family;
 pub use crate::mob_kind::{DefaultSound, Kind};

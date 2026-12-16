@@ -9,7 +9,7 @@ use crate::mob::boss::special::{SpecialData, SpecialTick};
 use crate::mob::missile::{HitWhat, MissileKind, MissileTick};
 use crate::state::Entities;
 use crate::state::Level;
-use crate::state::survival::player::Env;
+use crate::state::context::Env;
 
 /// Where the data of a projectile lives.
 #[derive(Clone, Copy)]

@@ -18,8 +18,8 @@ use soulshale_world::entity::EntityId;
 use super::{Kind, MobContext, MobData, Tick};
 use crate::state::Entities;
 use crate::state::Level;
+use crate::state::context::Env;
 use crate::state::damage::DamageSource;
-use crate::state::survival::player::Env;
 
 pub use crate::state::mob::boss::Ext;
 

@@ -19,7 +19,7 @@ use super::{MobContext, Tick, atan2_deg};
 use crate::output::play_sound;
 use crate::state::Entities;
 use crate::state::Level;
-use crate::state::survival::player::Env;
+use crate::state::context::Env;
 
 mod spawned;
 use spawned::queue_projectile_spawned;
@@ -941,7 +941,7 @@ pub fn try_pickup(
 /// from `weapon`.
 fn weapon_hit_values(
     ents: &crate::state::Entities,
-    env: &mut crate::state::survival::player::Env<'_>,
+    env: &mut crate::state::context::Env<'_>,
     weapon: &crate::item::ItemStack,
     kind: soulshale_data::entity::EntityTypeId,
     owner: EntityId,

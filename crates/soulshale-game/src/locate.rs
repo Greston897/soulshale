@@ -69,7 +69,7 @@ pub struct Search {
     pub find_unexplored: bool,
 }
 
-pub use crate::state::level::locate::StructuresLocate;
+pub use crate::state::locate::StructuresLocate;
 
 /// `ChunkGenerator.findNearestMapStructure` with its plugin event: when `hooks` (the world's,
 /// as [`crate::state::Level::hooks_for`] gives them for `STRUCTURES_LOCATE`) are given,

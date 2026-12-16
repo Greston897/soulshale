@@ -23,7 +23,7 @@ use crate::item::ItemStack;
 use crate::rules::Rule;
 use crate::state::Entities;
 use crate::state::Level;
-use crate::state::survival::player::Env;
+use crate::state::context::Env;
 use crate::survival::{Effect, play_sound};
 mod bind_leads;
 mod shear_leads;

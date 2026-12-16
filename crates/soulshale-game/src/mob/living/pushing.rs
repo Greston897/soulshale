@@ -245,7 +245,7 @@ fn push_contact(t: &mut Tick<'_, '_>, other: EntityId) {
 pub fn player_ai_step_end(
     level: &crate::state::Level,
     ents: &mut super::super::Entities,
-    env: &mut crate::state::survival::player::Env<'_>,
+    env: &mut crate::state::context::Env<'_>,
     cx: &mut super::super::MobContext,
     player: EntityId,
     touch_more: impl FnOnce(&mut super::super::Entities, &soulshale_base::Aabb),

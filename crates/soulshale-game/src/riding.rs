@@ -17,7 +17,7 @@ use crate::advancements::trigger::{Event, TriggerKind};
 use crate::mob::Kind;
 use crate::output::Effect;
 use crate::state::Entities;
-use crate::state::survival::player::Env;
+use crate::state::context::Env;
 
 mod dismount;
 mod steer;

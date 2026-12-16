@@ -279,7 +279,7 @@ fn player_above_of(ents: &crate::state::Entities, id: EntityId) -> bool {
 /// goggles come down and the still timeout ends (or is capped at 10 with a player on top).
 pub fn add_passenger(
     ents: &mut crate::state::Entities,
-    env: &mut crate::state::survival::player::Env<'_>,
+    env: &mut crate::state::context::Env<'_>,
     id: EntityId,
     first: bool,
 ) {
@@ -305,7 +305,7 @@ pub fn passenger_added(ents: &mut crate::state::Entities, id: EntityId) {
 /// the goggles go up.
 pub fn passenger_removed(
     ents: &mut crate::state::Entities,
-    env: &mut crate::state::survival::player::Env<'_>,
+    env: &mut crate::state::context::Env<'_>,
     id: EntityId,
 ) {
     set_still_timeout(ents, id, |_| 10);
