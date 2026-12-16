@@ -1264,6 +1264,7 @@ pub fn base_mob_attack(
         .clone();
     // `weapon.getDamageSource(this)`: the weapon's `damage_type`, else `mob_attack`.
     let kind = crate::item::damage_type(&weapon)
+        .as_deref()
         .and_then(|n| t.env.types.kind(n))
         .unwrap_or(t.env.types.mob_attack);
     let source = entity_source(t.ents, kind, t.id, t.id);

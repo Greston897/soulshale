@@ -1208,6 +1208,7 @@ impl Server {
             }
         };
         new.properties = self.config.properties.clone();
+        crate::embedded_config(&mut new);
         self.hardware.adapt(&mut new);
         crate::hardware::fixed_savings(&mut new, self.config.server.hardware.fixed_savings);
         if let Some(configure) = self.configure {

@@ -11,6 +11,7 @@ homepage.workspace = true
 publish = false
 
 [features]
+embedding = []
 default = ["fetch"]
 # Download Mojang's server jar on first start. Without it, a local jar must be given.
 fetch = []

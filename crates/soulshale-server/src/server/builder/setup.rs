@@ -22,6 +22,7 @@ pub(super) fn load_config(
 ) -> Result<(Config, Arc<Budget>, crate::hardware::Hardware), StartError> {
     log::info!("Loading properties");
     let mut config = Config::load(dir)?;
+    crate::embedded_config(&mut config);
     if let Some(on) = plugins {
         config.server.plugins.enabled = on;
     }
@@ -50,7 +51,7 @@ pub(super) fn load_config(
             config.properties.simulation_distance
         );
     }
-    if !crate::eula::check(dir).map_err(|e| StartError::io(dir, &e))? {
+    if !crate::embedded() && !crate::eula::check(dir).map_err(|e| StartError::io(dir, &e))? {
         return Err(StartError::Eula(crate::eula::file(dir)));
     }
     Ok((config, budget, hardware))
@@ -96,11 +97,42 @@ pub(super) fn start_compute(
                 .map_err(|e| StartError::io(dir, &e))?;
         (Box::new(pool) as Box<dyn Scheduler>, Origin::BuiltIn)
     };
-    super::log_slot(
+    log_slot(
         &format!("scheduler ({} compute workers)", scheduler.workers()),
         &origin,
     );
     let compute = Compute::new(Arc::from(scheduler))
         .with_phase_threads(usize::from(config.server.threads.tick_phases));
     Ok((compute, workers))
+}
+
+pub(super) fn install_hook() {
+    if !crate::embedded() {
+        crash::install_hook();
+    }
+}
+pub(super) fn raise_limit(config: &Config) {
+    if !crate::embedded() {
+        crate::open_files::raise(config.properties.max_players);
+    }
+}
+
+/// The running server takes over pool shutdown only after assembly succeeds.
+pub(super) struct Starting(pub(super) Option<Compute>);
+impl Drop for Starting {
+    fn drop(&mut self) {
+        if let Some(compute) = self.0.take() {
+            compute.scheduler().shutdown();
+        }
+    }
+}
+
+/// Logs what fills the slot `name`: the built-in implementation only at debug level.
+pub(super) fn log_slot(name: &str, origin: &Origin) {
+    let level = if *origin == Origin::BuiltIn {
+        log::Level::Debug
+    } else {
+        log::Level::Info
+    };
+    log::log!(level, "Slot {name}: {origin}");
 }

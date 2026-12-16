@@ -1,6 +1,11 @@
 //! Lookup tables of block behaviour: the block and fluid tags it reads (`BlockTags`,
 //! `FluidTags`), resolved once from the loaded data packs, and `FireBlock`'s flammable blocks.
 
+#[cfg(feature = "embedding")]
+use soulshale_base::session;
+#[cfg(not(feature = "embedding"))]
+use soulshale_base::session::fixed as session;
+
 use soulshale_data::block::property::WATERLOGGED;
 use std::sync::OnceLock;
 
@@ -277,26 +282,37 @@ pub struct Tags {
     pub game_events: GameEventTags,
 }
 
-static TAGS: OnceLock<Tags> = OnceLock::new();
+static TAGS: session::Table<Tags> = session::Table::new();
 
 /// Resolves the block and fluid tags block behaviour reads from `packs`. Called by
 /// `soulshale_worldgen::feature::FeatureSet::load`; the first call wins (all dimensions of a server share
 /// their data packs).
 pub fn init(packs: &LoadedPacks) {
-    TAGS.get_or_init(|| Tags {
-        blocks: BlockTags::load(packs),
-        ordered_blocks: OrderedBlockTags::load(packs),
-        fluids: FluidTags::load(packs),
-        game_events: GameEventTags::load(packs),
-    });
+    if TAGS.get().is_none() {
+        let _ = TAGS.set(Tags {
+            blocks: BlockTags::load(packs),
+            ordered_blocks: OrderedBlockTags::load(packs),
+            fluids: FluidTags::load(packs),
+            game_events: GameEventTags::load(packs),
+        });
+    }
 }
+
+pub type LoadedTags = session::Snapshot<Tags>;
 
 /// The resolved tags; empty tags (as Vanilla treats unknown tags) before [`init`].
 #[inline]
-pub fn tags() -> &'static Tags {
-    static EMPTY: OnceLock<Tags> = OnceLock::new();
-    TAGS.get()
-        .unwrap_or_else(|| EMPTY.get_or_init(Tags::default))
+pub fn tags() -> LoadedTags {
+    #[cfg(feature = "embedding")]
+    {
+        TAGS.get().unwrap_or_default()
+    }
+    #[cfg(not(feature = "embedding"))]
+    {
+        static EMPTY: OnceLock<Tags> = OnceLock::new();
+        TAGS.get()
+            .unwrap_or_else(|| EMPTY.get_or_init(Tags::default))
+    }
 }
 
 /// The blocks `FireBlock.bootStrap` gives ignite odds (all of them positive), by name.
@@ -571,4 +587,10 @@ pub fn can_burn(state: BlockState) -> bool {
         set
     });
     set.contains(state) && state.get(WATERLOGGED) != Some(true)
+}
+
+/// Retire the loaded packs after the server and its workers have stopped.
+#[cfg(feature = "embedding")]
+pub fn retire() {
+    TAGS.clear();
 }

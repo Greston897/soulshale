@@ -19,3 +19,6 @@ toml_edit.workspace = true
 
 [lints]
 workspace = true
+
+[features]
+embedding = []

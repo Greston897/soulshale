@@ -45,6 +45,7 @@ tar.workspace = true
 zip.workspace = true
 
 [features]
+embedding = ["soulshale-game/embedding", "soulshale-chunk/embedding", "soulshale-protocol/embedding", "soulshale-platform/embedding", "soulshale-config/embedding", "soulshale-datapack/embedding"]
 # What the parity harness of soulshale-test drives (`Server::step`, `Server::world`, players
 # without a network, blocking chunk tickets).
 test-support = ["soulshale-command-exec/test-support"]

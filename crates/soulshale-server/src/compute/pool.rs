@@ -317,7 +317,10 @@ impl ComputePool {
                 }
             }));
         }
-        let handles = spawn_threads(&shared, count, 0)?;
+        let handles = spawn_threads(&shared, count, 0).inspect_err(|_| {
+            shared.stopping.store(true, Ordering::SeqCst);
+            shared.wake_all();
+        })?;
         Ok(ComputePool {
             shared,
             threads: Mutex::new(Threads {

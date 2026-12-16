@@ -102,8 +102,11 @@ impl Level {
         let p = BlockPos::containing(pos.x, pos.y, pos.z);
         let id = self.biome(p);
         let climate_name = self.climate().map(|c| c.biomes.get(id).name.as_str());
-        let name =
-            climate_name.or_else(|| Some(&*crate::mob::spawn::INSTALLED.get()?.biome(id)?.name));
+        let table = climate_name
+            .is_none()
+            .then(|| crate::mob::spawn::INSTALLED.get())
+            .flatten();
+        let name = climate_name.or_else(|| Some(&*table.as_ref()?.biome(id)?.name));
         let data = self.game_data()?;
         Some(
             self.attribute_inputs

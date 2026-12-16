@@ -1375,6 +1375,9 @@ pub fn think(
     goals::tick_selector(&mut t, goals::Which::Goals);
 }
 
+#[cfg(feature = "embedding")]
+pub use spawn::retire;
+
 #[cfg(test)]
 mod size_tests {
     /// The record every mob carries must not grow unnoticed: state of one kind or family goes

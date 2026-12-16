@@ -68,6 +68,7 @@ const CRATE_LAYERS: [(&str, &[&str]); 7] = [
         &[
             "soulshale",
             "soulshale-command-exec",
+            "soulshale-embed",
             "soulshale-plugin-bridge",
             "soulshale-server",
             "soulshale-server-state",

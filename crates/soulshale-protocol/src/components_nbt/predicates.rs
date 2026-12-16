@@ -58,7 +58,7 @@ impl Registries for Lookup<'_> {
 }
 
 impl RegistryNames for Lookup<'_> {
-    fn entry_name(&self, _: &str, _: usize) -> Option<&str> {
+    fn entry_name(&self, _: &str, _: usize) -> Option<std::borrow::Cow<'_, str>> {
         None
     }
 

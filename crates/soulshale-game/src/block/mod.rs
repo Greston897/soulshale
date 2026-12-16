@@ -551,8 +551,15 @@ pub fn is_face_sturdy(state: BlockState, direction: Direction) -> bool {
 }
 
 /// The tags block behaviour resolved from the data packs.
-pub fn block_tags() -> &'static shared::BlockTags {
-    &tags().blocks
+pub fn block_tags() -> impl std::ops::Deref<Target = shared::BlockTags> {
+    struct Blocks(soulshale_block::LoadedTags);
+    impl std::ops::Deref for Blocks {
+        type Target = shared::BlockTags;
+        fn deref(&self) -> &Self::Target {
+            &self.0.blocks
+        }
+    }
+    Blocks(tags())
 }
 
 /// The `minecraft:sound_event` id of `name` (without namespace, e.g. `block.lever.click`, or

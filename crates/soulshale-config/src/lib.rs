@@ -313,7 +313,7 @@ fn move_voice_section(dir: &Path, path: &Path, text: String) -> String {
 /// (`SOULSHALE_VOICE__ENABLED`, a hosting panel's variable): the plugin [`VOICE_PLUGIN`] reads
 /// its `SOULSHALE_VOICE__*` variables itself, the server none of them.
 fn note_voice_variables() {
-    if soulshale_platform::env::var("SOULSHALE_VOICE__ENABLED").is_ok() {
+    if variable("SOULSHALE_VOICE__ENABLED").is_some() {
         log::info!(
             "SOULSHALE_VOICE__ENABLED is no server setting any more: the voice chat is the \
              plugin {VOICE_PLUGIN} now; put its package into plugins/ to run it (docs/voice.md)"
@@ -780,6 +780,14 @@ pub struct EnvOverrides {
 impl EnvOverrides {
     /// Reads the overrides of the current process.
     pub fn from_process() -> EnvOverrides {
+        #[cfg(feature = "embedding")]
+        if let Some(values) = HOST
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .as_ref()
+        {
+            return Self::from_vars(values.clone());
+        }
         Self::from_vars(soulshale_platform::env::vars())
     }
 
@@ -927,7 +935,7 @@ fn load_properties(path: &Path, write: bool) -> Result<ServerProperties, ConfigE
     // `SOULSHALE_<KEY>` (e.g. `SOULSHALE_SERVER_PORT`) overrides a key for this run only; the
     // file keeps its own value. An empty variable is ignored, so is `default` for keys with a
     // fixed set of values. A replaced value of the file is logged.
-    let vars = overrides::property_vars(|name| soulshale_platform::env::var(name).ok());
+    let vars = overrides::property_vars(variable);
     let (properties, report) = overrides::apply_properties(&typed, &vars);
     for o in &report {
         o.log();
@@ -1185,3 +1193,26 @@ impl fmt::Display for ConfigError {
 }
 
 impl std::error::Error for ConfigError {}
+
+#[cfg(feature = "embedding")]
+static HOST: std::sync::RwLock<Option<BTreeMap<String, String>>> = std::sync::RwLock::new(None);
+
+/// Freeze the host's configuration for this run, including edits and reloads.
+#[cfg(feature = "embedding")]
+pub fn host_variables(values: Option<BTreeMap<String, String>>) {
+    *HOST
+        .write()
+        .unwrap_or_else(std::sync::PoisonError::into_inner) = values;
+}
+
+fn variable(name: &str) -> Option<String> {
+    #[cfg(feature = "embedding")]
+    if let Some(values) = HOST
+        .read()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .as_ref()
+    {
+        return values.get(name).cloned();
+    }
+    soulshale_platform::env::var(name).ok()
+}

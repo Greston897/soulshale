@@ -146,6 +146,11 @@ jobs:
           # The static proxy binaries, only for the proxy image (artifacts proxy-linux-<arch>).
           - { os: linux, arch: x86_64, file: soulshale-proxy, package: soulshale-proxy, runner: ubuntu-latest, target: x86_64-unknown-linux-musl, zig: true, smoke: true, licences: x86_64-unknown-linux-musl }
           - { os: linux, arch: aarch64, file: soulshale-proxy, package: soulshale-proxy, runner: ubuntu-24.04-arm, target: aarch64-unknown-linux-musl, zig: true, smoke: true, licences: aarch64-unknown-linux-musl }
+          - { os: linux, arch: x86_64, file: libsoulshale.so, package: soulshale-embed, runner: ubuntu-latest, target: x86_64-unknown-linux-gnu, glibc: ".2.28", zig: true, smoke: true, licences: x86_64-unknown-linux-gnu }
+          - { os: linux, arch: aarch64, file: libsoulshale.so, package: soulshale-embed, runner: ubuntu-24.04-arm, target: aarch64-unknown-linux-gnu, glibc: ".2.28", zig: true, smoke: true, licences: aarch64-unknown-linux-gnu }
+          - { os: windows, arch: x86_64, file: soulshale.dll, package: soulshale-embed, runner: windows-latest, target: x86_64-pc-windows-msvc, smoke: true, licences: x86_64-pc-windows-msvc }
+          - { os: macos, arch: aarch64, file: libsoulshale.dylib, package: soulshale-embed, runner: macos-latest, target: aarch64-apple-darwin, smoke: true, licences: aarch64-apple-darwin x86_64-apple-darwin }
+          - { os: macos, arch: x86_64, file: libsoulshale.dylib, package: soulshale-embed, runner: macos-latest, target: x86_64-apple-darwin, licences: aarch64-apple-darwin x86_64-apple-darwin }
           - { os: windows, arch: x86_64, file: soulshale.exe, runner: windows-latest, target: x86_64-pc-windows-msvc, smoke: true, plugins: true, licences: x86_64-pc-windows-msvc }
           - { os: macos, arch: aarch64, file: soulshale, runner: macos-latest, target: aarch64-apple-darwin, smoke: true, plugins: true, licences: aarch64-apple-darwin }
           - { os: macos, arch: x86_64, file: soulshale, runner: macos-latest, target: x86_64-apple-darwin, plugins: true, licences: x86_64-apple-darwin }
@@ -241,6 +246,12 @@ jobs:
               --target "${{ matrix.target }}${{ matrix.glibc }}"
           [[ "${{ matrix.os }}" == windows ]] && exe=soulshale.exe
           mkdir -p bin
+          if [[ "${{ matrix.package }}" == soulshale-embed ]]; then
+            exe="${{ matrix.file }}"
+            if [[ "${{ matrix.os }}" == windows ]]; then
+              cp "target/${{ matrix.target }}/release/soulshale.dll.lib" bin/soulshale.lib
+            fi
+          fi
           cp "target/${{ matrix.target }}/release/$exe" "bin/${{ matrix.file }}"
           cp "$SOULSHALE_THIRD_PARTY_LICENSES" bin/THIRD-PARTY-LICENSES
       # The native binaries must at least start, with the licences embedded: the notices and the
@@ -248,6 +259,11 @@ jobs:
       - name: Smoke test
         if: matrix.smoke
         run: |
+          if [[ "${{ matrix.package }}" == soulshale-embed ]]; then
+            [[ "${{ matrix.os }}" == windows ]] && export CC=clang
+            scripts/release/embed-smoke.sh "bin/${{ matrix.file }}"
+            exit 0
+          fi
           bin/${{ matrix.file }} --version
           if [[ -n "${{ matrix.package }}" ]]; then exit 0; fi
           bin/${{ matrix.file }} --license > "$RUNNER_TEMP/license.txt"
@@ -257,7 +273,7 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           # proxy-*: not part of the archives (package) and the size checks (size), which take bin-*.
-          name: ${{ matrix.package && format('proxy-{0}-{1}', matrix.os, matrix.arch) || format('bin-{0}-{1}-{2}', matrix.os, matrix.arch, matrix.file) }}
+          name: ${{ matrix.package == 'soulshale-embed' && format('embed-{0}-{1}', matrix.os, matrix.arch) || matrix.package && format('proxy-{0}-{1}', matrix.os, matrix.arch) || format('bin-{0}-{1}-{2}', matrix.os, matrix.arch, matrix.file) }}
           path: bin/*
           if-no-files-found: error
       # The first-party plugins (plugins/<name>) for this target, as their packages want them:
@@ -395,7 +411,7 @@ jobs:
   package:
     name: Package ${{ matrix.os }}-${{ matrix.arch }}
     needs: build
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.os == 'macos' && matrix.arch == 'aarch64' && 'macos-latest' || 'ubuntu-latest' }}
     # xz -9e and 7-Zip's strongest Deflate take one to two minutes per archive.
     timeout-minutes: 20
     strategy:
@@ -413,6 +429,32 @@ jobs:
         with:
           pattern: bin-${{ matrix.os }}-${{ matrix.arch }}-*
           path: bin
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: matrix.arch == 'aarch64' || (matrix.arch == 'x86_64' && matrix.os != 'macos')
+        with:
+          name: embed-${{ matrix.os }}-${{ matrix.arch }}
+          path: library
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: matrix.os == 'macos' && matrix.arch == 'aarch64'
+        with:
+          name: embed-macos-x86_64
+          path: intel
+      - name: Package embedded server
+        if: matrix.arch == 'aarch64' || (matrix.arch == 'x86_64' && matrix.os != 'macos')
+        run: |
+          arch="${{ matrix.arch }}"
+          case "${{ matrix.os }}" in
+            windows) lib=soulshale.dll ;;
+            linux) lib=libsoulshale.so ;;
+            macos)
+              lib=libsoulshale.dylib
+              cmp library/THIRD-PARTY-LICENSES intel/THIRD-PARTY-LICENSES
+              lipo -create "library/$lib" "intel/$lib" -output universal
+              mv universal "library/$lib"
+              arch=universal ;;
+          esac
+          SOULSHALE_THIRD_PARTY_LICENSES=library/THIRD-PARTY-LICENSES scripts/release/package.sh \
+              --library "library/$lib" "${{ matrix.os }}" "$arch" dist
       - name: Package
         env:
           PLATFORM: ${{ matrix.os }}-${{ matrix.arch }}
@@ -650,7 +692,7 @@ jobs:
           CERTUM_SIMPLYSIGN_USER: ${{ secrets.CERTUM_SIMPLYSIGN_USER }}
           CERTUM_TOTP_URI: ${{ secrets.CERTUM_TOTP_URI }}
         run: scripts/release/simplysign-login.ps1
-      - name: Sign and verify soulshale.exe
+      - name: Sign and verify the Windows executable and library
         if: steps.secrets.outputs.enabled == 'true'
         env:
           CERT_THUMBPRINT: ${{ vars.CERTUM_CERT_THUMBPRINT }}

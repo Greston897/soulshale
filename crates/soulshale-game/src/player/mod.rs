@@ -600,6 +600,9 @@ pub fn locale_change(
     }
 }
 
+#[cfg(feature = "embedding")]
+pub use language::retire;
+
 #[cfg(test)]
 mod eye_tests {
     use super::*;

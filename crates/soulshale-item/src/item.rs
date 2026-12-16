@@ -359,7 +359,7 @@ pub fn weapon(stack: &ItemStack) -> Option<soulshale_data::item::WeaponInfo> {
 }
 
 /// The damage type name of the stack's `damage_type` component (`ItemStack.getDamageSource`).
-pub fn damage_type(stack: &ItemStack) -> Option<&'static str> {
+pub fn damage_type(stack: &ItemStack) -> Option<std::borrow::Cow<'static, str>> {
     if stack.is_empty() {
         return None;
     }
@@ -369,7 +369,9 @@ pub fn damage_type(stack: &ItemStack) -> Option<&'static str> {
             soulshale_protocol::item::registry_entry_name("minecraft:damage_type", id)
         }
         Patched::Removed => None,
-        Patched::Default => Some(item_id(stack).info().damage_type).filter(|t| !t.is_empty()),
+        Patched::Default => Some(item_id(stack).info().damage_type)
+            .filter(|t| !t.is_empty())
+            .map(Into::into),
     }
 }
 

@@ -338,7 +338,7 @@ pub fn entry_name(registry: &str, id: i32, fallback: impl FnOnce() -> String) ->
         .and_then(|i| {
             soulshale_protocol::item::InstalledRegistries
                 .entry_name(registry, i)
-                .map(str::to_owned)
+                .map(std::borrow::Cow::into_owned)
         })
         .unwrap_or_else(fallback)
 }

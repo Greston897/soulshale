@@ -189,13 +189,14 @@ foreach ($zip in $zips) {
     # The layout of package.sh: one folder named like the archive holding soulshale.exe.
     $roots = @(Get-ChildItem -LiteralPath $dir -Force)
     if ($roots.Count -ne 1 -or -not $roots[0].PSIsContainer) { throw "$($zip.Name): expected one top-level folder." }
-    $exe = Join-Path $roots[0].FullName 'soulshale.exe'
-    if (-not (Test-Path -LiteralPath $exe)) { throw "$($zip.Name): $($roots[0].Name)\soulshale.exe not found." }
+    $file = if ($zip.Name -like 'soulshale-embed-*') { 'soulshale.dll' } else { 'soulshale.exe' }
+    $exe = Join-Path $roots[0].FullName $file
+    if (-not (Test-Path -LiteralPath $exe)) { throw "$($zip.Name): $($roots[0].Name)\$file not found." }
 
     # The bare executable of the archive (package.sh), if the release has one.
     $bare = Join-Path $zip.DirectoryName "$($zip.BaseName).exe"
     if ((Get-AuthenticodeSignature -LiteralPath $exe).Status -eq 'Valid') {
-        Write-Host '  soulshale.exe is already signed; archive left as it is.'
+        Write-Host "  $file is already signed; archive left as it is."
         if ((Test-Path -LiteralPath $bare) -and (Get-AuthenticodeSignature -LiteralPath $bare).Status -ne 'Valid') {
             $changed += Copy-SignedExe $exe $bare $out
         }

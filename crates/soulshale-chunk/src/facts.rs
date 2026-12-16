@@ -3,7 +3,10 @@
 //! The tables are installed once at startup. Every block state has one flag byte; the flags drive
 //! section summaries and heightmaps.
 
-use std::sync::OnceLock;
+#[cfg(feature = "embedding")]
+use soulshale_base::session;
+#[cfg(not(feature = "embedding"))]
+use soulshale_base::session::fixed as session;
 
 /// Global block state id (Vanilla's `Block.BLOCK_STATE_REGISTRY` id).
 pub type BlockStateId = u16;
@@ -40,31 +43,39 @@ pub struct Tables {
 
 #[derive(Debug)]
 struct Installed {
-    block_flags: &'static [u8],
+    block_flags: Flags,
     block_bits: u8,
     biome_count: u32,
     biome_bits: u8,
 }
 
-static INSTALLED: OnceLock<Installed> = OnceLock::new();
+static INSTALLED: session::Table<Installed> = session::Table::new();
 
 /// Installs the tables. Returns `false` if tables were installed before (the first ones stay).
 pub fn install(tables: Tables) -> bool {
-    let block_count = u32::try_from(tables.block_flags.len()).unwrap_or(u32::MAX);
+    #[cfg(feature = "embedding")]
+    let flags = tables.block_flags.into();
+    #[cfg(not(feature = "embedding"))]
+    let flags = tables.block_flags;
+    install_flags(flags, tables.biome_count)
+}
+#[cfg(feature = "embedding")]
+pub type Flags = std::sync::Arc<[u8]>;
+#[cfg(not(feature = "embedding"))]
+pub type Flags = &'static [u8];
+fn install_flags(flags: Flags, biome_count: u32) -> bool {
+    let block_count = u32::try_from(flags.len()).unwrap_or(u32::MAX);
     assert!(
         block_count <= 1 << 16,
         "block state ids must fit in 16 bits"
     );
-    assert!(
-        tables.biome_count <= 1 << 16,
-        "biome ids must fit in 16 bits"
-    );
+    assert!(biome_count <= 1 << 16, "biome ids must fit in 16 bits");
     INSTALLED
         .set(Installed {
-            block_flags: tables.block_flags,
+            block_flags: flags,
             block_bits: ceil_log2(block_count),
-            biome_count: tables.biome_count,
-            biome_bits: ceil_log2(tables.biome_count),
+            biome_count,
+            biome_bits: ceil_log2(biome_count),
         })
         .is_ok()
 }
@@ -74,7 +85,7 @@ pub fn install(tables: Tables) -> bool {
     clippy::expect_used,
     reason = "`install` runs at startup, before any chunk exists"
 )]
-fn installed() -> &'static Installed {
+fn installed() -> session::Snapshot<Installed> {
     INSTALLED
         .get()
         .expect("soulshale_chunk::facts::install must be called at startup")
@@ -83,8 +94,15 @@ fn installed() -> &'static Installed {
 /// The flag bytes of all block states, indexed by [`BlockStateId`] ([`block_flags`] of many
 /// states without a check per state that the tables are installed).
 #[inline]
-pub fn block_flag_table() -> &'static [u8] {
-    installed().block_flags
+pub fn block_flag_table() -> Flags {
+    #[cfg(feature = "embedding")]
+    {
+        installed().block_flags.clone()
+    }
+    #[cfg(not(feature = "embedding"))]
+    {
+        installed().block_flags
+    }
 }
 
 /// Flag byte of a block state; unknown ids have no flags.
@@ -174,10 +192,14 @@ pub fn install_vanilla(
             value
         })
         .collect();
-    install(Tables {
-        block_flags: Box::leak(table.into_boxed_slice()),
-        biome_count,
-    })
+    #[cfg(feature = "embedding")]
+    {
+        install_flags(table.into(), biome_count)
+    }
+    #[cfg(not(feature = "embedding"))]
+    {
+        install_flags(Box::leak(table.into_boxed_slice()), biome_count)
+    }
 }
 
 /// `Mth.ceillog2`: bits needed for `count` distinct values (0 for 0 or 1).
@@ -191,4 +213,10 @@ pub const fn ceil_log2(count: u32) -> u8 {
     } else {
         (count - 1).bit_width() as u8
     }
+}
+
+/// Retire the loaded packs after the server and its workers have stopped.
+#[cfg(feature = "embedding")]
+pub fn retire() {
+    INSTALLED.clear();
 }

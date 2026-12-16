@@ -236,7 +236,7 @@ impl WatchState {
                 )),
             }
             let thread = StackThread(heartbeat.thread.load(Ordering::Relaxed));
-            if thread.0 != 0 && stack::SAMPLES {
+            if thread.0 != 0 && stack::SAMPLES && !crate::embedded() {
                 sampled.push(thread);
                 log_stack(&heartbeat.name, thread, &mut log);
             }
@@ -303,6 +303,10 @@ impl Watchdog {
                         Ok(()) | Err(RecvTimeoutError::Disconnected) => return,
                     }
                     if let Some(details) = check(&state, &clock, hard_limit, &mut last_warning) {
+                        #[cfg(feature = "embedding")]
+                        if crate::embedding::hung(&details) {
+                            return;
+                        }
                         run_emergency(emergency, details, emergency_time);
                         log::logger().flush();
                         soulshale_platform::process::exit(1);
@@ -366,7 +370,7 @@ fn check(
             details.push_str(line);
         });
         // Every other thread's stack goes into the crash report only.
-        if stack::SAMPLES {
+        if stack::SAMPLES && !crate::embedded() {
             details.push_str("\n\nThread stacks:");
             let until = soulshale_platform::time::now() + ALL_STACKS_TIME;
             for (thread, name) in stack::threads() {
