@@ -11,10 +11,18 @@ impl Chunks {
     pub fn checkpoint(&self, pos: ChunkPos) -> Option<CheckpointChunk> {
         let holder = self.holders.get(&pos)?;
         let chunk = holder.chunk.as_ref()?;
+        let (block_ticks, fluid_ticks) = if holder.unpromoted {
+            (chunk.block_ticks.clone(), chunk.fluid_ticks.clone())
+        } else {
+            (
+                self.block_ticks.pack(pos, self.game_time),
+                self.fluid_ticks.pack(pos, self.game_time),
+            )
+        };
         Some(CheckpointChunk {
             chunk: Arc::clone(chunk),
-            block_ticks: self.block_ticks.pack(pos, self.game_time),
-            fluid_ticks: self.fluid_ticks.pack(pos, self.game_time),
+            block_ticks,
+            fluid_ticks,
             inhabited_time: chunk.inhabited_time.saturating_add(holder.inhabited),
             last_update: self.game_time,
         })

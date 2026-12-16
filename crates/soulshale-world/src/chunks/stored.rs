@@ -224,8 +224,10 @@ impl Chunks {
                 if holder.dirty {
                     let chunk = Arc::make_mut(chunk);
                     chunk.inhabited_time = chunk.inhabited_time.saturating_add(holder.inhabited);
-                    chunk.block_ticks = blocks;
-                    chunk.fluid_ticks = fluids;
+                    if !holder.unpromoted {
+                        chunk.block_ticks = blocks;
+                        chunk.fluid_ticks = fluids;
+                    }
                     chunk.last_update = self.game_time;
                 }
                 self.post_process.retain(|&(p, _)| p != pos);
