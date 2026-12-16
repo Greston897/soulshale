@@ -827,7 +827,7 @@ pub(super) fn attribute_modifier(
     entity: u128,
     name: &str,
     modifier: &str,
-    change: Option<(f64, u32)>,
+    change: Option<(f64, Operation)>,
 ) -> Result<()> {
     use soulshale_game::effect::attribute_map as map;
     let entities = w.0.entities_mut();
@@ -837,15 +837,55 @@ pub(super) fn attribute_modifier(
         return map::remove_modifier(entities, id, a, modifier, false)
             .map_err(|_| status::NOT_FOUND);
     };
-    let operation = match operation {
-        attribute_op::ADD_VALUE => Operation::AddValue,
-        attribute_op::ADD_MULTIPLIED_BASE => Operation::AddMultipliedBase,
-        attribute_op::ADD_MULTIPLIED_TOTAL => Operation::AddMultipliedTotal,
-        _ => return Err(status::INVALID_ARGUMENT),
-    };
-    if !amount.is_finite() {
-        return Err(status::INVALID_ARGUMENT);
-    }
     map::add_modifier(entities, id, a, modifier, amount, operation, false)
         .map_err(|_| status::INVALID_ARGUMENT)
+}
+
+#[derive(Clone, Copy)]
+pub(super) enum AttributeWrite<'a> {
+    Touch,
+    Modifier(&'a str, Option<(f64, Operation)>),
+}
+
+pub(super) fn write_lent_attribute(
+    w: &mut super::LevelView<'_>,
+    entity: u128,
+    name: &str,
+    write: AttributeWrite<'_>,
+) -> soulshale_plugin_host::api::Result<()> {
+    use soulshale_game::effect::attribute_map as map;
+    use soulshale_plugin_host::api::Error;
+    let (entities, survival) = w
+        .acting_player(entity)?
+        .entities_and_survival()
+        .ok_or_else(Error::wrong_owner)?;
+    let id = any_entity(entities, entity).map_err(Error::code)?;
+    let kind = lent_kind(entities, id).map_err(Error::code)?;
+    let attribute = attribute_named(name).map_err(Error::code)?;
+    let has = map::has_attribute(kind, attribute);
+    match write {
+        AttributeWrite::Touch => {
+            if !has {
+                return Err(Error::code(status::NOT_FOUND));
+            }
+            let base = survival
+                .effects
+                .modifiers
+                .base(attribute)
+                .unwrap_or_else(|| attribute.base_of(kind));
+            survival.attributes.entry(attribute, base);
+            Ok(())
+        }
+        AttributeWrite::Modifier(modifier, change) => {
+            if !has && !map::registered(entities, id, attribute) {
+                return Err(Error::code(status::INVALID_ARGUMENT));
+            }
+            map::lent_modifier(survival, kind, attribute, modifier, change).map_err(|e| {
+                Error::code(match e {
+                    map::AttributeError::NoModifier => status::NOT_FOUND,
+                    _ => status::INVALID_ARGUMENT,
+                })
+            })
+        }
+    }
 }
