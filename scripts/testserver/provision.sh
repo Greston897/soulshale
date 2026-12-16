@@ -1964,17 +1964,25 @@ EOF
 
 write_if_changed /usr/local/bin/soulshale-loadtest-monitor 755 <<'EOF'
 #!/usr/bin/env bash
-# Usage: soulshale-loadtest-monitor <unit>
+# Usage: soulshale-loadtest-monitor <unit> [cpu-stat]
 # Streams load test metrics of a systemd unit to stdout until the connection closes:
 #   H <clock ticks per second>
 #   S <rss KiB> <cpu ticks> <net rx bytes> <net tx bytes> <read syscalls> <storage read bytes>
 #     <storage write bytes>                                  every second
+#   C <nr_periods> <nr_throttled> <throttled_usec>            every second with cpu-stat
 #   T <tick nanoseconds>                                     every tick (soulshale@<port>)
 #   Q <output of /tick query>                                every 5 s (paper/vanilla/pumpkin-loadtest)
 #   F <output of /tps>                                       every 5 s (folia-loadtest)
 # Installed by scripts/testserver/provision.sh.
 set -u
 unit=${1:?usage: soulshale-loadtest-monitor <unit>}
+stat_file=
+if [ "${2:-}" = cpu-stat ]; then
+    group=$(systemctl show -p ControlGroup --value "$unit")
+    if [[ $group == /* && $group != / ]]; then
+        stat_file=/sys/fs/cgroup$group/cpu.stat
+    fi
+fi
 trap 'kill $(jobs -p) 2> /dev/null' EXIT
 echo "H $(getconf CLK_TCK)"
 case $unit in
@@ -2021,6 +2029,17 @@ while sleep 1; do
     fi
     net=$(awk -F'[: ]+' 'NR > 2 && $2 != "lo" { rx += $3; tx += $11 } END { print rx + 0, tx + 0 }' /proc/net/dev)
     echo "S $rss $cpu $net $io"
+    if [ -r "$stat_file" ]; then
+        periods= throttled= usec=
+        while read -r key value; do
+            case $key in
+                nr_periods) periods=$value ;;
+                nr_throttled) throttled=$value ;;
+                throttled_usec) usec=$value ;;
+            esac
+        done < "$stat_file"
+        echo "C ${periods:--} ${throttled:--} ${usec:--}"
+    fi
 done
 EOF
 

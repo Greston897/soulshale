@@ -122,6 +122,50 @@ pub(super) fn measure(ctx: &mut Ctx, scenario: &Scenario, server: &str, repeat: 
             println!("   run again on a quiet host");
         }
     }
+    summarize(scenario, runs)
+}
+
+fn summarize(scenario: &Scenario, mut runs: Vec<Value>) -> Value {
+    let Kind::Weak { steps, .. } = &scenario.kind else {
+        return select_run(scenario, runs);
+    };
+    // Preserve attempt order, including overloaded and incomplete runs, before median selection.
+    let mut samples = Vec::with_capacity(runs.len());
+    for (i, run) in runs.iter_mut().enumerate() {
+        let mut phases = match run
+            .as_object_mut()
+            .and_then(|obj| obj.shift_remove("phases"))
+        {
+            Some(Value::Array(phases)) => phases,
+            _ => Vec::new(),
+        };
+        for &(_, movement, _) in steps.iter().skip(phases.len()) {
+            phases.push(json!({
+                "movement": movement, "mspt": null, "tick_ns": null, "cpu_stat": null,
+                "max_received_ms": null, "nr_periods": null, "nr_throttled": null, "throttled_usec": null,
+            }));
+        }
+        for phase in &phases {
+            println!(
+                "   run {} {}: MSPT p99 {} max {} ms, throttled {} us",
+                i + 1,
+                phase["movement"].as_str().unwrap_or("-"),
+                show(&phase["mspt"]["p99"]),
+                show(&phase["mspt"]["max"]),
+                show(&phase["throttled_usec"]),
+            );
+        }
+        samples.push(json!({
+            "run": i + 1, "status": run["status"], "load": run["load"],
+            "max_mspt": run["max_mspt"], "phases": phases,
+        }));
+    }
+    let mut result = select_run(scenario, runs);
+    result["weak_runs"] = Value::Array(samples);
+    result
+}
+
+fn select_run(scenario: &Scenario, mut runs: Vec<Value>) -> Value {
     if runs.len() == 1 {
         return runs.pop().unwrap_or(Value::Null);
     }
@@ -264,10 +308,17 @@ fn weak(
         let idle = bench_json(&ctx.host, &["idle", target.name(), "30"])?;
         let mut o = options(steps, settle, hold);
         o.join_rate = 1.0;
+        o.tick_samples = true;
         let mut session = Session::open(&ctx.host, target, &o, &[])?;
         let measured = loadtest::ramp(&o, &mut session);
+        let phases = std::mem::take(&mut session.phases);
         session.close();
-        let measured = measured?;
+        let measured = match measured {
+            Ok(steps) => steps,
+            Err(e) => {
+                return Ok(json!({"status": "error", "note": first_line(&e), "phases": phases}));
+            }
+        };
         let max_mspt = measured
             .iter()
             .filter_map(|s| s["mspt"]["max"].as_f64())
@@ -284,6 +335,7 @@ fn weak(
             "idle_rss_mib": idle["rss_mib"],
             "idle_cpu_percent": idle["cpu_percent"],
             "max_mspt": round(max_mspt),
+            "phases": phases,
             "teleports": teleports,
             "steps": measured.iter().map(|s| compact_step(s, bot_cpus)).collect::<Vec<_>>(),
         });
@@ -473,6 +525,7 @@ pub(super) fn options(steps: &[Step], settle: u64, hold: u64) -> Options {
         steps: steps.iter().map(|s| s.0).collect(),
         movements: steps.iter().map(|s| s.1.to_owned()).collect(),
         rates: steps.iter().map(|s| s.2).collect(),
+        tick_samples: false,
         hold: Duration::from_secs(hold),
         settle: Duration::from_secs(settle),
         join_rate: 20.0,
@@ -663,4 +716,40 @@ fn compact_step(step: &Value, bot_cpus: Option<f64>) -> Value {
     });
     compact["ramp_complete"] = step["ramp_complete"].clone();
     compact
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn weak_preserves_spikes_outside_the_median_run() {
+        let scenario = super::super::SCENARIOS
+            .iter()
+            .find(|s| s.name == "weak")
+            .unwrap();
+        let mut spike = json!({
+            "status": "ok", "max_mspt": 12.43, "headline": 12.43,
+            "phases": [
+                {"movement": "straight:sprint", "mspt": {"max": 7.0}},
+                {"movement": "straight:10", "mspt": {"max": 12.43, "p99": 6.2},
+                 "tick_ns": [6200000, 12430000], "throttled_usec": 0}
+            ]
+        });
+        let single = summarize(scenario, vec![spike.clone()]);
+        assert!(single.get("repeats").is_none());
+        assert_eq!(single["weak_runs"][0]["phases"], spike["phases"]);
+        spike["load"] = json!({"unreliable": true});
+        let quiet = json!({"status": "ok", "max_mspt": 8.5, "headline": 8.5});
+        let result = summarize(scenario, vec![spike.clone(), quiet]);
+        assert_eq!(result["headline"], 8.5);
+        assert_eq!(result["repeats"]["headlines"], json!([12.43, 8.5]));
+        assert_eq!(result["repeats"]["quiet_runs"], 1);
+        assert_eq!(result["weak_runs"][0]["phases"], spike["phases"]);
+        assert_eq!(
+            result["weak_runs"][1]["phases"][1]["movement"],
+            "straight:10"
+        );
+        assert!(result["weak_runs"][1]["phases"][1]["throttled_usec"].is_null());
+    }
 }
