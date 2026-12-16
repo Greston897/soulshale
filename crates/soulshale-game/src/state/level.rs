@@ -198,6 +198,8 @@ pub struct Level {
     /// `RedstoneTorchBlock.RECENT_TOGGLES` of this level: torch positions and when they turned
     /// off, oldest first.
     pub(crate) torch_toggles: Vec<(BlockPos, i64)>,
+    /// Already active during world preparation, awaiting their normal chunk load events.
+    pub(crate) prepared_chunks: Vec<ChunkPos>,
     /// Scratch list of [`Level::tick_chunk_runtime`].
     pub(crate) chunk_scratch: Vec<ChunkPos>,
     /// Scratch list of the visibility changes.

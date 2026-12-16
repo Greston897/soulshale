@@ -969,7 +969,7 @@ impl Level {
             return;
         }
         if !self.chunks.is_loaded_full(chunk) {
-            self.chunks.load_now(chunk);
+            self.load_chunk(chunk);
             if !self.chunks.is_loaded_full(chunk) {
                 return;
             }
