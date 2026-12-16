@@ -600,6 +600,9 @@ pub fn locale_change(
     }
 }
 
+#[cfg(feature = "embedding")]
+pub use language::retire;
+
 #[cfg(test)]
 mod eye_tests {
     use super::*;
@@ -616,6 +619,3 @@ mod eye_tests {
         assert_eq!(eye_height(Pose::Dying, 0.5), f64::from(1.62f32));
     }
 }
-
-#[cfg(feature = "embedding")]
-pub use language::retire;

@@ -442,7 +442,7 @@ mod tests {
         ignore = "snapshots record 64-bit layouts"
     )]
     fn snapshots() {
-        crate::embed::generate::check(check_snapshot);
+        crate::embed::tests::check(check_snapshot);
         for (name, abi) in crate::UNITS {
             check_snapshot(name, abi);
         }

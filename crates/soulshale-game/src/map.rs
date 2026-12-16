@@ -946,11 +946,11 @@ pub fn exploration_map(
     Some(map)
 }
 
-#[cfg(test)]
-mod tests;
-
 /// Retire the loaded packs after the server and its workers have stopped.
 #[cfg(feature = "embedding")]
 pub fn retire() {
     EXPLORER.clear();
 }
+
+#[cfg(test)]
+mod tests;

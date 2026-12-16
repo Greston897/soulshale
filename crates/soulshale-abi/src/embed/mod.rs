@@ -146,7 +146,7 @@ interface! {
 }
 
 #[cfg(test)]
-pub(crate) mod generate;
+pub(crate) mod tests;
 #[cfg(test)]
 pub(crate) const SNAPSHOTS: [&str; 3] = ["embed-core", "embed-server", "embed-connections"];
 
