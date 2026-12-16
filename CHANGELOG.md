@@ -22,6 +22,8 @@ version shows its section.
 - If the server cannot read a chunk, it blocks writes to that chunk to prevent regeneration
   from overwriting the original data. It also detects conflicting Anvil and Soulshale files
   for the same region.
+- Unreadable chunks no longer stall startup. They and any neighbouring chunks that depend on
+  them stay unloaded.
 - When resuming an interrupted world conversion, the server checks file contents before
   removing the originals.
 - Fixed lighting gaps in newly generated chunks, including chunks saved and reloaded before
@@ -40,6 +42,9 @@ version shows its section.
   Players who die while moving drop their items where they died.
 - Slimes, magma cubes and sulfur cubes no longer jump too high after being knocked upwards.
 - Loot functions and recipe components preserve large whole numbers in item data.
+- Breaking a container now drops its contents even if a neighbouring block immediately takes
+  its place.
+- Newly generated End gateways now start with an age of zero.
 
 ### Server settings and connections
 
@@ -66,8 +71,8 @@ version shows its section.
 ### Plugins
 
 - Fixed a hang on Windows when plugins create worlds.
-- When a plugin opens a container, clicks now update the inventory in the world. Ender chests
-  use the inventory of the player who opened them.
+- The server now reports save failures to plugins and keeps extra worlds loaded if a write fails.
+- Copies of entities now retain their persistent plugin data.
 - World generation plugins can read existing block entities and write new ones to the correct
   chunk without replacing unrelated container data.
 - Plugins can clear individual block and entity properties, check who ignited a creeper and
