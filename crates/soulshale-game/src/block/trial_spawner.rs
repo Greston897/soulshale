@@ -1256,8 +1256,8 @@ pub fn tick(level: &mut Level, pos: BlockPos, block: BlockState) {
         };
         s.ominous = ominous;
         if has_mobs {
-            let game_time = level.game_time();
             let mobs = std::mem::take(&mut s.current_mobs);
+            let game_time = level.game_time();
             let mut kept = Vec::with_capacity(mobs.len());
             let mut removed = false;
             for (uuid, id) in mobs {
