@@ -11,6 +11,24 @@ use crate::global::Global;
 use crate::survival::{WorldBlocks, WorldSurvival};
 
 impl WorldMobs {
+    /// Whether the entity tick can return immediately without cloning rules or locking the
+    /// scoreboard (empty world with no pending mob, spawner or survival follow-ups).
+    pub(super) fn can_skip_entity_tick(&self, level: &mut Level, survival: &WorldSurvival) -> bool {
+        if !level.entities.store.is_empty()
+            || !level.entities.equipment_updates.is_empty()
+            || !level.block_entities.is_empty()
+            || !self.cx.actions.is_empty()
+            || !self.cx.gateways.is_empty()
+            || !self.cx.boss_bars.is_empty()
+            || !self.cx.paths.is_empty()
+            || survival.unsettled(level)
+        {
+            return false;
+        }
+        let out = level.output();
+        out.summon_checks.is_empty() && out.piglin_anger.is_empty()
+    }
+
     /// `PiglinAi.angerNearbyPiglins` of the block uses and breaks of the players' packets.
     #[inline]
     pub(super) fn anger_piglins(
@@ -73,7 +91,12 @@ impl WorldMobs {
     ) {
         if !self.cx.paths.is_empty() {
             let view = level.view();
-            let (requests, lanes) = self.cx.paths.lanes(path_threads);
+            let threads = if self.cx.paths.len() >= MIN_PARALLEL_PATHS {
+                path_threads
+            } else {
+                1
+            };
+            let (requests, lanes) = self.cx.paths.lanes(threads);
             match &survival.compute {
                 Some(compute) => compute.parts(lanes, 1, |_, part| {
                     for lane in part {
@@ -87,6 +110,9 @@ impl WorldMobs {
     }
 }
 
+/// Below this many queued path searches, running inline avoids waking the compute pool.
+const MIN_PARALLEL_PATHS: usize = 8;
+
 /// The leads of knots and loaded mobs, after the walk of the entity phase.
 #[inline]
 pub(super) fn tick_leashes(
@@ -98,6 +124,9 @@ pub(super) fn tick_leashes(
     rules: &GameRules,
     hooks: &crate::plugins::Hooks<'_>,
 ) {
+    if ents.all_knots().next().is_none() && !ents.any_leashes() {
+        return;
+    }
     let state = &global.world.level;
     let mut random = level.lend_random();
     {

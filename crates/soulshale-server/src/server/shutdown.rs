@@ -6,7 +6,7 @@ use std::sync::atomic::Ordering;
 
 use soulshale_protocol::text::style;
 
-use super::{Server, WorldMsg, Worlds};
+use super::{ParallelWorld, Server, WorldMsg, Worlds};
 use crate::world::WorldId;
 
 /// How long a stop waits for a full disk to take the unsaved records.
@@ -85,9 +85,9 @@ impl Server {
                     }
                 }
             }
-            Worlds::Parallel(threads) => {
-                for (index, thread) in threads.iter().enumerate() {
-                    let Some(thread) = thread else {
+            Worlds::Parallel(mut slots) => {
+                for (index, slot) in slots.iter().enumerate() {
+                    let Some(ParallelWorld::Thread(thread)) = slot else {
                         continue;
                     };
                     let dimension = u16::try_from(index)
@@ -97,8 +97,20 @@ impl Server {
                     log::info!("Saving chunks for level '{level}'/{dimension}");
                     let _ = thread.sender.send(WorldMsg::Stop { save: true });
                 }
-                for (index, thread) in threads.into_iter().enumerate() {
-                    if let Some(thread) = thread
+                for slot in &mut slots {
+                    let Some(ParallelWorld::Local(world)) = slot else {
+                        continue;
+                    };
+                    log::info!("Saving chunks for level '{level}'/{}", world.dimension());
+                    let (global, frame) = (&self.global, &self.frame);
+                    if panic::catch_unwind(AssertUnwindSafe(|| world.stop(global, frame, true)))
+                        .is_err()
+                    {
+                        unsaved.push(world.dimension().to_owned());
+                    }
+                }
+                for (index, slot) in slots.into_iter().enumerate() {
+                    if let Some(ParallelWorld::Thread(thread)) = slot
                         && thread.handle.join().is_err()
                     {
                         let name = u16::try_from(index)

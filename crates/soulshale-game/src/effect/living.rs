@@ -68,6 +68,8 @@ pub struct PlayerHost<'a, 'b, 'c> {
     /// The names of the entities that may cause the damage, resolved before the host took the
     /// player out of the entities (death messages).
     pub names: &'a [(EntityId, AttackerName)],
+    /// Position of the direct damaging entity (`DamageSource.getSourcePosition`).
+    pub direct_pos: Option<Vec3>,
 }
 
 impl std::fmt::Debug for PlayerHost<'_, '_, '_> {
@@ -127,6 +129,9 @@ impl EffectHost for PlayerHost<'_, '_, '_> {
     }
     fn hurt(&mut self, kind: HurtKind, amount: f32) -> bool {
         let mut source = source_of(self.env, kind);
+        if source.position.is_none() && source.direct.is_some() {
+            source.position = self.direct_pos;
+        }
         // `resolvePlayerResponsibleForDamage`: a causing player.
         source.responsible_player = source
             .cause
@@ -406,6 +411,7 @@ pub fn tick_player(entity: &mut EntityMut<'_>, player: &mut PlayerData, env: &mu
             env,
             players: &[],
             names: &[],
+            direct_pos: None,
         };
         active::tick(&mut host);
         sync_player(host.entity, host.player, host.env);
@@ -1145,8 +1151,9 @@ pub fn with_host_from<R>(
         sync_mob(ents, env.out, target);
         return Some(r);
     }
-    let (mut names, mut players) = (Vec::new(), Vec::new());
+    let (mut names, mut players, mut direct_pos) = (Vec::new(), Vec::new(), None);
     if let HurtKind::IndirectMagic { direct, owner } = source {
+        direct_pos = direct.and_then(|id| ents.store.get(id).map(|e| e.pos()));
         for id in [direct, owner].into_iter().flatten() {
             if let Some(n) = crate::mob::combat::attacker_name(ents, env, id) {
                 names.push((id, n));
@@ -1174,6 +1181,7 @@ pub fn with_host_from<R>(
                     env: &mut *env,
                     players: &players,
                     names: &names,
+                    direct_pos,
                 };
                 f(&mut host)
             };

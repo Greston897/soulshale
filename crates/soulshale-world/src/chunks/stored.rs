@@ -12,9 +12,9 @@ impl Chunks {
         }
         let next = self.tick + 1;
         out.extend(self.unload_candidates.iter().copied().filter(|pos| {
-            self.holders.get(pos).is_some_and(|holder| {
-                holder.level > MAX_LEVEL && holder.unload_at.is_some_and(|at| at <= next)
-            })
+            self.holders
+                .get(pos)
+                .is_some_and(|holder| holder.level > MAX_LEVEL && holder.unload_at.is_due(next))
         }));
     }
 
@@ -100,8 +100,9 @@ impl Chunks {
     /// blocks post-processing changes are in the chunk packet instead of following it as
     /// light and block updates.
     pub fn is_ready_to_send(&self, pos: ChunkPos) -> bool {
-        self.meta(pos).is_some_and(|c| c.post_processing.is_empty())
-            && neighbours_full(&self.holders, pos)
+        self.holders.get(&pos).is_some_and(|h| {
+            h.neighbours == 8 && h.chunk.meta().is_some_and(|c| c.post_processing.is_empty())
+        })
     }
 
     /// Whether no light step of a neighbour of `pos` is still to come: each neighbour is
@@ -196,7 +197,7 @@ impl Chunks {
         for &pos in &self.unload_candidates {
             if let Some(holder) = self.holders.get(&pos)
                 && holder.level > MAX_LEVEL
-                && holder.unload_at.is_some_and(|at| at <= now)
+                && holder.unload_at.is_due(now)
                 && (save_allowed || !holder.unsaved())
             {
                 ready.push(pos);
@@ -205,7 +206,7 @@ impl Chunks {
         let mut save = Vec::new();
         for pos in ready {
             self.unload_candidates.remove(&pos);
-            let Some(mut holder) = self.holders.map_mut().remove(&pos) else {
+            let Some(mut holder) = self.holders.remove(pos) else {
                 continue;
             };
             self.ticking_epoch += 1;

@@ -458,16 +458,11 @@ fn spawn_other(
         f64::from(pos.z + 1) + range,
     );
     let mut nearby = 0;
-    level.entities.store.for_each_in(&area, false, |id| {
-        if level
-            .entities
-            .store
-            .get(id)
-            .is_some_and(|e| e.kind() == type_id)
-        {
-            nearby += 1;
-        }
-    });
+    let kinds = soulshale_world::entity::KindSet::of(&[type_id]);
+    level
+        .entities
+        .store
+        .for_each_of_kinds_in(&area, &kinds, |_| nearby += 1);
     if nearby >= max_nearby {
         return None;
     }
@@ -652,6 +647,21 @@ enum Holder {
     Minecart(EntityId),
 }
 
+fn spawner_ref(level: &Level, holder: Holder) -> Option<&MobSpawner> {
+    match holder {
+        Holder::Block(pos) => match level.block_entity(pos) {
+            Some(BlockEntity::Spawner(s)) => Some(s),
+            _ => None,
+        },
+        Holder::Minecart(id) => level.entities.minecart(id)?.spawner.as_deref(),
+    }
+}
+
+fn spawner_should_tick(level: &Level, holder: Holder, pos: BlockPos) -> bool {
+    level.spawner_env.spawner_blocks_work
+        && spawner_ref(level, holder).is_some_and(|s| s.is_near_player(level, pos))
+}
+
 fn spawner_mut(level: &mut Level, holder: Holder) -> Option<&mut MobSpawner> {
     match holder {
         Holder::Block(pos) => match level.block_entity_mut(pos) {
@@ -743,13 +753,13 @@ pub fn tick_minecart(level: &mut Level, id: EntityId) {
 
 /// `BaseSpawner.serverTick(level, pos)`.
 fn server_tick(level: &mut Level, holder: Holder, pos: BlockPos) {
+    if !spawner_should_tick(level, holder, pos) {
+        return;
+    }
     let Some(s) = spawner_mut(level, holder) else {
         return;
     };
     let s = s.clone();
-    if !s.is_near_player(level, pos) || !level.spawner_env.spawner_blocks_work {
-        return;
-    }
     if s.spawn_delay == -1 {
         delay(level, holder);
     }
@@ -835,13 +845,11 @@ fn server_tick(level: &mut Level, holder: Holder, pos: BlockPos) {
             f64::from(pos.y + 1) + range,
             f64::from(pos.z + 1) + range,
         );
+        let kinds = soulshale_world::entity::KindSet::of(&[type_id]);
+        let ents = &level.entities;
         let mut nearby = 0;
-        level.entities.store.for_each_in(&area, false, |id| {
-            if level
-                .entities
-                .mob(id)
-                .is_some_and(|m| m.kind.type_id() == type_id)
-            {
+        ents.store.for_each_of_kinds_in(&area, &kinds, |id| {
+            if ents.mob(id).is_some() {
                 nearby += 1;
             }
         });

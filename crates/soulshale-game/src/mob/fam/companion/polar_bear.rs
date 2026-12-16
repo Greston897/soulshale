@@ -70,7 +70,10 @@ pub fn register_goals(m: &mut MobData) {
     let foxes: TargetFilter = fox;
     tg.add(
         4,
-        guard(Cond::NotBaby, CommonGoal::nearest(10, true, foxes)),
+        guard(
+            Cond::NotBaby,
+            CommonGoal::nearest(10, true, foxes).of_kinds(&crate::mob::common::FOXES),
+        ),
     );
     tg.add(
         5,

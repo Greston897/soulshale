@@ -8,7 +8,7 @@ use std::sync::mpsc::{self, Sender};
 use soulshale_abi::{Status, status};
 use soulshale_plugin_host::{GlobalWorlds, WorldCreator};
 
-use super::{Server, ServerMsg, WorldMsg, Worlds};
+use super::{ParallelWorld, Server, ServerMsg, WorldMsg, Worlds};
 use crate::global::Global;
 use crate::plugins::PluginWorld;
 use crate::world::{ServerWorld, WorldId};
@@ -85,12 +85,12 @@ impl<'a> LentWorlds<'a> {
 
     /// Asks the threads of `ids` (all when `None`) for their worlds and waits for them.
     fn borrow_threads(&mut self, only: Option<WorldId>) {
-        let Worlds::Parallel(threads) = &self.server.worlds else {
+        let Worlds::Parallel(slots) = &self.server.worlds else {
             return;
         };
         let (reply, replies) = mpsc::channel();
-        for (index, thread) in threads.iter().enumerate() {
-            let Some(thread) = thread else {
+        for (index, slot) in slots.iter().enumerate() {
+            let Some(ParallelWorld::Thread(thread)) = slot else {
                 continue;
             };
             if only.is_some_and(|id| id.index() != index) {
@@ -168,14 +168,32 @@ impl LentWorlds<'_> {
     pub(super) fn overworld_and_others(
         &mut self,
     ) -> Option<(&mut ServerWorld, crate::commands::OtherLevels<'_>)> {
-        let mut worlds = self
-            .lent
-            .iter_mut()
-            .map(|slot| slot.as_mut().and_then(LentWorld::world));
-        let overworld = worlds.next().flatten()?;
-        let others = std::iter::once(None)
-            .chain(worlds.map(|w| w.map(ServerWorld::level_mut)))
-            .collect();
+        let Worlds::Parallel(slots) = &mut self.server.worlds else {
+            return None;
+        };
+        let (first, rest) = slots.split_first_mut()?;
+        let mut lent = self.lent.iter_mut();
+        let first_lent = lent.next();
+        let overworld = match first.as_mut()? {
+            ParallelWorld::Local(world) => Some(world.as_mut()),
+            ParallelWorld::Thread(_) => first_lent
+                .and_then(Option::as_mut)
+                .and_then(LentWorld::world),
+        }?;
+        let mut others = Vec::with_capacity(rest.len() + 1);
+        others.push(None);
+        for slot in rest {
+            let lent_slot = lent.next();
+            let level = match slot.as_mut() {
+                Some(ParallelWorld::Local(world)) => Some(world.level_mut()),
+                Some(ParallelWorld::Thread(_)) => lent_slot
+                    .and_then(Option::as_mut)
+                    .and_then(LentWorld::world)
+                    .map(ServerWorld::level_mut),
+                None => None,
+            };
+            others.push(level);
+        }
         Some((overworld, others))
     }
 }
@@ -198,11 +216,15 @@ impl GlobalWorlds for LentWorlds<'_> {
         };
         let world = match &mut self.server.worlds {
             Worlds::Sequential(worlds) => worlds.get_mut(index).and_then(Option::as_mut),
-            Worlds::Parallel(_) => self
-                .lent
-                .get_mut(index)
-                .and_then(Option::as_mut)
-                .and_then(LentWorld::world),
+            Worlds::Parallel(slots) => match slots.get_mut(index).and_then(Option::as_mut) {
+                Some(ParallelWorld::Local(world)) => Some(world.as_mut()),
+                Some(ParallelWorld::Thread(_)) => self
+                    .lent
+                    .get_mut(index)
+                    .and_then(Option::as_mut)
+                    .and_then(LentWorld::world),
+                None => None,
+            },
         };
         match world {
             Some(world) => {

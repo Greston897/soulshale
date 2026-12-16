@@ -212,6 +212,9 @@ pub struct SectionIndex {
     /// The players by region of [`REGION`] sections on X and Z, in no order: who is near a
     /// position without walking the sections around it.
     player_regions: FxHashMap<(i32, i32), Vec<EntityId>>,
+    /// Packed keys (`SectionPos::as_long`) of sections that hold at least one player, in the
+    /// ascending signed key order of [`Self::for_each_near`].
+    player_sections: Vec<i64>,
     /// Entities per type in all sections, and the types with any: a typed query for types
     /// the world has none of costs nothing.
     totals: Vec<u32>,
@@ -252,6 +255,7 @@ impl SectionIndex {
         self.sections.shrink_to_fit();
         self.columns.shrink_to_fit();
         self.player_regions.shrink_to_fit();
+        self.player_sections.shrink_to_fit();
     }
 
     pub(super) fn insert(
@@ -262,7 +266,8 @@ impl SectionIndex {
         id: EntityId,
         aabb: Aabb,
     ) -> u32 {
-        let entry = self.sections.entry(section.as_long()).or_insert_with(|| {
+        let key = section.as_long();
+        let entry = self.sections.entry(key).or_insert_with(|| {
             let ys = self.columns.entry((section.x, section.z)).or_default();
             if let Err(index) = ys.binary_search(&section.y) {
                 ys.insert(index, section.y);
@@ -276,6 +281,11 @@ impl SectionIndex {
         entry.present.insert(kind);
         match class {
             EntityClass::Player => {
+                if entry.players.is_empty()
+                    && let Err(index) = self.player_sections.binary_search(&key)
+                {
+                    self.player_sections.insert(index, key);
+                }
                 entry.players.push(id);
                 self.player_regions
                     .entry((section.x >> REGION, section.z >> REGION))
@@ -306,6 +316,11 @@ impl SectionIndex {
         match class {
             EntityClass::Player => {
                 remove_ordered(&mut entry.players, id);
+                if entry.players.is_empty()
+                    && let Ok(index) = self.player_sections.binary_search(&key)
+                {
+                    self.player_sections.remove(index);
+                }
                 let region = (section.x >> REGION, section.z >> REGION);
                 if let Some(list) = self.player_regions.get_mut(&region) {
                     if let Some(index) = list.iter().position(|&e| e == id) {
@@ -402,9 +417,45 @@ impl SectionIndex {
     /// (`forEachAccessibleNonEmptySection`: X ascending, then the packed section key, which
     /// orders Z and Y as unsigned fields). The caller filters by bounding box.
     pub(super) fn for_each_near(&self, aabb: &Aabb, subset: Subset, mut f: impl FnMut(EntityId)) {
+        if subset == Subset::Players {
+            self.for_each_player_near(aabb, f);
+            return;
+        }
         self.for_each_section_near(aabb, |section| {
             section.list(subset).iter().copied().for_each(&mut f);
         });
+    }
+
+    fn for_each_player_near(&self, aabb: &Aabb, mut f: impl FnMut(EntityId)) {
+        const MIN_X: i32 = -(1 << 21);
+        const MAX_X: i32 = (1 << 21) - 1;
+        if self.player_sections.is_empty() {
+            return;
+        }
+        let min_x = floor(aabb.min_x - 2.0) >> 4;
+        let min_y = floor(aabb.min_y - 4.0) >> 4;
+        let min_z = floor(aabb.min_z - 2.0) >> 4;
+        let max_x = floor(aabb.max_x + 2.0) >> 4;
+        let max_y = floor(aabb.max_y) >> 4;
+        let max_z = floor(aabb.max_z + 2.0) >> 4;
+        if min_x > max_x || min_y > max_y || min_z > max_z || max_x < MIN_X || min_x > MAX_X {
+            return;
+        }
+        let lo = SectionPos::new(min_x.max(MIN_X), 0, 0).as_long();
+        let hi = SectionPos::new(max_x.min(MAX_X), -1, -1).as_long();
+        let start = self.player_sections.partition_point(|&k| k < lo);
+        for &key in &self.player_sections[start..] {
+            if key > hi {
+                break;
+            }
+            let s = SectionPos::from_long(key);
+            if (min_y..=max_y).contains(&s.y)
+                && (min_z..=max_z).contains(&s.z)
+                && let Some(section) = self.sections.get(&key)
+            {
+                section.players.iter().copied().for_each(&mut f);
+            }
+        }
     }
 
     /// Calls `f` for every entity whose bounding box intersects `aabb`, in the order of
@@ -424,6 +475,9 @@ impl SectionIndex {
         kinds: &KindSet,
         mut f: impl FnMut(EntityId),
     ) {
+        if !self.any_of(kinds) {
+            return;
+        }
         self.for_each_section_near(aabb, |section| {
             if !kinds.meets(&section.present) {
                 return;
@@ -440,6 +494,9 @@ impl SectionIndex {
 
     /// The non-empty sections near `aabb` in the order of [`Self::for_each_near`].
     fn for_each_section_near(&self, aabb: &Aabb, mut f: impl FnMut(&Section)) {
+        if self.sections.is_empty() {
+            return;
+        }
         let min_x = floor(aabb.min_x - 2.0) >> 4;
         let min_y = floor(aabb.min_y - 4.0) >> 4;
         let min_z = floor(aabb.min_z - 2.0) >> 4;
@@ -649,6 +706,32 @@ mod tests {
             index.remove(*section, EntityClass::Player, *id);
         }
         assert!(index.player_regions.is_empty());
+        assert_eq!(index.player_sections, Vec::<i64>::new());
         assert!(index.is_empty());
+    }
+
+    #[test]
+    fn players_near_matches_section_order() {
+        let (mut index, placed) = index(80, EntityClass::Player);
+        let aabb = Aabb::new(-64.0, -48.0, -64.0, 64.0, 48.0, 64.0);
+        let mut expected = Vec::new();
+        index.for_each_near(&aabb, Subset::All, |id| expected.push(id));
+        let mut got = Vec::new();
+        index.for_each_near(&aabb, Subset::Players, |id| got.push(id));
+        assert_eq!(got, expected);
+
+        for (section, id) in placed.iter().take(40) {
+            index.remove(*section, EntityClass::Player, *id);
+        }
+        expected.clear();
+        got.clear();
+        index.for_each_near(&aabb, Subset::All, |id| expected.push(id));
+        index.for_each_near(&aabb, Subset::Players, |id| got.push(id));
+        assert_eq!(got, expected);
+
+        let absent = KindSet::of(&[EntityTypeId(200)]);
+        let mut hits = 0;
+        index.for_each_intersecting_of(&aabb, &absent, |_| hits += 1);
+        assert_eq!(hits, 0);
     }
 }

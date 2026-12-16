@@ -512,7 +512,16 @@ impl Level {
         if !run.applies(scratch) {
             // [`Level::tick_chunks`] without collecting the chunks again: the candidates are
             // in the same order, so filtering them gives the same chunks.
-            scratch.retain(|&chunk| self.chunks.is_random_ticking(chunk));
+            let epoch = self.chunks.ticking_epoch();
+            if self.random_ticking_cache.0 == epoch {
+                scratch.clear();
+                scratch.extend_from_slice(&self.random_ticking_cache.1);
+            } else {
+                scratch.retain(|&chunk| self.chunks.is_random_ticking(chunk));
+                self.random_ticking_cache.0 = epoch;
+                self.random_ticking_cache.1.clear();
+                self.random_ticking_cache.1.extend_from_slice(scratch);
+            }
             self.tick_listed_chunks(scratch);
             return;
         }

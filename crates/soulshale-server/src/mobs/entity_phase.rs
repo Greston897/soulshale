@@ -2,8 +2,11 @@
 //! `entityTickList.forEach`): [`WorldMobs::tick_one`], with what the walk lends every entity
 //! ([`PhaseRun`]).
 
-use soulshale_base::BlockPos;
-use soulshale_data::entity::ids;
+use std::sync::Arc;
+
+use soulshale_base::{BlockPos, ChunkPos};
+use soulshale_data::entity::{EntityTypeId, ids};
+use soulshale_game::block::weather::Climate;
 use soulshale_game::entities::{Entities, is_mob_kind};
 use soulshale_game::level::Level;
 use soulshale_game::minecart::{self, MinecartKind};
@@ -24,6 +27,8 @@ use crate::survival::{WorldBlocks, WorldSurvival, raining_at};
 /// entity to the next.
 pub(super) struct PhaseRun<'a> {
     pub(super) survival: &'a mut WorldSurvival,
+    /// Shared climate handle for this walk, avoiding a per-entity `Arc` clone.
+    pub(super) climate: Option<Arc<Climate>>,
     pub(super) global: &'a Global,
     /// The server's handle and operator tools.
     pub(super) frame: &'a std::sync::Arc<crate::frame::Frame>,
@@ -41,6 +46,72 @@ pub(super) struct PhaseRun<'a> {
     pub(super) tnt_left: Option<u32>,
     /// `/soulshale profile`: the time of each entity by type and chunk.
     pub(super) profile: Option<crate::profiler::EntityProfile>,
+}
+
+impl PhaseRun<'_> {
+    /// Closes any active entity timing sample before work outside an entity's tick.
+    #[inline]
+    pub(super) fn pause_profile(&mut self) {
+        if let Some(profile) = &mut self.profile {
+            profile.finish();
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum TickKind {
+    Mob,
+    Special,
+    Boat,
+    Minecart,
+    Arrow,
+    Missile,
+    Orb,
+    Cloud,
+    Decor,
+}
+
+#[inline]
+fn classify_kind(kind: EntityTypeId) -> Option<TickKind> {
+    if is_mob_kind(kind) {
+        Some(TickKind::Mob)
+    } else if is_special_kind(kind) {
+        Some(TickKind::Special)
+    } else if BoatKind::of(kind).is_some() {
+        Some(TickKind::Boat)
+    } else if MinecartKind::of(kind).is_some() {
+        Some(TickKind::Minecart)
+    } else if projectile::is_arrow_kind(kind) {
+        Some(TickKind::Arrow)
+    } else if soulshale_game::mob::missile::is_missile_kind(kind) {
+        Some(TickKind::Missile)
+    } else if kind == ids::EXPERIENCE_ORB {
+        Some(TickKind::Orb)
+    } else if kind == ids::AREA_EFFECT_CLOUD {
+        Some(TickKind::Cloud)
+    } else if soulshale_game::decoration::ticks(kind) {
+        Some(TickKind::Decor)
+    } else {
+        None
+    }
+}
+
+#[inline]
+fn start_profile(
+    profile: &mut Option<crate::profiler::EntityProfile>,
+    kind: EntityTypeId,
+    chunk: ChunkPos,
+) {
+    if let Some(profile) = profile.as_mut() {
+        profile.next(kind, chunk);
+    }
+}
+
+#[inline]
+fn stop_profile(profile: &mut Option<crate::profiler::EntityProfile>) {
+    if let Some(profile) = profile.as_mut() {
+        profile.finish();
+    }
 }
 
 impl WorldMobs {
@@ -65,34 +136,40 @@ impl WorldMobs {
             run.rules,
             run.hooks,
         );
-        let (in_end, activation, items) = (run.in_end, run.activation, &run.items);
+        let (in_end, activation, items, climate) = (
+            run.in_end,
+            run.activation,
+            &run.items,
+            run.climate.as_deref(),
+        );
         let survival = &mut *run.survival;
         let tnt_left = &mut run.tnt_left;
         let profile = &mut run.profile;
         let Some(mut entity) = ents.store.get_mut(id) else {
+            stop_profile(profile);
             return;
         };
         entity.set_old_pos();
         let kind = entity.as_ref().kind();
         let pos = entity.as_ref().pos();
-        if let Some(profile) = profile.as_mut() {
-            profile.next(kind, BlockPos::containing(pos.x, pos.y, pos.z).chunk());
-        }
+        let chunk = BlockPos::containing(pos.x, pos.y, pos.z).chunk();
         if kind == ids::LIGHTNING_BOLT {
-            let chunk = BlockPos::containing(pos.x, pos.y, pos.z).chunk();
             if !level.chunks.in_entity_ticking_range(chunk) {
+                stop_profile(profile);
                 return;
             }
+            start_profile(profile, kind, chunk);
             std::mem::swap(&mut level.entities, ents);
             self.tick_bolt(level, survival, global, frame, dimension, id);
             std::mem::swap(&mut level.entities, ents);
             return;
         }
         if kind == ids::OMINOUS_ITEM_SPAWNER {
-            let chunk = BlockPos::containing(pos.x, pos.y, pos.z).chunk();
             if !level.chunks.in_entity_ticking_range(chunk) {
+                stop_profile(profile);
                 return;
             }
+            start_profile(profile, kind, chunk);
             std::mem::swap(&mut level.entities, ents);
             soulshale_game::block::trial_spawner::tick_item_spawner(level, id);
             std::mem::swap(&mut level.entities, ents);
@@ -101,18 +178,19 @@ impl WorldMobs {
         if kind == ids::ITEM {
             // `ItemEntity.tick` in the same list as every other entity: `baseTick` handles
             // the portal before the item moves.
-            let chunk = BlockPos::containing(pos.x, pos.y, pos.z).chunk();
             if !level.chunks.in_entity_ticking_range(chunk) {
+                stop_profile(profile);
                 return;
             }
+            start_profile(profile, kind, chunk);
             if portal::tick_portal(level, &mut *ents, id, in_end, &mut self.cx.travel) {
                 return;
             }
             let burn = {
                 let veto = soulshale_game::gameplay_actions::item_inside_veto(level, ents, id);
                 let chunks = &level.chunks;
-                let (weather, climate) = (&survival.weather, survival.climate());
-                let raining = |pos| raining_at(chunks, climate.map(|c| &**c), weather, pos);
+                let weather = &survival.weather;
+                let raining = |pos| raining_at(chunks, climate, weather, pos);
                 crate::blocks::tick_item(
                     &mut *ents,
                     level,
@@ -140,8 +218,8 @@ impl WorldMobs {
             return;
         }
         if kind == ids::FALLING_BLOCK || kind == ids::TNT {
-            let chunk = BlockPos::containing(pos.x, pos.y, pos.z).chunk();
             if !level.chunks.in_entity_ticking_range(chunk) {
+                stop_profile(profile);
                 return;
             }
             // `max-tnt-per-tick`: the rest waits for a later tick.
@@ -149,44 +227,35 @@ impl WorldMobs {
                 && let Some(left) = tnt_left.as_mut()
             {
                 if *left == 0 {
+                    stop_profile(profile);
                     return;
                 }
                 *left -= 1;
             }
+            start_profile(profile, kind, chunk);
             self.tick_gravity_entity(level, ents, survival, global, frame, dimension, id);
             return;
         }
         if kind == ids::PLAYER {
+            start_profile(profile, kind, chunk);
             run.players.tick(level, ents, id);
             return;
         }
-        let is_mob = is_mob_kind(kind);
-        let is_special = is_special_kind(kind);
-        let is_boat = BoatKind::of(kind).is_some();
-        let is_minecart = MinecartKind::of(kind).is_some();
-        let is_missile = soulshale_game::mob::missile::is_missile_kind(kind);
-        let is_decor = soulshale_game::decoration::ticks(kind);
-        if !is_mob
-            && !is_special
-            && !is_boat
-            && !is_minecart
-            && !is_missile
-            && !is_decor
-            && !projectile::is_arrow_kind(kind)
-            && kind != ids::EXPERIENCE_ORB
-            && kind != ids::AREA_EFFECT_CLOUD
-        {
+        let Some(tick_kind) = classify_kind(kind) else {
+            stop_profile(profile);
             return;
-        }
-        let chunk = BlockPos::containing(pos.x, pos.y, pos.z).chunk();
+        };
+        let is_mob = tick_kind == TickKind::Mob;
         if !level.is_block_ticking(chunk) {
+            stop_profile(profile);
             // `checkDespawn` runs for the whole tick list, also outside the simulation distance.
             if is_mob && level.chunks.visibility(chunk) == Visibility::Ticking {
                 self.despawn_idle(ents, state.difficulty(), id);
             }
             return;
         }
-        if kind == ids::EXPERIENCE_ORB {
+        start_profile(profile, kind, chunk);
+        if tick_kind == TickKind::Orb {
             if portal::tick_portal(level, &mut *ents, id, in_end, &mut self.cx.travel) {
                 return;
             }
@@ -221,7 +290,8 @@ impl WorldMobs {
             }
         }
         // Throwables handle portals inside their tick (`ThrowableProjectile.tick`).
-        let throwable = is_missile && ents.missile(id).is_some_and(|d| d.kind.is_throwable());
+        let throwable = tick_kind == TickKind::Missile
+            && ents.missile(id).is_some_and(|d| d.kind.is_throwable());
         if !throwable
             && !think
             && portal::tick_portal(level, &mut *ents, id, in_end, &mut self.cx.travel)
@@ -231,9 +301,9 @@ impl WorldMobs {
         let mut random = level.lend_random();
         {
             let blocks = WorldBlocks(&level.chunks);
-            let (weather, climate) = (survival.weather, survival.climate().cloned());
+            let weather = survival.weather;
             let chunks = &level.chunks;
-            let raining = move |pos| raining_at(chunks, climate.as_deref(), &weather, pos);
+            let raining = move |pos| raining_at(chunks, climate, &weather, pos);
             let mut no_gateway = |_| false;
             let names =
                 |name: &str, uuid| crate::scoreboard::display_name(&global.parts(), name, uuid);
@@ -253,34 +323,44 @@ impl WorldMobs {
             let level_ref: &Level = level;
             if think {
                 mob::think(level_ref, &mut *ents, &mut env, &mut self.cx, id);
-            } else if is_mob {
-                mob::tick(level_ref, &mut *ents, &mut env, &mut self.cx, id);
-            } else if is_special {
-                special::tick(level_ref, &mut *ents, &mut env, &mut self.cx, id);
-            } else if is_boat {
-                vehicle::tick_boat(level_ref, &mut *ents, &mut env, &mut self.cx, id);
-            } else if is_minecart {
-                minecart::tick(level_ref, &mut *ents, &mut env, &mut self.cx, id);
-            } else if projectile::is_arrow_kind(kind) {
-                projectile::tick_arrow(level_ref, &mut *ents, &mut env, &mut self.cx, id);
-            } else if is_missile {
-                soulshale_game::mob::missile::tick(
-                    level_ref,
-                    &mut *ents,
-                    &mut env,
-                    &mut self.cx,
-                    id,
-                );
-            } else if kind == ids::AREA_EFFECT_CLOUD {
-                soulshale_game::effect::cloud::tick(
-                    level_ref,
-                    &mut *ents,
-                    &mut env,
-                    &mut self.cx,
-                    id,
-                );
-            } else if is_decor {
-                soulshale_game::decoration::tick(level_ref, &mut *ents, &mut env, &mut self.cx, id);
+            } else {
+                match tick_kind {
+                    TickKind::Mob => mob::tick(level_ref, &mut *ents, &mut env, &mut self.cx, id),
+                    TickKind::Special => {
+                        special::tick(level_ref, &mut *ents, &mut env, &mut self.cx, id);
+                    }
+                    TickKind::Boat => {
+                        vehicle::tick_boat(level_ref, &mut *ents, &mut env, &mut self.cx, id);
+                    }
+                    TickKind::Minecart => {
+                        minecart::tick(level_ref, &mut *ents, &mut env, &mut self.cx, id);
+                    }
+                    TickKind::Arrow => {
+                        projectile::tick_arrow(level_ref, &mut *ents, &mut env, &mut self.cx, id);
+                    }
+                    TickKind::Missile => soulshale_game::mob::missile::tick(
+                        level_ref,
+                        &mut *ents,
+                        &mut env,
+                        &mut self.cx,
+                        id,
+                    ),
+                    TickKind::Cloud => soulshale_game::effect::cloud::tick(
+                        level_ref,
+                        &mut *ents,
+                        &mut env,
+                        &mut self.cx,
+                        id,
+                    ),
+                    TickKind::Decor => soulshale_game::decoration::tick(
+                        level_ref,
+                        &mut *ents,
+                        &mut env,
+                        &mut self.cx,
+                        id,
+                    ),
+                    TickKind::Orb => {}
+                }
             }
         }
         level.restore_random(random);
@@ -293,7 +373,7 @@ impl WorldMobs {
         if !throwable && !think {
             portal::enter_portals(level, &mut *ents, id, &mut self.cx.gateways);
         }
-        if ents.mob(id).is_some_and(|m| m.removed) {
+        if is_mob && ents.mob(id).is_some_and(|m| m.removed) {
             ents.despawn_removed_mob(id);
         }
         self.cx.despawn_removed(&mut *ents);

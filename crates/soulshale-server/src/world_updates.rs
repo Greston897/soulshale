@@ -69,6 +69,9 @@ impl WorldUpdates {
     pub(crate) fn chunk_source_tick(&mut self, level: &mut Level) {
         let out = level.output();
         out.before_chunks = out.order.len();
+        if out.changed.is_empty() && self.ready.is_empty() {
+            return;
+        }
         let changed = std::mem::take(&mut out.changed);
         merge_changes(&mut self.ready, changed);
         for changes in self.ready.values() {
@@ -76,6 +79,14 @@ impl WorldUpdates {
                 self.ready_states.insert(pos, level.block(pos));
             }
         }
+    }
+
+    /// Whether no light or block updates are staged in this buffer.
+    pub(crate) fn is_idle(&self) -> bool {
+        self.light.is_empty()
+            && self.held.is_empty()
+            && self.ready.is_empty()
+            && self.per_chunk.is_empty()
     }
 
     /// Sends the light changes collected with [`Self::light_and_ready`] and the level's output,
@@ -88,6 +99,25 @@ impl WorldUpdates {
         frame: &std::sync::Arc<crate::frame::Frame>,
         world: crate::world::WorldId,
     ) {
+        let out = level.output();
+        if self.is_idle()
+            && out.block_events.is_empty()
+            && out.level_events.is_empty()
+            && out.sounds.is_empty()
+            && out.particles.is_empty()
+            && out.explosions.is_empty()
+            && out.block_entity_updates.is_empty()
+            && out.global_level_events.is_empty()
+            && out.nearby_packets.is_empty()
+        {
+            out.order.clear();
+            out.before_chunks = 0;
+            self.ready_states.clear();
+            for (_, player) in level.entities.all_players_mut() {
+                player.connection.chunks.clear_sent_light();
+            }
+            return;
+        }
         let mut output = std::mem::take(level.output());
         let later = std::mem::replace(&mut output.changed, std::mem::take(&mut self.ready));
         self.encode_chunks(level, &mut output);

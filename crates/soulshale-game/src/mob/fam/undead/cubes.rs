@@ -318,7 +318,9 @@ pub fn register_goals(m: &mut MobData) {
         g.add(2, goal(Goal::CubeAttack { grow_tired: 0 }));
         tg.add(
             1,
-            goals::Goal::Common(CommonGoal::nearest(10, true, level_player)),
+            goals::Goal::Common(
+                CommonGoal::nearest(10, true, level_player).of_kinds(&crate::mob::common::PLAYERS),
+            ),
         );
         tg.add(
             3,

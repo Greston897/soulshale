@@ -382,6 +382,11 @@ impl WorldSurvival {
         self.climate.as_ref()
     }
 
+    /// Whether this dimension has a weather cycle.
+    pub(crate) fn can_have_weather(&self) -> bool {
+        self.can_have_weather
+    }
+
     /// The weather packets for a player entering this world.
     pub(crate) fn join_weather(&self) -> Vec<GameEvent> {
         self.weather.join_packets()

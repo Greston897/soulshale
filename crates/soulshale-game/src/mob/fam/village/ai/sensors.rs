@@ -78,12 +78,39 @@ pub fn sensor_tick(t: &mut Tick<'_, '_>, s: Sensor) {
             brain(t).set(M::VisibleVillagerBabies, MemValue::Entities(babies));
         }
         Sensor::SecondaryPois => {
-            let center = t.block_pos();
             let prof = vs(t.mob_ref()).profession;
+            if !v::has_secondary_poi(prof) {
+                brain(t).erase(M::SecondaryJobSite);
+                return;
+            }
+            let center = t.block_pos();
+            if t.level.chunks.reads_are_pure() {
+                let view = t.level.view();
+                let mut any = false;
+                'sections: for sx in (center.x - 4) >> 4..=(center.x + 4) >> 4 {
+                    for sy in (center.y - 2) >> 4..=(center.y + 2) >> 4 {
+                        for sz in (center.z - 4) >> 4..=(center.z + 4) >> 4 {
+                            if crate::mob::physics::Blocks::section_may_contain(
+                                &view,
+                                sx,
+                                sy,
+                                sz,
+                                &|s| v::secondary_poi(prof, s),
+                            ) {
+                                any = true;
+                                break 'sections;
+                            }
+                        }
+                    }
+                }
+                if !any {
+                    brain(t).erase(M::SecondaryJobSite);
+                    return;
+                }
+            }
             let dim: std::sync::Arc<str> = t.env.dimension.into();
             let mut sites = Vec::new();
-            // A profession without a secondary POI finds none: its scan reads nothing.
-            for x in (-4..=4).filter(|_| v::has_secondary_poi(prof)) {
+            for x in -4..=4 {
                 for y in -2..=2 {
                     for z in -4..=4 {
                         let p = center.offset(x, y, z);
@@ -127,12 +154,16 @@ fn nearest_bed(t: &mut Tick<'_, '_>) {
         vv.bed_last_update = last;
     }
     let (targets, _) = home_candidates(t, true, last);
-    let reach = targets
-        .iter()
-        .map(|&(ty, _)| ty.valid_range())
-        .fold(1, i32::max);
-    let positions: Vec<BlockPos> = targets.iter().map(|&(_, p)| p).collect();
-    let path = crate::mob::nav::create_path_to_any(t, &positions, reach);
+    let path = if targets.is_empty() {
+        None
+    } else {
+        let reach = targets
+            .iter()
+            .map(|&(ty, _)| ty.valid_range())
+            .fold(1, i32::max);
+        let positions: Vec<BlockPos> = targets.iter().map(|&(_, p)| p).collect();
+        crate::mob::nav::create_path_to_any(t, &positions, reach)
+    };
     if let Some(p) = path.filter(|p| p.reached) {
         if t.ents.poi.get_type(p.target).is_some() {
             brain(t).set(M::NearestBed, MemValue::Pos(p.target));

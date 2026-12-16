@@ -31,10 +31,10 @@ impl ServerWorld {
             .then(|| self.player_positions());
         self.profiling = ctx.global.diagnostics.stats.profiler.is_active();
         self.mobs.profiling = self.profiling;
-        if self.profiling || self.level.timings.is_some() {
-            self.begin_profile_tick();
-        }
         let started = soulshale_platform::time::now();
+        if self.profiling || self.level.timings.is_some() {
+            self.begin_profile_tick(started);
+        }
         self.session_duties(ctx.global);
         let protection = self.players.level_spawn_protection(ctx.global, &self.level);
         if self.level.settings.spawn_protection != protection {
@@ -171,7 +171,7 @@ impl ServerWorld {
             .level
             .time_sync
             .load(std::sync::atomic::Ordering::Relaxed);
-        if sync != i64::MIN {
+        if sync != i64::MIN && !self.level.entities.no_players() {
             let packet =
                 soulshale_protocol::SharedPacket::of(&crate::survival::game_time_sync(sync));
             for (_, player) in self.level.entities.all_players() {
@@ -192,13 +192,15 @@ impl ServerWorld {
         if self.id.0 == 0 && ctx.runs_normally {
             // `ServerFunctionManager.tick`: the data pack functions run as the server in the
             // overworld before the clocks and the worlds tick.
-            crate::commands::tick_functions(
-                &mut self.level,
-                &ctx.global.parts(),
-                &**ctx.frame,
-                self.id,
-                ctx.other_levels().collect(),
-            );
+            if ctx.global.systems.game.has_tick_functions() {
+                crate::commands::tick_functions(
+                    &mut self.level,
+                    &ctx.global.parts(),
+                    &**ctx.frame,
+                    self.id,
+                    ctx.other_levels().collect(),
+                );
+            }
             lap!(self, Functions);
         }
         self.send_time_sync(ctx);
@@ -207,8 +209,9 @@ impl ServerWorld {
             .flush_dragon_events(level, survival, ctx.global, ctx.frame, dim);
         // The rules block behaviour reads (sculk shriekers).
         let state = &ctx.global.world.level;
+        let rules = state.rules().clone();
         self.level.settings.peaceful = state.difficulty() == Difficulty::Peaceful;
-        self.level.settings.spawn_wardens = state.rules().bool(Rule::SPAWN_WARDENS);
+        self.level.settings.spawn_wardens = rules.bool(Rule::SPAWN_WARDENS);
         self.level.set_handling_tick(true);
         if ctx.runs_normally {
             // `advanceWeatherCycle`, then `tickTime`: the overworld advances the shared game
@@ -217,9 +220,7 @@ impl ServerWorld {
             self.survival
                 .tick_level(&mut self.level, ctx.global, &self.dimension);
             self.level.set_weather(self.survival.weather);
-            self.level
-                .settings
-                .apply_game_rules(&ctx.global.world.level.rules());
+            self.level.settings.apply_game_rules(&rules);
             self.skip_night(ctx.global);
             self.mobs.update_environment(
                 &mut self.level,
@@ -236,7 +237,7 @@ impl ServerWorld {
             // Not the shared time: with the worlds ticking in parallel, the overworld may not
             // have advanced it yet when another world gets here.
             level.set_game_time(ctx.level_time());
-            if self.id.0 == 0 {
+            if self.id.0 == 0 && ctx.global.systems.game.has_scheduled() {
                 crate::commands::tick_scheduled(
                     level,
                     &ctx.global.parts(),

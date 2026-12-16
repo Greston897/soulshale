@@ -14,6 +14,8 @@ pub(crate) mod hooks;
 mod improved;
 mod movement;
 
+pub(crate) use movement::MINECARTS;
+
 use soulshale_base::random::{LegacyRandom, RandomSource};
 use soulshale_base::{BlockPos, Vec3};
 use soulshale_data::block::{BlockState, ids as block_ids};
@@ -1303,7 +1305,7 @@ fn hopper_take(level: &mut Level, id: EntityId, pos: Vec3, aabb: soulshale_base:
     level
         .entities
         .store
-        .for_each_in(&area, false, |o| found.push(o));
+        .for_each_of_kinds_in(&area, &crate::mob::common::ITEMS, |o| found.push(o));
     let into = crate::block::container::ContainerRef::Entity(id);
     for o in found {
         if crate::block::hopper::add_item_entity(level, into, o) {

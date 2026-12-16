@@ -264,6 +264,49 @@ impl ServerWorld {
         (&mut self.level, &self.frame)
     }
 
+    /// Whether this non-overworld dimension is completely empty and has no pending work, so
+    /// its parallel thread can skip `WorldMsg::Tick` until a task or waker touches it.
+    pub(crate) fn is_idle(&self) -> bool {
+        self.id != WorldId(0)
+            && !self.survival.can_have_weather()
+            && (self.empty_ticks.is_none() || self.memory_released)
+            && !self.warm_spawn.0
+            && self.warm_spawn.1.is_none()
+            && !self.tickets_dirty
+            && self.pregen.is_none()
+            && self.level.entities.store.is_empty()
+            && !self.level.entities.has_npcs_gone()
+            && self.level.entities.equipment_updates.is_empty()
+            && self.level.test_instance_actions.is_empty()
+            && self.level.chunks.loaded() == 0
+            && self.level.chunks.is_idle()
+            && !self.level.chunks.has_pending_save()
+            && self.level.chunks.has_no_tickets()
+            && self.level.block_entities.is_empty()
+            && self.level.forced.is_empty()
+            && self.level.border.lerp_time() == 0
+            && self.level.is_idle()
+            && self.mobs.is_idle()
+            && self.players.is_idle()
+            && self.updates.is_idle()
+            && self.survival.effects.is_empty()
+            && self.portal_requests.travels.is_empty()
+            && self.portal_requests.gateways.is_empty()
+            && self.viewers.is_empty()
+            && self.moved_viewers.is_empty()
+            && self.waiting_players.is_empty()
+            && self.due_between.is_empty()
+            && self.player_tickets.is_empty()
+            && self.center_tickets.is_empty()
+            && self.spawn_waiting.is_empty()
+            && self.spawn_prepared.is_empty()
+            && self.arrivals.is_empty()
+            && self.entity_arrivals.is_empty()
+            && self.gateway_waits.is_empty()
+            && self.portal_tickets.is_empty()
+            && self.pearl_tickets.is_empty()
+    }
+
     /// Posts the game events of the players' moves (steps, swimming, landing) and those the
     /// survival logic produced.
     fn post_player_game_events(&mut self) {
@@ -1111,6 +1154,11 @@ impl ServerWorld {
     pub(crate) fn prepare_step(&mut self) -> usize {
         self.level.chunks.prepare_tick();
         self.level.chunks.pending_full()
+    }
+
+    /// Whether [`ServerWorld::step_save_round`] has work to run at the current tick.
+    pub(crate) fn has_actionable_save(&self) -> bool {
+        self.level.chunks.has_actionable_save()
     }
 
     /// Takes the running save round's chunks for at most `budget` in a tick that runs no

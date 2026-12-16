@@ -224,6 +224,8 @@ pub struct Villager {
     pub brain_baby: bool,
     /// `AcquirePoi` batch caches of the job site, bed and meeting point behaviours.
     pub acquire_cache: [Vec<(BlockPos, Retry)>; 3],
+    /// Candidates waiting for a deferred `AcquirePoi` path search (parallel path finding only).
+    pub acquire_pending: [Vec<(crate::poi::PoiType, BlockPos)>; 3],
     /// `NearestBedSensor` and `SetClosestHomeAsWalkTarget` caches (position, expiry).
     pub bed_cache: Vec<(BlockPos, i64)>,
     pub bed_tried: i32,
@@ -272,6 +274,7 @@ impl Default for Villager {
             sleeping_pos: None,
             brain_baby: false,
             acquire_cache: Default::default(),
+            acquire_pending: Default::default(),
             bed_cache: Vec::new(),
             bed_tried: 0,
             bed_last_update: 0,

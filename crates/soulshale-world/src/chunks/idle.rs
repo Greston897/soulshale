@@ -57,7 +57,7 @@ impl Chunks {
         if !save {
             holder.dirty = false;
         }
-        holder.unload_at = Some(holder.unload_at.map_or(at, |due| due.min(at)));
+        holder.unload_at.schedule_earlier(at);
         self.unload_candidates.insert(pos);
         true
     }

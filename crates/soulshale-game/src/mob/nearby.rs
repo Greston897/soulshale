@@ -107,6 +107,11 @@ impl NearbyPlayers {
         self.slots.is_empty()
     }
 
+    /// Number of players currently in the index.
+    pub fn len(&self) -> usize {
+        self.slots.len()
+    }
+
     /// Takes the tick's players (unique ids) and their positions: players that changed
     /// chunk move in the index, new ones are added and missing ones removed.
     pub fn update(&mut self, players: &[(EntityId, Vec3)]) {

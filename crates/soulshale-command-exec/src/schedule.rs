@@ -61,6 +61,7 @@ pub fn schedule(
             queue.remove(&schedule_id);
         }
         queue.schedule(&schedule_id, tick_time, callback);
+        global.systems.game.set_scheduled_non_empty(true);
     }
     source.send_success(
         global,
@@ -83,7 +84,15 @@ pub fn clear(args: &Args, source: &CommandSource, env: &mut Env<'_>) -> Result<i
     let id = args
         .identifier("function")
         .ok_or_else(|| missing("function"))?;
-    let count = env.global.systems.game.scheduled().remove(id);
+    let count = {
+        let mut queue = env.global.systems.game.scheduled();
+        let count = queue.remove(id);
+        env.global
+            .systems
+            .game
+            .set_scheduled_non_empty(!queue.is_empty());
+        count
+    };
     if count == 0 {
         return Err(CommandError::new(
             "commands.schedule.cleared.failure",
@@ -107,14 +116,28 @@ pub fn clear(args: &Args, source: &CommandSource, env: &mut Env<'_>) -> Result<i
 /// again.
 pub fn tick(env: &mut Env<'_>) {
     let global = env.global;
+    if !global.systems.game.has_scheduled() {
+        return;
+    }
     let now = global.world.level.game_time();
+    if !global.systems.game.scheduled().has_due(now) {
+        return;
+    }
     let Some(sender) = functions::game_loop_sender(global, env.frame) else {
         return;
     };
-    loop {
-        let Some(event) = global.systems.game.scheduled().next_due(now) else {
-            break;
-        };
+    let next_due = || {
+        let mut queue = global.systems.game.scheduled();
+        let event = queue.next_due(now);
+        if event.is_none() {
+            global
+                .systems
+                .game
+                .set_scheduled_non_empty(!queue.is_empty());
+        }
+        event
+    };
+    while let Some(event) = next_due() {
         let library = global.systems.game.functions();
         match &event.callback {
             TimerCallback::Function(id) => {

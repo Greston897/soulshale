@@ -11,6 +11,9 @@ use std::sync::{Arc, Mutex, PoisonError};
 #[derive(Debug, Default)]
 pub struct TickGate {
     held: AtomicBool,
+    /// Set before checking `held` in [`Self::wake`] so [`Self::release`] skips the lock when no
+    /// writer was gated during the tick.
+    has_waiting: AtomicBool,
     /// Writers to wake at the release.
     waiting: Mutex<Vec<Arc<Flushes>>>,
 }
@@ -23,9 +26,13 @@ impl TickGate {
 
     /// The tick ended: wakes the writers that were woken meanwhile.
     pub fn release(&self) {
+        self.held.store(false, Ordering::SeqCst);
+        if !self.has_waiting.load(Ordering::SeqCst) {
+            return;
+        }
         let waiting = {
             let mut waiting = self.waiting.lock().unwrap_or_else(PoisonError::into_inner);
-            self.held.store(false, Ordering::Release);
+            self.has_waiting.store(false, Ordering::Relaxed);
             std::mem::take(&mut *waiting)
         };
         for flushes in waiting {
@@ -38,12 +45,16 @@ impl TickGate {
     pub(super) fn wake(&self, flushes: &Arc<Flushes>) {
         if self.held.load(Ordering::Acquire) {
             let mut waiting = self.waiting.lock().unwrap_or_else(PoisonError::into_inner);
-            // Checked again under the lock: a release that took the list wakes no one later.
-            if self.held.load(Ordering::Acquire) {
+            self.has_waiting.store(true, Ordering::SeqCst);
+            // Checked again under the lock: a release that skipped the lock already cleared `held`.
+            if self.held.load(Ordering::SeqCst) {
                 if !flushes.gated.swap(true, Ordering::Relaxed) {
                     waiting.push(Arc::clone(flushes));
                 }
                 return;
+            }
+            if waiting.is_empty() {
+                self.has_waiting.store(false, Ordering::Relaxed);
             }
         }
         flushes.notify.notify_one();

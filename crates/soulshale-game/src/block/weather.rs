@@ -61,8 +61,10 @@ pub fn tick_precipitation(level: &mut Level, pos: BlockPos) {
         pos.z,
     );
     let below = top.below();
-    if should_freeze(level, top, below) {
+    let mut below_state = level.block(below);
+    if should_freeze(level, top, below, below_state) {
         he::set_block_and_update(level, EventKind::BlockForm, below, ids::ICE.default_state());
+        below_state = level.block(below);
     }
     if !level.is_raining() {
         return;
@@ -89,10 +91,14 @@ pub fn tick_precipitation(level: &mut Level, pos: BlockPos) {
             he::set_block_and_update(level, EventKind::BlockForm, top, ids::SNOW.default_state());
         }
     }
-    let precipitation = biome_precipitation(level, top, below);
-    if precipitation != Precipitation::None {
-        let state = level.block(below);
-        handle_precipitation(level, state, below, precipitation);
+    if below_state.is(ids::CAULDRON)
+        || below_state.is(ids::WATER_CAULDRON)
+        || below_state.is(ids::POWDER_SNOW_CAULDRON)
+    {
+        let precipitation = biome_precipitation(level, top, below);
+        if precipitation != Precipitation::None {
+            handle_precipitation(level, below_state, below, precipitation);
+        }
     }
 }
 
@@ -177,8 +183,14 @@ fn handle_precipitation(
     }
 }
 
-/// `Biome.shouldFreeze(level, pos)` with the biome at `biome_pos`.
-fn should_freeze(level: &Level, biome_pos: BlockPos, pos: BlockPos) -> bool {
+/// `Biome.shouldFreeze(level, pos)` with the biome at `biome_pos` and the block `state` at `pos`.
+fn should_freeze(level: &Level, biome_pos: BlockPos, pos: BlockPos, state: BlockState) -> bool {
+    if !level.in_height(pos.y)
+        || !state.fluid_state().is_source_of(fluid::WATER)
+        || !is_liquid(state)
+    {
+        return false;
+    }
     let Some(climate) = level.climate() else {
         return false;
     };
@@ -187,11 +199,7 @@ fn should_freeze(level: &Level, biome_pos: BlockPos, pos: BlockPos) -> bool {
     if data.warm_enough_to_rain(pos.x, pos.y, pos.z, climate.sea_level) {
         return false;
     }
-    if !level.in_height(pos.y) || level.light(pos).1 >= 10 {
-        return false;
-    }
-    let state = level.block(pos);
-    if !state.fluid_state().is_source_of(fluid::WATER) || !is_liquid(state) {
+    if level.light(pos).1 >= 10 {
         return false;
     }
     let water = |p: BlockPos| fluid::is_water(level.fluid(p));

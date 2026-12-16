@@ -8,21 +8,21 @@ impl ServerWorld {
     /// A tick starts while a measurement runs (or right after one ended): the profile counts
     /// the tick and the level times its blocks; after the end the level's block times move to
     /// the profile, and the level stops timing.
-    pub(super) fn begin_profile_tick(&mut self) {
+    pub(super) fn begin_profile_tick(&mut self, now: soulshale_platform::time::Instant) {
         if !self.profiling {
             self.park_block_timings();
             return;
         }
-        let loads = self.level.chunks.sync_loads();
-        let relights = self.level.chunks.relights();
-        let waste = self.level.chunks.waste();
+        let chunks = &self.level.chunks;
         self.profile
             .get_or_insert_with(|| {
+                let loads = chunks.sync_loads();
+                let relights = chunks.relights();
                 let mut profile = WorldProfile::new((loads.count, loads.waited), relights);
-                profile.waste_at_start = waste;
+                profile.waste_at_start = chunks.waste();
                 Box::new(profile)
             })
-            .begin_tick();
+            .begin_tick_at(now);
         if self.level.timings.is_none() {
             self.level.timings = Some(Box::default());
         }
@@ -39,6 +39,8 @@ impl ServerWorld {
 
     /// Takes what this world measured for the last measurement, with its dimension name.
     pub(crate) fn take_profile(&mut self) -> Option<(String, WorldProfile)> {
+        self.profiling = false;
+        self.mobs.profiling = false;
         self.park_block_timings();
         let mut profile = *self.profile.take()?;
         if let Some(entities) = self.mobs.take_entity_profile() {

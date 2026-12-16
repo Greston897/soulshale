@@ -80,6 +80,15 @@ pub trait Blocks {
     fn read_epoch(&self) -> Option<(u64, u64)> {
         None
     }
+    /// Like [`Blocks::read_epoch`], but moves on only when blocks or the set of loaded chunks
+    /// change (ignoring chunk metadata such as unload timers or save flags).
+    fn block_epoch(&self) -> Option<(u64, u64)> {
+        self.read_epoch()
+    }
+    /// Per-chunk block version (`0` when unloaded); `None` when not tracked per chunk.
+    fn chunk_block_epoch(&self, _x: i32, _z: i32) -> Option<u64> {
+        None
+    }
     /// Everything the collision answers depend on besides their inputs: equal stamps give
     /// equal answers, so work done ahead with one stamp holds while it stays the same. `None`
     /// when that cannot be told (work done ahead never holds).

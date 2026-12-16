@@ -154,10 +154,11 @@ pub fn tick(t: &mut Tick<'_, '_>, kind: SensorKind) {
             if !brain_ref(t).has(MemoryType::NearestLivingEntities) {
                 return;
             }
-            let list = brain_ref(t)
+            let matched = brain_ref(t)
                 .entities(MemoryType::NearestLivingEntities)
-                .to_vec();
-            if list.iter().any(|&e| test(t, e)) {
+                .iter()
+                .any(|&e| test(t, e));
+            if matched {
                 brain(t).set_with_expiry(memory, MemValue::Bool(true), i64::from(ttl));
             }
         }
@@ -173,6 +174,10 @@ pub fn living_in(t: &mut Tick<'_, '_>, area: &Aabb, out: &mut Vec<EntityId>) {
     let mut found = std::mem::take(&mut t.cx.ids);
     found.clear();
     t.ents.store.for_each_in(area, false, |id| found.push(id));
+    if found.is_empty() {
+        t.cx.ids = found;
+        return;
+    }
     let p = t.pos();
     let me = t.id;
     let mut with_dist: Vec<(f64, EntityId)> = found
@@ -273,22 +278,32 @@ fn nearest_items(t: &mut Tick<'_, '_>) {
     let area = t.aabb().inflate(32.0, 16.0, 32.0);
     let mut found = std::mem::take(&mut t.cx.ids);
     found.clear();
-    t.ents.store.for_each_in(&area, false, |id| found.push(id));
+    t.ents
+        .store
+        .for_each_of_kinds_in(&area, &crate::mob::common::ITEMS, |id| found.push(id));
+    if found.is_empty() {
+        t.cx.ids = found;
+        brain(t).set_opt(MemoryType::NearestVisibleWantedItem, None);
+        return;
+    }
     let p = t.pos();
     let mut items: Vec<(f64, EntityId)> = found
         .iter()
         .copied()
         .filter(|&id| t.ents.item(id).is_some())
-        .filter_map(|id| Some((t.ents.store.get(id)?.pos().distance_to_sqr(p), id)))
+        .filter_map(|id| {
+            let d = t.ents.store.get(id)?.pos().distance_to_sqr(p);
+            (d < 32.0 * 32.0).then_some((d, id))
+        })
         .collect();
     t.cx.ids = found;
     items.sort_by(|a, b| a.0.total_cmp(&b.0));
     let mut best = None;
-    for (d, id) in items {
+    for (_, id) in items {
         let Some(stack) = t.ents.item(id).map(|i| i.stack.clone()) else {
             continue;
         };
-        if !crate::mob::fam::wants_to_pick_up(t, &stack) || d >= 32.0 * 32.0 {
+        if !crate::mob::fam::wants_to_pick_up(t, &stack) {
             continue;
         }
         if item_in_sight(t, id) {

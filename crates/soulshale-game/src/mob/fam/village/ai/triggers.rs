@@ -576,8 +576,25 @@ pub(crate) fn door(
     true
 }
 
+/// Whether a per-tick POI check runs this tick under `sensor-interval-scale`.
+/// At the Vanilla default (`1`) it always runs; higher values space checks out across mobs.
+pub(in super::super) fn poi_check_due(t: &Tick<'_, '_>) -> bool {
+    let scale = i64::from(t.cx.settings.sensor_interval_scale);
+    if scale <= 1 {
+        return true;
+    }
+    let interval = (scale * 10).min(80);
+    t.game_time()
+        .wrapping_add(i64::from(t.core().network_id().0))
+        .rem_euclid(interval)
+        == 0
+}
+
 /// `ValidateNearbyPoi`.
 fn validate_poi(t: &mut Tick<'_, '_>, memory: M) -> bool {
+    if !poi_check_due(t) {
+        return false;
+    }
     let Some(g) = global_pos(t, memory) else {
         return false;
     };
@@ -592,6 +609,9 @@ fn validate_poi(t: &mut Tick<'_, '_>, memory: M) -> bool {
         .is_some_and(|ty| memory_poi(t, memory, ty));
     if !exists {
         brain(t).erase(memory);
+        return true;
+    }
+    if memory != M::Home && t.level.chunks.reads_are_pure() {
         return true;
     }
     let state = t.level.block(pos);
@@ -631,6 +651,27 @@ fn acquire_poi(t: &mut Tick<'_, '_>, which: Acquire, next_start: &mut i64, now: 
     if only_adult && t.mob_ref().baby {
         return false;
     }
+    let slot = which as usize;
+    let p = prof(t);
+    let pred = move |ty: PoiType| match which {
+        Acquire::Job => v::acquirable_job_site(p, ty),
+        Acquire::Home => ty == PoiType::Home,
+        Acquire::Meeting => ty == PoiType::Meeting,
+    };
+    let pending = std::mem::take(&mut vs_mut(t.mob()).acquire_pending[slot]);
+    if !pending.is_empty() {
+        let reach = pending
+            .iter()
+            .map(|&(ty, _)| ty.valid_range())
+            .fold(1, i32::max);
+        let targets: Vec<BlockPos> = pending.iter().map(|&(_, pos)| pos).collect();
+        let Some(path) = crate::mob::nav::request_path_to_any(t, &targets, reach) else {
+            vs_mut(t.mob()).acquire_pending[slot] = pending;
+            return false;
+        };
+        finish_acquire_poi(t, which, slot, pred, pending, path, now);
+        return true;
+    }
     let game_time = t.game_time();
     if *next_start == 0 {
         *next_start = game_time + i64::from(t.env.random.next_int_bounded(20));
@@ -640,16 +681,12 @@ fn acquire_poi(t: &mut Tick<'_, '_>, which: Acquire, next_start: &mut i64, now: 
         return false;
     }
     *next_start = now + 20 + i64::from(t.env.random.next_int_bounded(20));
-    let slot = which as usize;
     vs_mut(t.mob()).acquire_cache[slot].retain(|(_, r)| now - r.previous < 400);
-    let p = prof(t);
-    let pred = move |ty: PoiType| match which {
-        Acquire::Job => v::acquirable_job_site(p, ty),
-        Acquire::Home => ty == PoiType::Home,
-        Acquire::Meeting => ty == PoiType::Meeting,
-    };
     let center = t.block_pos();
     let records = t.ents.poi.in_range(pred, center, 48, Occupancy::HasSpace);
+    if records.is_empty() {
+        return true;
+    }
     // `findAllClosestFirstWithType(...).limit(5)`: the cache test runs on every record in
     // range in stream order (`sorted` takes the whole stream), then the closest five stay.
     let mut picked: Vec<(PoiType, BlockPos)> = Vec::new();
@@ -685,16 +722,31 @@ fn acquire_poi(t: &mut Tick<'_, '_>, which: Acquire, next_start: &mut i64, now: 
             v::is_villager_bed(s) && !s.flag("occupied")
         });
     }
+    if picked.is_empty() {
+        return true;
+    }
     let reach = picked
         .iter()
         .map(|&(ty, _)| ty.valid_range())
         .fold(1, i32::max);
-    let targets: Vec<BlockPos> = picked.iter().map(|&(_, p)| p).collect();
-    let path = if targets.is_empty() {
-        None
-    } else {
-        crate::mob::nav::create_path_to_any(t, &targets, reach)
+    let targets: Vec<BlockPos> = picked.iter().map(|&(_, pos)| pos).collect();
+    let Some(path) = crate::mob::nav::request_path_to_any(t, &targets, reach) else {
+        vs_mut(t.mob()).acquire_pending[slot] = picked;
+        return false;
     };
+    finish_acquire_poi(t, which, slot, pred, picked, path, now);
+    true
+}
+
+fn finish_acquire_poi(
+    t: &mut Tick<'_, '_>,
+    which: Acquire,
+    slot: usize,
+    pred: impl Fn(PoiType) -> bool,
+    picked: Vec<(PoiType, BlockPos)>,
+    path: Option<crate::mob::path::Path>,
+    now: i64,
+) {
     match path.filter(|p| p.reached) {
         Some(path) => {
             let target = path.target;
@@ -727,7 +779,6 @@ fn acquire_poi(t: &mut Tick<'_, '_>, which: Acquire, next_start: &mut i64, now: 
             }
         }
     }
-    true
 }
 
 /// `YieldJobSite`.
@@ -742,8 +793,10 @@ fn yield_job_site(t: &mut Tick<'_, '_>) -> bool {
     let Some(ty) = t.ents.poi.get_type(pos) else {
         return true;
     };
-    let nearby: Vec<EntityId> = brain_ref(t).entities(M::NearestLivingEntities).to_vec();
-    for id in nearby {
+    let mut nearby = std::mem::take(&mut t.cx.ids);
+    nearby.clear();
+    nearby.extend_from_slice(brain_ref(t).entities(M::NearestLivingEntities));
+    for &id in &nearby {
         if id == t.id || !is_villager(t, id) || !bh::is_alive(t, id) {
             continue;
         }
@@ -786,6 +839,7 @@ fn yield_job_site(t: &mut Tick<'_, '_>) -> bool {
         }
         break;
     }
+    t.cx.ids = nearby;
     true
 }
 

@@ -873,9 +873,8 @@ fn summon_with_data(
         ]),
     );
     full.insert("UUID", soulshale_game::mob::nbt::uuid_tag(uuid));
-    // An arrow's own random starts from the seed its constructor took.
-    let seed = fresh_seed.filter(|_| soulshale_game::mob::projectile::is_arrow_kind(kind));
-    if !env.level.load_entity_seeded(full, seed) {
+    // The entity's own random starts from the seed its constructor took (not only arrows).
+    if !env.level.load_entity_seeded(full, fresh_seed) {
         return Err(failed());
     }
     let entities = &mut env.level.entities;

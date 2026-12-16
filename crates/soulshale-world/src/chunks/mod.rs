@@ -233,6 +233,31 @@ pub type SavedCallback = Box<dyn FnOnce() + Send + Sync>;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct TicketId(u64);
 
+/// Optional unload tick packed into 8 bytes (`0` = `None`, `n` = `Some(n - 1)`) so [`Holder`]
+/// stays 64 bytes (one cache line) with [`Holder::block_epoch`].
+#[derive(Clone, Copy, Debug, Default)]
+struct UnloadAt(u64);
+
+impl UnloadAt {
+    #[inline]
+    fn from_option(at: Option<u64>) -> Self {
+        Self(at.map_or(0, |t| t.saturating_add(1)))
+    }
+
+    #[inline]
+    fn is_due(self, now: u64) -> bool {
+        self.0.checked_sub(1).is_some_and(|at| at <= now)
+    }
+
+    #[inline]
+    fn schedule_earlier(&mut self, at: u64) {
+        let next = self.0.checked_sub(1).map_or(at, |due| due.min(at));
+        *self = Self::from_option(Some(next));
+    }
+}
+
+const _: () = assert!(std::mem::size_of::<Holder>() <= 64);
+
 /// A full chunk of the world: live, or waiting for its level to ask for a full chunk
 /// ([`Holder::unpromoted`]). The chunks below full belong to the chunk system
 /// ([`system::ProtoHolder`]).
@@ -258,7 +283,7 @@ struct Holder {
     /// The POI changed since the last save; set through [`Holder::touch_poi`].
     poi_dirty: bool,
     /// Tick from which an unneeded chunk may be unloaded.
-    unload_at: Option<u64>,
+    unload_at: UnloadAt,
     /// The chunk's stored entities are live (`ChunkLoadStatus.LOADED`); set by the entity
     /// storage at the end of the level tick, required for scheduled ticks.
     entities_loaded: bool,
@@ -279,6 +304,11 @@ struct Holder {
     /// then its block entities, ticks and post-processing go live (#499). [`Chunks::promote`]
     /// runs then.
     unpromoted: bool,
+    /// How many of the eight surrounding chunks are in [`Holders`] (maintained on insert/remove).
+    neighbours: u8,
+    /// Moves on whenever a block of this chunk changes or the holder is inserted (`>= 1` when
+    /// loaded; `0` means unloaded).
+    block_epoch: u64,
 }
 
 impl Holder {
@@ -377,6 +407,10 @@ struct Dead {
 }
 
 impl Dead {
+    pub(super) fn is_empty(&self) -> bool {
+        self.chunks.is_empty() && self.other.is_empty()
+    }
+
     /// A chunk version the world thread lets go: kept for the job if this is the last
     /// reference (a shared one only loses a count, and must not stay shared: a writer would
     /// copy it).
@@ -483,6 +517,9 @@ pub struct Chunks {
     /// `DistanceManager.naturalSpawnChunkCounter`: the chunks near a player, as levels
     /// shifted by [`SPAWN_COUNTER_SOURCE`] (same propagation and map, so the same order).
     spawn_counter: SimulationLevels,
+    /// Cached chunks of [`Self::spawn_counter`] in iteration order, invalidated on player moves.
+    spawn_cache: Vec<ChunkPos>,
+    spawn_cache_dirty: bool,
     /// Scheduled block ticks of the live chunks.
     block_ticks: LevelTicks,
     /// Scheduled fluid ticks of the live chunks.
@@ -699,6 +736,8 @@ impl Chunks {
             },
             simulation_tickets: FxHashMap::default(),
             spawn_counter: SimulationLevels::default(),
+            spawn_cache: Vec::new(),
+            spawn_cache_dirty: false,
             block_ticks: LevelTicks::default(),
             fluid_ticks: LevelTicks::default(),
             game_time: 0,
@@ -1023,6 +1062,24 @@ impl Chunks {
             && (self.defer_ticking || !self.ticking_changed || self.unpack_ticks.is_empty())
             && self.unload_candidates.is_empty()
             && self.visibility_changes.is_empty()
+            && self.visibility_check.is_empty()
+            && self.level_changes.is_empty()
+            && self.dead.is_empty()
+    }
+
+    /// Whether a save round, encode job, commit or buffered unload save is still pending.
+    pub fn has_pending_save(&self) -> bool {
+        self.save.has_pending()
+    }
+
+    /// Whether [`Chunks::autosave_step`] has work to run at the current tick.
+    pub fn has_actionable_save(&self) -> bool {
+        self.save.has_actionable(self.tick)
+    }
+
+    /// Whether neither load nor generation tickets are currently held.
+    pub fn has_no_tickets(&self) -> bool {
+        self.tickets.is_empty() && self.generation_tickets.is_empty()
     }
 
     /// The chunks whose ticket level asks for a full chunk that is not full yet
@@ -1071,22 +1128,7 @@ fn tick_check(
     pos: ChunkPos,
 ) -> bool {
     simulation.level(pos) <= BLOCK_TICKING_LEVEL
-        && holders
-            .get(&pos)
-            .is_some_and(|h| h.entities_loaded && h.level <= BLOCK_TICKING_LEVEL)
-        && neighbours_full(holders, pos)
-}
-
-/// Whether the eight chunks around `pos` are full (`ChunkMap.prepareTickingChunk` waits for
-/// the 3 × 3 area at `FULL` before a chunk ticks). A ticking chunk's neighbours are within the
-/// accessible level, so a block change next to it never has to load a chunk synchronously.
-fn neighbours_full(holders: &FxHashMap<ChunkPos, Holder>, pos: ChunkPos) -> bool {
-    (-1..=1).all(|dz| {
-        (-1..=1).all(|dx| {
-            (dx == 0 && dz == 0)
-                || holders
-                    .get(&ChunkPos::new(pos.x + dx, pos.z + dz))
-                    .is_some()
+        && holders.get(&pos).is_some_and(|h| {
+            h.entities_loaded && h.level <= BLOCK_TICKING_LEVEL && h.neighbours == 8
         })
-    })
 }

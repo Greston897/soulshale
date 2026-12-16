@@ -52,6 +52,9 @@ impl<T> Inbox<T> {
 
     /// Takes every value added so far, newest first.
     pub fn drain(&self, mut take: impl FnMut(T)) {
+        if self.head.load(Ordering::Acquire).is_null() {
+            return;
+        }
         let mut node = self.head.swap(ptr::null_mut(), Ordering::SeqCst);
         while !node.is_null() {
             // SAFETY: the swap took the list out of the inbox, so this thread alone owns its

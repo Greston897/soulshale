@@ -259,6 +259,11 @@ impl DragonFight {
         }
     }
 
+    /// Whether the fight currently tracks no players and holds no arena ticket.
+    pub fn is_idle(&self) -> bool {
+        self.bar.players().is_empty() && self.ticket.is_none()
+    }
+
     /// The saved data (`CODEC`).
     pub fn save(&self) -> Compound {
         let mut c = Compound::new();

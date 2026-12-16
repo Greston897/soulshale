@@ -718,8 +718,10 @@ fn detector_analog_output(
     let ents = &level.entities;
     let mut command_block = None;
     let mut container = None;
-    ents.store
-        .for_each_in(&detector_search_box(pos), false, |id| {
+    ents.store.for_each_of_kinds_in(
+        &detector_search_box(pos),
+        &crate::minecart::MINECARTS,
+        |id| {
             if let Some(m) = ents.minecart(id) {
                 if m.kind == crate::minecart::MinecartKind::CommandBlock {
                     command_block.get_or_insert(m.command.success_count);
@@ -727,7 +729,8 @@ fn detector_analog_output(
                     container = Some(crate::minecart::container_signal(m));
                 }
             }
-        });
+        },
+    );
     command_block.or(container).unwrap_or(0)
 }
 
@@ -764,11 +767,11 @@ fn detector_check_pressed(level: &mut Level, pos: BlockPos, state: BlockState) {
     let was_pressed = powered(state);
     let store = &level.entities.store;
     let mut should_be_pressed = false;
-    store.for_each_in(&detector_search_box(pos), false, |id| {
-        if store.get(id).is_some_and(|e| is_minecart(e.kind())) {
-            should_be_pressed = true;
-        }
-    });
+    store.for_each_of_kinds_in(
+        &detector_search_box(pos),
+        &crate::minecart::MINECARTS,
+        |_| should_be_pressed = true,
+    );
     if should_be_pressed != was_pressed {
         let (old, new) = if was_pressed { (15, 0) } else { (0, 15) };
         should_be_pressed = crate::block::hook_events::redstone(level, pos, state, old, new) > 0;

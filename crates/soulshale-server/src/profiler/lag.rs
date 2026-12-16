@@ -53,8 +53,9 @@ impl View {
         View::ALL.into_iter().find(|v| v.word() == word)
     }
 
+    #[inline]
     fn index(self) -> usize {
-        View::ALL.iter().position(|v| *v == self).unwrap_or(0)
+        usize::from(self as u8)
     }
 }
 

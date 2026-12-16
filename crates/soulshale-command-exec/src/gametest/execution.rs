@@ -418,6 +418,9 @@ fn level_english(name: &Component) -> String {
 
 /// `GameTestTicker.tick` for the tests of `world`, and a batch that waits for this world.
 pub fn tick(env: &mut Env<'_>) {
+    if !env.global.systems.game.has_game_tests() {
+        return;
+    }
     with_tests(env, |tests, step| {
         let Some(runner) = tests.runner.as_ref() else {
             return;

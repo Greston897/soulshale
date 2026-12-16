@@ -11,7 +11,7 @@ use soulshale_chunk::{ChunkStatus, ProtoChunk};
 use super::cold::Slot;
 use super::light_change::note_light;
 use super::system::{Adopted, LivePort};
-use super::{Chunks, Holder, LightChange, finished};
+use super::{Chunks, Holder, LightChange, UnloadAt, finished};
 
 impl LivePort for Chunks {
     fn tick(&self) -> u64 {
@@ -54,11 +54,11 @@ impl LivePort for Chunks {
             entities_stored: saved.entities_stored,
             poi_dirty: saved.poi_dirty,
             entities_upgraded: saved.entities_upgraded,
-            unload_at,
+            unload_at: UnloadAt::from_option(unload_at),
             accessible: self.visibility.contains_key(&pos),
             ..Holder::default()
         };
-        let old = self.holders.map_mut().insert(pos, holder);
+        let old = self.holders.insert(pos, holder);
         self.ticking_epoch += 1;
         debug_assert!(old.is_none(), "chunk {pos:?} adopted twice");
         if unload_at.is_some() {
@@ -112,13 +112,15 @@ impl LivePort for Chunks {
             return;
         };
         let mut relight = Vec::new();
-        if finished::apply_patch(
+        let patched = finished::apply_patch(
             &mut Arc::make_mut(chunk).chunk,
             blocks,
             &*self.slots.light,
             &mut relight,
-        ) {
+        );
+        if patched {
             holder.touch(pos, &mut self.changed);
+            self.holders.bump_chunk_blocks(pos);
         }
         if !relight.is_empty() {
             self.relight.entry(pos).or_default().extend(relight);

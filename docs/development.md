@@ -221,7 +221,7 @@ see [Build profiles](#build-profiles)):
 
 | Bench (package) | What |
 |---|---|
-| `tick` (soulshale-test) | One server tick of typical scenes in the scenario server: `mobs_mixed_1000` (mob AI, movement, collision), `items_500` (item physics), `animals_200` and `animals_200_players_8` (the difference is mostly the entity tracker), `hoppers_busy`, `hoppers_idle`, `redstone_dust_toggle` (block updates, power), `repeaters_toggle` (scheduled ticks), `random_ticks_farm` |
+| `tick` (soulshale-test) | One server tick of typical scenes in the scenario server: `mobs_mixed_1000` (mob AI, movement, collision), `village_ai_poi` (villagers and zombies using village POIs), `items_500` (item physics), `animals_200` and `animals_200_players_8` (the difference is mostly the entity tracker), `hoppers_busy`, `hoppers_idle`, `redstone_dust_toggle` (block updates, power), `repeaters_toggle` (scheduled ticks), `random_ticks_farm` and `random_ticks_farm_wide` (random block ticks), `special_block_entities_idle` (idle mob spawners, trial spawners, and bells) |
 | `chunk` (soulshale-chunk) | Section block reads and writes per palette, chunk packet encoding |
 | `tickets` (soulshale-world) | Chunk ticket levels of a moving player |
 | `light` (soulshale-light) | Recomputing a 3 × 3 chunk area, updates after one and after 40 block changes |

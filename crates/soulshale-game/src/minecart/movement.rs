@@ -12,7 +12,8 @@
 use soulshale_base::math::{atan2, cos, floor, sin, wrap_degrees_f};
 use soulshale_base::{Aabb, BlockPos, Vec3};
 use soulshale_data::block::{BlockState, ids as block_ids};
-use soulshale_world::entity::{EntityFlags, EntityId, Rotation};
+use soulshale_data::entity::ids as entity_ids;
+use soulshale_world::entity::{EntityFlags, EntityId, KindSet, Rotation};
 use soulshale_worldgen::behaviour::StateExt;
 
 use super::{MinecartData, MinecartKind};
@@ -247,7 +248,6 @@ fn current_block_pos_or_rail_below(level: &Level, pos: Vec3) -> BlockPos {
 fn move_along_track(c: &mut Cart<'_, '_>, pos: BlockPos, state: BlockState) {
     c.data_mut().fall_distance = 0.0;
     let start = c.pos();
-    let old_pos = get_pos(c.level, start);
     let mut y = f64::from(pos.y);
     let mut power_track = false;
     let mut halt_track = false;
@@ -280,8 +280,54 @@ fn move_along_track(c: &mut Cart<'_, '_>, pos: BlockPos, state: BlockState) {
         }
         _ => {}
     }
-    let movement = c.velocity();
     let (exit0, exit1) = exits(shape);
+    // A cart already resting on a flat plain or unpowered rail stays put: skip the `pos.y` to
+    // `pos.y + 0.0625` bounce (two spatial-index updates), two `get_pos` lookups, `move_cart`
+    // and container-signal scan; `tick` still runs `apply_effects_from_blocks` and pushing.
+    let movement = c.velocity();
+    if movement.x == 0.0
+        && movement.z == 0.0
+        && exit0[1] == 0
+        && exit1[1] == 0
+        && (state.is(block_ids::RAIL) || halt_track)
+        && !c.is_vehicle()
+        && (c.data().kind != MinecartKind::Furnace || c.data().push.length_sqr() <= 1.0e-7)
+    {
+        let (px, pz) = (f64::from(pos.x), f64::from(pos.z));
+        let x0 = px + 0.5 + f64::from(exit0[0]) * 0.5;
+        let z0 = pz + 0.5 + f64::from(exit0[2]) * 0.5;
+        let x1 = px + 0.5 + f64::from(exit1[0]) * 0.5;
+        let z1 = pz + 0.5 + f64::from(exit1[2]) * 0.5;
+        let xd = x1 - x0;
+        let zd = z1 - z0;
+        let progress = if xd == 0.0 {
+            start.z - pz
+        } else if zd == 0.0 {
+            start.x - px
+        } else {
+            ((start.x - x0) * xd + (start.z - z0) * zd) * 2.0
+        };
+        let resting = Vec3::new(x0 + xd * progress, y + 0.0625, z0 + zd * progress);
+        let same_pos = start.x.to_bits() == resting.x.to_bits()
+            && start.y.to_bits() == resting.y.to_bits()
+            && start.z.to_bits() == resting.z.to_bits();
+        if same_pos && floor(resting.x) == pos.x && floor(resting.z) == pos.z {
+            if let Some(mut e) = c.ents.store.get_mut(c.id) {
+                e.set_flags(EntityFlags::ON_GROUND, false);
+            }
+            let m = c.data_mut();
+            m.horizontal_collision = false;
+            m.vertical_collision = false;
+            let vel = if halt_track {
+                Vec3::ZERO
+            } else {
+                Vec3::new(0.0 * xd, movement.y * 0.0, 0.0 * zd)
+            };
+            c.set_velocity(vel);
+            return;
+        }
+    }
+    let old_pos = get_pos(c.level, start);
     let mut xd = f64::from(exit1[0] - exit0[0]);
     let mut zd = f64::from(exit1[2] - exit0[2]);
     let length = (xd * xd + zd * zd).sqrt();
@@ -526,6 +572,9 @@ pub(super) fn natural_slowdown(c: &mut Cart<'_, '_>, movement: Vec3) -> Vec3 {
     };
     match m.kind {
         MinecartKind::Chest | MinecartKind::Hopper => {
+            if movement.x == 0.0 && movement.z == 0.0 {
+                return movement.multiply(1.0, 0.0, 1.0);
+            }
             let mut keep = 0.98_f32;
             if m.loot_table.is_none() {
                 let emptiness = 15 - super::container_signal(m);
@@ -990,16 +1039,21 @@ pub(super) fn apply_effects_along(c: &mut Cart<'_, '_>, movements: &[Movement]) 
     };
     let dims = e.dims();
     let (id, actions) = (c.id, &mut c.cx.actions);
-    crate::block::plate::for_each_inside(c.level, dims, movements, |pos| {
-        actions.push(WorldAction::EntityInside(pos, id));
-    });
+    // A single stationary box visits each cell once, so block and fluid/column checks share one walk.
+    let merge = matches!(movements, [m] if m.from == m.to && m.original.is_none());
+    if !merge {
+        crate::block::plate::for_each_inside(c.level, dims, movements, |pos| {
+            actions.push(WorldAction::EntityInside(pos, id));
+        });
+    }
     // `BubbleColumnBlock.entityInside` (precise cells): the drag, the particles at the top,
     // the fall distance reset inside the column.
     let mut columns = [None; 4];
     let mut count = 0;
     let mut water_visited = false;
     {
-        let view = c.level.view();
+        let level = c.level;
+        let view = level.view();
         let facts = c.env.facts;
         crate::survival::inside::Walker {
             blocks: &view,
@@ -1008,6 +1062,9 @@ pub(super) fn apply_effects_along(c: &mut Cart<'_, '_>, movements: &[Movement]) 
             fast_fall: false,
         }
         .walk(movements, |cell| {
+            if merge && cell.in_block && level.has_entity_inside(cell.state) {
+                actions.push(WorldAction::EntityInside(cell.pos, id));
+            }
             if cell.in_fluid && facts.is_water(cell.state.fluid_state()) {
                 water_visited = true;
             }
@@ -1045,6 +1102,16 @@ pub(super) fn apply_effects_along(c: &mut Cart<'_, '_>, movements: &[Movement]) 
     water_visited
 }
 
+pub(crate) static MINECARTS: KindSet = KindSet::of(&[
+    entity_ids::MINECART,
+    entity_ids::CHEST_MINECART,
+    entity_ids::HOPPER_MINECART,
+    entity_ids::FURNACE_MINECART,
+    entity_ids::TNT_MINECART,
+    entity_ids::COMMAND_BLOCK_MINECART,
+    entity_ids::SPAWNER_MINECART,
+]);
+
 /// `OldMinecartBehavior.pushAndPickupEntities`: a moving minecart picks up the mobs it meets;
 /// otherwise it pushes the minecarts around it.
 fn push_and_pickup_entities(c: &mut Cart<'_, '_>) {
@@ -1056,14 +1123,23 @@ fn push_and_pickup_entities(c: &mut Cart<'_, '_>) {
         .inflate(f64::from(0.2_f32), 0.0, f64::from(0.2_f32));
     let v = e.velocity();
     let id = c.id;
+    let fast_rideable = c.data().rideable() && v.x * v.x + v.z * v.z >= 0.01;
     let mut near = std::mem::take(&mut c.cx.ids);
     near.clear();
-    c.ents.store.for_each_in(&hitbox, false, |o| {
-        if o != id {
-            near.push(o);
-        }
-    });
-    if c.data().rideable() && v.x * v.x + v.z * v.z >= 0.01 {
+    if fast_rideable {
+        c.ents.store.for_each_in(&hitbox, false, |o| {
+            if o != id {
+                near.push(o);
+            }
+        });
+    } else {
+        c.ents.store.for_each_of_kinds_in(&hitbox, &MINECARTS, |o| {
+            if o != id {
+                near.push(o);
+            }
+        });
+    }
+    if fast_rideable {
         for &o in &near {
             if !pushable(&c.level.chunks, c.ents, o) {
                 continue;

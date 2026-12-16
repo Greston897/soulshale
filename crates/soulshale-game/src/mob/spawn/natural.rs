@@ -35,7 +35,6 @@ pub fn tick(
     }
     spawner.nearby.update(input.players);
     player_spawn_ranges(level, &mut spawner.nearby, input);
-    update_reach(spawner, table, input);
     tick_world(level, table, spawner, input, phases);
 }
 
@@ -77,6 +76,29 @@ fn update_reach(spawner: &mut Spawner, table: &SpawnTable, input: &SpawnInput<'_
         });
 }
 
+/// Whether any category allowed by `input` is due this tick.
+fn any_category_due(input: &SpawnInput<'_>) -> bool {
+    input.thunder.spawn_mobs
+        && Category::ALL
+            .into_iter()
+            .any(|c| (input.spawn_enemies || c.is_friendly()) && input.due[c.index()])
+}
+
+/// Runs the spawning chunk tick (inhabited time and thunder) when no category spawns.
+fn tick_world_chunks_only(
+    level: &mut Level,
+    spawner: &mut Spawner,
+    input: &SpawnInput<'_>,
+    phases: &Phases<'_>,
+) {
+    collect_spawning_chunks(level, spawner, phases, &input.limits, false);
+    let chunks = std::mem::take(&mut spawner.chunks);
+    for &chunk in &chunks {
+        tick_spawning_chunk(level, chunk, input);
+    }
+    spawner.chunks = chunks;
+}
+
 /// [`tick`] after the players were taken over: the round on the world itself.
 fn tick_world(
     level: &mut Level,
@@ -86,19 +108,18 @@ fn tick_world(
     phases: &Phases<'_>,
 ) {
     spawner.close.clear();
-    if !input.thunder.spawn_mobs || !input.due.contains(&true) {
-        // No categories: only the shuffled chunks and their thunder.
-        collect_spawning_chunks(level, spawner, phases, &input.limits);
-        let chunks = std::mem::take(&mut spawner.chunks);
-        for &chunk in &chunks {
-            tick_spawning_chunk(level, chunk, input);
-        }
-        spawner.chunks = chunks;
+    if !any_category_due(input) {
+        tick_world_chunks_only(level, spawner, input, phases);
         return;
     }
     let mut state = create_state(level, table, spawner, input, phases);
     let categories = spawn_categories(&state, input);
-    collect_spawning_chunks(level, spawner, phases, &input.limits);
+    if categories.is_empty() {
+        tick_world_chunks_only(level, spawner, input, phases);
+        return;
+    }
+    update_reach(spawner, table, input);
+    collect_spawning_chunks(level, spawner, phases, &input.limits, true);
     let chunks = std::mem::take(&mut spawner.chunks);
     let out_of_reach = std::mem::take(&mut spawner.out_of_reach);
     let flags = &spawner.flags;
@@ -117,7 +138,11 @@ fn tick_world(
     for (i, &chunk) in chunks.iter().enumerate() {
         // The chunks ahead start loading into the cache while this one spawns.
         for (ahead, stage) in [(3, 0), (2, 3)] {
-            if let Some(&next) = chunks.get(i + ahead) {
+            let idx = i + ahead;
+            if let Some(&next) = chunks.get(idx)
+                && tried & !out_of_reach.get(idx).copied().unwrap_or(0) != 0
+                && flags.get(next) != Some(false)
+            {
                 round.level.chunks.prefetch(next, stage);
             }
         }
@@ -131,14 +156,18 @@ fn tick_world(
         {
             continue;
         }
-        let mut here = round.level.chunks.chunk(chunk).cloned();
         // `canSpawnForCategoryLocal` of every category: the local caps only change when a mob
         // is added, so the answers hold until then.
+        let around = spawner.nearby.around(chunk);
         let mut attempts = 0;
         for (want, &c) in wants.iter_mut().zip(&categories) {
-            *want = !skipped(c) && round.can_spawn_local(c, &spawner.nearby, chunk);
+            *want = !skipped(c) && round.can_spawn_local(c, &spawner.nearby, chunk, around);
             attempts += usize::from(*want);
         }
+        if attempts == 0 {
+            continue;
+        }
+        let mut here = round.level.chunks.chunk(chunk).cloned();
         if let Some(c) = &here {
             prefetch_starts(round.level, round.level.random_ref(), c, chunk, attempts);
         }
@@ -147,7 +176,7 @@ fn tick_world(
             let want = if round.spawns == spawns || skipped(c) {
                 want
             } else {
-                round.can_spawn_local(c, &spawner.nearby, chunk)
+                round.can_spawn_local(c, &spawner.nearby, chunk, around)
             };
             if want {
                 let mark = times.start();
@@ -256,6 +285,26 @@ fn prefetch_starts(
     }
 }
 
+fn count_mob(
+    level: &Level,
+    table: &SpawnTable,
+    id: soulshale_world::entity::EntityId,
+    m: &MobData,
+) -> Option<(Category, BlockPos, Option<f64>)> {
+    if !counts_for_caps(level, id, m) {
+        return None;
+    }
+    let e = level.entities.store.get(id)?;
+    let c = Category::of(e.kind())?;
+    let pos = e.pos();
+    let block = BlockPos::containing(pos.x, pos.y, pos.z);
+    if !level.chunks.is_loaded_full(block.chunk()) {
+        return None;
+    }
+    let charge = spawn_cost(level, table, e.kind(), block).map(|(charge, _)| charge);
+    Some((c, block, charge))
+}
+
 /// `NaturalSpawner.createState`: the non-persistent mobs per category, globally and per
 /// player, and the charges of the mobs with a spawn cost.
 fn create_state(
@@ -275,36 +324,34 @@ fn create_state(
     spawner.mob_chunks.clear();
     // `createState`: the non-persistent mobs per category, globally and per player, and the
     // charges of the mobs with a spawn cost. The checks only read and run as a parallel
-    // phase; the counts and charges are added in the mobs' order.
+    // phase when enough mobs exist; the counts and charges are added in the mobs' order.
     let level: &Level = level;
-    let mobs: Vec<(soulshale_world::entity::EntityId, &MobData)> =
-        level.entities.all_mobs().collect();
-    let counted = phases.map(&mobs, PHASE_PART, |part, out| {
-        for &(id, m) in part {
-            if !counts_for_caps(level, id, m) {
-                continue;
-            }
-            let Some(e) = level.entities.store.get(id) else {
-                continue;
-            };
-            let Some(c) = Category::of(e.kind()) else {
-                continue;
-            };
-            let pos = e.pos();
-            let block = BlockPos::containing(pos.x, pos.y, pos.z);
-            if !level.chunks.is_loaded_full(block.chunk()) {
-                continue;
-            }
-            let charge = spawn_cost(level, table, e.kind(), block).map(|(charge, _)| charge);
-            out.push((c, block, charge));
-        }
-    });
-    for (c, block, charge) in counted {
+    let mut record = |c: Category, block: BlockPos, charge: Option<f64>| {
         if let Some(charge) = charge {
             spawner.potential.add(block, charge);
         }
         state.counts[c.index()] += 1;
         spawner.mob_chunks.entry(block.chunk()).or_insert([0; 7])[c.index()] += 1;
+    };
+    if phases.threads <= 1 || level.entities.kinds.mobs.len() <= PHASE_PART {
+        for (id, m) in level.entities.all_mobs() {
+            if let Some((c, block, charge)) = count_mob(level, table, id, m) {
+                record(c, block, charge);
+            }
+        }
+    } else {
+        let mobs: Vec<(soulshale_world::entity::EntityId, &MobData)> =
+            level.entities.all_mobs().collect();
+        let counted = phases.map(&mobs, PHASE_PART, |part, out| {
+            for &(id, m) in part {
+                if let Some(item) = count_mob(level, table, id, m) {
+                    out.push(item);
+                }
+            }
+        });
+        for (c, block, charge) in counted {
+            record(c, block, charge);
+        }
     }
     // The local counts: the sums do not depend on the order.
     state.local = LocalCaps::count(&spawner.nearby, &spawner.mob_chunks, input.limits.caps);
@@ -344,7 +391,6 @@ pub fn tick_tiled(
     }
     spawner.nearby.update(input.players);
     player_spawn_ranges(level, &mut spawner.nearby, input);
-    update_reach(spawner, table, input);
     // Too few players for the chunks a tiled round needs: the world round, without
     // collecting the chunks around them first.
     if input.players.len().saturating_mul(NEARBY_CHUNKS) < run.min_chunks {
@@ -363,13 +409,18 @@ pub fn tick_tiled(
         return;
     }
     // Without categories only the chunks tick (their thunder).
-    let (state, categories) = if input.thunder.spawn_mobs && input.due.contains(&true) {
+    let (state, categories) = if any_category_due(input) {
         let state = create_state(level, table, spawner, input, phases);
         let categories = spawn_categories(&state, input);
         (state, categories)
     } else {
         (SpawnState::default(), Vec::new())
     };
+    if categories.is_empty() {
+        spawner.reach.on = false;
+    } else {
+        update_reach(spawner, table, input);
+    }
     let caps = (!categories.is_empty()).then_some(&state.local);
     let groups = split_headroom(
         level,
@@ -435,11 +486,7 @@ pub fn tick_tiled(
         spent.add_to(level);
         spawner.tiles.insert(reply.tile, own);
         for chunk in spawning {
-            // `tickSpawningChunk`.
-            level.chunks.increment_inhabited_time(chunk);
-            if level.chunks.in_entity_ticking_range(chunk) {
-                crate::lightning::tick_thunder(level, chunk, input.thunder);
-            }
+            tick_spawning_chunk(level, chunk, input);
         }
         let mut added = Vec::with_capacity(mobs.len());
         for mut new in mobs {
@@ -524,8 +571,10 @@ impl TileAttempts<'_> {
             {
                 prefetch_starts(shared, &round.random, c, chunk, attempts);
             }
+            let around = self.nearby.around(chunk);
             for &c in self.categories {
-                if unreachable & 1 << c.index() == 0 && round.can_spawn_local(c, self.nearby, chunk)
+                if unreachable & 1 << c.index() == 0
+                    && round.can_spawn_local(c, self.nearby, chunk, around)
                 {
                     let mark = spent.start();
                     spawn_category_for_chunk(
@@ -722,10 +771,10 @@ fn collect_spawning_chunks(
     spawner: &mut Spawner,
     phases: &Phases<'_>,
     limits: &SpawnLimits,
+    need_spawn: bool,
 ) {
-    const TICKING: u16 = 1;
-    const CAN_SPAWN: u16 = 2;
-    const CLOSE: u16 = 4;
+    const CAN_SPAWN: u16 = 1;
+    const CLOSE: u16 = 2;
     spawner.chunks.clear();
     spawner.out_of_reach.clear();
     let mut candidates = std::mem::take(&mut spawner.candidates);
@@ -737,40 +786,80 @@ fn collect_spawning_chunks(
     if !ordered {
         candidates.extend(spawner.nearby.chunks());
     }
-    spawner.reach_memo.prepare(&spawner.reach, &candidates);
-    let mut spawning = Vec::new();
+    let parallel = phases.threads > 1 && candidates.len() > PHASE_PART;
+    if !need_spawn {
+        if parallel {
+            let shared: &Level = level;
+            let nearby = &spawner.nearby;
+            let chosen = phases.map(&candidates, PHASE_PART, |part, out| {
+                for &c in part {
+                    if nearby.any_close_for_spawning(c) && shared.chunks.is_ticking_chunk(c) {
+                        out.push(c);
+                    }
+                }
+            });
+            spawner.chunks.extend(chosen);
+        } else {
+            for &c in &candidates {
+                if spawner.nearby.any_close_for_spawning(c) && level.chunks.is_ticking_chunk(c) {
+                    spawner.chunks.push(c);
+                }
+            }
+        }
+        spawner.candidates = candidates;
+        if !ordered {
+            spawner.chunks.sort_unstable_by_key(|c| (c.x, c.z));
+        }
+        shuffle(&mut spawner.chunks, level.random());
+        return;
+    }
+    if spawner.reach.on {
+        spawner.reach_memo.prepare(&spawner.reach, &candidates);
+    }
+    let mut spawning = std::mem::take(&mut spawner.spawning);
+    spawning.clear();
+    spawner.flags.reset(&candidates);
     {
         let shared: &Level = level;
         let nearby = &spawner.nearby;
         let (reach, memo) = (&spawner.reach, &spawner.reach_memo);
-        let flags = phases.map(&candidates, crate::level::tiles::PHASE_PART, |part, out| {
-            out.extend(part.iter().map(|&c| {
-                let ticking = shared.chunks.is_ticking_chunk(c);
-                let can_spawn = can_spawn_entities_in_chunk(shared, c);
-                let close = ticking && nearby.any_close_for_spawning(c);
-                let out_of_reach = if close && can_spawn && reach.on {
-                    let here = shared.chunks.chunk(c).map(|a| &**a);
-                    memo.unreachable(
-                        reach,
-                        |k| limits.despawn_distance(k),
-                        c,
-                        here,
-                        shared.min_y(),
-                    )
-                } else {
-                    0
-                };
-                (if ticking { TICKING } else { 0 })
-                    | (if can_spawn { CAN_SPAWN } else { 0 })
-                    | (if close { CLOSE } else { 0 })
-                    | u16::from(out_of_reach) << 8
-            }));
-        });
-        spawner.flags.reset(&candidates);
-        for (&c, f) in candidates.iter().zip(flags) {
-            spawner.flags.set(c, f & CAN_SPAWN != 0);
-            if f & CLOSE != 0 {
-                spawning.push((c, (f >> 8) as u8));
+        let eval = |c| {
+            let close = nearby.any_close_for_spawning(c) && shared.chunks.is_ticking_chunk(c);
+            if !close {
+                return 0;
+            }
+            let can_spawn = can_spawn_entities_in_chunk(shared, c);
+            let out_of_reach = if can_spawn && reach.on {
+                let here = shared.chunks.chunk(c).map(|a| &**a);
+                memo.unreachable(
+                    reach,
+                    |k| limits.despawn_distance(k),
+                    c,
+                    here,
+                    shared.min_y(),
+                )
+            } else {
+                0
+            };
+            (if can_spawn { CAN_SPAWN } else { 0 }) | CLOSE | u16::from(out_of_reach) << 8
+        };
+        if parallel {
+            let flags = phases.map(&candidates, PHASE_PART, |part, out| {
+                out.extend(part.iter().map(|&c| eval(c)));
+            });
+            for (&c, f) in candidates.iter().zip(flags) {
+                if f & CLOSE != 0 {
+                    spawner.flags.set(c, f & CAN_SPAWN != 0);
+                    spawning.push((c, (f >> 8) as u8));
+                }
+            }
+        } else {
+            for &c in &candidates {
+                let f = eval(c);
+                if f & CLOSE != 0 {
+                    spawner.flags.set(c, f & CAN_SPAWN != 0);
+                    spawning.push((c, (f >> 8) as u8));
+                }
             }
         }
     }
@@ -780,10 +869,11 @@ fn collect_spawning_chunks(
     }
     shuffle(&mut spawning, level.random());
     let (chunks, out_of_reach) = (&mut spawner.chunks, &mut spawner.out_of_reach);
-    for (c, mask) in spawning {
+    for (c, mask) in spawning.drain(..) {
         chunks.push(c);
         out_of_reach.push(mask);
     }
+    spawner.spawning = spawning;
 }
 
 /// `ServerLevel.canSpawnEntitiesInChunk`: the chunk's entities tick (`canPositionTick`, its

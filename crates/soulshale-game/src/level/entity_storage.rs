@@ -353,8 +353,8 @@ impl Level {
     }
 
     /// [`Self::load_entity`] of an entity whose constructor already took `seed` from the
-    /// entity seed stream (`/summon`): an arrow's own random starts from it instead of taking
-    /// another seed.
+    /// entity seed stream (`/summon`): the entity's own random starts from it instead of
+    /// falling back to its UUID and game time (or taking another seed for an arrow).
     pub fn load_entity_seeded(&mut self, nbt: Compound, seed: Option<i64>) -> bool {
         self.next_entity_seed = seed;
         let loaded = self.load_entity(nbt);

@@ -56,6 +56,10 @@ pub(super) fn push_entities(t: &mut Tick<'_, '_>) {
                 .player(o)
                 .is_some_and(|p| !p.survival.is_dead_or_dying() && !p.unseen())
     });
+    if ids.is_empty() {
+        t.cx.ids = ids;
+        return;
+    }
     pushable::retain(t.ents, t.cx.team_push.as_ref(), id, &mut ids);
     if ids.is_empty() {
         t.cx.ids = ids;

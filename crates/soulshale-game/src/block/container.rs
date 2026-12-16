@@ -657,11 +657,12 @@ fn cat_sitting_on(ents: &crate::entities::Entities, pos: BlockPos) -> bool {
     let (x, y, z) = (f64::from(pos.x), f64::from(pos.y), f64::from(pos.z));
     let above = soulshale_base::Aabb::new(x, y + 1.0, z, x + 1.0, y + 2.0, z + 1.0);
     let mut sitting = false;
-    ents.store.for_each_in(&above, false, |id| {
-        sitting |= ents
-            .mob(id)
-            .is_some_and(|m| m.kind == crate::mob::Kind::Cat && m.in_sitting_pose);
-    });
+    ents.store
+        .for_each_of_kinds_in(&above, &crate::mob::common::CATS, |id| {
+            sitting |= ents
+                .mob(id)
+                .is_some_and(|m| m.kind == crate::mob::Kind::Cat && m.in_sitting_pose);
+        });
     sitting
 }
 

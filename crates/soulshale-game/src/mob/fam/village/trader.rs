@@ -77,6 +77,14 @@ fn fam(g: Goal) -> MobGoal {
     MobGoal::Fam(super::super::FamGoal::Village(super::Goal::Trader(g)))
 }
 
+fn avoid(
+    f: common::TargetFilter,
+    d: f32,
+    kinds: &'static soulshale_world::entity::KindSet,
+) -> MobGoal {
+    MobGoal::Common(CommonGoal::avoid(f, d, 0.5, 0.5).of_kinds(kinds))
+}
+
 fn zombie(t: &Tick<'_, '_>, id: EntityId) -> bool {
     t.ents.mob(id).is_some_and(|m| {
         matches!(
@@ -116,15 +124,13 @@ fn register_goals(m: &mut MobData) {
     g.add(0, fam(Goal::UseItem(Drink::Invisibility)));
     g.add(0, fam(Goal::UseItem(Drink::Milk)));
     g.add(1, fam(Goal::TradeWithPlayer));
-    let avoid =
-        |f: common::TargetFilter, d: f32| MobGoal::Common(CommonGoal::avoid(f, d, 0.5, 0.5));
-    g.add(1, avoid(zombie, 8.0));
-    g.add(1, avoid(evoker, 12.0));
-    g.add(1, avoid(vindicator, 8.0));
-    g.add(1, avoid(vex, 8.0));
-    g.add(1, avoid(pillager, 15.0));
-    g.add(1, avoid(illusioner, 12.0));
-    g.add(1, avoid(zoglin, 10.0));
+    g.add(1, avoid(zombie, 8.0, &common::ZOMBIES));
+    g.add(1, avoid(evoker, 12.0, &common::EVOKERS));
+    g.add(1, avoid(vindicator, 8.0, &common::VINDICATORS));
+    g.add(1, avoid(vex, 8.0, &common::VEXES));
+    g.add(1, avoid(pillager, 15.0, &common::PILLAGERS));
+    g.add(1, avoid(illusioner, 12.0, &common::ILLUSIONERS));
+    g.add(1, avoid(zoglin, 10.0, &common::ZOGLINS));
     g.add(1, MobGoal::panic(0.5));
     g.add(
         1,

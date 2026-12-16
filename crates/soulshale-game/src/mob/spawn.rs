@@ -417,10 +417,16 @@ impl LocalCaps {
         *count += n;
     }
 
-    /// `canSpawn` for the players close to a chunk.
-    fn can_spawn(&self, c: Category, nearby: &NearbyPlayers, chunk: ChunkPos) -> bool {
+    /// `canSpawn` for the players close to a chunk (`around = nearby.around(chunk)`).
+    fn can_spawn(
+        &self,
+        c: Category,
+        nearby: &NearbyPlayers,
+        chunk: ChunkPos,
+        around: &[u32],
+    ) -> bool {
         self.below[c.index()] > 0
-            && nearby.around(chunk).iter().any(|&s| {
+            && around.iter().any(|&s| {
                 self.counts[s as usize][c.index()] < self.caps[c.index()]
                     && nearby.is_close_for_spawning(s, chunk)
             })
@@ -435,6 +441,36 @@ impl LocalCaps {
         mob_chunks: &FxHashMap<ChunkPos, [i32; 7]>,
         caps: [i32; 7],
     ) -> LocalCaps {
+        let mut local = LocalCaps {
+            counts: vec![[0; 7]; nearby.slot_count()],
+            below: [0; 7],
+            caps,
+        };
+        if mob_chunks.is_empty() || nearby.len() <= 8 {
+            for (slot, pos, home) in nearby.players() {
+                let mut total = [0; 7];
+                if !mob_chunks.is_empty() {
+                    let range = nearby.spawn_range(slot);
+                    for (&chunk, &n) in mob_chunks {
+                        if (home.x - RADIUS..=home.x + RADIUS).contains(&chunk.x)
+                            && (home.z - RADIUS..=home.z + RADIUS).contains(&chunk.z)
+                            && chunk_center_distance_sqr(chunk, pos) < range
+                        {
+                            for (t, v) in total.iter_mut().zip(n) {
+                                *t += v;
+                            }
+                        }
+                    }
+                }
+                local.counts[slot as usize] = total;
+                for c in Category::ALL {
+                    if total[c.index()] < caps[c.index()] {
+                        local.below[c.index()] += 1;
+                    }
+                }
+            }
+            return local;
+        }
         let mut rows: FxHashMap<i32, Vec<ChunkCounts>> = FxHashMap::default();
         for (&chunk, &n) in mob_chunks {
             rows.entry(chunk.z).or_default().push((chunk.x, n));
@@ -451,11 +487,6 @@ impl LocalCaps {
                 }
             }
         }
-        let mut local = LocalCaps {
-            counts: vec![[0; 7]; nearby.slot_count()],
-            below: [0; 7],
-            caps,
-        };
         for (slot, pos, home) in nearby.players() {
             let mut total = [0; 7];
             let first = rows.partition_point(|r| r.0 < home.z - RADIUS);
@@ -577,6 +608,8 @@ pub struct Spawner {
     reach_memo: reach::ReachMemo,
     /// The categories out of reach of each of `chunks` (bit [`Category::index`]).
     out_of_reach: Vec<u8>,
+    /// Reusable shuffle buffer for `natural::collect_spawning_chunks`.
+    spawning: Vec<(ChunkPos, u8)>,
 }
 
 /// `canSpawnEntitiesInChunk` (ticking and inside the world border) of the chunks around the
@@ -695,7 +728,13 @@ trait Round {
     /// `PotentialCalculator.getPotentialEnergyChange`.
     fn energy_change(&self, pos: BlockPos, charge: f64) -> f64;
     /// `canSpawnForCategoryLocal`.
-    fn can_spawn_local(&self, c: Category, nearby: &NearbyPlayers, chunk: ChunkPos) -> bool;
+    fn can_spawn_local(
+        &self,
+        c: Category,
+        nearby: &NearbyPlayers,
+        chunk: ChunkPos,
+        around: &[u32],
+    ) -> bool;
     /// `addFreshEntityWithPassengers` and `afterSpawn`: the mob, its charge and the counts.
     fn spawned(
         &mut self,
@@ -759,8 +798,14 @@ impl Round for WorldRound<'_> {
     }
 
     #[inline]
-    fn can_spawn_local(&self, c: Category, nearby: &NearbyPlayers, chunk: ChunkPos) -> bool {
-        self.state.local.can_spawn(c, nearby, chunk)
+    fn can_spawn_local(
+        &self,
+        c: Category,
+        nearby: &NearbyPlayers,
+        chunk: ChunkPos,
+        around: &[u32],
+    ) -> bool {
+        self.state.local.can_spawn(c, nearby, chunk, around)
     }
 
     fn spawned(
@@ -848,9 +893,15 @@ impl Round for TileRound<'_> {
         self.world_potential.energy_change(pos, charge) + self.potential.energy_change(pos, charge)
     }
 
-    fn can_spawn_local(&self, c: Category, nearby: &NearbyPlayers, chunk: ChunkPos) -> bool {
+    fn can_spawn_local(
+        &self,
+        c: Category,
+        nearby: &NearbyPlayers,
+        chunk: ChunkPos,
+        around: &[u32],
+    ) -> bool {
         self.caps.below[c.index()] > 0
-            && nearby.around(chunk).iter().any(|&s| {
+            && around.iter().any(|&s| {
                 self.left.get(&s).is_some_and(|l| l[c.index()] > 0)
                     && nearby.is_close_for_spawning(s, chunk)
             })
@@ -1111,7 +1162,8 @@ pub fn summon_seeded(
 /// `CatSpawner`'s state.
 #[derive(Debug, Default)]
 pub struct CatSpawner {
-    next_tick: i32,
+    /// Ticks remaining until the next spawn attempt.
+    pub next_tick: i32,
 }
 
 /// `CatSpawner.tick`: every minute a cat may spawn 8–24 blocks from a random player: in a

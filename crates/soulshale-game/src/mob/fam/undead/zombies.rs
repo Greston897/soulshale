@@ -424,7 +424,9 @@ pub fn register_goals(m: &mut MobData) {
             tg.add(1, goal(Goal::HurtByIgnoringDrowned(HurtBy::new(true))));
             tg.add(
                 2,
-                goals::Goal::Common(CommonGoal::nearest(10, true, drowned_ok_player)),
+                goals::Goal::Common(
+                    CommonGoal::nearest(10, true, drowned_ok_player).of_kinds(&common::PLAYERS),
+                ),
             );
             tg.add(
                 3,
@@ -1098,7 +1100,8 @@ fn zombie_can_hold(riding_baby: bool, s: &ItemStack) -> bool {
 
 /// `Zombie.wantsToPickUp`: never glow ink sacs.
 fn zombie_wants(riding_baby: bool, s: &ItemStack) -> bool {
-    crate::item::item_id(s).name() != "minecraft:glow_ink_sac" && zombie_can_hold(riding_baby, s)
+    crate::item::item_id(s) != soulshale_data::item::ids::GLOW_INK_SAC
+        && zombie_can_hold(riding_baby, s)
 }
 
 // --- Client data and storage ------------------------------------------------------------
@@ -1120,8 +1123,10 @@ fn village_can_use(t: &mut Tick<'_, '_>, poi: &mut BlockPos) -> bool {
         return false;
     }
     // `updateVisited`.
-    if let Some(v) = zs_mut(t.mob()).village.as_deref_mut()
-        && v.visited.len() > 15
+    if zs(t.mob_ref())
+        .and_then(|z| z.village.as_ref())
+        .is_some_and(|v| v.visited.len() > 15)
+        && let Some(v) = zs_mut(t.mob()).village.as_deref_mut()
     {
         v.visited.remove(0);
     }
@@ -1132,11 +1137,10 @@ fn village_can_use(t: &mut Tick<'_, '_>, poi: &mut BlockPos) -> bool {
     if !t.ents.poi.is_close_to_village(pos, 6) {
         return false;
     }
-    let visited = zs(t.mob_ref())
-        .and_then(|z| z.village.as_ref())
-        .map(|v| v.visited.clone())
-        .unwrap_or_default();
     let find = |t: &Tick<'_, '_>, at: BlockPos| {
+        let visited = zs(t.mob_ref())
+            .and_then(|z| z.village.as_ref())
+            .map_or([].as_slice(), |v| v.visited.as_slice());
         t.ents.poi.find(
             crate::poi::PoiType::is_village,
             |p| !visited.contains(&p),

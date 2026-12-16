@@ -98,6 +98,9 @@ pub fn base_travel(t: &mut Tick<'_, '_>, input: Vec3) {
 /// `floatInLiquidWhileRidden`: ridden horses and camels (`#can_float_while_ridden`) rise.
 fn float_in_liquid_while_ridden(t: &mut Tick<'_, '_>) {
     use super::super::Kind;
+    if t.ents.passengers_of(t.id).is_empty() {
+        return;
+    }
     let kind = t.mob_ref().kind;
     let floats = crate::entity_tags::has(
         kind.type_id(),
@@ -107,7 +110,7 @@ fn float_in_liquid_while_ridden(t: &mut Tick<'_, '_>) {
         kind,
         Kind::Horse | Kind::ZombieHorse | Kind::Mule | Kind::Donkey | Kind::Camel | Kind::CamelHusk
     ));
-    if !floats || t.ents.passengers_of(t.id).is_empty() {
+    if !floats {
         return;
     }
     if t.mob_ref().fluids.water_height > fluid_jump_threshold(t) {
@@ -558,16 +561,18 @@ fn snow_collision(m: &super::super::MobData, aabb: Aabb) -> physics::SnowCollisi
 
 /// `LivingEntity.getEntityBounciness`: the kind's `bounciness` attribute.
 pub(crate) fn entity_bounciness(kind: super::super::Kind) -> f64 {
-    use soulshale_data::entity::ATTRIBUTES;
-    let info = kind.type_id().info();
-    let Some(id) = ATTRIBUTES
-        .iter()
-        .position(|a| a.name == "minecraft:bounciness")
-    else {
-        return 0.0;
-    };
-    info.attributes
-        .iter()
-        .find(|(a, _)| usize::from(*a) == id)
-        .map_or(ATTRIBUTES[id].default, |&(_, v)| v)
+    use soulshale_data::entity::{ENTITY_TYPES, EntityTypeId};
+    static VALUES: std::sync::OnceLock<Box<[f64]>> = std::sync::OnceLock::new();
+    let values = VALUES.get_or_init(|| {
+        (0..ENTITY_TYPES.len())
+            .map(|i| {
+                let id = EntityTypeId(u16::try_from(i).unwrap_or(u16::MAX));
+                super::super::type_attribute(id, "minecraft:bounciness")
+            })
+            .collect()
+    });
+    values
+        .get(usize::from(kind.type_id().0))
+        .copied()
+        .unwrap_or(0.0)
 }

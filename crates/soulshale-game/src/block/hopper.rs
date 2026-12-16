@@ -448,7 +448,7 @@ fn suck(level: &mut Level, me: ContainerRef, point: Vec3, grid_aligned: bool) ->
     level
         .entities
         .store
-        .for_each_in(&aabb, false, |id| found.push(id));
+        .for_each_of_kinds_in(&aabb, &crate::mob::common::ITEMS, |id| found.push(id));
     for id in found {
         if add_item_entity(level, me, id) {
             return true;
@@ -464,12 +464,13 @@ pub fn add_item_entity(
     into: ContainerRef,
     id: soulshale_world::entity::EntityId,
 ) -> bool {
-    let Some(stack) = level.entities.item(id).map(|d| d.stack.clone()) else {
+    let Some(d) = level.entities.item(id) else {
         return false;
     };
-    if stack.is_empty() || !pickup_allowed(level, into, id, &stack) {
+    if d.stack.is_empty() || !pickup_allowed(level, into, id, &d.stack) {
         return false;
     }
+    let stack = d.stack.clone();
     let rest = add_item(level, None, into, stack, None);
     if rest.is_empty() {
         if let Some(data) = level.entities.item_mut(id) {

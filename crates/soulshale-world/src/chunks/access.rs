@@ -197,6 +197,7 @@ impl Chunks {
             state,
         )?;
         holder.touch(chunk_pos, &mut self.changed);
+        self.holders.bump_chunk_blocks(chunk_pos);
         self.block_changes.push(pos);
         if self.slots.light.changes_light(old, state) {
             self.relight.entry(chunk_pos).or_default().push(pos);
@@ -249,6 +250,7 @@ impl Chunks {
         }
         if any {
             holder.touch(pos, &mut self.changed);
+            self.holders.bump_chunk_blocks(pos);
         }
         true
     }
@@ -344,6 +346,7 @@ impl Chunks {
         let chunk = holder.chunk.as_mut()?;
         let result = f(Arc::make_mut(chunk));
         holder.dirty = true;
+        self.holders.bump_chunk_blocks(pos);
         // The packet cache drops chunks with block changes.
         self.block_changes
             .push(BlockPos::new(pos.x << 4, self.info.min_y, pos.z << 4));

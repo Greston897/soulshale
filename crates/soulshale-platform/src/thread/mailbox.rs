@@ -94,6 +94,11 @@ impl<T> Receiver<T> {
 
     /// Waits for the next message; fails when all senders are gone and nothing is queued.
     pub fn recv(&self) -> Result<T, RecvError> {
+        match self.rx.try_recv() {
+            Ok(msg) => return Ok(msg),
+            Err(TryRecvError::Disconnected) => return Err(RecvError),
+            Err(TryRecvError::Empty) => {}
+        }
         loop {
             let listener = self.event.listen();
             match self.rx.try_recv() {
@@ -106,6 +111,11 @@ impl<T> Receiver<T> {
 
     /// Waits at most `timeout` for the next message.
     pub fn recv_timeout(&self, timeout: Duration) -> Result<T, RecvTimeoutError> {
+        match self.rx.try_recv() {
+            Ok(msg) => return Ok(msg),
+            Err(TryRecvError::Disconnected) => return Err(RecvTimeoutError::Disconnected),
+            Err(TryRecvError::Empty) => {}
+        }
         let deadline = Instant::now().checked_add(timeout);
         loop {
             let listener = self.event.listen();

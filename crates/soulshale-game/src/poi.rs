@@ -343,26 +343,67 @@ impl PoiSection {
         out: &mut Vec<PoiRecord>,
     ) {
         for (ty, set) in &self.by_type {
-            if !pred(*ty) {
+            if set.entries.is_empty() || !pred(*ty) {
                 continue;
             }
-            let mask = set.capacity.saturating_sub(1) as u32;
-            let mut order: Vec<(u32, u64, u16)> = set
-                .entries
-                .iter()
-                .filter_map(|&(k, seq)| {
-                    let r = self.records.get(&k)?;
-                    Some((java_hash(r.pos) & mask, seq, k))
-                })
-                .collect();
-            order.sort_unstable();
-            for (_, _, k) in order {
+            if let &[(k, _)] = set.entries.as_slice() {
                 if let Some(r) = self.records.get(&k)
                     && r.matches(occupancy)
                 {
                     out.push(*r);
                 }
+                continue;
             }
+            let mask = set.capacity.saturating_sub(1) as u32;
+            let mut order: Vec<(u32, u64, PoiRecord)> = set
+                .entries
+                .iter()
+                .filter_map(|&(k, seq)| {
+                    let r = self.records.get(&k)?;
+                    r.matches(occupancy)
+                        .then_some((java_hash(r.pos) & mask, seq, *r))
+                })
+                .collect();
+            order.sort_unstable_by_key(|&(h, seq, _)| (h, seq));
+            out.extend(order.into_iter().map(|(_, _, r)| r));
+        }
+    }
+
+    /// Appends the in-range positions of `find` in Vanilla's order. Reuses `order` for each
+    /// type and only materializes positions a query can return.
+    fn find_candidates(
+        &self,
+        pred: &impl Fn(PoiType) -> bool,
+        occupancy: Occupancy,
+        within: &impl Fn(BlockPos) -> bool,
+        order: &mut Vec<(u32, u64, BlockPos)>,
+        out: &mut Vec<BlockPos>,
+    ) {
+        for (ty, set) in &self.by_type {
+            if set.entries.is_empty() || !pred(*ty) {
+                continue;
+            }
+            if let &[(k, _)] = set.entries.as_slice() {
+                if let Some(r) = self.records.get(&k)
+                    && r.matches(occupancy)
+                    && within(r.pos)
+                {
+                    out.push(r.pos);
+                }
+                continue;
+            }
+            let mask = set.capacity.saturating_sub(1) as u32;
+            order.clear();
+            order.extend(set.entries.iter().filter_map(|&(k, seq)| {
+                let r = self.records.get(&k)?;
+                (r.matches(occupancy) && within(r.pos)).then_some((
+                    java_hash(r.pos) & mask,
+                    seq,
+                    r.pos,
+                ))
+            }));
+            order.sort_unstable_by_key(|&(h, seq, _)| (h, seq));
+            out.extend(order.iter().map(|&(_, _, pos)| pos));
         }
     }
 
@@ -527,11 +568,16 @@ impl PoiManager {
         occupancy: Occupancy,
         out: &mut Vec<PoiRecord>,
     ) {
+        let Some(ys) = self.sections.column_ys(chunk) else {
+            return;
+        };
         if !self.is_loaded(chunk) {
             return;
         }
-        for (_, s) in self.sections.column(chunk) {
-            s.visit(pred, occupancy, out);
+        for &y in ys {
+            if let Some(s) = self.sections.get(&SectionPos::new(chunk.x, y, chunk.z)) {
+                s.visit(pred, occupancy, out);
+            }
         }
     }
 
@@ -543,6 +589,9 @@ impl PoiManager {
         radius: i32,
         occupancy: Occupancy,
     ) -> Vec<PoiRecord> {
+        if self.sections.is_empty() {
+            return Vec::new();
+        }
         let chunks = radius.div_euclid(16) + 1;
         let c = center.chunk();
         let mut out = Vec::new();
@@ -586,16 +635,53 @@ impl PoiManager {
     pub fn find(
         &self,
         pred: impl Fn(PoiType) -> bool,
-        filter: impl FnMut(BlockPos) -> bool,
+        mut filter: impl FnMut(BlockPos) -> bool,
         center: BlockPos,
         radius: i32,
         occupancy: Occupancy,
     ) -> Option<BlockPos> {
-        let mut filter = filter;
-        self.in_range(pred, center, radius, occupancy)
-            .into_iter()
-            .map(|r| r.pos)
-            .find(|&p| filter(p))
+        if self.sections.is_empty() {
+            return None;
+        }
+        let chunks = radius.div_euclid(16) + 1;
+        let c = center.chunk();
+        let r2 = f64::from(radius * radius);
+        let within = |pos: BlockPos| {
+            (pos.x - center.x).abs() <= radius
+                && (pos.z - center.z).abs() <= radius
+                && pos.dist_sqr(center) <= r2
+        };
+        let mut order = Vec::new();
+        let mut candidates = Vec::new();
+        for z in c.z - chunks..=c.z + chunks {
+            for x in c.x - chunks..=c.x + chunks {
+                candidates.clear();
+                let chunk = ChunkPos::new(x, z);
+                let Some(ys) = self.sections.column_ys(chunk) else {
+                    continue;
+                };
+                if !self.is_loaded(chunk) {
+                    continue;
+                }
+                for &y in ys {
+                    if let Some(section) = self.sections.get(&SectionPos::new(x, y, z)) {
+                        section.find_candidates(
+                            &pred,
+                            occupancy,
+                            &within,
+                            &mut order,
+                            &mut candidates,
+                        );
+                    }
+                }
+                for &pos in &candidates {
+                    if filter(pos) {
+                        return Some(pos);
+                    }
+                }
+            }
+        }
+        None
     }
 
     /// `findClosest(predicate, filter, center, radius, occupancy)` (`Stream.min`: the first of
@@ -1131,6 +1217,74 @@ mod tests {
             }
         }
         best
+    }
+
+    #[test]
+    fn find_matches_in_range_order() {
+        let mut m = PoiManager::new_live();
+        let types = [
+            PoiType::Home,
+            PoiType::Meeting,
+            PoiType::Farmer,
+            PoiType::Beehive,
+        ];
+        for z in -2..=2 {
+            for x in -2..=2 {
+                m.load_chunk(ChunkPos::new(x, z), None, &mut std::iter::empty());
+                for i in 0..6 {
+                    let pos = BlockPos::new(x * 16 + i * 2 + 1, -60, z * 16 + (i * 5 + 2) % 16);
+                    let ty = types[((x + z + i).unsigned_abs() % 4) as usize];
+                    assert!(m.add(pos, ty));
+                    if i % 2 == 0 {
+                        m.acquire(pos);
+                    }
+                }
+            }
+        }
+
+        let center = BlockPos::new(7, -60, -5);
+        let radius = 44;
+        for occupancy in [Occupancy::Any, Occupancy::HasSpace, Occupancy::IsOccupied] {
+            let positions: Vec<BlockPos> = m
+                .in_range(PoiType::is_village, center, radius, occupancy)
+                .into_iter()
+                .map(|r| r.pos)
+                .collect();
+            let mut expected_seen = Vec::new();
+            let expected = positions.iter().copied().find(|p| {
+                expected_seen.push(*p);
+                p.x.rem_euclid(5) == 0
+            });
+            let mut actual_seen = Vec::new();
+            let actual = m.find(
+                PoiType::is_village,
+                |p| {
+                    actual_seen.push(p);
+                    p.x.rem_euclid(5) == 0
+                },
+                center,
+                radius,
+                occupancy,
+            );
+            assert_eq!(actual, expected);
+            assert_eq!(actual_seen, expected_seen);
+
+            let mut all_seen = Vec::new();
+            assert_eq!(
+                m.find(
+                    PoiType::is_village,
+                    |p| {
+                        all_seen.push(p);
+                        false
+                    },
+                    center,
+                    radius,
+                    occupancy,
+                ),
+                None
+            );
+            assert_eq!(all_seen, positions);
+        }
     }
 
     #[test]

@@ -137,8 +137,17 @@ pub fn register_goals(m: &mut MobData) {
         );
         let zombies: TargetFilter = zombie_not_piglin;
         let illagers: TargetFilter = illager;
-        tg.add(2, common(CommonGoal::nearest(10, true, zombies)));
-        tg.add(2, common(CommonGoal::nearest(10, true, illagers)));
+        tg.add(
+            2,
+            common(
+                CommonGoal::nearest(10, true, zombies)
+                    .of_kinds(&crate::mob::common::ZOMBIES_NO_PIGLIN),
+            ),
+        );
+        tg.add(
+            2,
+            common(CommonGoal::nearest(10, true, illagers).of_kinds(&crate::mob::common::ILLAGERS)),
+        );
     }
     m.nav.can_float = true;
     let follow = m.attrs.follow_range;

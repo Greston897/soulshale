@@ -190,8 +190,12 @@ pub fn is_saddled(m: &MobData) -> bool {
 
 /// `getDefaultDimensions(pose)`.
 pub fn dimensions(m: &MobData) -> Dimensions {
-    let d = Dimensions::of(m.kind.type_id());
-    match (is_sitting(m), m.baby) {
+    dimensions_for(m.kind, is_sitting(m), m.baby)
+}
+
+fn dimensions_for(kind: Kind, sitting: bool, baby: bool) -> Dimensions {
+    let d = Dimensions::of(kind.type_id());
+    match (sitting, baby) {
         (true, true) => Dimensions {
             width: 0.95,
             height: 0.425,
@@ -287,16 +291,17 @@ pub fn stand_up_instantly(ents: &mut Entities, env: &mut Env<'_>, id: EntityId) 
 }
 
 /// `canCamelChangePose`: the box at the other pose is free of blocks.
-pub fn can_change_pose(t: &Tick<'_, '_>) -> bool {
+pub fn can_change_pose(t: &mut Tick<'_, '_>) -> bool {
     let m = t.mob_ref();
-    let mut other = m.clone();
-    camel_mut(&mut other).last_pose_change_tick = if is_sitting(m) { 0 } else { -1 };
-    let dims = dimensions(&other);
+    let dims = dimensions_for(m.kind, !is_sitting(m), m.baby);
     let aabb = dims
         .bounding_box(t.pos())
         .inflate(-1.0e-7, -1.0e-7, -1.0e-7);
-    let mut scratch = Vec::new();
-    crate::mob::physics::no_collision(&t.level.view(), &aabb, &mut scratch)
+    let mut scratch = std::mem::take(&mut t.cx.boxes);
+    scratch.clear();
+    let free = crate::mob::physics::no_collision(&t.level.view(), &aabb, &mut scratch);
+    t.cx.boxes = scratch;
+    free
 }
 
 /// `Camel.tick` after `LivingEntity.tick`: the dash ends on the ground, its cooldown runs

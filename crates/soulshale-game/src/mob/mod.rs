@@ -898,6 +898,9 @@ pub struct MobContext {
 impl MobContext {
     /// Despawns the entities the tick discarded.
     pub fn despawn_removed(&mut self, ents: &mut crate::entities::Entities) {
+        if self.discarded.is_empty() {
+            return;
+        }
         for d in std::mem::take(&mut self.discarded) {
             let cause = self
                 .discard_causes

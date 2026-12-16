@@ -410,8 +410,11 @@ impl<'scope> Gang<'_, 'scope, '_> {
 
     /// Runs `jobs` (at most [`Self::threads`]) at the same time, each on a reserved thread.
     pub fn spawn(mut self, jobs: Vec<Box<dyn FnOnce() + Send + 'scope>>) {
-        let jobs = jobs.into_iter().map(|job| self.scope.wrap(job)).collect();
         let reserved = std::mem::take(&mut self.reserved);
+        if jobs.is_empty() && reserved == 0 {
+            return;
+        }
+        let jobs = jobs.into_iter().map(|job| self.scope.wrap(job)).collect();
         self.scope.compute.scheduler.spawn_gang(jobs, reserved);
     }
 }

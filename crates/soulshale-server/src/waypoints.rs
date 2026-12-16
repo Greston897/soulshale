@@ -598,6 +598,13 @@ impl Waypoints {
         tap: &PacketTap,
         tick: u64,
     ) {
+        if self.players.is_empty()
+            && entities.no_players()
+            && entities.waypoint_retrack.is_empty()
+            && entities.waypoint_mobs.is_empty()
+        {
+            return;
+        }
         let interval = self.interval;
         let retrack = std::mem::take(&mut entities.waypoint_retrack);
         let enabled = global

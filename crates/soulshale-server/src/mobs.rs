@@ -25,9 +25,7 @@ use soulshale_game::mob::activation::{ActivationSettings, Dynamic, WakeUp};
 use soulshale_game::mob::boss;
 use soulshale_game::mob::boss::dragon::{self, fight::DragonFight};
 use soulshale_game::mob::spawn::{self, SpawnInput, SpawnLimits, SpawnTable, Spawner};
-use soulshale_game::mob::{
-    Environment, MobContext, MobSettings, WorldAction, animal, combat, tame,
-};
+use soulshale_game::mob::{MobContext, MobSettings, WorldAction, animal, combat, tame};
 use soulshale_game::player::{EntityAction, VehicleInput};
 use soulshale_game::player::{item_use, using};
 use soulshale_game::riding::{self, Walk};
@@ -107,6 +105,8 @@ pub(crate) struct WorldMobs {
     activation: soulshale_game::mob::activation::Activation,
     /// The players of the tick that activate mobs, reused.
     activation_players: Vec<(EntityId, Vec3)>,
+    /// The live players of the tick's natural spawn round, reused.
+    spawn_players: Vec<(EntityId, Vec3)>,
     /// The entities the ticking lightning bolt strikes.
     bolt_hits: Vec<EntityId>,
     /// The custom spawners of the overworld (`ServerLevel.customSpawners`).
@@ -181,6 +181,7 @@ impl WorldMobs {
             env_memo: None,
             activation: soulshale_game::mob::activation::Activation::default(),
             activation_players: Vec::new(),
+            spawn_players: Vec::new(),
             bolt_hits: Vec::new(),
             phantoms: soulshale_game::mob::fam::undead::phantom::PhantomSpawner::default(),
             patrols: soulshale_game::mob::fam::illager::patrol::PatrolSpawner::default(),
@@ -197,6 +198,17 @@ impl WorldMobs {
     /// Takes the entity times of the last profile.
     pub(crate) fn take_entity_profile(&mut self) -> Option<crate::profiler::EntityProfile> {
         self.entity_profile.take()
+    }
+
+    /// Whether no generated chunks, queued dragon events or active dragon fight need a tick.
+    pub(crate) fn is_idle(&self) -> bool {
+        self.generated.is_empty()
+            && self.cx.dragon_events.is_empty()
+            && self.cx.actions.is_empty()
+            && self.cx.gateways.is_empty()
+            && self.cx.boss_bars.is_empty()
+            && self.cx.paths.is_empty()
+            && self.fight.as_ref().is_none_or(DragonFight::is_idle)
     }
 
     /// Loads the dimension's raids from their saved data (`Raids.TYPE`).
@@ -588,7 +600,9 @@ impl WorldMobs {
             }
             self.generated = waiting;
         }
-        let mut players: Vec<(EntityId, Vec3)> = live_players(&level.entities).collect();
+        let mut players = std::mem::take(&mut self.spawn_players);
+        players.clear();
+        players.extend(live_players(&level.entities));
         // `performance.spawning.fast-player-speed`: fast players make no chunks spawn.
         self.speeds.retain_slow(&mut players);
         let input = SpawnInput {
@@ -600,7 +614,11 @@ impl WorldMobs {
             limits: self.plugin.limits(self.limits),
             thunder: StrikeInput {
                 spawn_mobs: rules.bool(Rule::SPAWN_MOBS),
-                clock_time: overworld_clock_time(global),
+                clock_time: if level.is_thundering() && level.is_raining() {
+                    overworld_clock_time(global)
+                } else {
+                    0
+                },
             },
             due: self.plugin.due(self.spawn_intervals, level.game_time()),
         };
@@ -610,120 +628,113 @@ impl WorldMobs {
             }
             None => spawn::tick(level, &table, &mut self.spawner, &input, phases),
         }
+        self.spawn_players = players;
     }
 
     /// `tickChunks` after the random ticks: the custom spawners of the overworld, only with
-    /// `doMobSpawning`.
+    /// `doMobSpawning` (phantoms, patrols, cats, zombie sieges and wandering traders).
     pub(crate) fn custom_spawn(&mut self, level: &mut Level, global: &Global, dimension: &str) {
+        use soulshale_game::mob::fam::illager::patrol::{self, PatrolInput};
+        use soulshale_game::mob::fam::undead::phantom;
+        if dimension != "minecraft:overworld" {
+            return;
+        }
         let state = &global.world.level;
         let rules = state.rules().clone();
-        if dimension != "minecraft:overworld" || !rules.bool(Rule::SPAWN_MOBS) {
+        if !rules.bool(Rule::SPAWN_MOBS) {
             return;
         }
         let Some(table) = self.table.clone() else {
             return;
         };
         let env = level.spawner_env.env;
+        let difficulty = state.difficulty();
+        let spawn_enemies = difficulty != Difficulty::Peaceful && rules.bool(Rule::SPAWN_MONSTERS);
+        if spawn_enemies && rules.bool(Rule::SPAWN_PHANTOMS) {
+            if self.phantoms.next_tick > 1 {
+                self.phantoms.next_tick -= 1;
+            } else {
+                let stat = soulshale_game::stats::custom::TIME_SINCE_REST;
+                let rests: Vec<(EntityId, i32)> = live_players(&level.entities)
+                    .map(|(id, _)| {
+                        let v = level.entities.player(id).map_or(0, |p| p.stats.get(stat));
+                        (id, v)
+                    })
+                    .collect();
+                let rest = |id| rests.iter().find(|r| r.0 == id).map_or(0, |r| r.1);
+                phantom::phantom_spawner_tick(
+                    &mut self.phantoms,
+                    level,
+                    &env,
+                    difficulty,
+                    true,
+                    true,
+                    &rest,
+                );
+            }
+        }
+        if spawn_enemies && rules.bool(Rule::SPAWN_PATROLS) {
+            if self.patrols.next_tick > 1 {
+                self.patrols.next_tick -= 1;
+            } else {
+                let players: Vec<(Vec3, bool)> = level
+                    .entities
+                    .all_players()
+                    .filter_map(|(id, p)| {
+                        let e = level.entities.store.get(id)?;
+                        Some((e.pos(), p.game_mode == GameMode::Spectator))
+                    })
+                    .collect();
+                let can_patrol = |level: &Level, pos: BlockPos| {
+                    level.bool_attribute_at(
+                        soulshale_game::environment::attr::CAN_PILLAGER_PATROL_SPAWN,
+                        soulshale_game::level::attributes::center(pos),
+                        env.can_pillager_patrol_spawn,
+                    )
+                };
+                let input = PatrolInput {
+                    enabled: true,
+                    difficulty,
+                    env,
+                    players: &players,
+                    table: Some(&table),
+                    can_patrol_spawn: &can_patrol,
+                };
+                patrol::patrol_spawner_tick(level, &mut self.patrols, &input);
+            }
+        }
+        if self.cats.next_tick > 1 {
+            self.cats.next_tick -= 1;
+        } else {
+            level.flush_poi_changes();
+            let ids: Vec<EntityId> = live_players(&level.entities).map(|(id, _)| id).collect();
+            spawn::cat_spawner_tick(
+                level,
+                Some(&table),
+                &mut self.cats,
+                &mut self.spawner.structures,
+                &env,
+                difficulty,
+                &ids,
+            );
+        }
+        let night_siege = spawn_enemies && !env.is_bright_outside();
+        if night_siege {
+            level.flush_poi_changes();
+        }
         // `isAtTimeMarker(defaultClock, ROLL_VILLAGE_SIEGE)`.
-        let roll_siege = global
-            .world
-            .dimensions
-            .world(dimension)
-            .and_then(|w| global.world.dimensions.default_clock(w))
-            .is_some_and(|clock| {
-                global
-                    .world
-                    .level
-                    .clocks()
-                    .clocks
-                    .get(clock)
-                    .is_some_and(|c| {
+        let at_roll_marker = night_siege
+            && global
+                .world
+                .dimensions
+                .world(dimension)
+                .and_then(|w| global.world.dimensions.default_clock(w))
+                .is_some_and(|clock| {
+                    state.clocks().clocks.get(clock).is_some_and(|c| {
                         c.marker("minecraft:roll_village_siege")
                             .is_some_and(|m| m.occurs_at(c.total_ticks))
                     })
-            });
-        let difficulty = state.difficulty();
-        let players: Vec<(EntityId, Vec3)> = live_players(&level.entities).collect();
-        let spawn_enemies = difficulty != Difficulty::Peaceful && rules.bool(Rule::SPAWN_MONSTERS);
-        self.custom_spawners(
-            level,
-            &table,
-            &rules,
-            spawn_enemies,
-            difficulty,
-            env,
-            &players,
-            roll_siege,
-        );
-    }
-
-    /// `tickCustomSpawners`: phantoms, patrols, cats and zombie sieges.
-    #[allow(clippy::too_many_arguments, reason = "split borrows of world state")]
-    fn custom_spawners(
-        &mut self,
-        level: &mut Level,
-        table: &SpawnTable,
-        rules: &soulshale_game::survival::rules::GameRules,
-        spawn_enemies: bool,
-        difficulty: Difficulty,
-        env: Environment,
-        players: &[(EntityId, Vec3)],
-        roll_siege: bool,
-    ) {
-        use soulshale_game::mob::fam::illager::patrol::{self, PatrolInput};
-        use soulshale_game::mob::fam::undead::phantom;
-        level.flush_poi_changes();
-        let rest = |id: EntityId| {
-            level.entities.player(id).map_or(0, |p| {
-                p.stats.get(soulshale_game::stats::custom::TIME_SINCE_REST)
-            })
-        };
-        let rests: Vec<(EntityId, i32)> = players.iter().map(|&(id, _)| (id, rest(id))).collect();
-        let time_since_rest = |id: EntityId| rests.iter().find(|r| r.0 == id).map_or(0, |r| r.1);
-        phantom::phantom_spawner_tick(
-            &mut self.phantoms,
-            level,
-            &env,
-            difficulty,
-            rules.bool(Rule::SPAWN_PHANTOMS),
-            spawn_enemies,
-            &time_since_rest,
-        );
-        let patrol_players: Vec<(Vec3, bool)> = level
-            .entities
-            .all_players()
-            .filter_map(|(id, p)| {
-                let e = level.entities.store.get(id)?;
-                Some((e.pos(), p.game_mode == GameMode::Spectator))
-            })
-            .collect();
-        // `CAN_PILLAGER_PATROL_SPAWN` at the position (the `early_game` timeline, biomes).
-        let can_patrol = |level: &Level, pos: BlockPos| {
-            level.bool_attribute_at(
-                soulshale_game::environment::attr::CAN_PILLAGER_PATROL_SPAWN,
-                soulshale_game::level::attributes::center(pos),
-                env.can_pillager_patrol_spawn,
-            )
-        };
-        let input = PatrolInput {
-            enabled: spawn_enemies && rules.bool(Rule::SPAWN_PATROLS),
-            difficulty,
-            env,
-            players: &patrol_players,
-            table: Some(table),
-            can_patrol_spawn: &can_patrol,
-        };
-        patrol::patrol_spawner_tick(level, &mut self.patrols, &input);
-        let ids: Vec<EntityId> = players.iter().map(|p| p.0).collect();
-        spawn::cat_spawner_tick(
-            level,
-            Some(table),
-            &mut self.cats,
-            &mut self.spawner.structures,
-            &env,
-            difficulty,
-            &ids,
-        );
+                });
         soulshale_game::raid::siege::tick(
             level,
             &mut self.siege,
@@ -731,34 +742,40 @@ impl WorldMobs {
                 spawn_enemies,
                 difficulty,
                 env,
-                at_roll_marker: roll_siege,
-                table: Some(table),
+                at_roll_marker,
+                table: Some(&table),
             },
         );
-        if let Some(traders) = &mut self.traders {
-            use soulshale_game::mob::fam::village::trader::spawner::{self, TraderInput};
-            // `getRandomPlayer`: the alive players.
-            let alive: Vec<Vec3> = level
-                .entities
-                .all_players()
-                .filter(|(_, p)| !p.survival.is_dead_or_dying())
-                .filter_map(|(id, _)| level.entities.store.get(id).map(|e| e.pos()))
-                .collect();
-            let input = TraderInput {
-                enabled: rules.bool(Rule::SPAWN_WANDERING_TRADERS),
-                difficulty,
-                env,
-                table: Some(table),
-                players: &alive,
-            };
-            spawner::tick(level, traders, &input);
-            if std::mem::take(&mut traders.dirty)
-                && let Some(store) = &self.trader_data
-            {
-                *store
-                    .0
-                    .lock()
-                    .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(traders.data.save());
+        if let Some(traders) = &mut self.traders
+            && rules.bool(Rule::SPAWN_WANDERING_TRADERS)
+        {
+            if traders.tick_delay > 1 {
+                traders.tick_delay -= 1;
+            } else {
+                use soulshale_game::mob::fam::village::trader::spawner::{self, TraderInput};
+                let alive: Vec<Vec3> = level
+                    .entities
+                    .all_players()
+                    .filter(|(_, p)| !p.survival.is_dead_or_dying())
+                    .filter_map(|(id, _)| level.entities.store.get(id).map(|e| e.pos()))
+                    .collect();
+                let input = TraderInput {
+                    enabled: true,
+                    difficulty,
+                    env,
+                    table: Some(&table),
+                    players: &alive,
+                };
+                spawner::tick(level, traders, &input);
+                if std::mem::take(&mut traders.dirty)
+                    && let Some(store) = &self.trader_data
+                {
+                    let saved = traders.data.save();
+                    *store
+                        .0
+                        .lock()
+                        .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(saved);
+                }
             }
         }
     }
@@ -782,6 +799,10 @@ impl WorldMobs {
     ) {
         self.ticks += 1;
         level.flush_poi_changes();
+        if self.can_skip_entity_tick(level, survival) {
+            survival.deliver(level, global, frame);
+            return;
+        }
         // `detectEquipmentUpdates` of the mobs whose equipment a menu changed.
         for id in std::mem::take(&mut level.entities.equipment_updates) {
             if let Some(e) = soulshale_game::mob::equipment::tracking_update(&level.entities, id) {
@@ -812,7 +833,9 @@ impl WorldMobs {
             .map_or(1, crate::compute::Compute::phase_threads);
         self.cx.paths.enabled = self.settings.parallel_pathfinding;
         self.cx.begin_tick(env, self.settings, has_players);
-        self.cx.team_push = crate::scoreboard::team_push(&global.parts());
+        self.cx.team_push = (level.entities.store.len() >= 2)
+            .then(|| crate::scoreboard::team_push(&global.parts()))
+            .flatten();
         self.anger_piglins(level, survival, global, dimension, &rules, &hooks);
         // What spawner blocks read when the block entities tick after the entities.
         level.spawner_env = soulshale_game::block::spawner::SpawnerEnv {
@@ -834,8 +857,10 @@ impl WorldMobs {
         );
         let mut cursor = level.entities.store.tick_cursor();
         survival.settle(level, global, frame);
+        let climate = survival.climate().cloned();
         let mut run = entity_phase::PhaseRun {
             survival,
+            climate,
             global,
             frame,
             state,
@@ -866,22 +891,27 @@ impl WorldMobs {
                         })
                     });
                     if left {
+                        run.pause_profile();
                         walk.left_world(id);
                     }
                 }
-                Walk::StopRiding(id) => stop_riding_in_walk(
-                    level,
-                    run.survival,
-                    global,
-                    dimension,
-                    &rules,
-                    &hooks,
-                    &mut ents,
-                    id,
-                ),
+                Walk::StopRiding(id) => {
+                    run.pause_profile();
+                    stop_riding_in_walk(
+                        level,
+                        run.survival,
+                        global,
+                        dimension,
+                        &rules,
+                        &hooks,
+                        &mut ents,
+                        id,
+                    );
+                }
                 // The unit's drops enter the world before the next unit ticks.
                 Walk::UnitEnd => {
                     if run.survival.unsettled(level) {
+                        run.pause_profile();
                         std::mem::swap(&mut level.entities, &mut ents);
                         run.survival.settle(level, global, frame);
                         std::mem::swap(&mut level.entities, &mut ents);
@@ -890,13 +920,10 @@ impl WorldMobs {
             }
         }
         self.ride_walk = walk;
-        let mut profile = run.profile;
+        run.pause_profile();
         self.cx.ai_throttled = false;
+        self.entity_profile = run.profile;
         self.run_paths(level, survival, path_threads);
-        if let Some(profile) = &mut profile {
-            profile.finish();
-        }
-        self.entity_profile = profile;
         boss::wither::sweep_boss_bars(&mut self.cx, &ents, &mut survival.effects);
         entity_tick::tick_leashes(
             level, &mut ents, survival, global, dimension, &rules, &hooks,

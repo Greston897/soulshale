@@ -19,7 +19,7 @@ pub(super) fn apply_effects_from_blocks(t: &mut Tick<'_, '_>) {
     let effect_pos = on_pos(t, f64::from(0.2_f32));
     let effect_state = t.level.block(effect_pos);
     // `stepOn` of the block below (mobs are never careful).
-    step_on_below(t);
+    step_on_below(t, effect_pos, effect_state);
     if !t.exists() {
         return;
     }
@@ -36,7 +36,8 @@ pub(super) fn apply_effects_from_blocks(t: &mut Tick<'_, '_>) {
         pos
     };
     crate::survival::inside::finish(&mut path, old_pos, pos);
-    let feet_in_snow = t.level.block(t.block_pos()).block() == ids::POWDER_SNOW;
+    let block_pos = t.block_pos();
+    let mut feet_in_snow = None;
     let ravager_griefs =
         kind == super::super::Kind::Ravager && t.env.rules.bool(Rule::MOB_GRIEFING);
     let mut stuck = None;
@@ -88,7 +89,9 @@ pub(super) fn apply_effects_from_blocks(t: &mut Tick<'_, '_>) {
         } else if block == ids::POWDER_SNOW {
             snow_ys.push(pos.y);
             // `Frostbite.makeStuckInBlock` ignores powder snow.
-            if feet_in_snow && kind != super::super::Kind::Frostbite {
+            let in_snow = *feet_in_snow
+                .get_or_insert_with(|| level.block(block_pos).block() == ids::POWDER_SNOW);
+            if in_snow && kind != super::super::Kind::Frostbite {
                 stuck = Some(Vec3::new(f64::from(0.9_f32), 1.5, f64::from(0.9_f32)));
             }
         } else if block == ids::HONEY_BLOCK {
@@ -121,9 +124,10 @@ pub(super) fn apply_effects_from_blocks(t: &mut Tick<'_, '_>) {
     // 26.4: the fall of this tick's moves; `onInsideBlock` of a `#fall_damage_resetting`
     // block the centre passes through ends the fall before it.
     let fall_y: f64 = path.iter().map(|m| m.to.y - m.from.y).sum();
-    let fall_reset = path
-        .iter()
-        .any(|m| crate::mob::physics::passes_fall_resetting(t.level, m.from, m.to));
+    let fall_reset = t.mob_ref().fall_distance != 0.0
+        && path
+            .iter()
+            .any(|m| crate::mob::physics::passes_fall_resetting(t.level, m.from, m.to));
     path.clear();
     t.cx.movements = path;
     // A plugin's `EntityInsideBlockEvent` decided first: nothing acts on an entity gone since.
@@ -137,7 +141,7 @@ pub(super) fn apply_effects_from_blocks(t: &mut Tick<'_, '_>) {
     }
     // `PowderSnowBlock.entityInside` acts on a living entity only while its feet are in the
     // snow, once per powder snow block touched.
-    if feet_in_snow {
+    if feet_in_snow == Some(true) {
         for y in snow_ys {
             snowflakes(t, y);
         }
@@ -158,17 +162,9 @@ pub(super) fn apply_effects_from_blocks(t: &mut Tick<'_, '_>) {
     if !fall_after_walk(t, fall_y, fall_reset, inside.water_visited, effect) {
         return;
     }
-    // `isInRain`: the feet's block or the column at the top of the box.
-    let p = t.pos();
-    let feet = BlockPos::containing(p.x, p.y, p.z);
-    let in_rain = (t.env.raining_at)(feet)
-        || (t.env.raining_at)(BlockPos::containing(
-            f64::from(feet.x),
-            t.aabb().max_y,
-            f64::from(feet.z),
-        ));
+    let in_rain = t.mob_ref().fire_ticks > 0 && is_in_rain(t);
     let m = t.mob();
-    if in_rain && m.fire_ticks > 0 {
+    if in_rain {
         // `clearFire`.
         m.fire_ticks = 0;
     }
@@ -244,13 +240,25 @@ fn fall_after_walk(
     t.exists() && !t.mob_ref().removed
 }
 
+/// `isInRain`: the feet's block or the column at the top of the box.
+#[inline]
+fn is_in_rain(t: &Tick<'_, '_>) -> bool {
+    let p = t.pos();
+    let feet = BlockPos::containing(p.x, p.y, p.z);
+    (t.env.raining_at)(feet)
+        || (t.env.raining_at)(BlockPos::containing(
+            f64::from(feet.x),
+            t.aabb().max_y,
+            f64::from(feet.z),
+        ))
+}
+
 /// `stepOn` of the block below (mobs are never careful).
 #[inline]
-fn step_on_below(t: &mut Tick<'_, '_>) {
+fn step_on_below(t: &mut Tick<'_, '_>, on: BlockPos, state: BlockState) {
     use soulshale_data::block::ids;
     if t.on_ground() {
-        let on = on_pos(t, f64::from(0.2_f32));
-        let block = t.level.block(on).block();
+        let block = state.block();
         if block == ids::TURTLE_EGG {
             trample_turtle_egg(t, 100);
         } else if crate::block::contact::has_step_on(block) {

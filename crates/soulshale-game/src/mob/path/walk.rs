@@ -242,7 +242,7 @@ impl PathFinder {
     /// in the low 7 bits, whether it is water in the high bit.
     #[inline]
     fn floor_facts(eval: &Eval<'_>, world: &WorldView<'_>, x: i32, y: i32, z: i32) -> Option<u8> {
-        let cell = world.cell(x, y, z)?;
+        let cell = world.cell(eval.blocks, x, y, z)?;
         let v = cell.get();
         let high = (v >> 8) as u8;
         if high != 0 {
@@ -265,7 +265,7 @@ impl PathFinder {
     fn static_type(eval: &Eval<'_>, x: i32, y: i32, z: i32) -> PathType {
         let min_y = eval.search.min_y;
         if let Some(world) = eval.world
-            && let Some(cell) = world.cell(x, y, z)
+            && let Some(cell) = world.cell(eval.blocks, x, y, z)
         {
             let v = cell.get();
             let kind = (v & 0xFF) as u8;
@@ -499,7 +499,7 @@ impl PathFinder {
             aabb.max_y.to_bits(),
             aabb.max_z.to_bits(),
         ];
-        if let Some(&c) = self.collisions.get(&k) {
+        if let Some(c) = self.collisions.get(k) {
             return c;
         }
         let c = !no_collision(eval.blocks, &aabb, &mut self.boxes);

@@ -119,6 +119,28 @@ impl SavePipeline {
         self.encode_jobs == 0
     }
 
+    /// Whether a save round, encode job, commit or buffered unload save is still pending.
+    pub(super) fn has_pending(&self) -> bool {
+        self.round.is_some()
+            || self.round_jobs > 0
+            || self.encode_jobs > 0
+            || self.committing
+            || self.uncommitted
+            || !self.unsaved_unloaded.is_empty()
+            || !self.commit_waiters.is_empty()
+    }
+
+    /// Whether a save step (capturing pending chunks or calling [`Self::seal`]) has work at `tick`.
+    pub(super) fn has_actionable(&self, tick: u64) -> bool {
+        self.round
+            .as_ref()
+            .is_some_and(|r| !r.pending.is_empty() || self.round_jobs == 0)
+            || (self.round.is_none()
+                && self.uncommitted
+                && !self.committing
+                && tick.saturating_sub(self.last_commit) >= self.settings.commit_interval)
+    }
+
     /// Heap bytes of the unloaded chunks waiting to be encoded.
     pub(super) fn unloaded_bytes(&self) -> usize {
         self.unloaded_bytes

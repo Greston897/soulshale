@@ -83,21 +83,21 @@ pub fn register_goals(m: &mut MobData) {
     let monsters: TargetFilter = crate::mob::common::enemy;
     g.add(
         4,
-        fam(FamGoal::Rabbit(Goal::Avoid(CommonGoal::avoid(
-            players, 8.0, 2.2, 2.2,
-        )))),
+        fam(FamGoal::Rabbit(Goal::Avoid(
+            CommonGoal::avoid(players, 8.0, 2.2, 2.2).of_kinds(&crate::mob::common::PLAYERS),
+        ))),
     );
     g.add(
         4,
-        fam(FamGoal::Rabbit(Goal::Avoid(CommonGoal::avoid(
-            wolves, 10.0, 2.2, 2.2,
-        )))),
+        fam(FamGoal::Rabbit(Goal::Avoid(
+            CommonGoal::avoid(wolves, 10.0, 2.2, 2.2).of_kinds(&crate::mob::common::WOLVES),
+        ))),
     );
     g.add(
         4,
-        fam(FamGoal::Rabbit(Goal::Avoid(CommonGoal::avoid(
-            monsters, 4.0, 2.2, 2.2,
-        )))),
+        fam(FamGoal::Rabbit(Goal::Avoid(
+            CommonGoal::avoid(monsters, 4.0, 2.2, 2.2).of_kinds(crate::mob::common::enemies()),
+        ))),
     );
     g.add(
         5,
@@ -123,8 +123,10 @@ pub fn apply_evil(m: &mut MobData) {
     let wolves: TargetFilter = wolf;
     m.targets
         .add(2, common(CommonGoal::nearest_player(true, players)));
-    m.targets
-        .add(2, common(CommonGoal::nearest(10, true, wolves)));
+    m.targets.add(
+        2,
+        common(CommonGoal::nearest(10, true, wolves).of_kinds(&crate::mob::common::WOLVES)),
+    );
     if m.custom_name.is_none() {
         let mut v = Vec::new();
         let tag = soulshale_nbt::Tag::Compound({
@@ -364,11 +366,11 @@ pub fn spawn_rules(level: &Level, pos: BlockPos, reason: SpawnReason) -> bool {
 /// `RaidGardenGoal.isValidTarget`: farmland under ripe carrots.
 fn raid_target(t: &Tick<'_, '_>, pos: BlockPos) -> bool {
     let below = t.level.block(pos);
-    if below.block().name() != "minecraft:farmland" {
+    if below.block() != soulshale_data::block::ids::FARMLAND {
         return false;
     }
     let crop = t.level.block(BlockPos::new(pos.x, pos.y + 1, pos.z));
-    crop.block().name() == "minecraft:carrots" && crop.value("age") == Some("7")
+    crop.block() == soulshale_data::block::ids::CARROTS && crop.value("age") == Some("7")
 }
 
 pub fn can_use(t: &mut Tick<'_, '_>, g: &mut Goal) -> bool {
@@ -415,7 +417,15 @@ pub fn can_use(t: &mut Tick<'_, '_>, g: &mut Goal) -> bool {
                 base.next_start_tick = MoveToBlock::default_next_start_tick(t);
                 return false;
             }
-            let ok = base.can_use(t, raid_target, MoveToBlock::default_next_start_tick);
+            let ok = if base.next_start_tick > 0 {
+                base.next_start_tick -= 1;
+                false
+            } else {
+                base.next_start_tick = MoveToBlock::default_next_start_tick(t);
+                base.may_find_above(t, &|s| s.block() == soulshale_data::block::ids::CARROTS)
+                    && base.may_find(t, &|s| s.block() == soulshale_data::block::ids::FARMLAND)
+                    && base.find_nearest_block(t, raid_target)
+            };
             if ok {
                 *can_raid = true;
             }

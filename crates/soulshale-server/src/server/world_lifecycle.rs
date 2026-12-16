@@ -483,12 +483,16 @@ impl Server {
                     world.stop(&self.global, &self.frame, save);
                 }
             }
-            Worlds::Parallel(threads) => {
-                if let Some(thread) = threads.get_mut(id.index()).and_then(Option::take) {
+            Worlds::Parallel(slots) => match slots.get_mut(id.index()).and_then(Option::take) {
+                Some(ParallelWorld::Local(mut world)) => {
+                    world.stop(&self.global, &self.frame, save);
+                }
+                Some(ParallelWorld::Thread(thread)) => {
                     let _ = thread.sender.send(WorldMsg::Stop { save });
                     let _ = thread.handle.join();
                 }
-            }
+                None => {}
+            },
         }
         self.global.world.level.writer().flush();
         self.factory
