@@ -482,6 +482,25 @@ fn placed_features_match_vanilla() {
 }
 
 #[test]
+fn return_gateway_starts_at_age_zero() {
+    let mut generators = Generators::default();
+    let generator = generators.get(&json!({
+        "dimension": "minecraft:end", "seed": 2_001_016_634_392_431_782_i64,
+        "min_y": 0, "height": 256
+    }));
+    let center = ChunkPos::new(-2021, 14765);
+    let mut chunks = terrain(generator, center, 1);
+    let region = region_chunks(&mut chunks, center)
+        .try_into()
+        .expect("nine chunks");
+    generator.generate_features(region, &ReferencedStarts::empty());
+    let gateway = chunks[4]
+        .block_entity(BlockPos::new(-32328, 66, 236249))
+        .expect("return gateway");
+    assert_eq!(gateway.get("Age"), Some(&Tag::Long(0)));
+}
+
+#[test]
 fn decoration_matches_vanilla() {
     let golden = common::golden("feature");
     let mut generators = Generators::default();
