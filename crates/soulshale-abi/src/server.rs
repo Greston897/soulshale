@@ -71,7 +71,7 @@ output_by_pointer!(ServerStats);
 
 interface! {
     /// The server as a whole.
-    pub interface Server = "soulshale.server" (1, 7), export soulshale_server {
+    pub interface Server = "soulshale.server" (1, 8), export soulshale_server {
         /// Tick statistics and player counts.
         fn stats(plugin: PluginId) -> ServerStats [global];
         /// Replaces the server list's message of the day.
@@ -153,6 +153,14 @@ interface! {
         /// Since 1.5. The ticks `/tick step` still runs while the game is frozen
         /// (`frozenTicksToRun`).
         fn frozen_ticks_to_run(plugin: PluginId) -> i32 [global];
+        /// Since 1.8. The live BAN or IP_BAN list, one JSON object per entry in list file format.
+        fn ban_entries(plugin: PluginId, list: u32) -> Each<Str> [global];
+        /// Since 1.8. The current idle timeout in minutes (zero disables it).
+        fn idle_timeout(plugin: PluginId) -> i32 [global];
+        /// Since 1.8. The level's default game mode id.
+        fn default_game_mode(plugin: PluginId) -> i32 [global];
+        /// Since 1.8. Starts a sprint of positive length and reports whether it interrupted one.
+        fn request_sprint(plugin: PluginId, ticks: i32) -> Bool [global];
     }
 }
 

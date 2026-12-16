@@ -2578,6 +2578,41 @@ static SoulStatus conf_call_Server_frozen_ticks_to_run(ConfCall *c, const void *
     return conf_done(c, t->frozen_ticks_to_run(c->plugin, out));
 }
 
+static SoulStatus conf_call_Server_ban_entries(ConfCall *c, const void *table) {
+    const SoulServer *t = (const SoulServer *)table;
+    uint32_t a1;
+    a1 = (uint32_t)conf_uint(c, sizeof(uint32_t));
+    SoulListSink_Str sink = {(uint32_t)sizeof sink, c, conf_push_Str};
+    const SoulListSink_Str *out = &sink;
+    return conf_done(c, t->ban_entries(c->plugin, a1, out));
+}
+
+static SoulStatus conf_call_Server_idle_timeout(ConfCall *c, const void *table) {
+    const SoulServer *t = (const SoulServer *)table;
+    struct { int32_t v; uint8_t canary[CONF_CANARY]; } o;
+    int32_t *out = &o.v;
+    conf_out(c, out, sizeof o.v, o.canary, CONF_OUT_VALUE);
+    return conf_done(c, t->idle_timeout(c->plugin, out));
+}
+
+static SoulStatus conf_call_Server_default_game_mode(ConfCall *c, const void *table) {
+    const SoulServer *t = (const SoulServer *)table;
+    struct { int32_t v; uint8_t canary[CONF_CANARY]; } o;
+    int32_t *out = &o.v;
+    conf_out(c, out, sizeof o.v, o.canary, CONF_OUT_VALUE);
+    return conf_done(c, t->default_game_mode(c->plugin, out));
+}
+
+static SoulStatus conf_call_Server_request_sprint(ConfCall *c, const void *table) {
+    const SoulServer *t = (const SoulServer *)table;
+    int32_t a1;
+    a1 = (int32_t)conf_int(c, sizeof(int32_t));
+    struct { SoulBool v; uint8_t canary[CONF_CANARY]; } o;
+    SoulBool *out = &o.v;
+    conf_out(c, out, sizeof o.v, o.canary, CONF_OUT_VALUE);
+    return conf_done(c, t->request_sprint(c->plugin, a1, out));
+}
+
 static SoulStatus conf_call_Entities_location(ConfCall *c, const void *table) {
     const SoulEntities *t = (const SoulEntities *)table;
     SoulUuid a1;
@@ -6738,7 +6773,7 @@ static const ConfInterface conf_interfaces[CONF_INTERFACES] = {
     {"soulshale.trim", SOUL_TRIM_MAJOR, SOUL_TRIM_MINOR, sizeof(SoulTrim), CONF_TIER_EXTENSION},
 };
 
-#define CONF_FUNCTIONS 534
+#define CONF_FUNCTIONS 538
 static const ConfFunction conf_functions[CONF_FUNCTIONS] = {
     {0, "data_dir", offsetof(SoulLifecycle, data_dir), CONF_TIER_CORE, CONF_OWNER_HOST, CONF_F_STR_OUT, conf_call_Lifecycle_data_dir},
     {0, "plugins", offsetof(SoulLifecycle, plugins), CONF_TIER_CORE, CONF_OWNER_HOST, CONF_F_LIST_OUT, conf_call_Lifecycle_plugins},
@@ -6906,6 +6941,10 @@ static const ConfFunction conf_functions[CONF_FUNCTIONS] = {
     {7, "update_resources", offsetof(SoulServer, update_resources), CONF_TIER_CORE, CONF_OWNER_GLOBAL, 0, conf_call_Server_update_resources},
     {7, "next_entity_id", offsetof(SoulServer, next_entity_id), CONF_TIER_CORE, CONF_OWNER_GLOBAL, 0, conf_call_Server_next_entity_id},
     {7, "frozen_ticks_to_run", offsetof(SoulServer, frozen_ticks_to_run), CONF_TIER_CORE, CONF_OWNER_GLOBAL, 0, conf_call_Server_frozen_ticks_to_run},
+    {7, "ban_entries", offsetof(SoulServer, ban_entries), CONF_TIER_CORE, CONF_OWNER_GLOBAL, CONF_F_LIST_OUT, conf_call_Server_ban_entries},
+    {7, "idle_timeout", offsetof(SoulServer, idle_timeout), CONF_TIER_CORE, CONF_OWNER_GLOBAL, 0, conf_call_Server_idle_timeout},
+    {7, "default_game_mode", offsetof(SoulServer, default_game_mode), CONF_TIER_CORE, CONF_OWNER_GLOBAL, 0, conf_call_Server_default_game_mode},
+    {7, "request_sprint", offsetof(SoulServer, request_sprint), CONF_TIER_CORE, CONF_OWNER_GLOBAL, 0, conf_call_Server_request_sprint},
     {8, "location", offsetof(SoulEntities, location), CONF_TIER_COMMON, CONF_OWNER_READ, CONF_F_CTX, conf_call_Entities_location},
     {8, "kind", offsetof(SoulEntities, kind), CONF_TIER_COMMON, CONF_OWNER_READ, CONF_F_CTX, conf_call_Entities_kind},
     {8, "teleport", offsetof(SoulEntities, teleport), CONF_TIER_COMMON, CONF_OWNER_WRITE, CONF_F_CTX, conf_call_Entities_teleport},
