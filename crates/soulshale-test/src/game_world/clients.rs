@@ -203,24 +203,6 @@ impl GameWorld {
                     actor: Some((id, aabb)),
                     dimension: "minecraft:overworld",
                 };
-                let mut play = PlayContext {
-                    level: &mut world,
-                    inventory: &mut player.inventory,
-                    xp: Some(&mut player.survival.xp),
-                    random: Some(&mut player.survival.random),
-                    food: Some(&mut player.survival.food),
-                    recipe_book: Some(&mut player.recipe_book),
-                    actor,
-                    data: &data,
-                    spawn_protected: &protected,
-                    drops: &mut drops,
-                    swings: &mut swings,
-                    hooks: &hooks,
-                    stats: Some(std::cell::RefCell::new(&mut player.stats)),
-                    advancements: Some(&mut player.advancements),
-                    cooldowns: Some(&mut player.survival.cooldowns),
-                    attributes: None,
-                };
                 let ctx = MoveContext {
                     no_wrong_move_check: matches!(
                         player.game_mode,
@@ -231,6 +213,21 @@ impl GameWorld {
                     sleeping: player.survival.sleeping_pos.is_some(),
                     fall_distance: player.survival.fall_distance,
                     ..ctx
+                };
+                let mut play = PlayContext {
+                    level: &mut world,
+                    inventory: &mut player.inventory,
+                    survival: Some(&mut player.survival),
+                    recipe_book: Some(&mut player.recipe_book),
+                    actor,
+                    data: &data,
+                    spawn_protected: &protected,
+                    drops: &mut drops,
+                    swings: &mut swings,
+                    hooks: &hooks,
+                    stats: Some(std::cell::RefCell::new(&mut player.stats)),
+                    advancements: Some(&mut player.advancements),
+                    connection: None,
                 };
                 let chat = ChatContext {
                     uuid,
@@ -410,9 +407,7 @@ impl GameWorld {
                 let mut play = soulshale_game::player::PlayContext {
                     level: &mut world,
                     inventory: &mut player.inventory,
-                    xp: Some(&mut player.survival.xp),
-                    random: Some(&mut player.survival.random),
-                    food: Some(&mut player.survival.food),
+                    survival: Some(&mut player.survival),
                     recipe_book: Some(&mut player.recipe_book),
                     actor,
                     data: &data,
@@ -422,8 +417,7 @@ impl GameWorld {
                     hooks: &hooks,
                     stats: Some(std::cell::RefCell::new(&mut player.stats)),
                     advancements: Some(&mut player.advancements),
-                    cooldowns: Some(&mut player.survival.cooldowns),
-                    attributes: None,
+                    connection: None,
                 };
                 player.connection.play.tick(&mut play, &NoSink);
             }

@@ -794,7 +794,7 @@ pub(crate) fn ramp(o: &Options, session: &mut Session) -> Result<Vec<Value>> {
         }
         session.bot(&format!("target {n}"))?;
         let ramp_start = session.now();
-        session.wait_online(n)?;
+        let ramp_complete = session.wait_online(n)?;
         let ramp_end = session.now();
         std::thread::sleep(o.settle);
         let hold_start = session.now();
@@ -808,6 +808,7 @@ pub(crate) fn ramp(o: &Options, session: &mut Session) -> Result<Vec<Value>> {
         }
         step["command"] = command_latency(&session.host, session.target);
         step["movement"] = json!(spec);
+        step["ramp_complete"] = json!(ramp_complete);
         step["ramp_s"] = round(Some(ramp_end - ramp_start));
         // The most bots online at any time of the step: what a step that broke off reached
         // (its hold window may have none left).

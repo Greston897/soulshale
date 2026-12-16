@@ -211,7 +211,7 @@ fn read(w: &impl ReadWorld, entity: u128, p: u32) -> Result<Value> {
             .ok_or(status::INVALID_ARGUMENT);
     }
     if (prop::PLAYER_EXP_COOLDOWN..=prop::PLAYER_FISHING).contains(&p) {
-        return read_player(w, ents, id, p);
+        return read_player(w, ents, id, entity, p);
     }
     Ok(match p {
         prop::SPAWN_REASON => int(ents.spawn_info(id).map_or(0, |i| i64::from(i.reason))),
@@ -353,10 +353,41 @@ fn require(m: &MobData, kind: Kind) -> Result<()> {
     }
 }
 
-fn read_player(w: &impl ReadWorld, ents: &Entities, id: EntityId, p: u32) -> Result<Value> {
+fn read_player(
+    w: &impl ReadWorld,
+    ents: &Entities,
+    id: EntityId,
+    uuid: u128,
+    p: u32,
+) -> Result<Value> {
+    if matches!(
+        p,
+        prop::PLAYER_VIEW_DISTANCE | prop::PLAYER_SIMULATION_DISTANCE
+    ) {
+        let (view, simulation) = if let Some(player) = ents.player(id) {
+            let paper = &player.connection.paper;
+            (paper.view_distance, paper.simulation_distance)
+        } else {
+            let c = w
+                .lent_attributes(uuid)
+                .ok_or(status::INVALID_ARGUMENT)?
+                .connection;
+            (c.view_distance, c.simulation_distance)
+        };
+        let own = if p == prop::PLAYER_VIEW_DISTANCE {
+            view
+        } else {
+            simulation
+        };
+        let distance = match own {
+            Some(d) => i32::from(d),
+            None if p == prop::PLAYER_VIEW_DISTANCE => w.level()?.chunks.settings().view_distance,
+            None => w.level()?.chunks.settings().simulation_distance,
+        };
+        return Ok(int(i64::from(distance)));
+    }
     let player = ents.player(id).ok_or(status::INVALID_ARGUMENT)?;
     let paper = &player.connection.paper;
-    let distance = |own: Option<u8>, world: i32| int(i64::from(own.map_or(world, i32::from)));
     Ok(match p {
         prop::PLAYER_EXP_COOLDOWN => int(i64::from(player.survival.take_xp_delay)),
         prop::PLAYER_IDLE_MILLIS => int(i64::try_from(
@@ -366,14 +397,6 @@ fn read_player(w: &impl ReadWorld, ents: &Entities, id: EntityId, p: u32) -> Res
         prop::PLAYER_TRANSFERRED => flag(paper.transferred),
         prop::PLAYER_DEATH_SCORE => int(i64::from(player.survival.score)),
         prop::PLAYER_FLYING_FALL_DAMAGE => int(paper.flying_fall_damage.map_or(-1, i64::from)),
-        prop::PLAYER_VIEW_DISTANCE => distance(
-            paper.view_distance,
-            w.level()?.chunks.settings().view_distance,
-        ),
-        prop::PLAYER_SIMULATION_DISTANCE => distance(
-            paper.simulation_distance,
-            w.level()?.chunks.settings().simulation_distance,
-        ),
         prop::PLAYER_FISHING => uuid_of(ents, player.survival.fishing),
         _ => return Err(status::INVALID_ARGUMENT),
     })

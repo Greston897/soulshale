@@ -52,6 +52,9 @@ fn measure_once(ctx: &mut Ctx, scenario: &Scenario, server: &str) -> Value {
             result["load"]["host_load_per_cpu"], result["load"]["steal_percent"],
         );
     }
+    if scenario.name == "join-storm" {
+        result["bot_cpus"] = ctx.hardware["bots"]["cpus"].clone();
+    }
     result["headline"] = headline(scenario, &result);
     println!(
         "   {}: {} {} ({})",
@@ -598,7 +601,7 @@ fn compact_step(step: &Value, bot_cpus: Option<f64>) -> Value {
         }
         v.clone()
     };
-    json!({
+    let mut compact = json!({
         "target": step["target"],
         "players": step["players"],
         "movement": step["movement"],
@@ -657,5 +660,7 @@ fn compact_step(step: &Value, bot_cpus: Option<f64>) -> Value {
         "bots_saturated": step["bots_saturated"],
         "invalid": loadtest::step_invalid(step, bot_cpus),
         "errors": step["errors"],
-    })
+    });
+    compact["ramp_complete"] = step["ramp_complete"].clone();
+    compact
 }

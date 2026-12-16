@@ -294,47 +294,19 @@ impl CommandFrame for Frame {
         source: soulshale_game::survival::DamageSource,
         amount: f32,
     ) -> bool {
-        let mut events = Vec::new();
-        // The level random, as in the world's tick.
-        let mut random = level.lend_random();
-        let hurt = WorldSurvival::hurt(
-            &level.seeds,
-            &mut level.entities,
-            Some(&level.chunks),
-            &mut random,
+        WorldSurvival::hurt(
+            level,
             &self.global,
             &self.shared(),
             dimension,
             id,
             source,
             amount,
-            &mut events,
-        );
-        level.restore_random(random);
-        for (event, pos, context) in events {
-            level.game_event(event, pos, context);
-        }
-        hurt
+        )
     }
 
     fn kill_player(&self, level: &mut Level, dimension: &str, id: EntityId) {
-        let mut events = Vec::new();
-        let mut random = level.lend_random();
-        WorldSurvival::kill(
-            &level.seeds,
-            &mut level.entities,
-            Some(&level.chunks),
-            &mut random,
-            &self.global,
-            &self.shared(),
-            dimension,
-            id,
-            &mut events,
-        );
-        level.restore_random(random);
-        for (event, pos, context) in events {
-            level.game_event(event, pos, context);
-        }
+        WorldSurvival::kill(level, &self.global, &self.shared(), dimension, id);
     }
 
     fn settle_advancements(&self, env: &mut Env<'_>, dimension: &str) {

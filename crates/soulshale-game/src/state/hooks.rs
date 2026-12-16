@@ -17,7 +17,7 @@ pub struct HookWorld<'a, C: WorldTypes = World> {
     pub player: Option<(u128, &'a crate::state::inventory::PlayerInventory)>,
     /// The acting player's attribute modifiers, out of the level with it while its own packets
     /// are handled: plugins read its attributes from here.
-    pub attributes: Option<LentAttributes<'a>>,
+    pub attributes: Option<LentAttributes<'a, C>>,
 }
 
 impl<C: WorldTypes> Copy for HookWorld<'_, C> {}
@@ -41,21 +41,49 @@ impl<C: WorldTypes> Default for HookWorld<'_, C> {
 
 /// A player's own attribute modifiers (effects, plugins) and its equipment's, lent to the
 /// hooks of its own actions.
-#[derive(Clone, Copy, Debug)]
-pub struct LentAttributes<'a> {
+#[derive(Debug)]
+pub struct LentAttributes<'a, C: WorldTypes = World> {
     /// The player's UUID.
     pub uuid: u128,
     /// Its own modifiers and attribute bases.
     pub own: &'a soulshale_item::effect::attribute::Modifiers,
     /// The modifiers of its equipment.
     pub equipment: &'a soulshale_item::effect::attribute::Modifiers,
-    /// Its movement keys (`getCurrentInput`), kept current as its input packets come.
-    pub input: soulshale_protocol::packets::play::serverbound::Input,
-    /// Its fall distance as its last handled moves left it (`getFallDistance` in its move
-    /// events: Paper's handler runs before the move's own `doCheckFallDamage`).
-    pub fall_distance: f64,
+    /// Current survival data, including food, experience and the respawn point.
+    pub survival: &'a C::Survival,
+    /// Current game mode.
+    pub game_mode: soulshale_config::GameMode,
+    /// Currently selected hotbar slot.
+    pub selected: usize,
+    /// Connection fields lent by the packet handler.
+    pub connection: LentConnection,
     /// The acting player's live statistics while handling its packets.
     pub stats: Option<&'a dyn LentStats>,
+}
+
+impl<C: WorldTypes> Copy for LentAttributes<'_, C> {}
+
+impl<C: WorldTypes> Clone for LentAttributes<'_, C> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+
+/// The acting player's connection fields while the connection handles its own packets.
+#[derive(Clone, Copy, Debug)]
+pub struct LentConnection {
+    /// Last accepted movement keys.
+    pub input: soulshale_protocol::packets::play::serverbound::Input,
+    /// Current flight state, including changes in this packet batch.
+    pub flying: bool,
+    /// Teleport awaiting confirmation.
+    pub teleport: Option<i32>,
+    /// Whether the client has loaded the world.
+    pub loaded: bool,
+    /// Personal view distance override.
+    pub view_distance: Option<u8>,
+    /// Personal simulation distance override.
+    pub simulation_distance: Option<u8>,
 }
 
 /// Access to the statistics held by a play handler during a synchronous plugin call.
@@ -113,6 +141,12 @@ pub trait LentPlay<C: WorldTypes = World> {
     fn level_mut(&mut self) -> Option<&mut C::Level>;
     /// The inventory of the acting player.
     fn inventory_mut(&mut self) -> &mut crate::state::inventory::PlayerInventory;
+    /// Joint access for a drop that removes the stack only if it can spawn.
+    fn level_and_inventory(
+        &mut self,
+    ) -> Option<(&mut C::Level, &mut crate::state::inventory::PlayerInventory)>;
+    /// The acting player's survival data for immediate property updates.
+    fn survival_mut(&mut self) -> Option<&mut C::Survival>;
     /// Break another loaded block once, without starting a dig or advancing time.
     fn break_block(&mut self, pos: BlockPos) -> bool;
 }
@@ -144,7 +178,7 @@ pub struct LentLevel<'a, C: WorldTypes = World> {
     /// handled: read only.
     pub player: Option<(u128, &'a crate::state::inventory::PlayerInventory)>,
     /// The acting player's attribute modifiers, out of the level with it.
-    pub attributes: Option<LentAttributes<'a>>,
+    pub attributes: Option<LentAttributes<'a, C>>,
 }
 
 /// A plugin goal of one mob, run by the mob's goal selector like a Vanilla goal. Each call

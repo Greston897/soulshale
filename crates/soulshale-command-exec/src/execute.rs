@@ -20,9 +20,10 @@ use soulshale_command::{Arg as ErrArg, Args, GameValue, HeightmapKind, ResourceO
 use soulshale_data::block::BlockState;
 use soulshale_data::entity::{EntityTypeId, ids};
 use soulshale_data::registry::qualify;
+use soulshale_game::level::Level;
 use soulshale_nbt::Tag;
 use soulshale_protocol::text::{Arg, Component};
-use soulshale_world::entity::NewEntity;
+use soulshale_world::entity::{EntityId, NewEntity};
 
 use super::Env;
 use super::data::{self, DataTarget};
@@ -625,6 +626,41 @@ pub fn summon_for(
     Ok(target)
 }
 
+/// Spawn a single item or armor stand during a player action. The action lends only
+/// its level, so passengers and scoreboard membership cannot be applied here.
+pub fn summon_in_level(
+    level: &mut Level,
+    kind: EntityTypeId,
+    pos: Vec3,
+    nbt: &soulshale_nbt::Compound,
+) -> Option<u128> {
+    if !super::exec::in_spawnable_bounds(pos)
+        || nbt.get("Passengers").is_some()
+        || nbt.get("Team").is_some()
+    {
+        return None;
+    }
+    let given = nbt.get_uuid("UUID");
+    let id = match kind {
+        ids::ITEM => {
+            let (uuid, seed) = level.new_uuid_and_seed();
+            let uuid = given.unwrap_or(uuid);
+            if select::find_uuid(&level.entities, uuid).is_some() {
+                return None;
+            }
+            load_plain(level, kind, uuid, pos, nbt, Some(seed)).ok()?
+        }
+        ids::ARMOR_STAND => load_decor(level, kind, given, pos, nbt).ok()?,
+        _ => return None,
+    };
+    let reason = soulshale_abi::events::spawn_reason::PLUGIN;
+    plugin_data(&mut level.entities, id, reason, nbt);
+    if !level.spawned(id, reason, 0) {
+        return None;
+    }
+    Some(level.entities.store.get(id)?.uuid())
+}
+
 /// [`summon_for`] of one entity, without its passengers.
 fn summon_one(
     env: &mut Env<'_>,
@@ -640,11 +676,7 @@ fn summon_one(
     let kind = EntityTypeId::by_name(id)
         .filter(|k| k.info().summonable)
         .ok_or_else(|| CommandError::new("entity.not_summonable", vec![ErrArg::from(id)]))?;
-    let block = BlockPos::new(floor(pos.x), floor(pos.y), floor(pos.z));
-    let in_bounds = (-30_000_000..30_000_000).contains(&block.x)
-        && (-30_000_000..30_000_000).contains(&block.z)
-        && (-20_000_000..20_000_000).contains(&block.y);
-    if !in_bounds {
+    if !super::exec::in_spawnable_bounds(pos) {
         return Err(CommandError::new("commands.summon.invalidPosition", vec![]));
     }
     let path = id.strip_prefix("minecraft:").unwrap_or(id);
@@ -726,7 +758,8 @@ fn summon_one(
         .is_some_and(|k| k.family() == soulshale_game::mob::Family::Decor)
     {
         let given_uuid = nbt.get_uuid("UUID").is_some();
-        return summon_decor(env, kind, given_uuid.then_some(uuid), pos, nbt, reason);
+        let id = load_decor(env.level, kind, given_uuid.then_some(uuid), pos, nbt)?;
+        return spawned(env, id, reason, nbt);
     }
     if kind == ids::LIGHTNING_BOLT {
         if !soulshale_game::lightning::may_strike(
@@ -756,7 +789,8 @@ fn summon_one(
     {
         return summon_with_data(env, kind, uuid, pos, nbt, fresh_seed, reason);
     }
-    summon_plain(env, kind, uuid, pos, nbt, fresh_seed, reason)
+    let id = load_plain(env.level, kind, uuid, pos, nbt, fresh_seed)?;
+    spawned(env, id, reason, nbt)
 }
 
 /// `Entity.load` of the data given to `/summon` on a mob just made (with `finalizeSpawn`
@@ -796,14 +830,13 @@ fn load_summoned(
 
 /// [`summon_one`] of an armor stand or mannequin; `uuid` is the given one, else the entity
 /// draws its own.
-fn summon_decor(
-    env: &mut Env<'_>,
+fn load_decor(
+    level: &mut Level,
     kind: EntityTypeId,
     uuid: Option<u128>,
     pos: Vec3,
     nbt: &soulshale_nbt::Compound,
-    reason: u32,
-) -> Result<Target, CommandError> {
+) -> Result<EntityId, CommandError> {
     let failed = || CommandError::new("commands.summon.failed", vec![]);
     // Armor stands and mannequins are no `Mob`: loaded without `finalizeSpawn`.
     let mut full = nbt.clone();
@@ -818,13 +851,16 @@ fn summon_decor(
     );
     // The constructor takes the entity's seed, then its UUID from it (`createInsecureUUID`);
     // the load replaces a given one.
-    let seed = soulshale_game::seeds::new_entity_seed(&env.level.seeds);
-    let uuid = uuid.unwrap_or_else(|| env.level.seeds.uuid());
+    let seed = soulshale_game::seeds::new_entity_seed(&level.seeds);
+    let uuid = uuid.unwrap_or_else(|| level.seeds.uuid());
+    if select::find_uuid(&level.entities, uuid).is_some() {
+        return Err(CommandError::new("commands.summon.failed.uuid", vec![]));
+    }
     full.insert("UUID", Tag::uuid(uuid));
     let loaded = soulshale_game::mob::load_mob(&full, seed).ok_or_else(failed)?;
-    let network_ids = Arc::clone(env.level.network_ids_arc());
+    let network_ids = Arc::clone(level.network_ids_arc());
     let id = soulshale_game::mob::spawn(
-        &mut env.level.entities,
+        &mut level.entities,
         &network_ids,
         loaded.uuid,
         loaded.pos,
@@ -839,12 +875,12 @@ fn summon_decor(
         }
         _ => Vec::new(),
     };
-    if let Some(mut e) = env.level.entities.store.get_mut(id) {
+    if let Some(mut e) = level.entities.store.get_mut(id) {
         e.set_velocity(loaded.velocity);
     }
-    env.level.entities.set_tags(id, tags);
-    soulshale_game::mob::load_base(&mut env.level.entities, id, &full, true);
-    spawned(env, id, reason, nbt)
+    level.entities.set_tags(id, tags);
+    soulshale_game::mob::load_base(&mut level.entities, id, &full, true);
+    Ok(id)
 }
 
 /// [`summon_one`] of the other kinds with data of their own.
@@ -891,18 +927,17 @@ fn summon_with_data(
 }
 
 /// [`summon_one`] of items, falling blocks, TNT and the kinds without data.
-fn summon_plain(
-    env: &mut Env<'_>,
+fn load_plain(
+    level: &mut Level,
     kind: EntityTypeId,
     uuid: u128,
     pos: Vec3,
     nbt: &soulshale_nbt::Compound,
     fresh_seed: Option<i64>,
-    reason: u32,
-) -> Result<Target, CommandError> {
+) -> Result<EntityId, CommandError> {
     use soulshale_game::entities::{FallingBlockData, PrimedTntData};
-    let level_data = env.level.game_data_arc().cloned();
-    let seeds = env.level.seeds.clone();
+    let level_data = level.game_data_arc().cloned();
+    let seeds = level.seeds.clone();
     let duplicate = || CommandError::new("commands.summon.failed.uuid", vec![]);
     let short = |key: &str, default: i32| {
         nbt.get(key)
@@ -917,9 +952,9 @@ fn summon_plain(
             .unwrap_or(default)
     };
     // The level's allocator (the server's shared one).
-    let network_id = env.level.network_ids_arc().next();
+    let network_id = level.network_ids_arc().next();
     let new = NewEntity::new(kind, network_id, uuid, pos);
-    let entities = &mut env.level.entities;
+    let entities = &mut level.entities;
     let id = if kind == ids::ITEM {
         let stack = match nbt.get("Item") {
             Some(Tag::Compound(c)) => soulshale_game::inventory::stack_from_nbt(c),
@@ -1007,7 +1042,7 @@ fn summon_plain(
     let mut loaded = nbt.clone();
     loaded.remove("Pos");
     data::apply_entity_nbt(&seeds, level_data.as_deref(), entities, id, &loaded)?;
-    spawned(env, id, reason, nbt)
+    Ok(id)
 }
 
 fn plugin_data(

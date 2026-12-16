@@ -149,13 +149,6 @@ pub(super) fn entity_get(w: &impl ReadWorld, entity: u128, prop: u32) -> Result<
         p::GLIDING => return Ok(flag(flags.contains(EntityFlags::FALL_FLYING))),
         p::SWIMMING => return Ok(flag(flags.contains(EntityFlags::SWIMMING))),
         p::PORTAL_COOLDOWN => return Ok(f64::from(portal_cooldown(entities, id))),
-        p::FALL_DISTANCE => {
-            // The acting player in the events of its own packets (NoCheatPlus compares it
-            // with its own in every move event).
-            if let Some(lent) = lent_player(w, entities, id, entity) {
-                return Ok(lent.fall_distance);
-            }
-        }
         _ => {}
     }
     if let Some(key) = decor_key(prop)
@@ -169,8 +162,11 @@ pub(super) fn entity_get(w: &impl ReadWorld, entity: u128, prop: u32) -> Result<
         p::GLOWING => return Ok(flag(flags.contains(EntityFlags::GLOWING))),
         _ => {}
     }
-    if let Some(player) = entities.player(id) {
-        let s = &player.survival;
+    if let Some(s) = entities
+        .player(id)
+        .map(|p| &p.survival)
+        .or_else(|| w.lent_attributes(entity).map(|lent| lent.survival))
+    {
         return Ok(match prop {
             p::HEALTH | p::MAX_HEALTH | p::AIR | p::FIRE_TICKS => {
                 super::player_props::player_get(w, entity, prop)?
