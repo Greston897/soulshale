@@ -640,8 +640,22 @@ pub fn scenario_from(
     let (main, views) = ways.regions();
     let mut description = description(dir, only, start, state, cut, &bedrock);
     describe_end(&mut description, untracked.as_ref(), &settings.notes);
-    let mut scenario = json!({
-        "description": description,
+    let mut scenario = session_world(&meta, state, &world, &settings);
+    scenario["description"] = json!(description);
+    scenario["region"] = main.1;
+    scenario["ticks"] = json!(ticks);
+    scenario["entities"] = Value::Array(entities);
+    scenario["actions"] = Value::Array(actions);
+    scenario["bedrock_players"] = json!(bedrock);
+    let boundary = start.state.as_ref().unwrap_or(&meta);
+    recording_state(&mut scenario, boundary, encounters, ticks);
+    on_server(&mut scenario, &settings, packs_copied.then_some(&level));
+    across_dimensions(&mut scenario, start, &main.0, views)?;
+    Ok(scenario)
+}
+
+fn session_world(meta: &Value, state: &Value, world: &Path, settings: &Settings) -> Value {
+    json!({
         "world": {
             "seed": meta["seed"].as_i64().unwrap_or(0),
             "snapshot": world.to_string_lossy(),
@@ -654,10 +668,8 @@ pub fn scenario_from(
             .or_else(|| meta["day_time"].as_i64())
             .unwrap_or(0)
             .rem_euclid(24_000 * 8),
-        "weather": recorded(state, &meta, "weather", "clear"),
-        "difficulty": recorded(state, &meta, "difficulty", "normal"),
-        "region": main.1,
-        "ticks": ticks,
+        "weather": recorded(state, meta, "weather", "clear"),
+        "difficulty": recorded(state, meta, "difficulty", "normal"),
         "client_tick_end": false,
         // The players' own random: every sprint particle, sound and throw must draw alike.
         "player_rng": true,
@@ -666,15 +678,7 @@ pub fn scenario_from(
         "rules": settings.rules,
         "features": settings.features,
         "server": settings.server,
-        "entities": entities,
-        "actions": actions,
-        "bedrock_players": bedrock,
-    });
-    let boundary = start.state.as_ref().unwrap_or(&meta);
-    recording_state(&mut scenario, boundary, encounters, ticks);
-    on_server(&mut scenario, &settings, packs_copied.then_some(&level));
-    across_dimensions(&mut scenario, start, &main.0, views)?;
-    Ok(scenario)
+    })
 }
 
 fn recording_state(scenario: &mut Value, boundary: &Value, mut encounters: Vec<Value>, ticks: u32) {
