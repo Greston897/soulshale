@@ -8,7 +8,8 @@
 # 2. runs the gate (`cargo xtask bench gate`, thresholds in benchmarks/gate.toml) in a worktree
 #    of origin/dev against the published results, for the 4c8g and the 1c1g results; a run
 #    measures only a few sections of the series (#896), the gate judges the scenarios of its
-#    steps, each against its own last published values;
+#    steps, each against its own last published values. If the new save baseline is still
+#    missing, checks the most recent save separately under its original date and commit;
 # 3. normal: `cargo xtask bench publish` there (the scenarios the run did not measure keep their
 #    last published results and dates in latest.json), the 1c1g files into benchmarks/1c1g/
 #    (results-1c1g.json likewise keeps the scenarios the run did not measure), commits
@@ -16,7 +17,7 @@
 #    normal landing; it carries every publication pushed before but not landed yet, the gate
 #    judges against those). Not normal: publishes nothing, prints `SKIPPED` with the reasons, stores
 #    them as gate.txt in the run directory on the benchmark machine and exits with 3.
-# --dry-run: only the gate, nothing pushed or stored. --force: gate the run even when it was
+# --dry-run: recheck even a skipped run, nothing pushed or stored. --force: gate the run even when it was
 # published or skipped before, and publish it even when it is not normal (by hand, after someone
 # looked at the findings): --note says why; it goes with the findings into the commit message
 # and gate.txt. `bench publish` still refuses a run that is not newer than dev's.
@@ -78,7 +79,7 @@ if ! $force && [[ ! $stamp > $published ]]; then
     echo "NOTHING NEW: the newest finished run $id is published already ($published)"
     exit 0
 fi
-if ! $force && remote "test -s $dir/gate.txt"; then
+if ! $force && ! $dry && remote "test -s $dir/gate.txt"; then
     echo "NOTHING NEW: run $id was decided before:"
     remote "cat $dir/gate.txt"
     exit 0
@@ -144,6 +145,37 @@ if ! $ok && ! $force; then
     exit 3
 fi
 grep -v '^error: gate' "$verdict"
+# A world night can fail on another scenario before the first save of the new method
+# reaches dev. Use the machine's history only as an index, never as a gated baseline.
+save_source=
+if [ -s "$work/run/results.json" ] && [[ ,$scenarios, != *,save,* ]] &&
+    jq -es 'all(.[]; .scenarios | has("save") | not)' \
+        "$tree/benchmarks/results/latest.json" "$work/run/results.json" > /dev/null; then
+    if source_id=$(remote "jq -r '[.[] | select(.headline.save)] | last | select(.) | .date + \"-\" + .commit' $dir/history.json") &&
+        [[ $source_id =~ ^[0-9]{8}T[0-9]{6}Z-[0-9a-f]{12}$ &&
+        ${source_id%-*} > $published && ${source_id%-*} < $stamp ]]; then
+        source_dir=$auto/runs/$source_id
+        save=$work/run/save.json
+        if remote "cat $source_dir/done.txt" > "$work/run/save-steps.txt" &&
+            remote "cat $source_dir/results.json" > "$work/run/source.json" &&
+            jq -e --arg id "$source_id" --slurpfile current "$work/run/results.json" \
+                --rawfile steps "$work/run/save-steps.txt" '
+            ($steps | split("\n") | map(split("\t")[0])) as $done |
+            select(.date + "-" + .code_commit == $id and .dirty == false and
+                .hardware.baseline != null and .hardware.baseline == $current[0].hardware.baseline and
+                .scenarios.save.commit == .code_commit and
+                all(.scenarios.save.results | keys[]; . as $server | $done | index("bench save " + $server)) and
+                all(.scenarios.save.results[]; .limits.profile == "4c8g" and .status == "ok" and
+                    .load.unreliable == false and ([.save_s, .settle_s, .chunks_written] | all(type == "number"))))
+            | .scenarios = {save: .scenarios.save}
+        ' "$work/run/source.json" > "$save" &&
+            xtask bench gate "$save" --steps "$work/run/save-steps.txt" --scenarios save 2>&1 | tee -a "$verdict"; then
+            echo "4c8g/save: using separately gated measurements from $source_id" | tee -a "$verdict"
+            xtask bench publish "$save"
+            save_source=$source_id
+        fi
+    fi
+fi
 if [ -s "$work/run/results.json" ]; then xtask bench publish "$work/run/results.json"; fi
 if [ -s "$work/run/results-1c1g.json" ]; then
     one=$tree/benchmarks/1c1g/results-1c1g.json
@@ -197,6 +229,10 @@ $(grep '^- ' "$verdict")
 
 Its 4c8g results go into benchmarks/README.md and benchmarks/results/, the 1c1g results into
 benchmarks/1c1g/; scenarios it did not measure keep their last published results."
+fi
+if [ -n "$save_source" ]; then
+    body+="
+The world save measurements passed the gate separately and retain their original run $save_source."
 fi
 if $dry; then
     echo "DRY RUN: run $id would be published"
