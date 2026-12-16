@@ -12187,7 +12187,7 @@ struct SoulServer {
 /* Tier: common. */
 #define SOUL_ENTITIES_NAME "soulshale.entities"
 #define SOUL_ENTITIES_MAJOR 1
-#define SOUL_ENTITIES_MINOR 19
+#define SOUL_ENTITIES_MINOR 20
 struct SoulEntities {
     uint32_t size;
     uint16_t major;
@@ -12378,6 +12378,48 @@ struct SoulEntities {
      * data must match the requested part. A refused spawn leaves the slot unchanged.
      */
     SoulStatus (*drop_slot)(SoulContext *ctx, SoulUuid player, uint32_t slot, SoulItemStack expected, uint32_t count, const SoulSpawnSpec *spec, SoulUuid *out);
+    /**
+     * Since 1.20. Finalize a mob outside the world. The caller owns the returned
+     * handle until `spawn_prepared` or `discard_prepared`. No spawn event yet.
+     */
+    SoulStatus (*prepare_mob)(SoulContext *ctx, SoulWorldHandle world, SoulKey kind, SoulVec3 pos, uint64_t *out);
+    /**
+     * Since 1.20. Consume the prepared mob before firing the spawn event. The spec
+     * must name the same kind and a UUID, and may supply additional data but no passengers.
+     */
+    SoulStatus (*spawn_prepared)(SoulContext *ctx, SoulWorldHandle world, uint64_t draft, const SoulSpawnSpec *spec, SoulUuid *out);
+    /**
+     * Since 1.20. Forget an unspawned mob.
+     */
+    SoulStatus (*discard_prepared)(SoulPluginId plugin, uint64_t draft);
+    /**
+     * Since 1.20. Read `HEALTH`, `MAX_HEALTH`, `INVISIBLE`, `PERSISTENT` or `SAVED` (flags as zero or one).
+     */
+    SoulStatus (*prepared_property)(SoulPluginId plugin, uint64_t draft, uint32_t prop, double *out);
+    /**
+     * Since 1.20. Set HEALTH, INVISIBLE, PERSISTENT or SAVED.
+     */
+    SoulStatus (*set_prepared_property)(SoulPluginId plugin, uint64_t draft, uint32_t prop, double value);
+    /**
+     * Since 1.20. The base and effective value of an attribute of the mob.
+     */
+    SoulStatus (*prepared_attribute)(SoulPluginId plugin, uint64_t draft, SoulKey attribute, SoulAttributeValue *out);
+    /**
+     * Since 1.20. Set the base of an attribute the mob has.
+     */
+    SoulStatus (*set_prepared_base)(SoulPluginId plugin, uint64_t draft, SoulKey attribute, double base);
+    /**
+     * Since 1.20. Copy a slot (main hand, off hand, feet, legs, chest, head, body, saddle).
+     */
+    SoulStatus (*prepared_slot)(SoulPluginId plugin, uint64_t draft, uint32_t slot, SoulItemStack *out);
+    /**
+     * Since 1.20. Replace a slot with a copy of the stack, or EMPTY to clear it.
+     */
+    SoulStatus (*set_prepared_slot)(SoulPluginId plugin, uint64_t draft, uint32_t slot, SoulItemStack stack);
+    /**
+     * Since 1.20. Prepared fields as an SNBT compound for an entity snapshot.
+     */
+    SoulStatus (*prepared_data)(SoulPluginId plugin, uint64_t draft, SoulStrBuf *out);
 };
 
 /**

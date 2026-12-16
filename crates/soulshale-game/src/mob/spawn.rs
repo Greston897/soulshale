@@ -847,22 +847,37 @@ pub fn spawn_for_chunk_generation(
     }
 }
 
-/// [`summon`] of a mob whose constructor already took its seed from the entity seed stream
-/// (`seed`), else it takes the next one. `loaded` gives the mob the command's data
-/// (`EntityType.loadEntityRecursive`) before it is added fresh: its spawn event and its pairing
-/// see that data.
-#[allow(clippy::too_many_arguments, reason = "split borrows of world state")]
-pub fn summon_seeded(
+/// A finalized mob and its riders before insertion into a level.
+#[derive(Debug)]
+pub struct PreparedMob {
+    pub data: MobData,
+    extra: Vec<ExtraMob>,
+}
+
+impl PreparedMob {
+    /// Insert once, applying the caller's data before the event and pairing.
+    pub fn spawn(
+        self,
+        level: &mut Level,
+        pos: Vec3,
+        reason: u32,
+        loaded: impl FnOnce(&mut Level, EntityId),
+    ) -> EntityId {
+        add_mob_with_code(level, self.data, pos, 0.0, self.extra, reason, loaded)
+    }
+}
+
+/// Construct a mob whose constructor already took its seed from the entity seed stream
+/// (`seed`), else take the next one.
+pub fn prepare_mob(
     level: &mut Level,
     table: Option<&SpawnTable>,
     kind: Kind,
     pos: Vec3,
     difficulty: Difficulty,
-    reason: u32,
     finalize_spawn: bool,
     seed: Option<i64>,
-    loaded: impl FnOnce(&mut Level, EntityId),
-) -> EntityId {
+) -> PreparedMob {
     let seed = seed.unwrap_or_else(|| level.seeds.entity_seed());
     if kind == Kind::EnderDragon {
         crate::mob::boss::dragon::part_seeds(&level.seeds);
@@ -889,7 +904,7 @@ pub fn summon_seeded(
     };
     // `EntityType.loadEntityRecursive` of `{id}` reads no `Rotation`: yaw, head and body 0;
     // `snapTo` keeps it (no draw from the level random).
-    add_mob_with_code(level, mob, pos, 0.0, extra, reason, loaded)
+    PreparedMob { data: mob, extra }
 }
 
 /// `CatSpawner`'s state.

@@ -95,7 +95,7 @@ pub use entity_nbt::{
     get_float as nbt_get_float, get_int as nbt_get_int, last_hurt_by_mob_uuid, load_base,
     motion as nbt_motion, rotation as nbt_rotation, save_full as nbt_save_full, vec3 as nbt_vec3,
 };
-pub use equipment::tracking_update;
+pub use equipment::{save_equipment, tracking_update};
 pub use fam::brainy::armadillo::{is_scared as armadillo_is_scared, roll_out, roll_up};
 pub use fam::brainy::piglin::anger_nearby_piglins;
 pub use fam::brainy::sniffer::{
@@ -179,9 +179,9 @@ pub use projectile::{
 #[cfg(feature = "embedding")]
 pub use spawn::retire;
 pub use spawn::{
-    BiomeSpawns, CatSpawner, Category, SpawnEntry, SpawnInput, SpawnLimits, SpawnTable, Spawner,
-    StructureOverride, allowed_in_peaceful, cat_spawner_tick, due_categories, install_table,
-    spawn_for_chunk_generation, summon_seeded, tick as spawn_tick, tick_tiled,
+    BiomeSpawns, CatSpawner, Category, PreparedMob, SpawnEntry, SpawnInput, SpawnLimits,
+    SpawnTable, Spawner, StructureOverride, allowed_in_peaceful, cat_spawner_tick, due_categories,
+    install_table, prepare_mob, spawn_for_chunk_generation, tick as spawn_tick, tick_tiled,
 };
 pub use structures::{StructureIndex, chunk_structures};
 pub use tame::{
@@ -363,6 +363,7 @@ impl MobData {
             persistent: false,
             no_ai: false,
             silent: false,
+            persistent_invisible: false,
             location: None,
             ambient_sound_time: 0,
             target: None,
@@ -762,6 +763,10 @@ pub fn spawn(
         network_ids.next()
     };
     let mut new = NewEntity::new(mob.kind.type_id(), network_id, uuid, pos);
+    if mob.persistent_invisible {
+        new.flags
+            .set(soulshale_world::entity::EntityFlags::INVISIBLE, true);
+    }
     new.rot = rot;
     let dims = kinds::mob_dimensions(&mob);
     let decor = mob.kind.family() == Family::Decor;

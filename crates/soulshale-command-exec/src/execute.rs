@@ -595,7 +595,7 @@ pub fn summon_for(
     finalize: bool,
     reason: u32,
 ) -> Result<Target, CommandError> {
-    let target = summon_one(env, source, id, pos, nbt, finalize, reason)?;
+    let target = summon_one(env, source, id, pos, nbt, finalize, reason, None)?;
     super::data::join_team(env.global, target.uuid, nbt);
     // `EntityType.loadEntityRecursive`: the `Passengers` (each with its own `Passengers`)
     // are made at the same position and ride the entity (`startRiding(vehicle, true)`); one
@@ -661,7 +661,31 @@ pub fn summon_in_level(
     Some(level.entities.store.get(id)?.uuid())
 }
 
+/// Insert one finalized plugin mob with its additional spawn data.
+pub fn spawn_prepared(
+    env: &mut Env<'_>,
+    source: &CommandSource,
+    mob: soulshale_game::mob::PreparedMob,
+    pos: Vec3,
+    nbt: &soulshale_nbt::Compound,
+) -> Result<Target, CommandError> {
+    let kind = mob.data.kind.type_id().name();
+    let target = summon_one(
+        env,
+        source,
+        kind,
+        pos,
+        nbt,
+        true,
+        soulshale_abi::events::spawn_reason::PLUGIN,
+        Some(mob),
+    )?;
+    super::data::join_team(env.global, target.uuid, nbt);
+    Ok(target)
+}
+
 /// [`summon_for`] of one entity, without its passengers.
+#[allow(clippy::too_many_arguments, reason = "split borrows of world state")]
 fn summon_one(
     env: &mut Env<'_>,
     source: &CommandSource,
@@ -670,6 +694,7 @@ fn summon_one(
     nbt: &soulshale_nbt::Compound,
     finalize: bool,
     reason: u32,
+    prepared: Option<soulshale_game::mob::PreparedMob>,
 ) -> Result<Target, CommandError> {
     let failed = || CommandError::new("commands.summon.failed", vec![]);
     let duplicate = || CommandError::new("commands.summon.failed.uuid", vec![]);
@@ -744,9 +769,12 @@ fn summon_one(
             );
         };
         // The constructor's seed is the one the fresh UUID's entity took.
-        let id = soulshale_game::mob::summon_seeded(
-            env.level, table, mob, pos, difficulty, reason, finalize, fresh_seed, load,
-        );
+        let prepared = prepared.unwrap_or_else(|| {
+            soulshale_game::mob::prepare_mob(
+                env.level, table, mob, pos, difficulty, finalize, fresh_seed,
+            )
+        });
+        let id = prepared.spawn(env.level, pos, reason, load);
         if !env.level.entities.store.contains(id) {
             // A plugin cancelled the spawn.
             return cancelled(made(env, kind, uuid), reason);
@@ -1051,9 +1079,13 @@ fn plugin_data(
     reason: u32,
     nbt: &soulshale_nbt::Compound,
 ) {
-    if reason == soulshale_abi::events::spawn_reason::PLUGIN
-        && let Some(Tag::Compound(data)) = nbt.get(soulshale_game::entities::PERSISTENT_DATA)
-    {
+    if reason != soulshale_abi::events::spawn_reason::PLUGIN {
+        return;
+    }
+    if !nbt.get_bool_or("Bukkit.persist", true) {
+        entities.change_paper(id, |state| state.saved = false);
+    }
+    if let Some(Tag::Compound(data)) = nbt.get(soulshale_game::entities::PERSISTENT_DATA) {
         entities.set_persistent_data(id, Some(data.clone()));
     }
 }

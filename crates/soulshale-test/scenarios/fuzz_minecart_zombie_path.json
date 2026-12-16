@@ -1,0 +1,460 @@
+{
+  "description": "A moving minecart picks up a pursuing zombie on tick 50. Its active path still steers it during the passenger tick (seed 20805377).",
+  "tier": "fast",
+  "time": 1000,
+  "difficulty": "hard",
+  "region": [
+    [
+      0,
+      -62,
+      0
+    ],
+    [
+      15,
+      -36,
+      15
+    ]
+  ],
+  "ticks": 50,
+  "setup": [],
+  "entities": [
+    {
+      "name": "p",
+      "type": "minecraft:player",
+      "client": true,
+      "pos": [
+        1.5,
+        -60.0,
+        10.5
+      ],
+      "rot": [
+        90.0,
+        0.0
+      ],
+      "inventory": [
+        [
+          0,
+          "minecraft:torch",
+          16
+        ],
+        [
+          1,
+          "minecraft:iron_sword",
+          1
+        ],
+        [
+          2,
+          "minecraft:wooden_pickaxe",
+          1
+        ],
+        [
+          3,
+          "minecraft:stone_pickaxe",
+          1
+        ],
+        [
+          4,
+          "minecraft:ender_pearl",
+          4
+        ],
+        [
+          22,
+          "minecraft:cobblestone",
+          32
+        ],
+        [
+          9,
+          "minecraft:stone",
+          64
+        ]
+      ]
+    },
+    {
+      "name": "m2",
+      "type": "minecraft:zombie",
+      "pos": [
+        5.5,
+        -60,
+        10.5
+      ],
+      "rot": [
+        90.0,
+        0.0
+      ],
+      "seed": 466525,
+      "finalize": false
+    },
+    {
+      "name": "cart",
+      "type": "minecraft:minecart",
+      "pos": [
+        3.0,
+        -60.0,
+        10.5
+      ],
+      "seed": 1
+    }
+  ],
+  "actions": [
+    {
+      "tick": 1,
+      "op": "packet",
+      "entity": "p",
+      "packet": "set_carried_item",
+      "data": "0003",
+      "what": "SetCarriedItem { slot: 3 }"
+    },
+    {
+      "tick": 1,
+      "op": "packet",
+      "entity": "p",
+      "packet": "player_action",
+      "data": "00000000400000afc30101",
+      "what": "PlayerActionPacket { action: StartDestroyBlock, pos: BlockPos { x: 1, y: -61, z: 10 }, direction: 1, sequence: 1 }"
+    },
+    {
+      "tick": 1,
+      "op": "packet",
+      "entity": "p",
+      "packet": "punch",
+      "data": "",
+      "what": "Punch"
+    },
+    {
+      "tick": 1,
+      "op": "packet",
+      "entity": "p",
+      "packet": "move_player_rot",
+      "data": "8000000042b4000001",
+      "what": "MovePlayerRot { y_rot: -0.0, x_rot: 90.0, flags: MoveFlags { on_ground: true, horizontal_collision: false } }"
+    },
+    {
+      "tick": 2,
+      "op": "packet",
+      "entity": "p",
+      "packet": "punch",
+      "data": "",
+      "what": "Punch"
+    },
+    {
+      "tick": 8,
+      "op": "packet",
+      "entity": "p",
+      "packet": "punch",
+      "data": "",
+      "what": "Punch"
+    },
+    {
+      "tick": 9,
+      "op": "packet",
+      "entity": "p",
+      "packet": "punch",
+      "data": "",
+      "what": "Punch"
+    },
+    {
+      "tick": 10,
+      "op": "packet",
+      "entity": "p",
+      "packet": "punch",
+      "data": "",
+      "what": "Punch"
+    },
+    {
+      "tick": 11,
+      "op": "packet",
+      "entity": "p",
+      "packet": "punch",
+      "data": "",
+      "what": "Punch"
+    },
+    {
+      "tick": 12,
+      "op": "packet",
+      "entity": "p",
+      "packet": "punch",
+      "data": "",
+      "what": "Punch"
+    },
+    {
+      "tick": 13,
+      "op": "packet",
+      "entity": "p",
+      "packet": "punch",
+      "data": "",
+      "what": "Punch"
+    },
+    {
+      "tick": 14,
+      "op": "packet",
+      "entity": "p",
+      "packet": "punch",
+      "data": "",
+      "what": "Punch"
+    },
+    {
+      "tick": 15,
+      "op": "packet",
+      "entity": "p",
+      "packet": "punch",
+      "data": "",
+      "what": "Punch"
+    },
+    {
+      "tick": 16,
+      "op": "packet",
+      "entity": "p",
+      "packet": "player_action",
+      "data": "03000000400000afc30102",
+      "what": "PlayerActionPacket { action: StopDestroyBlock, pos: BlockPos { x: 1, y: -61, z: 10 }, direction: 1, sequence: 2 }"
+    },
+    {
+      "tick": 16,
+      "op": "packet",
+      "entity": "p",
+      "packet": "move_player_pos",
+      "data": "3ff8000000000000c04e0a0902de00d2402500000000000000",
+      "what": "MovePlayerPos { x: 1.5, y: -60.0784, z: 10.5, flags: MoveFlags { on_ground: false, horizontal_collision: false } }"
+    },
+    {
+      "tick": 24,
+      "op": "packet",
+      "entity": "p",
+      "packet": "set_carried_item",
+      "data": "0002",
+      "what": "SetCarriedItem { slot: 2 }"
+    },
+    {
+      "tick": 24,
+      "op": "packet",
+      "entity": "p",
+      "packet": "player_action",
+      "data": "00000000400000afc20104",
+      "what": "PlayerActionPacket { action: StartDestroyBlock, pos: BlockPos { x: 1, y: -62, z: 10 }, direction: 1, sequence: 4 }"
+    },
+    {
+      "tick": 24,
+      "op": "packet",
+      "entity": "p",
+      "packet": "punch",
+      "data": "",
+      "what": "Punch"
+    },
+    {
+      "tick": 24,
+      "op": "packet",
+      "entity": "p",
+      "packet": "move_player_rot",
+      "data": "8000000042b4000001",
+      "what": "MovePlayerRot { y_rot: -0.0, x_rot: 90.0, flags: MoveFlags { on_ground: true, horizontal_collision: false } }"
+    },
+    {
+      "tick": 25,
+      "op": "packet",
+      "entity": "p",
+      "packet": "punch",
+      "data": "",
+      "what": "Punch"
+    },
+    {
+      "tick": 26,
+      "op": "packet",
+      "entity": "p",
+      "packet": "player_action",
+      "data": "03000000400000afc20105",
+      "what": "PlayerActionPacket { action: StopDestroyBlock, pos: BlockPos { x: 1, y: -62, z: 10 }, direction: 1, sequence: 5 }"
+    },
+    {
+      "tick": 27,
+      "op": "packet",
+      "entity": "p",
+      "packet": "player_action",
+      "data": "00000000800000afc30406",
+      "what": "PlayerActionPacket { action: StartDestroyBlock, pos: BlockPos { x: 2, y: -61, z: 10 }, direction: 4, sequence: 6 }"
+    },
+    {
+      "tick": 27,
+      "op": "packet",
+      "entity": "p",
+      "packet": "punch",
+      "data": "",
+      "what": "Punch"
+    },
+    {
+      "tick": 27,
+      "op": "packet",
+      "entity": "p",
+      "packet": "move_player_rot",
+      "data": "c2b400004240f00001",
+      "what": "MovePlayerRot { y_rot: -90.0, x_rot: 48.234375, flags: MoveFlags { on_ground: true, horizontal_collision: false } }"
+    },
+    {
+      "tick": 28,
+      "op": "packet",
+      "entity": "p",
+      "packet": "punch",
+      "data": "",
+      "what": "Punch"
+    },
+    {
+      "tick": 39,
+      "op": "packet",
+      "entity": "p",
+      "packet": "punch",
+      "data": "",
+      "what": "Punch"
+    },
+    {
+      "tick": 40,
+      "op": "packet",
+      "entity": "p",
+      "packet": "punch",
+      "data": "",
+      "what": "Punch"
+    },
+    {
+      "tick": 40,
+      "op": "packet",
+      "entity": "p",
+      "packet": "move_player_pos",
+      "data": "3ff8000000000000c04e800000000000402500000000000001",
+      "what": "MovePlayerPos { x: 1.5, y: -61.0, z: 10.5, flags: MoveFlags { on_ground: true, horizontal_collision: false } }"
+    },
+    {
+      "tick": 41,
+      "op": "packet",
+      "entity": "p",
+      "packet": "punch",
+      "data": "",
+      "what": "Punch"
+    },
+    {
+      "tick": 42,
+      "op": "packet",
+      "entity": "p",
+      "packet": "player_action",
+      "data": "03000000800000afc30407",
+      "what": "PlayerActionPacket { action: StopDestroyBlock, pos: BlockPos { x: 2, y: -61, z: 10 }, direction: 4, sequence: 7 }"
+    },
+    {
+      "tick": 43,
+      "op": "packet",
+      "entity": "p",
+      "packet": "container_click",
+      "data": "0000002000010000",
+      "what": "ContainerClick { container_id: 0, state_id: 0, slot: 32, button: 0, input: QuickMove, changed: [], carried: HashedStack { item: None } }"
+    },
+    {
+      "tick": 44,
+      "op": "packet",
+      "entity": "p",
+      "packet": "container_click",
+      "data": "0000000e00040000",
+      "what": "ContainerClick { container_id: 0, state_id: 0, slot: 14, button: 0, input: Throw, changed: [], carried: HashedStack { item: None } }"
+    },
+    {
+      "tick": 45,
+      "op": "packet",
+      "entity": "p",
+      "packet": "container_click",
+      "data": "0000002300000000",
+      "what": "ContainerClick { container_id: 0, state_id: 0, slot: 35, button: 0, input: Pickup, changed: [], carried: HashedStack { item: None } }"
+    },
+    {
+      "tick": 45,
+      "op": "packet",
+      "entity": "p",
+      "packet": "container_click",
+      "data": "0000000201000000",
+      "what": "ContainerClick { container_id: 0, state_id: 0, slot: 2, button: 1, input: Pickup, changed: [], carried: HashedStack { item: None } }"
+    },
+    {
+      "tick": 45,
+      "op": "packet",
+      "entity": "p",
+      "packet": "container_click",
+      "data": "0000002300000000",
+      "what": "ContainerClick { container_id: 0, state_id: 0, slot: 35, button: 0, input: Pickup, changed: [], carried: HashedStack { item: None } }"
+    },
+    {
+      "tick": 45,
+      "op": "packet",
+      "entity": "p",
+      "packet": "container_click",
+      "data": "0000000000010000",
+      "what": "ContainerClick { container_id: 0, state_id: 0, slot: 0, button: 0, input: QuickMove, changed: [], carried: HashedStack { item: None } }"
+    },
+    {
+      "tick": 46,
+      "op": "packet",
+      "entity": "p",
+      "packet": "container_close",
+      "data": "00",
+      "what": "ContainerClose { container_id: 0 }"
+    },
+    {
+      "tick": 46,
+      "op": "packet",
+      "entity": "p",
+      "packet": "player_input",
+      "data": "02",
+      "what": "PlayerInput(Input { forward: false, backward: true, left: false, right: false, jump: false, shift: false, sprint: false })"
+    },
+    {
+      "tick": 46,
+      "op": "packet",
+      "entity": "p",
+      "packet": "move_player_pos_rot",
+      "data": "3ffa6eb4de37eae9c04e80000000000040254dd69bc6fd5d430700004240f00001",
+      "what": "MovePlayerPosRot { x: 1.6520279579551078, y: -61.0, z: 10.652027957955108, y_rot: 135.0, x_rot: 48.234375, flags: MoveFlags { on_ground: true, horizontal_collision: false } }"
+    },
+    {
+      "tick": 47,
+      "op": "packet",
+      "entity": "p",
+      "packet": "player_input",
+      "data": "12",
+      "what": "PlayerInput(Input { forward: false, backward: true, left: false, right: false, jump: true, shift: false, sprint: false })"
+    },
+    {
+      "tick": 47,
+      "op": "packet",
+      "entity": "p",
+      "packet": "move_player_pos",
+      "data": "3ffcdd69bc6fd5d2c04e5559b3d07c8540254dd69bc6fd5d02",
+      "what": "MovePlayerPos { x: 1.8040559159102156, y: -60.6668, z: 10.652027957955108, flags: MoveFlags { on_ground: false, horizontal_collision: true } }"
+    },
+    {
+      "tick": 48,
+      "op": "packet",
+      "entity": "p",
+      "packet": "player_input",
+      "data": "02",
+      "what": "PlayerInput(Input { forward: false, backward: true, left: false, right: false, jump: false, shift: false, sprint: false })"
+    },
+    {
+      "tick": 48,
+      "op": "packet",
+      "entity": "p",
+      "packet": "move_player_pos",
+      "data": "3fff4c1e9aa7c0bbc04e3596c82e019b40256530974f7c9300",
+      "what": "MovePlayerPos { x: 1.9560838738653235, y: -60.418664, z: 10.69763634534164, flags: MoveFlags { on_ground: false, horizontal_collision: false } }"
+    },
+    {
+      "tick": 49,
+      "op": "packet",
+      "entity": "p",
+      "packet": "move_player_pos",
+      "data": "4000dd69bc6fd5d2c04e207f7db9943640256530974f7c9302",
+      "what": "MovePlayerPos { x: 2.1081118318204313, y: -60.25389072, z: 10.69763634534164, flags: MoveFlags { on_ground: false, horizontal_collision: true } }"
+    },
+    {
+      "tick": 50,
+      "op": "packet",
+      "entity": "p",
+      "packet": "move_player_pos",
+      "data": "400214c42b8bcb46c04e15dd3281a4b440256530974f7c9302",
+      "what": "MovePlayerPos { x: 2.260139789775539, y: -60.1708129056, z: 10.69763634534164, flags: MoveFlags { on_ground: false, horizontal_collision: true } }"
+    }
+  ]
+}

@@ -323,6 +323,11 @@ pub(super) fn entity_set(
         p::NO_GRAVITY | p::INVISIBLE | p::CUSTOM_NAME_VISIBLE
             if prop != p::CUSTOM_NAME_VISIBLE || is_player || is_mob =>
         {
+            if prop == p::INVISIBLE
+                && let Some(m) = w.0.entities_mut().mob_mut(id)
+            {
+                m.persistent_invisible = on;
+            }
             let bit = match prop {
                 p::NO_GRAVITY => EntityFlags::NO_GRAVITY,
                 p::INVISIBLE => EntityFlags::INVISIBLE,
@@ -708,7 +713,7 @@ fn lent_kind(entities: &Entities, id: EntityId) -> Result<soulshale_data::entity
 
 /// An attribute of the Vanilla registry by its id (`movement_speed` is
 /// `minecraft:movement_speed`).
-fn attribute_named(name: &str) -> Result<Attribute> {
+pub(super) fn attribute_named(name: &str) -> Result<Attribute> {
     let name = qualify(name);
     ATTRIBUTES
         .iter()

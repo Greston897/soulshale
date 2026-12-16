@@ -3078,6 +3078,120 @@ static SoulStatus conf_call_Entities_drop_slot(ConfCall *c, const void *table) {
     return conf_done(c, t->drop_slot(conf_ctx(c), a1, a2, a3, a4, a5, out));
 }
 
+static SoulStatus conf_call_Entities_prepare_mob(ConfCall *c, const void *table) {
+    const SoulEntities *t = (const SoulEntities *)table;
+    SoulWorldHandle a1;
+    a1 = conf_world(c);
+    SoulKey a2;
+    a2 = conf_key(c);
+    SoulVec3 a3;
+    a3 = conf_vec3(c);
+    struct { uint64_t v; uint8_t canary[CONF_CANARY]; } o;
+    uint64_t *out = &o.v;
+    conf_out(c, out, sizeof o.v, o.canary, CONF_OUT_VALUE);
+    return conf_done(c, t->prepare_mob(conf_ctx(c), a1, a2, a3, out));
+}
+
+static SoulStatus conf_call_Entities_spawn_prepared(ConfCall *c, const void *table) {
+    const SoulEntities *t = (const SoulEntities *)table;
+    SoulWorldHandle a1;
+    a1 = conf_world(c);
+    uint64_t a2;
+    a2 = (uint64_t)conf_uint(c, sizeof(uint64_t));
+    const SoulSpawnSpec *a3;
+    { SoulSpawnSpec *p5 = (SoulSpawnSpec *)conf_alloc(c, sizeof *p5);
+    conf_fill_SpawnSpec(c, &(*p5));
+    a3 = p5; }
+    struct { SoulUuid v; uint8_t canary[CONF_CANARY]; } o;
+    SoulUuid *out = &o.v;
+    conf_out(c, out, sizeof o.v, o.canary, CONF_OUT_VALUE);
+    return conf_done(c, t->spawn_prepared(conf_ctx(c), a1, a2, a3, out));
+}
+
+static SoulStatus conf_call_Entities_discard_prepared(ConfCall *c, const void *table) {
+    const SoulEntities *t = (const SoulEntities *)table;
+    uint64_t a1;
+    a1 = (uint64_t)conf_uint(c, sizeof(uint64_t));
+    return conf_done(c, t->discard_prepared(c->plugin, a1));
+}
+
+static SoulStatus conf_call_Entities_prepared_property(ConfCall *c, const void *table) {
+    const SoulEntities *t = (const SoulEntities *)table;
+    uint64_t a1;
+    a1 = (uint64_t)conf_uint(c, sizeof(uint64_t));
+    uint32_t a2;
+    a2 = (uint32_t)conf_uint(c, sizeof(uint32_t));
+    struct { double v; uint8_t canary[CONF_CANARY]; } o;
+    double *out = &o.v;
+    conf_out(c, out, sizeof o.v, o.canary, CONF_OUT_VALUE);
+    return conf_done(c, t->prepared_property(c->plugin, a1, a2, out));
+}
+
+static SoulStatus conf_call_Entities_set_prepared_property(ConfCall *c, const void *table) {
+    const SoulEntities *t = (const SoulEntities *)table;
+    uint64_t a1;
+    a1 = (uint64_t)conf_uint(c, sizeof(uint64_t));
+    uint32_t a2;
+    a2 = (uint32_t)conf_uint(c, sizeof(uint32_t));
+    double a3;
+    a3 = (double)conf_float(c);
+    return conf_done(c, t->set_prepared_property(c->plugin, a1, a2, a3));
+}
+
+static SoulStatus conf_call_Entities_prepared_attribute(ConfCall *c, const void *table) {
+    const SoulEntities *t = (const SoulEntities *)table;
+    uint64_t a1;
+    a1 = (uint64_t)conf_uint(c, sizeof(uint64_t));
+    SoulKey a2;
+    a2 = conf_key(c);
+    struct { SoulAttributeValue v; uint8_t canary[CONF_CANARY]; } o;
+    SoulAttributeValue *out = &o.v;
+    conf_out(c, out, sizeof o.v, o.canary, CONF_OUT_VALUE);
+    return conf_done(c, t->prepared_attribute(c->plugin, a1, a2, out));
+}
+
+static SoulStatus conf_call_Entities_set_prepared_base(ConfCall *c, const void *table) {
+    const SoulEntities *t = (const SoulEntities *)table;
+    uint64_t a1;
+    a1 = (uint64_t)conf_uint(c, sizeof(uint64_t));
+    SoulKey a2;
+    a2 = conf_key(c);
+    double a3;
+    a3 = (double)conf_float(c);
+    return conf_done(c, t->set_prepared_base(c->plugin, a1, a2, a3));
+}
+
+static SoulStatus conf_call_Entities_prepared_slot(ConfCall *c, const void *table) {
+    const SoulEntities *t = (const SoulEntities *)table;
+    uint64_t a1;
+    a1 = (uint64_t)conf_uint(c, sizeof(uint64_t));
+    uint32_t a2;
+    a2 = (uint32_t)conf_uint(c, sizeof(uint32_t));
+    struct { SoulItemStack v; uint8_t canary[CONF_CANARY]; } o;
+    SoulItemStack *out = &o.v;
+    conf_out(c, out, sizeof o.v, o.canary, CONF_OUT_STACK);
+    return conf_done(c, t->prepared_slot(c->plugin, a1, a2, out));
+}
+
+static SoulStatus conf_call_Entities_set_prepared_slot(ConfCall *c, const void *table) {
+    const SoulEntities *t = (const SoulEntities *)table;
+    uint64_t a1;
+    a1 = (uint64_t)conf_uint(c, sizeof(uint64_t));
+    uint32_t a2;
+    a2 = (uint32_t)conf_uint(c, sizeof(uint32_t));
+    SoulItemStack a3;
+    a3 = conf_stack(c);
+    return conf_done(c, t->set_prepared_slot(c->plugin, a1, a2, a3));
+}
+
+static SoulStatus conf_call_Entities_prepared_data(ConfCall *c, const void *table) {
+    const SoulEntities *t = (const SoulEntities *)table;
+    uint64_t a1;
+    a1 = (uint64_t)conf_uint(c, sizeof(uint64_t));
+    SoulStrBuf *out = conf_strbuf(c);
+    return conf_done(c, t->prepared_data(c->plugin, a1, out));
+}
+
 static SoulStatus conf_call_Ai_target(ConfCall *c, const void *table) {
     const SoulAi *t = (const SoulAi *)table;
     SoulUuid a1;
@@ -6856,7 +6970,7 @@ static const ConfInterface conf_interfaces[CONF_INTERFACES] = {
     {"soulshale.trim", SOUL_TRIM_MAJOR, SOUL_TRIM_MINOR, sizeof(SoulTrim), CONF_TIER_EXTENSION},
 };
 
-#define CONF_FUNCTIONS 544
+#define CONF_FUNCTIONS 554
 static const ConfFunction conf_functions[CONF_FUNCTIONS] = {
     {0, "data_dir", offsetof(SoulLifecycle, data_dir), CONF_TIER_CORE, CONF_OWNER_HOST, CONF_F_STR_OUT, conf_call_Lifecycle_data_dir},
     {0, "plugins", offsetof(SoulLifecycle, plugins), CONF_TIER_CORE, CONF_OWNER_HOST, CONF_F_LIST_OUT, conf_call_Lifecycle_plugins},
@@ -7070,6 +7184,16 @@ static const ConfFunction conf_functions[CONF_FUNCTIONS] = {
     {8, "nbt_bytes", offsetof(SoulEntities, nbt_bytes), CONF_TIER_COMMON, CONF_OWNER_READ, CONF_F_CTX | CONF_F_BYTES_OUT, conf_call_Entities_nbt_bytes},
     {8, "merge_nbt_bytes", offsetof(SoulEntities, merge_nbt_bytes), CONF_TIER_COMMON, CONF_OWNER_WRITE, CONF_F_CTX, conf_call_Entities_merge_nbt_bytes},
     {8, "drop_slot", offsetof(SoulEntities, drop_slot), CONF_TIER_COMMON, CONF_OWNER_WRITE, CONF_F_CTX | CONF_F_STACK_IN, conf_call_Entities_drop_slot},
+    {8, "prepare_mob", offsetof(SoulEntities, prepare_mob), CONF_TIER_COMMON, CONF_OWNER_WRITE, CONF_F_CTX | CONF_F_WORLD_IN | CONF_F_SUBJECT_WORLD, conf_call_Entities_prepare_mob},
+    {8, "spawn_prepared", offsetof(SoulEntities, spawn_prepared), CONF_TIER_COMMON, CONF_OWNER_WRITE, CONF_F_CTX | CONF_F_WORLD_IN | CONF_F_SUBJECT_WORLD, conf_call_Entities_spawn_prepared},
+    {8, "discard_prepared", offsetof(SoulEntities, discard_prepared), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, 0, conf_call_Entities_discard_prepared},
+    {8, "prepared_property", offsetof(SoulEntities, prepared_property), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, 0, conf_call_Entities_prepared_property},
+    {8, "set_prepared_property", offsetof(SoulEntities, set_prepared_property), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, 0, conf_call_Entities_set_prepared_property},
+    {8, "prepared_attribute", offsetof(SoulEntities, prepared_attribute), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, 0, conf_call_Entities_prepared_attribute},
+    {8, "set_prepared_base", offsetof(SoulEntities, set_prepared_base), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, 0, conf_call_Entities_set_prepared_base},
+    {8, "prepared_slot", offsetof(SoulEntities, prepared_slot), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, 0, conf_call_Entities_prepared_slot},
+    {8, "set_prepared_slot", offsetof(SoulEntities, set_prepared_slot), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, CONF_F_STACK_IN, conf_call_Entities_set_prepared_slot},
+    {8, "prepared_data", offsetof(SoulEntities, prepared_data), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, CONF_F_STR_OUT, conf_call_Entities_prepared_data},
     {9, "target", offsetof(SoulAi, target), CONF_TIER_COMMON, CONF_OWNER_READ, CONF_F_CTX, conf_call_Ai_target},
     {9, "set_target", offsetof(SoulAi, set_target), CONF_TIER_COMMON, CONF_OWNER_WRITE, CONF_F_CTX, conf_call_Ai_set_target},
     {9, "navigate", offsetof(SoulAi, navigate), CONF_TIER_COMMON, CONF_OWNER_WRITE, CONF_F_CTX, conf_call_Ai_navigate},
