@@ -7,6 +7,7 @@ pub struct World;
 pub trait WorldTypes: 'static {
     type Level;
     type Entities;
+    type Survival;
     type Env<'a>: 'a;
     type MobContext;
 

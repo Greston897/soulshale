@@ -46,6 +46,7 @@ pub(crate) use player::PlayerData;
 impl callback::WorldTypes for callback::World {
     type Level = Level;
     type Entities = Entities;
+    type Survival = survival::player::Survival;
     type Env<'a> = context::Env<'a>;
     type MobContext = context::MobContext;
 

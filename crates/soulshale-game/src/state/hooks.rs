@@ -17,7 +17,7 @@ pub struct HookWorld<'a, C: WorldTypes = World> {
     pub player: Option<(u128, &'a crate::state::inventory::PlayerInventory)>,
     /// The acting player's attribute modifiers, out of the level with it while its own packets
     /// are handled: plugins read its attributes from here.
-    pub attributes: Option<LentAttributes<'a>>,
+    pub attributes: Option<LentAttributes<'a, C>>,
 }
 
 impl<C: WorldTypes> Copy for HookWorld<'_, C> {}
@@ -41,8 +41,8 @@ impl<C: WorldTypes> Default for HookWorld<'_, C> {
 
 /// A player's own attribute modifiers (effects, plugins) and its equipment's, lent to the
 /// hooks of its own actions.
-#[derive(Clone, Copy, Debug)]
-pub struct LentAttributes<'a> {
+#[derive(Debug)]
+pub struct LentAttributes<'a, C: WorldTypes = World> {
     /// The player's UUID.
     pub uuid: u128,
     /// Its own modifiers and attribute bases.
@@ -50,7 +50,7 @@ pub struct LentAttributes<'a> {
     /// The modifiers of its equipment.
     pub equipment: &'a soulshale_item::effect::attribute::Modifiers,
     /// Current survival data, including food, experience and the respawn point.
-    pub survival: &'a crate::state::survival::player::Survival,
+    pub survival: &'a C::Survival,
     /// Current game mode.
     pub game_mode: soulshale_config::GameMode,
     /// Currently selected hotbar slot.
@@ -59,6 +59,14 @@ pub struct LentAttributes<'a> {
     pub connection: LentConnection,
     /// The acting player's live statistics while handling its packets.
     pub stats: Option<&'a dyn LentStats>,
+}
+
+impl<C: WorldTypes> Copy for LentAttributes<'_, C> {}
+
+impl<C: WorldTypes> Clone for LentAttributes<'_, C> {
+    fn clone(&self) -> Self {
+        *self
+    }
 }
 
 /// The acting player's connection fields while the connection handles its own packets.
@@ -138,7 +146,7 @@ pub trait LentPlay<C: WorldTypes = World> {
         &mut self,
     ) -> Option<(&mut C::Level, &mut crate::state::inventory::PlayerInventory)>;
     /// The acting player's survival data for immediate property updates.
-    fn survival_mut(&mut self) -> Option<&mut crate::state::survival::player::Survival>;
+    fn survival_mut(&mut self) -> Option<&mut C::Survival>;
     /// Break another loaded block once, without starting a dig or advancing time.
     fn break_block(&mut self, pos: BlockPos) -> bool;
 }
@@ -170,7 +178,7 @@ pub struct LentLevel<'a, C: WorldTypes = World> {
     /// handled: read only.
     pub player: Option<(u128, &'a crate::state::inventory::PlayerInventory)>,
     /// The acting player's attribute modifiers, out of the level with it.
-    pub attributes: Option<LentAttributes<'a>>,
+    pub attributes: Option<LentAttributes<'a, C>>,
 }
 
 /// A plugin goal of one mob, run by the mob's goal selector like a Vanilla goal. Each call
