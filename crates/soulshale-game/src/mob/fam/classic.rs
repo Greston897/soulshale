@@ -18,9 +18,18 @@ impl Creeper {
         explosion_radius: 3,
         powered: false,
         ignited: false,
-        igniter: 0,
+        igniter_bytes: [0; 16],
         dropped_skulls: false,
     };
+
+    /// Transient source of manual ignition, zero for none.
+    pub fn igniter(&self) -> u128 {
+        u128::from_ne_bytes(self.igniter_bytes)
+    }
+
+    pub fn set_igniter(&mut self, uuid: u128) {
+        self.igniter_bytes = uuid.to_ne_bytes();
+    }
 }
 
 impl Sheep {

@@ -141,7 +141,7 @@ fn read(ents: &Entities, entity: u128, p: u32) -> Result<Value> {
                 .and_then(|s| s.targets.get(head).copied().flatten());
             uuid_of(ents, target.map(|(t, _)| t))
         }
-        prop::CREEPER_IGNITER => uuid(mob::creeper(m).igniter),
+        prop::CREEPER_IGNITER => uuid(mob::creeper(m).igniter()),
         prop::HORSE_EATING => flag(comp.horse_flags & HORSE_EATING != 0),
         prop::HORSE_REARING => flag(comp.horse_flags & HORSE_STANDING != 0),
         prop::COPPER_GOLEM_STATE => int(golem_state_id(mob::golem(m).state)),
@@ -245,7 +245,7 @@ fn write(w: &mut PluginWorld<'_>, entity: u128, p: u32, v: &Value) -> Result<()>
             };
             let c = mob::creeper_mut(mob_mut(ents, id)?);
             c.ignited = source.is_some();
-            c.igniter = source.unwrap_or(0);
+            c.set_igniter(source.unwrap_or(0));
             return Ok(());
         }
         prop::LLAMA_CARAVAN_HEAD => return caravan(ents, id, v),

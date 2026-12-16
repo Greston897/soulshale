@@ -521,7 +521,7 @@ fn read_mob(m: &mut MobData, tag: &Compound) {
             c.powered = tag.get_bool_or("powered", false);
             c.ignited = tag.get_bool_or("ignited", false);
             if !c.ignited {
-                c.igniter = 0;
+                c.set_igniter(0);
             }
         }
         Kind::Cow | Kind::Pig | Kind::Sheep | Kind::Chicken => {
