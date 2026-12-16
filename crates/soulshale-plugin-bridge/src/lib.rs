@@ -511,16 +511,15 @@ impl ReadWorld for PluginWorld<'_> {
 /// [`LentMenu::level_mut`]): block, block entity and block container writes then apply at once
 /// ([`LevelWrite`], [`LentWrites::World`] only), and chunk plugin data writes at any
 /// [`LentWrites`] ([`ChunkDataWrite`]). Only the server's weather flags, which no world owns, are set at once
-/// always (as the global `set_weather`).
+/// always (as the global `set_weather`). A spawn or quit event also lends the subject's plugin data.
 pub struct LevelView<'a> {
     world: HookWorld<'a>,
     id: u32,
     generation: u32,
     /// The item stacks plugins hold.
     stacks: &'a Stacks,
-    /// A leaving player's persistent data, taken out of the level for its quit event: plugins
-    /// change it there (as on Paper) and it is saved with the player.
-    leaving: Option<(u128, &'a mut soulshale_nbt::Compound)>,
+    /// The entity's plugin data lent exclusively for its spawn or quit event.
+    entity_data: Option<(u128, &'a mut soulshale_nbt::Compound)>,
     /// The mob whose plugin goal runs, lent to the goal's call: its world reads through it,
     /// and the AI functions on the mob itself write through it ([`goals::MobTick`]).
     tick: Option<&'a mut (dyn goals::MobTick + 'a)>,
@@ -544,7 +543,7 @@ impl<'a> LevelView<'a> {
             id,
             generation,
             stacks,
-            leaving: None,
+            entity_data: None,
             tick: None,
             lent: None,
             play: None,
@@ -616,10 +615,10 @@ impl<'a> LevelView<'a> {
         self
     }
 
-    /// The view with a leaving player's persistent data writable.
+    /// Lends the persistent data taken out of the world for this entity's event.
     #[must_use]
-    pub fn with_leaving(mut self, player: u128, data: &'a mut soulshale_nbt::Compound) -> Self {
-        self.leaving = Some((player, data));
+    pub fn with_entity_data(mut self, entity: u128, data: &'a mut soulshale_nbt::Compound) -> Self {
+        self.entity_data = Some((entity, data));
         self
     }
 }
@@ -800,6 +799,15 @@ impl GameHooks for WorldHooks {
 
     fn event(&self, world: HookWorld<'_>, event: &mut soulshale_game::hooks::Event) {
         GameHooks::event(&self.hooks(), world, event);
+    }
+
+    fn event_spawn(
+        &self,
+        world: HookWorld<'_>,
+        event: &mut soulshale_game::hooks::Event,
+        data: &mut soulshale_nbt::Compound,
+    ) {
+        self.hooks().event_spawn(world, event, data);
     }
 
     fn physics_batch(
@@ -1046,6 +1054,16 @@ impl GameHooks for Hooks<'_> {
             return;
         }
         let mut view = self.view(world);
+        self.event_in(Some(&mut view), event);
+    }
+
+    fn event_spawn(
+        &self,
+        world: HookWorld<'_>,
+        event: &mut soulshale_game::hooks::Event,
+        data: &mut soulshale_nbt::Compound,
+    ) {
+        let mut view = self.view(world).with_entity_data(event.entity, data);
         self.event_in(Some(&mut view), event);
     }
 

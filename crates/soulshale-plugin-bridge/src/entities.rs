@@ -231,8 +231,8 @@ impl PersistentData for PluginWorld<'_> {
 
 impl PersistentData for LevelView<'_> {
     fn persistent(&self, entity: u128) -> Result<Option<&Compound>> {
-        if let Some((player, data)) = &self.leaving
-            && *player == entity
+        if let Some((uuid, data)) = &self.entity_data
+            && *uuid == entity
         {
             return Ok(Some(&**data).filter(|d| !d.is_empty()));
         }
@@ -244,10 +244,9 @@ impl PersistentData for LevelView<'_> {
         Ok(entities.persistent_data(id))
     }
 
-    /// Only a leaving player's data is writable here (its quit event).
     fn persistent_mut(&mut self, entity: u128) -> Result<&mut Compound> {
-        match &mut self.leaving {
-            Some((player, data)) if *player == entity => Ok(&mut **data),
+        match &mut self.entity_data {
+            Some((uuid, data)) if *uuid == entity => Ok(&mut **data),
             _ => Err(Error::wrong_owner()),
         }
     }
@@ -857,7 +856,7 @@ impl EntitiesWrite for PluginWorld<'_> {
     }
 }
 
-/// A read-only view changes nothing but a leaving player's persistent data (its quit event).
+/// Only the persistent data lent for this entity's event is writable.
 impl EntitiesWrite for LevelView<'_> {
     fn set_data(&mut self, entity: Uuid, k: &str, value: &DataValue) -> Result<()> {
         set_data(self, entity, k, value)
@@ -866,4 +865,63 @@ impl EntitiesWrite for LevelView<'_> {
     fn remove_data(&mut self, entity: Uuid, k: &str) -> Result<()> {
         remove_data(self, entity, k)
     }
+}
+
+#[test]
+fn spawn_event_lends_persistent_data_only_for_the_new_entity() {
+    use soulshale_game::entities::PERSISTENT_DATA;
+    use soulshale_game::hooks::{Event, EventKind, GameHooks, HookWorld, codes::spawn_reason};
+
+    struct Listener;
+    impl GameHooks for Listener {
+        fn wants(&self, kind: EventKind) -> bool {
+            kind == EventKind::EntitySpawn
+        }
+
+        fn event_spawn(&self, world: HookWorld<'_>, event: &mut Event, data: &mut Compound) {
+            let stacks = crate::items::Stacks::default();
+            let uuid = event.entity;
+            let mut view = LevelView::new(world, 0, 0, &stacks).with_entity_data(uuid, data);
+            assert!(view.owns(&soulshale_plugin_host::api::Subject::Entity(
+                Uuid::from_u128(uuid)
+            )));
+            assert_eq!(view.persistent_mut(1), Err(Error::wrong_owner()));
+            let values = view.persistent_mut(uuid).expect("spawn data");
+            assert_eq!(values.remove("test:old"), Some(Tag::Int(7)));
+            values.insert("test:origin", Tag::Long(42));
+            let expected = Compound::new().with("test:origin", Tag::Long(42));
+            assert_eq!(view.persistent(uuid), Ok(Some(&expected)));
+            let nbt = entity_ops::entity_nbt(&view, uuid).expect("live NBT");
+            assert_eq!(nbt.get(PERSISTENT_DATA), Some(&Tag::Compound(expected)));
+            event.cancelled = uuid == 3;
+        }
+    }
+
+    let mut level = crate::test_level::flat_level();
+    let pig = |uuid| {
+        parse_snbt(r#"{id:"minecraft:pig",Pos:[0.5d,-59.0d,0.5d],BukkitValues:{"test:old":7}}"#)
+            .expect("pig")
+            .with("UUID", Tag::uuid(uuid))
+    };
+    assert!(level.load_entity(pig(1)));
+    level.set_hooks(std::sync::Arc::new(Listener));
+    let reason = spawn_reason::NATURAL;
+    let id = level.add_fresh_entity(pig(2), 0, reason).expect("spawn");
+    let saved = level.save_entity(id).expect("saved pig");
+    assert_eq!(
+        saved.get(PERSISTENT_DATA),
+        Some(&Tag::Compound(
+            Compound::new().with("test:origin", Tag::Long(42))
+        ))
+    );
+    assert!(level.load_entity(pig(3)));
+    let cancelled = level.entities.store.by_uuid(3).expect("pending");
+    assert!(!level.with_spawn_world(|ents, world, _| ents.spawned(world, cancelled, reason, 0)));
+    assert!(level.entities.store.by_uuid(3).is_none());
+    assert!(level.load_entity(pig(3)));
+    let replacement = level.entities.store.by_uuid(3).expect("replacement");
+    assert_eq!(
+        level.entities.persistent_data(replacement),
+        Some(&Compound::new().with("test:old", Tag::Int(7)))
+    );
 }

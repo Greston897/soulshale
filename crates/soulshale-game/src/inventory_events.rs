@@ -35,19 +35,19 @@ pub fn vehicle_create(
     vehicle: u128,
     vehicle_type: &str,
     player: u128,
+    data: &mut soulshale_nbt::Compound,
 ) -> bool {
     if !hooks.wants(EventKind::VehicleCreate) {
         return true;
     }
-    hooks.cancellable(
-        world,
-        Event {
-            entity: vehicle,
-            entity_type: vehicle_type.to_owned(),
-            player,
-            ..Event::new(EventKind::VehicleCreate)
-        },
-    )
+    let mut event = Event {
+        entity: vehicle,
+        entity_type: vehicle_type.to_owned(),
+        player,
+        ..Event::new(EventKind::VehicleCreate)
+    };
+    hooks.event_spawn(world, &mut event, data);
+    !event.cancelled
 }
 
 /// `VehicleDamageEvent`: `vehicle` is about to take `damage` of `damage_type` from `attacker`

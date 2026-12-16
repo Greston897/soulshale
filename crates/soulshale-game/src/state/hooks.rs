@@ -181,6 +181,16 @@ pub trait GameHooks<C: WorldTypes = World>: Sync {
     /// Fires an event of the generic kinds; the handlers' changes are written back.
     fn event(&self, _world: HookWorld<'_, C>, _event: &mut Event) {}
 
+    /// Fires a spawn, vehicle creation or launch event with the new entity's plugin data.
+    fn event_spawn(
+        &self,
+        world: HookWorld<'_, C>,
+        event: &mut Event,
+        _data: &mut soulshale_nbt::Compound,
+    ) {
+        self.event(world, event);
+    }
+
     /// Fires the `BLOCK_PHYSICS` events of one block change's neighbours (`entries`, in the
     /// order of their single events; `source` the state of the block that changed) in one
     /// call when the plugins take them as a batch, writing each outcome to its `cancelled`.

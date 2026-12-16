@@ -8,6 +8,7 @@
 )]
 
 use super::ReadWorld;
+use super::entities::PersistentData;
 
 use soulshale_abi::{entities::effect_flag, status};
 use soulshale_data::entity::EntityTypeId;
@@ -228,13 +229,9 @@ pub(super) fn entities_near(
     found.into_iter().map(|(_, uuid)| uuid).collect()
 }
 
-fn plugin_data(
-    entities: &soulshale_game::entities::Entities,
-    id: soulshale_world::entity::EntityId,
-    nbt: &mut Compound,
-) -> Result<()> {
+fn plugin_data(world: &impl PersistentData, uuid: u128, nbt: &mut Compound) -> Result<()> {
     use soulshale_nbt::Tag;
-    if let Some(data) = entities.persistent_data(id) {
+    if let Some(data) = world.persistent(uuid).map_err(|e| e.code)? {
         nbt.insert(PERSISTENT_DATA, data.clone());
     }
     if let Some(Tag::List(passengers)) = nbt.get_mut("Passengers") {
@@ -243,19 +240,19 @@ fn plugin_data(
                 return Err(status::INVALID_ARGUMENT);
             };
             let uuid = rider.get_uuid("UUID").ok_or(status::NOT_FOUND)?;
-            plugin_data(entities, any_entity(entities, uuid)?, rider)?;
+            plugin_data(world, uuid, rider)?;
         }
     }
     Ok(())
 }
 
-pub(super) fn entity_nbt(w: &impl ReadWorld, entity: u128) -> Result<Compound> {
+pub(super) fn entity_nbt(w: &(impl ReadWorld + PersistentData), entity: u128) -> Result<Compound> {
     let entities = w.entities()?;
     let id = any_entity(entities, entity)?;
     let mut nbt =
         soulshale_command_exec::entity_nbt(crate::game_data_of(w).as_deref(), entities, id)
             .ok_or(status::NOT_FOUND)?;
-    plugin_data(entities, id, &mut nbt)?;
+    plugin_data(w, entity, &mut nbt)?;
     if let Some(global) = w.global() {
         soulshale_command_exec::command_state::WaypointIcon::save_into(
             &global.parts(),

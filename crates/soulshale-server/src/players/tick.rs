@@ -412,7 +412,7 @@ impl WorldPlayers {
         let message = crate::plugins::player_message(&**frame, message, |json| {
             let mut view = hooks
                 .view(soulshale_game::hooks::HookWorld::of(level))
-                .with_leaving(uuid, &mut data);
+                .with_entity_data(uuid, &mut data);
             global
                 .plugin
                 .plugins
