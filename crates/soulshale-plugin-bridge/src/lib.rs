@@ -542,7 +542,7 @@ pub struct LevelView<'a> {
     /// read and change them at once ([`LentMenu`]).
     lent: Option<(u128, &'a mut (dyn LentMenu + 'a))>,
     packet_frame: Option<&'a dyn PluginFrame>,
-    picking: bool,
+    picker: Option<u128>,
     play: Option<&'a mut (dyn LentPlay + 'a)>,
     /// The level the hook site lends writable ([`LentLevel`]); [`HookWorld::level`] is then
     /// `None`, so it is the one source of the level.
@@ -567,7 +567,7 @@ impl<'a> LevelView<'a> {
             death_entities: None,
             tick: None,
             lent: None,
-            picking: false,
+            picker: None,
             play: None,
             packet_frame: None,
             level_mut: None,
@@ -1091,7 +1091,7 @@ impl GameHooks for Hooks<'_> {
             ..HookWorld::default()
         });
         if event.kind == soulshale_game::hooks::EventKind::PlayerPickEntity {
-            view.picking = true;
+            view.picker = Some(event.player);
             view.damage = Some(soulshale_game::hooks::DamageWorld::Split(level, entities));
         } else {
             view.death_entities = Some(entities);
@@ -1216,7 +1216,9 @@ impl GameHooks for Hooks<'_> {
 
     fn event_play(&self, lent: &mut dyn LentPlay, event: &mut soulshale_game::hooks::Event) {
         let mut view = self.play_view(lent);
-        view.picking = event.kind == soulshale_game::hooks::EventKind::PlayerPickBlock;
+        if event.kind == soulshale_game::hooks::EventKind::PlayerPickBlock {
+            view.picker = Some(event.player);
+        }
         self.event_in(Some(&mut view), event);
     }
 
