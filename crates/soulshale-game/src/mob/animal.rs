@@ -822,7 +822,7 @@ fn own_interact(
                     .and_then(super::fam::classic::try_creeper_mut)
             {
                 c.ignited = true;
-                c.igniter = igniter;
+                c.set_igniter(igniter);
             }
             if item::is_damageable(stack) {
                 hurt_held(ents, env, player, hand, 1);
