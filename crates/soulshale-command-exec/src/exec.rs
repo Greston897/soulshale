@@ -260,7 +260,6 @@ pub fn teleport_local(
     x_rot: f32,
     cause: u32,
 ) -> Result<(), CommandError> {
-    use soulshale_protocol::packets::play::clientbound::relative;
     if !in_spawnable_bounds(pos) {
         return Err(CommandError::new(
             "commands.teleport.invalidPosition",
@@ -270,38 +269,78 @@ pub fn teleport_local(
     let Some(id) = target.entity else {
         return Ok(());
     };
-    let (mut pos, mut y_rot, mut x_rot) = (pos, y_rot, x_rot);
-    if level.entities.player(id).is_some()
-        && let Some(hooks) = level.hooks_for(soulshale_game::hooks::EventKind::PlayerTeleport)
-    {
-        let to = soulshale_game::hooks::Place::looking(pos, y_rot, x_rot);
-        let hooks: &dyn soulshale_game::hooks::GameHooks = &*hooks;
-        let Some(place) = soulshale_game::player::teleport_event(
-            Some(hooks),
-            soulshale_game::hooks::HookWorld::of(level),
-            id,
-            cause,
-            to,
-        ) else {
+    let Some(place) = teleport_destination(level, id, pos, y_rot, x_rot, cause) else {
+        return Ok(());
+    };
+    if let Some(world) = place.world {
+        if let Some(world) = plugin_world(global, world) {
+            move_to_world(
+                global,
+                frame,
+                target,
+                world,
+                place.vec(),
+                Some((place.yaw, place.pitch)),
+                None,
+            );
             return Ok(());
-        };
-        if let Some(world) = place.world {
-            if let Some(world) = plugin_world(global, world) {
-                move_to_world(
-                    global,
-                    frame,
-                    target,
-                    world,
-                    place.vec(),
-                    Some((place.yaw, place.pitch)),
-                    None,
-                );
-                return Ok(());
-            }
-        } else {
-            (pos, y_rot, x_rot) = (place.vec(), place.yaw, place.pitch);
         }
+        apply_teleport(level, id, pos, relatives, y_rot, x_rot);
+    } else {
+        apply_teleport(level, id, place.vec(), relatives, place.yaw, place.pitch);
     }
+    Ok(())
+}
+
+fn teleport_destination(
+    level: &Level,
+    id: soulshale_world::entity::EntityId,
+    pos: Vec3,
+    yaw: f32,
+    pitch: f32,
+    cause: u32,
+) -> Option<soulshale_game::hooks::Place> {
+    use soulshale_game::hooks::{EventKind, HookWorld, Place};
+    let to = Place::looking(pos, yaw, pitch);
+    if level.entities.player(id).is_some()
+        && let Some(hooks) = level.hooks_for(EventKind::PlayerTeleport)
+    {
+        return player::teleport_event(Some(&*hooks), HookWorld::of(level), id, cause, to);
+    }
+    Some(to)
+}
+
+/// A synchronous player move cannot accept a delayed world transfer or an unloaded destination.
+pub fn teleport_local_player(
+    level: &mut Level,
+    id: soulshale_world::entity::EntityId,
+    pos: Vec3,
+    yaw: f32,
+    pitch: f32,
+) -> bool {
+    if level.entities.player(id).is_none() {
+        return false;
+    }
+    let cause = soulshale_abi::events::teleport_cause::PLUGIN;
+    let Some(place) = teleport_destination(level, id, pos, yaw, pitch, cause) else {
+        return false;
+    };
+    let pos = place.vec();
+    place.world.is_none()
+        && in_spawnable_bounds(pos)
+        && level.is_loaded(soulshale_base::BlockPos::containing(pos.x, pos.y, pos.z))
+        && apply_teleport(level, id, pos, 0, place.yaw, place.pitch)
+}
+
+fn apply_teleport(
+    level: &mut Level,
+    id: soulshale_world::entity::EntityId,
+    pos: Vec3,
+    relatives: i32,
+    y_rot: f32,
+    x_rot: f32,
+) -> bool {
+    use soulshale_protocol::packets::play::clientbound::relative;
     // `ServerPlayer.teleportTo`: a sleeper leaves its bed first.
     soulshale_game::survival::stop_sleep_in_bed(
         level,
@@ -312,7 +351,7 @@ pub fn teleport_local(
     );
     let entities = &mut level.entities;
     let Some(entity) = entities.store.get(id) else {
-        return Ok(());
+        return false;
     };
     let current = entity.pos();
     let rot = entity.rot();
@@ -383,7 +422,7 @@ pub fn teleport_local(
             current,
             flags.contains(EntityFlags::ON_GROUND),
         );
-        return Ok(());
+        return true;
     };
     let sink = std::sync::Arc::clone(&player.connection.sink);
     player
@@ -409,7 +448,7 @@ pub fn teleport_local(
             entity.set_flags(EntityFlags::ON_GROUND, true);
         }
     }
-    Ok(())
+    true
 }
 
 /// `%f` of `String.format(Locale.ROOT, ...)`.
