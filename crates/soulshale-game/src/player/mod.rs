@@ -395,35 +395,38 @@ pub enum Picked {
 #[allow(clippy::too_many_arguments, reason = "the event's fields")]
 pub fn pick_event(
     hooks: &dyn crate::hooks::GameHooks,
-    world: crate::hooks::HookWorld<'_>,
     player: u128,
     picked: Picked,
     stack: &crate::item::ItemStack,
     include_data: bool,
     slots: (usize, Option<usize>),
+    dispatch: impl FnOnce(&mut crate::hooks::Event),
 ) -> Option<(usize, Option<usize>)> {
     let kind = match picked {
         Picked::Block(_) => crate::hooks::EventKind::PlayerPickBlock,
         Picked::Entity(..) => crate::hooks::EventKind::PlayerPickEntity,
     };
-    let source = |s: Option<usize>| s.and_then(|s| i64::try_from(s).ok()).unwrap_or(-1);
-    let event = player_event(hooks, world, kind, player, |e| {
-        e.player = player;
-        match picked {
-            Picked::Block(pos) => e.pos = pos,
-            Picked::Entity(uuid, kind) => {
-                e.other = uuid;
-                kind.name().clone_into(&mut e.other_type);
-            }
-        }
-        e.item = crate::hooks::item_snbt(stack);
-        e.flags = u32::from(include_data);
-        e.value = i64::try_from(slots.0).unwrap_or(0);
-        e.extra = source(slots.1);
-    });
-    let Some(event) = event else {
+    if !hooks.wants(kind) {
         return Some(slots);
+    }
+    let mut event = crate::hooks::Event {
+        entity: player,
+        entity_type: "minecraft:player".to_owned(),
+        player,
+        item: crate::hooks::item_snbt(stack),
+        flags: u32::from(include_data),
+        value: i64::try_from(slots.0).unwrap_or(0),
+        extra: slots.1.and_then(|s| i64::try_from(s).ok()).unwrap_or(-1),
+        ..crate::hooks::Event::new(kind)
     };
+    match picked {
+        Picked::Block(pos) => event.pos = pos,
+        Picked::Entity(uuid, kind) => {
+            event.other = uuid;
+            kind.name().clone_into(&mut event.other_type);
+        }
+    }
+    dispatch(&mut event);
     if event.cancelled {
         return None;
     }

@@ -278,7 +278,7 @@ impl<'a> PlayContext<'a> {
         }
     }
 
-    fn lend_event(&mut self, event: &mut crate::hooks::Event) {
+    pub(super) fn lend_event(&mut self, event: &mut crate::hooks::Event) {
         let hooks = self.hooks;
         hooks.event_play(&mut self.loan(), event);
     }

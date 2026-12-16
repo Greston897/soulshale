@@ -779,6 +779,15 @@ impl LevelView<'_> {
 impl InventoriesWrite for LevelView<'_> {
     fn set_slot(&mut self, holder: Uuid, slot: &str, stack: Handle) -> Result<()> {
         let stack = self.stacks.get(stack)?;
+        // The cursor and crafting grid also have horse slot aliases.
+        if self.picking
+            && matches!(
+                soulshale_command::slot_range(slot).as_deref(),
+                Some([499..=503])
+            )
+        {
+            return Err(Error::wrong_owner());
+        }
         if let Some((_, lent)) = &mut self.lent
             && let Some(i) = storage_slot(&**lent, holder.to_u128(), slot)
         {

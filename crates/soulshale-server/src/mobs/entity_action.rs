@@ -591,12 +591,12 @@ fn pick_item_from_entity(
     };
     let Some((target_slot, source)) = soulshale_game::player::pick_event(
         hooks,
-        soulshale_game::hooks::HookWorld::entities(ents),
         uuid,
         picked,
         &stack,
         include_data,
         slots,
+        |event| hooks.event_entities(Some(level), ents, event),
     ) else {
         return;
     };
