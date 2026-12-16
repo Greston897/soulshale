@@ -6,7 +6,6 @@
 
 use soulshale_game::item::ItemStack;
 use soulshale_game::level::Level;
-use soulshale_game::menu::SharedItems;
 use soulshale_plugin_host::api::{Error, Result};
 use soulshale_world::entity::EntityId;
 
@@ -129,12 +128,10 @@ pub(super) fn take_into(
     let id = entity(entities, holder)?;
     let a = entity_slot(entities, id, slot)?;
     let mut guard = shared.lock();
-    let SharedItems {
-        items: slots,
-        version,
-    } = &mut *guard;
-    let cell = slots
-        .get_mut(container_slot as usize)
+    let owner = entities.player_row(id).map(|_| holder);
+    let cell = guard
+        .items
+        .get(container_slot as usize)
         .ok_or_else(|| Error::invalid("the container has no such slot"))?;
     let level = w.0.level_mut();
     let source = items::slot_get(&level.entities, id, a);
@@ -147,8 +144,7 @@ pub(super) fn take_into(
     let Some(equipped) = items::slot_write(level, id, a, rest, false) else {
         return Err(refused());
     };
-    *cell = target;
-    *version += 1;
+    guard.deposit(container_slot as usize, target, owner);
     drop(guard);
     equipped.emit(level, id);
     soulshale_game::player::send_inventory(&mut level.entities, id);

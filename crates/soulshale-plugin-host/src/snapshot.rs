@@ -562,6 +562,7 @@ impl api::CommandsGlobal for GlobalSnapshot {}
 impl api::DataGlobal for GlobalSnapshot {}
 impl api::HostingGlobal for GlobalSnapshot {}
 impl api::InventoriesGlobal for GlobalSnapshot {}
+impl api::MenuStorageGlobal for GlobalSnapshot {}
 impl api::ItemsGlobal for GlobalSnapshot {}
 impl api::MapsGlobal for GlobalSnapshot {}
 impl api::NetworkGlobal for GlobalSnapshot {}

@@ -29,6 +29,7 @@ impl SharedContainer {
         Arc::new(SharedContainer(Mutex::new(SharedItems {
             items: vec![ItemStack::EMPTY; size],
             version: 1,
+            contributions: None,
         })))
     }
 
@@ -55,10 +56,10 @@ impl SharedContainer {
     /// Puts a stack into a slot; `false` outside the container.
     pub fn set(&self, slot: usize, stack: ItemStack) -> bool {
         let mut items = self.lock();
-        let Some(s) = items.items.get_mut(slot) else {
+        if slot >= items.items.len() {
             return false;
-        };
-        *s = stack;
+        }
+        items.replace(slot, stack, None);
         items.version += 1;
         true
     }
@@ -79,20 +80,32 @@ pub(crate) fn pull(menu: &mut ContainerMenu) {
 /// slots and what `f` changes goes back. `f` must not call plugins.
 pub(crate) fn locked<R>(
     view: &mut ContainerView<'_>,
+    player_action: bool,
     f: impl FnOnce(&mut ContainerView<'_>) -> R,
 ) -> R {
+    update(view, player_action, |view| (f(view), None))
+}
+
+fn update<R>(
+    view: &mut ContainerView<'_>,
+    player_action: bool,
+    f: impl FnOnce(&mut ContainerView<'_>) -> (R, Option<usize>),
+) -> R {
     let Some(shared) = view.menu.shared.clone() else {
-        return f(view);
+        return super::detached::with_halves(view, player_action, f);
     };
     let mut items = shared.lock();
     if items.version != view.menu.shared_version {
         view.menu.local.clone_from(&items.items);
         view.menu.shared_version = items.version;
     }
-    let result = f(view);
-    if view.menu.local != items.items {
-        items.items.clone_from(&view.menu.local);
-        items.version += 1;
+    let (result, swap) = f(view);
+    if view.menu.local != items.items || swap.is_some() {
+        items.commit(
+            &view.menu.local,
+            player_action.then_some(view.menu.player),
+            swap,
+        );
     }
     view.menu.shared_version = items.version;
     result
@@ -128,11 +141,30 @@ pub fn click(
         slot
     };
     let version = view.menu.shared_version;
-    locked(view, |view| {
-        if view.menu.shared_version != version {
-            return;
+    let halves = super::detached::versions(view.menu);
+    let deposit = input != ContainerInput::QuickCraft || view.menu.state.quickcraft_type != 2;
+    update(view, deposit, |view| {
+        if view.menu.shared_version != version || super::detached::versions(view.menu) != halves {
+            return ((), None);
         }
+        // A hotbar swap replaces the whole stack even when both stacks compare equal.
+        let swap = if input == ContainerInput::Swap
+            && (version != 0 || halves != [0; 2])
+            && view.menu.state.quickcraft_status == 0
+            && matches!(button, 0..=8 | 40)
+            && let (Ok(i), Ok(hotbar)) = (usize::try_from(slot), usize::try_from(button))
+            && i < view.menu.kind.container_slots()
+            && !view.inv.get(hotbar).is_empty()
+            && view.item(i).same_item_same_components(view.inv.get(hotbar))
+            && view.may_place(data, i, view.inv.get(hotbar))
+            && view.may_pickup(data, i)
+        {
+            Some(i)
+        } else {
+            None
+        };
         crate::menu::click(data, view, slot, button, input, ctx, drops);
+        ((), swap)
     });
 }
 
@@ -398,7 +430,7 @@ pub fn with_open_menu<R>(
                 }
             });
             let result = with_view(inv, level, pos, None, None, |view| {
-                locked(view, |view| f(view, sink))
+                locked(view, false, |view| f(view, sink))
             });
             if let Some(queue) = parked
                 && let Some(menu) = inv.container.as_mut()

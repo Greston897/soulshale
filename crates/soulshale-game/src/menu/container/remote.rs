@@ -203,8 +203,12 @@ impl Binding {
         let Some(queue) = menu.remote.take() else {
             return false;
         };
-        menu.storage = self.storage;
-        menu.plugin = false;
+        if menu.shared.is_none() && !(menu.kind == MenuKind::Beacon && menu.opened_on[0].is_none())
+        {
+            menu.storage = self.storage;
+            menu.plugin = false;
+        }
+        let replaced = super::detached::changed(menu, target);
         let mut drops = Vec::new();
         let mut keep = self.valid(menu, target);
         if keep {
@@ -225,7 +229,10 @@ impl Binding {
                             keep = false;
                             break;
                         }
-                        if mode != soulshale_config::GameMode::Spectator && p.survival.health > 0.0
+                        if !replaced
+                            && !super::detached::changed(view.menu, view.level)
+                            && mode != soulshale_config::GameMode::Spectator
+                            && p.survival.health > 0.0
                         {
                             if let Packet::PlaceRecipe(recipe) = packet {
                                 place_recipe(
@@ -290,7 +297,9 @@ impl Binding {
                 {
                     return;
                 }
-                if self.valid(view.menu, view.level) {
+                if self.valid(view.menu, view.level)
+                    && !super::detached::changed(view.menu, view.level)
+                {
                     super::click(
                         data,
                         view,

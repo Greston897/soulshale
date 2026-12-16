@@ -373,6 +373,7 @@ typedef struct SoulChunks SoulChunks;
 typedef struct SoulItems SoulItems;
 typedef struct SoulInventories SoulInventories;
 typedef struct SoulMenuTargets SoulMenuTargets;
+typedef struct SoulMenuStorage SoulMenuStorage;
 typedef struct SoulRecipes SoulRecipes;
 typedef struct SoulAdvancements SoulAdvancements;
 typedef struct SoulScheduler SoulScheduler;
@@ -13416,6 +13417,38 @@ struct SoulMenuTargets {
      * Closes a cross-world session while the worlds are lent, releasing its owner immediately.
      */
     SoulStatus (*close_remote)(SoulContext *ctx, SoulUuid player, uint64_t session, SoulBool *out);
+};
+
+/**
+ * Tracks player contributions to virtual inventories, independent of their viewers.
+ */
+/* Tier: common. */
+#define SOUL_MENU_STORAGE_NAME "soulshale.menu_storage"
+#define SOUL_MENU_STORAGE_MAJOR 1
+#define SOUL_MENU_STORAGE_MINOR 0
+struct SoulMenuStorage {
+    uint32_t size;
+    uint16_t major;
+    uint16_t minor;
+    /**
+     * Start tracking player deposits. Existing stacks belong to the plugin.
+     */
+    SoulStatus (*track)(SoulPluginId plugin, uint64_t container);
+    /**
+     * Outstanding deposits when no menu holds the container. One line per contribution,
+     * with zero-based slot, decimal count and the owner's 32 hexadecimal UUID digits.
+     * The caller must retain exclusive ownership until it releases the container.
+     */
+    SoulStatus (*deposits)(SoulPluginId plugin, uint64_t container, SoulStrBuf *out);
+    /**
+     * Attach empty fallback storage to an unrestricted block session. A double
+     * chest uses one handle per half. Zero denotes an absent second half.
+     */
+    SoulStatus (*attach)(SoulContext *ctx, SoulUuid player, uint64_t session, uint64_t first, uint64_t second);
+    /**
+     * Return the entire stack only if it fits. False leaves the inventory unchanged.
+     */
+    SoulStatus (*restore)(SoulContext *ctx, SoulUuid player, SoulItemStack stack, SoulBool *out);
 };
 
 /**

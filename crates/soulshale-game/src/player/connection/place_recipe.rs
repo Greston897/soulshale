@@ -96,7 +96,7 @@ impl Connection {
                 xp.as_deref_mut(),
                 random.as_deref_mut(),
                 |view| {
-                    crate::menu::container::plugin::locked(view, |view| {
+                    crate::menu::container::plugin::locked(view, true, |view| {
                         let Some((grid, matches)) =
                             place::container_grid(view, play.data, entry.recipe)
                         else {

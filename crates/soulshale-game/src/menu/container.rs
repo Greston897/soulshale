@@ -29,6 +29,7 @@ use crate::sink::PacketSink;
 use crate::state::advancements::trigger::Event;
 
 pub mod data;
+mod detached;
 mod kind;
 pub mod plugin;
 pub mod remote;
@@ -111,7 +112,10 @@ impl ContainerMenu {
         match self.storage {
             Storage::Ender(_) if self.plugin => [None, None],
             Storage::Block(p) | Storage::Ender(p) => [Some(p), None],
-            Storage::Double(a, b) => [Some(a), Some(b)],
+            Storage::Double(a, b) => [
+                (!detached::independent(self, 0)).then_some(a),
+                (!detached::independent(self, 27)).then_some(b),
+            ],
             Storage::Player(..)
             | Storage::Local
             | Storage::Entity(_)
@@ -201,6 +205,9 @@ impl ContainerView<'_> {
         });
         let allowed = super::click_event(self, hooks, info, slot, button, input);
         if let Some((cursor, items)) = before {
+            if detached::changed(self.menu, self.level) {
+                return false;
+            }
             let version = self.menu.shared_version;
             plugin::pull(self.menu);
             if version != self.menu.shared_version
@@ -250,7 +257,8 @@ impl ContainerView<'_> {
         in_entity_range: &dyn Fn(&soulshale_base::Aabb) -> bool,
     ) -> bool {
         writes == self.level.plugin_writes()
-            || menu_still_valid(self.menu, self.level, player, in_range, in_entity_range)
+            || !detached::changed(self.menu, self.level)
+                && menu_still_valid(self.menu, self.level, player, in_range, in_entity_range)
     }
 }
 
@@ -262,6 +270,12 @@ fn container_item<'a>(
     i: usize,
 ) -> &'a ItemStack {
     let empty = &ItemStack::EMPTY;
+    if detached::independent(menu, i) {
+        return menu.local.get(i).unwrap_or(empty);
+    }
+    if !detached::original(menu, level, i) {
+        return empty;
+    }
     if menu.kind == MenuKind::Lectern {
         return match menu.storage {
             Storage::Block(pos) => match level.block_entity(pos) {
@@ -312,6 +326,12 @@ fn container_item<'a>(
 
 impl ContainerView<'_> {
     fn container_item_mut(&mut self, i: usize) -> Option<&mut ItemStack> {
+        if detached::independent(self.menu, i) {
+            return self.menu.local.get_mut(i);
+        }
+        if !detached::original(self.menu, self.level, i) {
+            return None;
+        }
         if self.menu.kind == MenuKind::Lectern {
             return None;
         }
@@ -760,10 +780,10 @@ fn open_with(
         crate::block::chest_loot::unpack_entity(level, id, request.player);
     }
     let kind = request.menu;
-    let player = match (level.hooks(), request.player) {
-        (Some(_), Some(p)) => level.entities.store.get(p).map_or(0, |e| e.uuid()),
-        _ => 0,
-    };
+    let player = request
+        .player
+        .and_then(|id| level.entities.store.get(id))
+        .map_or(0, |entity| entity.uuid());
     // Bukkit's `InventoryOpenEvent`: a cancelled menu stays closed.
     if let Some(hooks) = level.hooks_for(crate::hooks::EventKind::InventoryOpen) {
         let mut ev = crate::hooks::Event {
@@ -819,6 +839,7 @@ fn open_with(
         opener: request.player,
         shared: None,
         shared_version: 0,
+        fallback: None,
         session: 0,
         reachable: true,
         preview: ItemStack::EMPTY,
@@ -1012,6 +1033,7 @@ pub fn with_view<R>(
         inv.container = Some(menu);
         return None;
     }
+    detached::refresh(&mut menu, level);
     plugin::pull(&mut menu);
     let result = {
         let mut view = ContainerView {
@@ -1047,6 +1069,9 @@ pub fn close(
         if sink.is_none() && !who.disconnected {
             ev.flags |= crate::hooks::codes::menu_flag::CLIENT;
         }
+        if menu.remote.is_none() {
+            detached::refresh(&mut menu, level);
+        }
         plugin::pull(&mut menu);
         let player = menu.player;
         let mut view = ContainerView {
@@ -1069,7 +1094,9 @@ pub fn close(
     give_back(inv, carried, who, drops);
     // `ChestMenu.removed` etc.: one viewer less.
     for pos in menu.viewed().into_iter().flatten() {
-        blocks::stop_open(level, pos, who.spectator, menu.opener);
+        if detached::can_stop(&menu, level, pos) {
+            blocks::stop_open(level, pos, who.spectator, menu.opener);
+        }
     }
     // `CraftingMenu.removed`: the grid goes back; workstations give their inputs back.
     if menu.kind == MenuKind::Crafting {
@@ -1210,6 +1237,9 @@ pub fn menu_still_valid(
     if menu.plugin {
         return true;
     }
+    if detached::permitted(menu) {
+        return true;
+    }
     let in_range = |pos| !menu.reachable || in_range(pos);
     let in_entity_range =
         |bounds: &soulshale_base::Aabb| !menu.reachable || in_entity_range(bounds);
@@ -1247,6 +1277,9 @@ pub fn menu_still_valid(
                 && in_range(pos)
         }
         Storage::Local => {
+            if menu.session != 0 && !menu.reachable {
+                return true;
+            }
             let block = level.block(menu.pos).block();
             // `AnvilMenu.isValidBlock`: any block of `#anvil`.
             let fits = if menu.kind == MenuKind::Anvil {

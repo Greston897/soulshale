@@ -528,6 +528,9 @@ impl ContainerView<'_> {
                 }
                 3 if self.menu.may_build => {
                     let mut taken = std::mem::take(book);
+                    if let Some(owners) = &mut items.contributions {
+                        owners[0].clear();
+                    }
                     items.version += 1;
                     drop(items);
                     super::container::plugin::pull(self.menu);

@@ -125,6 +125,7 @@ impl api::InventoriesRead for MiniWorld {}
 impl api::InventoriesWrite for MiniWorld {}
 impl api::MenuTargetsRead for MiniWorld {}
 impl api::MenuTargetsWrite for MiniWorld {}
+impl api::MenuStorageWrite for MiniWorld {}
 impl api::LootRead for MiniWorld {}
 impl api::PlayersRead for MiniWorld {}
 impl api::PlayersWrite for MiniWorld {}

@@ -108,6 +108,8 @@ pub struct ContainerMenu {
     pub shared: Option<std::sync::Arc<SharedContainer>>,
     /// The version of the plugin container's slots `local` holds.
     pub shared_version: u64,
+    /// Storage kept by the layer for an unrestricted view after block replacement.
+    pub fallback: Option<Box<plugin::Fallback>>,
     /// Optional caller session. Range checks are independent of owner validity.
     pub session: u64,
     /// Whether a live binding checks the distance to its owner.
@@ -193,7 +195,19 @@ pub(crate) mod kind {
 
 pub(crate) mod plugin {
     use crate::item::ItemStack;
-    use std::sync::Mutex;
+    use std::sync::{Arc, Mutex};
+
+    /// A block's independent slots. Each half of a double chest detaches separately.
+    #[derive(Debug, Clone)]
+    pub struct Fallback {
+        /// Handles kept alive with the view.
+        pub stores: [Option<Arc<SharedContainer>>; 2],
+        /// For double chests, a nonzero version marks an independent half.
+        pub versions: [u64; 2],
+        /// Neighbour updates may call plugins. Emit only after both halves are unlocked.
+        pub(crate) defer_signal: bool,
+        pub(crate) signal: bool,
+    }
 
     /// The slots of a plugin container and their version, which every change raises.
     #[derive(Debug, Default)]
@@ -202,6 +216,8 @@ pub(crate) mod plugin {
         pub items: Vec<ItemStack>,
         /// Raised by every change.
         pub version: u64,
+        /// Per-slot contributions in insertion order, only for tracked virtual storage.
+        pub(crate) contributions: Option<Vec<Vec<(u128, i32)>>>,
     }
 
     /// A plugin container: slots that live outside any world, shown by the plugin menus of all its
