@@ -1,25 +1,27 @@
-# Session recordings whose replay fails for a known reason (scripts/nightly-status.sh): the replay
-# worker gave up on them (aborted twice) or Vanilla rejects them. One line per recording: its
-# start time as in the recording's name, the owner, a colon and the cause, e.g.
-#   2026-01-31_20-15-00 storage-developer: the recording's world is cut at a region border
-# Divergences are not registered here but in crates/soulshale-test/scenarios/divergences/.
-2026-11-27_21-55-04 edge-developer: its replay took longer than a worker run (2 h) and was stopped twice at the time limit; deleted on the recording host before replays continued across runs
-2026-11-28_21-17-39 edge-developer: its replay took longer than a worker run (2 h) and was stopped twice at the time limit; deleted on the recording host before replays continued across runs
-2026-11-28_22-39-42 edge-developer: its replay took longer than a worker run (2 h) and was stopped twice at the time limit; deleted on the recording host before replays continued across runs
-2026-11-28_22-50-56 edge-developer: its replay took longer than a worker run (2 h) and was stopped twice at the time limit; deleted on the recording host before replays continued across runs
-2026-11-29_12-41-19 edge-developer: its replay took longer than a worker run (2 h) and was stopped twice at the time limit; deleted on the recording host before replays continued across runs
-2026-11-29_14-54-51 edge-developer: its replay took longer than a worker run (2 h) and was stopped twice at the time limit; deleted on the recording host before replays continued across runs
-2026-11-30_13-33-41 edge-developer: its replay took longer than a worker run (2 h) and was stopped twice at the time limit; deleted on the recording host before replays continued across runs
-2026-12-04_18-57-44 edge-developer: its replay took longer than a worker run (2 h) and was stopped twice at the time limit; deleted on the recording host before replays continued across runs
-2026-12-04_22-35-37 edge-developer: its replay took longer than a worker run (2 h) and was stopped twice at the time limit; deleted on the recording host before replays continued across runs
-2026-12-04_23-01-33 edge-developer: its replay took longer than a worker run (2 h) and was stopped twice at the time limit; deleted on the recording host before replays continued across runs
-2026-12-05_11-24-42 edge-developer: its replay took longer than a worker run (2 h) and was stopped twice at the time limit; deleted on the recording host before replays continued across runs
-2026-11-30_10-53-50 game-systems-developer: the replay strays from tick 2068 (Vanilla rejects p0's recorded moves, up to 5 blocks off at y 107); its segment world already differs at tick 0 in leaf litter and grass/dirt of chunks the checkpoint does not hold (session_block), not analysed further
-2026-11-30_17-55-16 game-systems-developer: the replay strays from tick 1765 (Vanilla rejects p0's moves, 2 blocks off); before it a bee's random differs at tick 554 and p0 does not pick up a dirt item at tick 1315 after a resync, not analysed further
-2026-12-05_06-03-01 game-systems-developer: the replay strays from tick 398 (Vanilla rejects p0's moves, 1 block off: Vanilla's p0 at y 65.75 where the recording has 66.0); p0 picks up a dirt item at tick 489 only in Soulshale, not analysed further
-2026-12-13_06-53-24 game-systems-developer: segment s1 (from checkpoint 854) strays from tick 119 (Vanilla rejects p0's moves, 2 blocks off: recorded y 65.92 against Vanilla's 66.0); the other four segments replay equal, not analysed further
-2026-12-05_21-51-53 rust-developer-2: segment s1 strayed on the test host from tick 551 (Vanilla rejects p0's moves, up to 8.2 blocks off) with dev 8723e467 but replays equal locally twice from the same kept copy with dev 9c32d585 (no movement change in between): a stray that does not reproduce, not analysed further
-# Historical strays match only the exact session, player and first rejected tick.
+# scripts/nightly-status.sh matches the full session path (port, optional world, start time)
+# and the failure after the owner. Register divergences in scenarios/divergences/ instead.
+#
+# legacy-abort matches only the old worker's "replay aborted twice (killed or out of memory)".
+# These recordings exceeded the two-hour limit twice and were deleted before replays could
+# resume across runs. The current worker reports a different verdict if progress stalls.
+30001/2026-11-27_21-55-04 edge-developer: legacy-abort
+30001/2026-11-28_21-17-39 edge-developer: legacy-abort
+30001/2026-11-28_22-39-42 edge-developer: legacy-abort
+30001/2026-11-28_22-50-56 edge-developer: legacy-abort
+30001/2026-11-29_12-41-19 edge-developer: legacy-abort
+30001/2026-11-29_14-54-51 edge-developer: legacy-abort
+30100/2026-11-30_13-33-41 edge-developer: legacy-abort
+30100/2026-12-04_18-57-44 edge-developer: legacy-abort
+30100/2026-12-04_22-35-37 edge-developer: legacy-abort
+30100/2026-12-04_23-01-33 edge-developer: legacy-abort
+30100/2026-12-05_11-24-42 edge-developer: legacy-abort
+
+# stray matches the player and first rejected tick.
+30100/2026-11-30_10-53-50 game-systems-developer: stray p0@2068 The replay strays from tick 2068 (Vanilla rejects p0's recorded moves, up to 5 blocks off at y 107); its segment world already differs at tick 0 in leaf litter and grass/dirt of chunks the checkpoint does not hold (session_block), not analysed further
+30100/2026-11-30_17-55-16 game-systems-developer: stray p0@1765 The replay strays from tick 1765 (Vanilla rejects p0's moves, 2 blocks off); before it a bee's random differs at tick 554 and p0 does not pick up a dirt item at tick 1315 after a resync, not analysed further
+30100/2026-12-05_06-03-01 game-systems-developer: stray p0@398 The replay strays from tick 398 (Vanilla rejects p0's moves, 1 block off: Vanilla's p0 at y 65.75 where the recording has 66.0); p0 picks up a dirt item at tick 489 only in Soulshale, not analysed further
+30100/2026-12-13_06-53-24 game-systems-developer: stray p0@119 Segment s1 (from checkpoint 854) strays from tick 119 (Vanilla rejects p0's moves, 2 blocks off: recorded y 65.92 against Vanilla's 66.0); the other four segments replay equal, not analysed further
+30100/2026-12-05_21-51-53 rust-developer-2: stray p0@551 Segment s1 strayed on the test host from tick 551 (Vanilla rejects p0's moves, up to 8.2 blocks off) with dev 8723e467 but replays equal locally twice from the same kept copy with dev 9c32d585 (no movement change in between): a stray that does not reproduce, not analysed further
 30001/2026-11-27_19-48-45 gameplay-developer: stray p2@624 Solo replay lacks the other player's ground changes near (5,63,-14). The joint replay matches.
 30100/2026-11-29_09-00-29 gameplay-developer: stray p0@845 The snapshot has only biomes in chunk (-4,-1), with no floor for the recorded jump at (-51,78,-6).
 30001/2026-11-30_12-51-29 gameplay-developer: stray p1@2730 Checkpoint 12000 lacks chunk (-474,51) at the rejected move in segment 1.
