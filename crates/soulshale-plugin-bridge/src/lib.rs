@@ -369,6 +369,11 @@ impl Services {
 /// The reads the plugin world functions need: a world's entities and level (blocks), and its
 /// index. [`PluginWorld`] lends its world; [`LevelView`] what a hook site can lend.
 pub trait ReadWorld {
+    /// The player whose own packet suspended its handler.
+    fn lent_play(&self, _player: u128) -> Option<&dyn LentPlay> {
+        None
+    }
+
     /// The world's index.
     fn world_id(&self) -> u32;
     /// Its entities; `WRONG_OWNER` when they are not readable here.
@@ -528,6 +533,7 @@ pub struct LevelView<'a> {
     /// The player whose own click the event is, with its inventory and open menu: plugins
     /// read and change them at once ([`LentMenu`]).
     lent: Option<(u128, &'a mut (dyn LentMenu + 'a))>,
+    packet_frame: Option<&'a dyn PluginFrame>,
     play: Option<&'a mut (dyn LentPlay + 'a)>,
     /// The level the hook site lends writable ([`LentLevel`]); [`HookWorld::level`] is then
     /// `None`, so it is the one source of the level.
@@ -550,10 +556,35 @@ impl<'a> LevelView<'a> {
             tick: None,
             lent: None,
             play: None,
+            packet_frame: None,
             level_mut: None,
             writes: LentWrites::World,
             weather: None,
         }
+    }
+
+    fn acting_player(
+        &mut self,
+        uuid: u128,
+    ) -> soulshale_plugin_host::api::Result<&mut (dyn LentPlay + 'a)> {
+        self.play
+            .as_deref_mut()
+            .filter(|p| p.world().player.is_some_and(|(id, _)| id == uuid))
+            .ok_or_else(soulshale_plugin_host::api::Error::wrong_owner)
+    }
+
+    fn packet_level(
+        &mut self,
+    ) -> soulshale_plugin_host::api::Result<(&mut Level, WorldId, &dyn PluginFrame)> {
+        use soulshale_plugin_host::api::Error;
+        let frame = self.packet_frame.ok_or_else(Error::wrong_owner)?;
+        let world = WorldId(u16::try_from(self.id).map_err(|_| Error::wrong_owner())?);
+        let level = self
+            .play
+            .as_deref_mut()
+            .and_then(|p| p.level_mut())
+            .ok_or_else(Error::wrong_owner)?;
+        Ok((level, world, frame))
     }
 
     /// The server's weather, set through this view.
@@ -627,6 +658,12 @@ impl<'a> LevelView<'a> {
 }
 
 impl ReadWorld for LevelView<'_> {
+    fn lent_play(&self, player: u128) -> Option<&dyn LentPlay> {
+        self.play
+            .as_deref()
+            .filter(|p| p.world().player.is_some_and(|(id, _)| id == player))
+    }
+
     fn world_id(&self) -> u32 {
         self.id
     }
@@ -684,6 +721,7 @@ fn any_entity(
 
 /// The game hooks of one world, forwarding to the plugins.
 pub struct Hooks<'a> {
+    packet_frame: Option<&'a dyn PluginFrame>,
     pub host: &'a PluginHost,
     pub world: u32,
     /// The world's generation (plugins' world handles).
@@ -698,6 +736,7 @@ impl<'a> Hooks<'a> {
     /// The hooks of a world by its id.
     pub fn of_world(plugin: &'a PluginParts, state: &'a WorldState, world: WorldId) -> Self {
         Hooks {
+            packet_frame: None,
             host: &plugin.plugins,
             world: u32::from(world.0),
             generation: state.dimensions.generation(world).unwrap_or(0),
@@ -710,6 +749,7 @@ impl<'a> Hooks<'a> {
     pub fn of(plugin: &'a PluginParts, state: &'a WorldState, dimension: &str) -> Self {
         let world = state.dimensions.world(dimension);
         Hooks {
+            packet_frame: None,
             host: &plugin.plugins,
             world: world.map_or(0, |w| u32::from(w.0)),
             generation: world
@@ -727,9 +767,17 @@ impl<'a> Hooks<'a> {
         view
     }
 
+    /// Supply the server frame while the packet handler lends its level.
+    #[must_use]
+    pub fn with_frame(mut self, frame: &'a dyn PluginFrame) -> Self {
+        self.packet_frame = Some(frame);
+        self
+    }
+
     fn play_view<'v>(&'v self, play: &'v mut dyn LentPlay) -> LevelView<'v> {
         let mut view = self.view(HookWorld::default());
         view.play = Some(play);
+        view.packet_frame = self.packet_frame;
         view
     }
 
@@ -787,6 +835,7 @@ impl WorldHooks {
 
     fn hooks(&self) -> Hooks<'_> {
         Hooks {
+            packet_frame: None,
             host: &self.host,
             world: self.world,
             generation: self.generation,

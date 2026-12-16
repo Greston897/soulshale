@@ -16,7 +16,7 @@ use crate::state::Entities;
 /// environment (beacons, conduits, bosses): only effects that need no damage or food; the
 /// sound is queued for the player's next sync.
 pub(super) struct BareHost<'a> {
-    pub(super) player: Holder<'a, crate::state::PlayerData>,
+    pub(super) player: Holder<'a, crate::survival::Survival>,
     pub(super) gate: Option<Gate>,
 }
 
@@ -26,6 +26,7 @@ pub(super) struct BareHost<'a> {
 /// gone.
 pub(super) enum Holder<'a, T> {
     Data(&'a mut T),
+    Lent(&'a mut T, &'a Entities),
     Entities {
         ents: &'a mut Entities,
         id: EntityId,
@@ -40,15 +41,15 @@ pub(super) trait Lookup: Sized {
     fn effects(&mut self) -> &mut ActiveEffects;
 }
 
-impl Lookup for crate::state::PlayerData {
+impl Lookup for crate::survival::Survival {
     fn get(ents: &Entities, id: EntityId) -> Option<&Self> {
-        ents.player(id)
+        ents.player(id).map(|p| &p.survival)
     }
     fn get_mut(ents: &mut Entities, id: EntityId) -> Option<&mut Self> {
-        ents.player_mut(id)
+        ents.player_mut(id).map(|p| &mut p.survival)
     }
     fn effects(&mut self) -> &mut ActiveEffects {
-        &mut self.survival.effects
+        &mut self.effects
     }
 }
 
@@ -81,21 +82,21 @@ impl<'a, T: Lookup> Holder<'a, T> {
 
     fn get(&self) -> Option<&T> {
         match self {
-            Holder::Data(data) => Some(data),
+            Holder::Data(data) | Holder::Lent(data, _) => Some(data),
             Holder::Entities { ents, id, .. } => T::get(ents, *id),
         }
     }
 
     pub(super) fn get_mut(&mut self) -> Option<&mut T> {
         match self {
-            Holder::Data(data) => Some(data),
+            Holder::Data(data) | Holder::Lent(data, _) => Some(data),
             Holder::Entities { ents, id, .. } => T::get_mut(ents, *id),
         }
     }
 
     fn effects(&mut self) -> &mut ActiveEffects {
         match self {
-            Holder::Data(data) => data.effects(),
+            Holder::Data(data) | Holder::Lent(data, _) => data.effects(),
             Holder::Entities { ents, id, gone } => match T::get_mut(ents, *id) {
                 Some(data) => data.effects(),
                 None => gone,
@@ -107,6 +108,7 @@ impl<'a, T: Lookup> Holder<'a, T> {
     fn fire(&self, gate: Option<&Gate>, change: EffectChange<'_>) -> EffectVerdict {
         let world = match self {
             Holder::Data(_) => crate::hooks::HookWorld::NONE,
+            Holder::Lent(_, ents) => crate::hooks::HookWorld::entities(ents),
             Holder::Entities { ents, .. } => crate::hooks::HookWorld::entities(ents),
         };
         gate.map_or(EffectVerdict::Go { replace: true }, |g| {
@@ -156,7 +158,7 @@ impl Gate {
 }
 
 impl BareHost<'_> {
-    fn player(&self) -> Option<&crate::state::PlayerData> {
+    fn player(&self) -> Option<&crate::survival::Survival> {
         self.player.get()
     }
 }
@@ -176,29 +178,30 @@ impl EffectHost for BareHost<'_> {
         self.player.fire(self.gate.as_ref(), change)
     }
     fn health(&self) -> f32 {
-        self.player().map_or(0.0, |p| p.survival.health)
+        self.player().map_or(0.0, |p| p.health)
     }
     fn max_health(&self) -> f32 {
-        self.player().map_or(0.0, |p| p.survival.max_health())
+        self.player()
+            .map_or(0.0, crate::survival::Survival::max_health)
     }
     fn heal(&mut self, _amount: f32, _reason: u32) {}
     fn hurt(&mut self, _kind: HurtKind, _amount: f32) -> bool {
         false
     }
     fn absorption(&self) -> f32 {
-        self.player().map_or(0.0, |p| p.survival.absorption)
+        self.player().map_or(0.0, |p| p.absorption)
     }
     fn set_absorption(&mut self, amount: f32) {
         if let Some(p) = self.player.get_mut() {
-            let max = p.survival.max_absorption();
-            p.survival.absorption = amount.clamp(0.0, max);
+            let max = p.max_absorption();
+            p.absorption = amount.clamp(0.0, max);
         }
     }
     fn inverted_heal_and_harm(&self, _data: Option<&soulshale_gamedata::GameData>) -> bool {
         false
     }
     fn tick_count(&self) -> i32 {
-        self.player().map_or(0, |p| p.survival.tick_count)
+        self.player().map_or(0, |p| p.tick_count)
     }
     fn play_sound(&mut self, sound: &str) {
         self.effects().push_sound(sound);

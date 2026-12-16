@@ -702,7 +702,7 @@ impl Connection {
                     self.handle_player_action(&p, play);
                 }
             }
-            ServerboundPlay::UseItemOn(p) => self.use_item_on_packet(&p, play),
+            ServerboundPlay::UseItemOn(p) => self.use_item_on_packet(&p, play, &mut state.body),
             ServerboundPlay::UseItem(p) => {
                 if self.movement.has_client_loaded() {
                     // `handleUseItem`: a held item turns the player to the packet's rotation
@@ -1077,6 +1077,7 @@ impl Connection {
         &mut self,
         p: &soulshale_protocol::packets::play::serverbound::UseItemOn,
         play: &mut PlayContext<'_>,
+        body: &mut super::Body,
     ) {
         if self.movement.has_client_loaded() {
             let stack = match p.hand {
@@ -1106,6 +1107,11 @@ impl Connection {
                 p,
                 self.sink.as_ref(),
                 self.movement.awaiting_teleport(),
+                Some(super::play::PacketMotion {
+                    movement: &mut self.movement,
+                    body,
+                    sink: self.sink.as_ref(),
+                }),
             );
             // `LecternBlockEntity.setBook` resolves a written book for the player.
             if name == "minecraft:written_book"

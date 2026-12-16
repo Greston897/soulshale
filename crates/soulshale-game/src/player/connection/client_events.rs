@@ -54,7 +54,18 @@ impl Connection {
         if let Some(connection) = &mut play.connection {
             connection.teleport = self.movement.pending_teleport().map(|(id, _)| id);
         }
-        play.event_play(&mut ev);
+        play.event_play(
+            &mut ev,
+            crate::player::play::PacketMotion {
+                movement: &mut self.movement,
+                body,
+                sink: self.sink.as_ref(),
+            },
+        );
+        if self.movement.awaiting_teleport() {
+            self.movement.moves.truncate(moves);
+            return;
+        }
         let sink = self.sink.as_ref();
         if ev.cancelled {
             self.movement.moves.truncate(moves);

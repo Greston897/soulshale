@@ -199,28 +199,14 @@ impl PlayerData {
         let Some(data) = game_data else {
             return 0;
         };
-        let before: Vec<bool> = ids.iter().map(|id| self.recipe_book.contains(id)).collect();
-        let discover = |id: &str, notify: bool| match events {
-            Some((hooks, uuid)) => {
-                crate::inventory_events::recipe_discover(hooks, uuid, id, notify)
-            }
-            None => Some(notify),
-        };
-        let (n, packet) = self
-            .recipe_book
-            .unlock(game_data, &data.recipes.book, ids, discover);
-        if let Some(packet) = packet {
-            self.connection.sink.send(&packet);
-        }
-        // `CriteriaTriggers.RECIPE_UNLOCKED` of every newly known recipe.
-        for (id, known) in ids.iter().zip(before) {
-            if !known && self.recipe_book.contains(id) {
-                self.advancements.trigger(
-                    crate::state::advancements::trigger::Event::RecipeUnlocked((*id).to_owned()),
-                );
-            }
-        }
-        n
+        unlock_recipes(
+            &mut self.recipe_book,
+            &mut self.advancements,
+            self.connection.sink.as_ref(),
+            data,
+            events,
+            ids,
+        )
     }
 
     /// Whether an equipment slot's stack changed since the last [`Self::equipment_changes`].
@@ -290,12 +276,54 @@ impl PlayerData {
         let Some(data) = game_data else {
             return 0;
         };
-        let (n, packet) = self.recipe_book.lock(&data.recipes.book, ids);
-        if let Some(packet) = packet {
-            self.connection.sink.send(&packet);
-        }
-        n
+        lock_recipes(
+            &mut self.recipe_book,
+            self.connection.sink.as_ref(),
+            data,
+            ids,
+        )
     }
+}
+
+fn unlock_recipes(
+    book: &mut crate::recipe::book::PlayerRecipeBook,
+    advancements: &mut crate::advancements::PlayerAdvancements,
+    sink: &dyn PacketSink,
+    data: &soulshale_gamedata::GameData,
+    events: Option<crate::inventory_events::PlayerHooks<'_>>,
+    ids: &[&str],
+) -> usize {
+    let before: Vec<bool> = ids.iter().map(|id| book.contains(id)).collect();
+    let discover = |id: &str, notify: bool| match events {
+        Some((hooks, uuid)) => crate::inventory_events::recipe_discover(hooks, uuid, id, notify),
+        None => Some(notify),
+    };
+    let (n, packet) = book.unlock(Some(data), &data.recipes.book, ids, discover);
+    if let Some(packet) = packet {
+        sink.send(&packet);
+    }
+    // `CriteriaTriggers.RECIPE_UNLOCKED` of every newly known recipe.
+    for (id, known) in ids.iter().zip(before) {
+        if !known && book.contains(id) {
+            advancements.trigger(crate::state::advancements::trigger::Event::RecipeUnlocked(
+                (*id).to_owned(),
+            ));
+        }
+    }
+    n
+}
+
+fn lock_recipes(
+    book: &mut crate::recipe::book::PlayerRecipeBook,
+    sink: &dyn PacketSink,
+    data: &soulshale_gamedata::GameData,
+    ids: &[&str],
+) -> usize {
+    let (n, packet) = book.lock(&data.recipes.book, ids);
+    if let Some(packet) = packet {
+        sink.send(&packet);
+    }
+    n
 }
 
 /// Runs `f` on player `id` of `entities`, with the hooks and its UUID when a plugin listens to

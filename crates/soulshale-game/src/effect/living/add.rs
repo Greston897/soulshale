@@ -85,6 +85,22 @@ pub fn add_queued_by_plugin(
     add_bare(data, ents, id, new, None, active::effect_cause::PLUGIN)
 }
 
+/// Apply an effect to the live survival state while the player handles a packet.
+/// The regular effect sync sends the update with the player's tick.
+pub fn add_lent(
+    ents: &Entities,
+    id: EntityId,
+    survival: &mut crate::survival::Survival,
+    new: EffectInstance,
+) -> bool {
+    let gate = bare::Gate::of(ents, id, None);
+    if gate.is_some() {
+        survival.effects.set_cause(active::effect_cause::PLUGIN);
+    }
+    let player = bare::Holder::Lent(survival, ents);
+    active::add_from(&mut BareHost { player, gate }, new, None)
+}
+
 pub(super) fn add_bare(
     game_data: Option<&soulshale_gamedata::GameData>,
     ents: &mut Entities,
@@ -121,7 +137,7 @@ pub(super) fn add_bare(
     };
     let mut host = BareHost { player, gate };
     let changed = active::add_from(&mut host, new, source);
-    if let Some(data) = host.player.get_mut() {
+    if let Some(data) = ents.player_mut(id) {
         send_now(data, at);
     }
     changed
@@ -230,7 +246,7 @@ pub fn remove_queued(ents: &mut Entities, id: EntityId, only: Option<MobEffect>)
     };
     let mut host = BareHost { player, gate };
     let removed = remove(&mut host);
-    if let Some(data) = host.player.get_mut() {
+    if let Some(data) = ents.player_mut(id) {
         send_now(data, at);
     }
     removed

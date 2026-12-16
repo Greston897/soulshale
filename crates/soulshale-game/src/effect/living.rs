@@ -38,6 +38,7 @@ mod add;
 mod equipment;
 pub use add::add_detached;
 pub use add::add_detached_by;
+pub use add::add_lent;
 pub use add::add_queued;
 pub use add::add_queued_by_plugin;
 pub use add::add_queued_from;
