@@ -154,6 +154,20 @@ impl From<&ClientInfo> for ClientInformation {
     }
 }
 
+impl crate::hooks::LentConnection {
+    /// Current values for a synchronous play callback.
+    pub fn new(connection: &Connection, flying: bool) -> Self {
+        Self {
+            input: connection.vehicle.input,
+            flying,
+            teleport: connection.movement.pending_teleport().map(|(id, _)| id),
+            loaded: connection.movement.has_client_loaded(),
+            view_distance: connection.paper.view_distance,
+            simulation_distance: connection.paper.simulation_distance,
+        }
+    }
+}
+
 impl Connection {
     /// Whether this is a Bedrock player (a remote virtual connection of the Bedrock frontend).
     pub fn is_bedrock(&self) -> bool {

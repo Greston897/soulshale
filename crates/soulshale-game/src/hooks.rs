@@ -28,20 +28,6 @@ pub use crate::state::hooks::{
     LentMenu, LentPlay, LentStats, LentWrites, PluginGoal,
 };
 
-impl LentConnection {
-    /// Current values for a synchronous play callback.
-    pub fn new(connection: &crate::player::Connection, flying: bool) -> Self {
-        Self {
-            input: connection.vehicle.input,
-            flying,
-            teleport: connection.movement.pending_teleport().map(|(id, _)| id),
-            loaded: connection.movement.has_client_loaded(),
-            view_distance: connection.paper.view_distance,
-            simulation_distance: connection.paper.simulation_distance,
-        }
-    }
-}
-
 impl LentStats for std::cell::RefCell<&mut crate::stats::StatsCounter> {
     fn get(&self, stat: crate::stats::Stat) -> i32 {
         self.borrow().get(stat)
