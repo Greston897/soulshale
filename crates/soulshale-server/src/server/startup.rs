@@ -91,7 +91,7 @@ pub(super) fn prepare_levels(worlds: &mut [ServerWorld]) {
         soulshale_platform::thread::sleep(Duration::from_millis(5));
     }
     log::info!(
-        "Loaded the chunks of the saved chunk tickets in {} ms",
+        "Finished processing saved chunk tickets in {} ms",
         started.elapsed().as_millis()
     );
 }

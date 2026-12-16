@@ -1051,8 +1051,11 @@ impl Chunks {
 
     /// The chunks whose ticket level asks for a full chunk that is not full yet
     /// (`ChunkLoadCounter.pendingChunks`); ticket changes count from the next [`Chunks::tick`].
+    /// Chunks stalled on refused records stop counting once no further progress is possible.
     pub fn pending_full(&self) -> usize {
-        self.system.as_ref().map_or(0, |s| s.pending_full())
+        self.system
+            .as_ref()
+            .map_or(0, |s| s.pending_full(!self.level_changes.is_empty()))
     }
 
     /// Whether a chunk is accessible as a full chunk (`hasChunk`: level up to full).
