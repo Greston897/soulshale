@@ -5,12 +5,25 @@ version shows its section.
 
 ## 0.1.0-beta.34
 
+### Downloads
+
+- New 32-bit x86 downloads support Linux with glibc 2.28 or later and Windows 10 or Server 2016
+  or later. Both require SSE2 and come without bundled plugins.
+- Applications can now run Soulshale as a native library on Linux, Windows and macOS. Each
+  `soulshale-embed` archive includes the C header. The library runs one server at a time
+  with plugins disabled.
+
 ### Worlds
 
 - Imported dimensions now load terrain, entities and points of interest together even when a
   dimension folder contains a complete world save. If both locations contain conflicting data,
   the server stops before opening either one.
 - Region files with missing padding at the end now load without regenerating the affected chunks.
+- If the server cannot read a chunk, it blocks writes to that chunk to prevent regeneration
+  from overwriting the original data. It also detects conflicting Anvil and Soulshale files
+  for the same region.
+- When resuming an interrupted world conversion, the server checks file contents before
+  removing the originals.
 - Fixed lighting gaps in newly generated chunks, including chunks saved and reloaded before
   lighting finished.
 - When converting an Anvil world to the Soulshale format, the server now recalculates incomplete
@@ -42,6 +55,9 @@ version shows its section.
 
 - Data packs with frequent nearby entity searches benefit from faster command selectors.
   The server also prepares item, block and entity tags once when it loads or reloads data packs.
+- Data pack functions now run consecutive plain commands without queuing each line. Selectors
+  that only need a count can skip building a list of matching entities.
+- The server allocates fewer temporary buffers when processing damage.
 - Large pregeneration jobs switch from a spiral to 32 × 32 chunk regions so neighbouring chunks
   stay in memory while they are needed.
 - The server only recompresses chunk packets when another player requests the chunk and a worker
@@ -49,7 +65,13 @@ version shows its section.
 
 ### Plugins
 
-- Bundles the Open Bukkit Layer 0.1.38, which fixes a hang on Windows when plugins create worlds.
+- Fixed a hang on Windows when plugins create worlds.
+- When a plugin opens a container, clicks now update the inventory in the world. Ender chests
+  use the inventory of the player who opened them.
+- World generation plugins can read existing block entities and write new ones to the correct
+  chunk without replacing unrelated container data.
+- Plugins can clear individual block and entity properties, check who ignited a creeper and
+  detect whether an empty server has paused or proxy forwarding is enabled.
 - Plugins can add custom brewing recipes. Brewing stands check these before the built-in recipes.
 - Fixed hand swings, wake-up animations and critical hit effects sent by plugins.
 - The tab list now refreshes server statistics every 10 seconds by default, up from once a minute.
