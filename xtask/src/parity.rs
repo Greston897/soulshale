@@ -158,8 +158,11 @@ exec "$kit/parity_fuzz" --java "$java" --agent "$kit/golden-agent.jar" --classpa
 
 /// Copies a recording of the test server instance on `port` into `target/recordings/`.
 fn fetch_recording(root: &Path, port: &str, name: &str) -> Result<std::path::PathBuf> {
-    let host = crate::devenv::host();
-    let remote = format!("/opt/soulshale/{port}/recordings");
+    let host = std::env::var("SOULSHALE_TEST_HOST")
+        .map_err(|_| "set SOULSHALE_TEST_HOST to fetch remote recordings")?;
+    let base =
+        std::env::var("SOULSHALE_RECORDINGS_ROOT").unwrap_or_else(|_| "/opt/soulshale".into());
+    let remote = format!("{base}/{port}/recordings");
     let name = if name == "latest" {
         let out = Command::new("ssh")
             .args([host.as_str(), &format!("ls -1 {remote} | sort | tail -n 1")])

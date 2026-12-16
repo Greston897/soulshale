@@ -1,7 +1,7 @@
 //! `cargo xtask loadtest`: scaling benchmark with `tools/loadbot`.
 //!
-//! The server under test runs alone on the benchmark server soulshale-bench (#186;
-//! `soulshale@30901`, or the Paper reference `paper-loadtest` on 30900), only during the run.
+//! The server under test runs alone on the benchmark server during the run.
+//! It uses `soulshale@30901` or the Paper reference `paper-loadtest` on 30900.
 //! The bots run there too, on the CPUs the server's hardware profile leaves free
 //! (`soulshale-bench bots`), so the network between here and there plays no part. Per step of
 //! the player ramp the run records server MSPT, RSS, CPU and network throughput (from
@@ -56,8 +56,6 @@ mod validity;
 )]
 pub use charts::*;
 
-/// SSH host of the benchmark server; override with `SOULSHALE_BENCH_HOST`.
-const BENCH_HOST: &str = "soulshale-bench";
 const RESULTS: &str = "/opt/soulshale/bench/results";
 /// Where `soulshale@30901` saves its players (`--fresh-players`).
 const PLAYERS: &str = "/opt/soulshale/30901/world/players";
@@ -287,7 +285,7 @@ pub fn run(root: &Path, args: &[&str]) -> Result<()> {
         return report(files);
     }
     let o = parse(args)?;
-    let host = bench_host();
+    let host = bench_host()?;
     let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".to_owned());
     let mut build = vec!["build", "--locked", "--profile", o.profile, "-p", "loadbot"];
     if o.deploy && o.binary.is_none() && o.targets.contains(&Target::Soulshale) {
@@ -1317,9 +1315,9 @@ fn wait_for_port(host: &str, port: u16, timeout: Duration) -> Result<()> {
     .map_err(|_| format!("{host}:{port} did not open within {secs} s"))
 }
 
-/// SSH host of the benchmark server: `SOULSHALE_BENCH_HOST`, else soulshale-bench.
-pub(crate) fn bench_host() -> String {
-    std::env::var("SOULSHALE_BENCH_HOST").unwrap_or_else(|_| BENCH_HOST.to_owned())
+pub(crate) fn bench_host() -> Result<String> {
+    std::env::var("SOULSHALE_BENCH_HOST")
+        .map_err(|_| "set SOULSHALE_BENCH_HOST to the benchmark SSH host".into())
 }
 
 /// Installs a binary from here as /opt/soulshale/bench/bin/<name> on the benchmark server.

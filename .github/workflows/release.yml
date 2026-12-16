@@ -23,7 +23,7 @@ name: Release
 # leaves nothing public, and a re-run of its failed jobs publishes the same files and images. Tag builds restore no caches: what they publish is built only
 # from the tagged source and the pinned downloads. A push to dev that changes this workflow or
 # the release scripts (also an action bump) runs it as a dry run too, so a broken release path
-# shows before the next release (scripts/nightly-status.sh reports a red one).
+# shows before the next release.
 on:
   push:
     tags: ["v*"]

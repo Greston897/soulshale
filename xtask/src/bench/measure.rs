@@ -448,7 +448,7 @@ pub(super) fn fresh_start(
     {
         return Err(format!(
             "unsupported: Velocity knows protocols up to {}, the bots speak {expected}: pin a \
-             newer VELOCITY_JAR in scripts/testserver/provision.sh and provision the host",
+             newer VELOCITY_JAR in scripts/bench/references.env and provision the host",
             started["protocol"],
         ));
     }
@@ -469,10 +469,7 @@ pub(super) fn check_references(ctx: &mut Ctx, servers: &[&str]) -> Result<()> {
             continue;
         }
         let jar = bench_json(&ctx.host, &["jar", target.name()]).map_err(|e| {
-            format!(
-                "{server}: cannot read its jar ({e}); provision the benchmark host: \
-                 `cargo xtask testserver --host <host> provision`"
-            )
+            format!("{server}: cannot read its jar ({e}); check the benchmark host")
         })?;
         let name = jar["jar"].as_str().unwrap_or("?").to_owned();
         println!(
@@ -495,8 +492,7 @@ pub(super) fn check_references(ctx: &mut Ctx, servers: &[&str]) -> Result<()> {
     Err(format!(
         "the comparison servers on {} do not match the pinned Minecraft version \
          (data/vanilla/version.toml):\n- {}\nPin Paper with `cargo xtask bench pins` (Vanilla \
-         follows data/vanilla/version.toml), then provision the benchmark host \
-         (`cargo xtask testserver --host <host> provision`).",
+         follows data/vanilla/version.toml), then update the benchmark host.",
         ctx.host,
         wrong.join("\n- ")
     ))

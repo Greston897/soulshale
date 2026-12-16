@@ -3,8 +3,7 @@
 # Usage: scripts/train-check.sh
 #
 # The train check: what lands on dev passes everything .github/workflows/ci.yml checks, so dev
-# cannot turn red on GitHub while the landing check was green. Run by `soulshale-check train`
-# (scripts/soulshale-check.sh) in the checkout of the train. Four lanes run in parallel, each in
+# cannot turn red on GitHub while the landing check was green. Four lanes run in parallel, each in
 # a target directory of its own beside CARGO_TARGET_DIR (default target), so no cargo waits for
 # another's lock and each stays warm from train to train:
 # - tests  (CARGO_TARGET_DIR): all tests under cargo-nextest, the doc tests, the micro

@@ -11,8 +11,7 @@
 //! spread of a side's rounds is its noise. A change is flagged when a rank test separates the
 //! rounds of the two sides and the change is larger than the noise.
 //!
-//! With `--host` the binaries run on that machine (copied with rsync, under its benchmark lock),
-//! e.g. the quiet A/B machine soulshale-bench2.
+//! With `--host` the binaries run on that machine (copied with rsync, under its benchmark lock).
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;

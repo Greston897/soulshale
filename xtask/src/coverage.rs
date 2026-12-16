@@ -9,8 +9,7 @@
 //! package, class and method, and XML) is summarised per gameplay system into `summary.md` and
 //! `coverage.json` in `target/parity-coverage/` (never committed, #213). `cargo xtask parity
 //! fuzz` reads that `coverage.json` and weights its generated scenarios towards what is
-//! least exercised. `--history <file>` appends the run's per-system figures as one JSON line
-//! (the nightly on soulshale-test2 does, #267); `--trend [<file>]` prints that history.
+//! least exercised. `--history <file>` appends the run's per-system figures as one JSON line; `--trend [<file>]` prints that history.
 
 use std::collections::{BTreeMap, VecDeque};
 use std::fmt::Write as _;

@@ -2,7 +2,7 @@
 //!
 //! The server (built from this checkout) runs in its own directory with a fresh world under a
 //! limit of one CPU and 1 GiB: `systemd-run --scope` with `CPUQuota` and `MemoryMax` (as root,
-//! or through the `soulshale-limited` sudo helper of soulshale-test2), pinned to one CPU with
+//! or through the `soulshale-limited` sudo helper), pinned to one CPU with
 //! `taskset`; without systemd only the pinning applies and the result says so. Bots of
 //! `tools/loadbot` on the other CPUs play like a small survival server: explorers fly through
 //! new terrain, survival players walk, build, break and fight mobs near the spawn (difficulty
@@ -16,9 +16,7 @@
 //! expected one, fell below the held one after reaching it, or the
 //! memory the server holds itself (its cgroup's `anon` + `shmem`, what the view distance follows)
 //! went above the bound; e.g. `--small --memory-mib 128 --expect-view-distance 4` for the
-//! smallest machines. Run it on
-//! soulshale-test2 with `cargo xtask testserver run --fetch target/loadtest-weak -- loadtest
-//! weak`.
+//! smallest machines.
 
 use std::io::{BufRead, BufReader, Read as _, Seek as _, SeekFrom, Write as _};
 use std::path::{Path, PathBuf};
@@ -408,7 +406,7 @@ fn limited(cpu: u32, memory_mib: u64) -> (Command, &'static str) {
         cmd.args(&scope).args(pin);
         return (cmd, "systemd scope: CPUQuota 100 %, MemoryMax, pinned");
     }
-    // soulshale-test2: the helper starts the scope as the calling user.
+    // The helper starts the scope as the calling user.
     if works(Command::new("sudo").args(["-n", "soulshale-limited", &cpu.to_string(), "64", "true"]))
     {
         let mut cmd = Command::new("sudo");

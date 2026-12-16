@@ -137,7 +137,7 @@ fn commit_tag(root: &Path) -> Result<String> {
 }
 
 /// The Docker engine to build on: `DOCKER_HOST` if set, the local engine if it runs, else the
-/// test server over SSH (dev containers cannot run an engine themselves).
+/// configured SSH host, if any.
 pub fn docker_host() -> Option<String> {
     if std::env::var_os("DOCKER_HOST").is_some() {
         return None;
@@ -151,7 +151,7 @@ pub fn docker_host() -> Option<String> {
     if local {
         return None;
     }
-    let host = format!("ssh://{}", crate::devenv::host());
+    let host = format!("ssh://{}", std::env::var("SOULSHALE_TEST_HOST").ok()?);
     println!("no local Docker engine, building on {host}");
     Some(host)
 }

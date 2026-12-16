@@ -1,13 +1,12 @@
 //! `cargo xtask ab`: a before/after (A/B) comparison of two server builds on an A/B machine
-//! (`devenv::AB_HOSTS`: soulshale-bench2, #1105, and the benchmark mini-PC outside its nightly
-//! series). The pair waits for every machine's benchmark lock at once and runs on the first one
-//! free; both builds then run the same `loadtest`, `bench`, `pregen` or `micro` (micro
+//! selected with `--host` or from the configured queue. The pair waits for every machine's
+//! benchmark lock at once and runs on the first one free; both builds then run the same `loadtest`, `bench`, `pregen` or `micro` (micro
 //! benchmarks, [`micro`]) command in turns (A B, B A, ...)
 //! under that one hold of the lock, so nobody else measures in between and A and B are never
 //! compared across machines. The summary names the machine, its noise (A/A spread), CPU model,
-//! kernel, governor and steal time. Results of different CPU models are not comparable (the
-//! provider may move bench2 to another EPYC model): the summary fails when it changed during the
-//! pair. With `--until <pct>` the pair goes on round by round until the 95 % confidence
+//! kernel, governor and steal time. Results of different CPU models are not comparable.
+//! The summary fails when the CPU model changes during the pair.
+//! With `--until <pct>` the pair goes on round by round until the 95 % confidence
 //! interval of every compared value is narrow enough (a sequential stopping rule), instead of a
 //! fixed number of rounds; the summary shows that interval for every value. A pair on the
 //! nightly series' machine never delays the series: it starts only with [`MIN_WINDOW`] left
@@ -33,7 +32,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use serde_json::Value;
 
 use crate::Result;
-use crate::devenv::AB_HOSTS;
+use crate::devenv::ab_hosts;
 use crate::loadtest::{self, Lock, command_output, git};
 
 /// The default number of rounds: A B, then B A. Also the least a pair runs with `--until`.
@@ -46,9 +45,7 @@ const T95: [f64; 30] = [
     2.145, 2.131, 2.120, 2.110, 2.101, 2.093, 2.086, 2.080, 2.074, 2.069, 2.064, 2.060, 2.056,
     2.052, 2.048, 2.045, 2.042,
 ];
-/// The hardware profile of a pair unless its command sets one: bench2 has four cores, so the
-/// server gets three and the load bots the fourth (`soulshale-bench limit`); the mini-PC the
-/// same, for the same conditions on both.
+/// Default hardware profile for both sides of a comparison.
 const LIMITS: &str = "3c6g";
 /// A pair starts on the nightly series' machine only with this much time left before the series.
 const MIN_WINDOW: Duration = Duration::from_hours(1);
@@ -488,12 +485,16 @@ fn free_until(host: &str) -> Result<Option<SystemTime>> {
     }
 }
 
-/// The A/A spread of an A/B machine (`devenv::AB_HOSTS`).
-fn noise(host: &str) -> &'static str {
-    AB_HOSTS
-        .iter()
-        .find(|(h, _)| *h == host)
-        .map_or("unknown (not one of the A/B machines)", |(_, n)| *n)
+/// The measured A/A spread, if configured for this host.
+fn noise(host: &str) -> String {
+    let key = if crate::devenv::runs_nightly(host) {
+        "SOULSHALE_NIGHTLY_NOISE"
+    } else if std::env::var("SOULSHALE_AB_HOST").is_ok_and(|h| h == host) {
+        "SOULSHALE_AB_NOISE"
+    } else {
+        return "unknown".into();
+    };
+    std::env::var(key).unwrap_or_else(|_| "unknown".into())
 }
 
 /// Reads the arguments before `--`.
@@ -505,7 +506,7 @@ fn parse<'a>(own: &[&'a str]) -> Result<Options<'a>> {
         rounds_given: false,
         until: None,
         max_rounds: MAX_ROUNDS,
-        hosts: AB_HOSTS.iter().map(|(h, _)| (*h).to_owned()).collect(),
+        hosts: ab_hosts(),
     };
     let mut it = own.iter();
     while let Some(arg) = it.next() {
@@ -541,6 +542,9 @@ fn parse<'a>(own: &[&'a str]) -> Result<Options<'a>> {
             "--host" => o.hosts = vec![value()?.to_owned()],
             other => o.sides.push(other),
         }
+    }
+    if o.hosts.is_empty() {
+        return Err("give --host or configure SOULSHALE_AB_HOST".into());
     }
     if o.until.is_some() && o.max_rounds < o.rounds {
         return Err("--max-rounds must not be below --rounds".into());

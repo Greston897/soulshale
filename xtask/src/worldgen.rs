@@ -259,7 +259,7 @@ fn compare_areas(
             && std::env::var_os("SWEEP_REFERENCES").is_some()
             && Command::new("python3")
                 .current_dir(root)
-                .args(["scripts/testserver/evidence.py", "sweep", mode])
+                .args(["scripts/sweep-cache.py", mode])
                 .arg(&vanilla)
                 .arg(java_tool("java"))
                 .args([&classpath, INLINE_DIMENSION, &jvms.to_string()])

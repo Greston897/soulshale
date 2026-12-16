@@ -1,6 +1,6 @@
 //! `cargo xtask bench`: the benchmark suite. Every scenario runs against Soulshale and the
 //! reference servers (Paper, Vanilla; Velocity for the proxy) on the benchmark server
-//! soulshale-bench (#186; `SOULSHALE_BENCH_HOST` overrides it) with
+//! configured by `SOULSHALE_BENCH_HOST` with
 //! the same settings (`soulshale-bench props`: seed, normal world, peaceful, view and
 //! simulation distance 10, offline mode) and a fresh world per scenario. The load bots
 //! (`tools/loadbot`) run on the benchmark server too, as in `cargo xtask loadtest`.
@@ -8,8 +8,7 @@
 //! Results: `target/bench/<time>/results.json` (full), raw per-server files under
 //! /opt/soulshale/bench/suite/<time>/ on the test server, and with `--publish` the summaries in
 //! `benchmarks/results/latest.json` and `history.json` plus the generated
-//! `benchmarks/README.md` that the documentation reads. `bench nightly` runs the whole suite
-//! for a new dev commit in a worktree and pushes the results on a branch.
+//! `benchmarks/README.md` that the documentation reads.
 //!
 //! Every server runs under the same fixed hardware profile (`soulshale-bench limit`, 4c8g; the
 //! weak scenario 1c1g), and every run records the test server's hardware and per server the
@@ -523,7 +522,6 @@ pub fn run(root: &Path, args: &[&str]) -> Result<()> {
         }
         ["report"] => report(root),
         ["publish", source] => publish(root, source),
-        ["nightly", rest @ ..] => nightly(root, rest),
         ["gate", rest @ ..] => gate::gate(root, rest),
         ["pins", rest @ ..] => pins::pins(root, rest),
         ["locks"] => {
@@ -632,7 +630,7 @@ fn suite(root: &Path, args: &[&str]) -> Result<()> {
     }
     let stamp = loadtest::command_output(Command::new("date").args(["-u", "+%Y%m%dT%H%M%SZ"]))?;
     let mut ctx = Ctx {
-        host: loadtest::bench_host(),
+        host: loadtest::bench_host()?,
         root,
         bin_dir: crate::target_dir(root).join("release-fast"),
         versions: BTreeMap::new(),
@@ -1276,98 +1274,3 @@ fn protocol(root: &Path) -> Result<i64> {
 }
 
 // --- Scenario builds (Vanilla command syntax; the area corner is x, y, z) ---
-
-/// `cargo xtask bench nightly [--no-push]`: when dev has new code since the published results,
-/// runs the whole suite on it in the worktree target/bench/tree and commits the results there
-/// on the branch `bench/results-<date>` (pushed unless --no-push). Prints the branch. Then the
-/// load test of #88 on the same commit: 1000, 2000 and 5000 players on a quiet host at night.
-fn nightly(root: &Path, args: &[&str]) -> Result<()> {
-    let push = match args {
-        [] => true,
-        ["--no-push"] => false,
-        _ => return Err(crate::USAGE.to_owned()),
-    };
-    loadtest::git(root, &["fetch", "--quiet", "origin", "dev"])?;
-    let code = loadtest::git(
-        root,
-        &[
-            "log",
-            "-1",
-            "--format=%h",
-            "--abbrev=12",
-            "origin/dev",
-            "--",
-            ".",
-            ":(exclude)benchmarks",
-        ],
-    )?;
-    let published = loadtest::git(
-        root,
-        &["show", &format!("origin/dev:{RESULTS}/latest.json")],
-    )
-    .ok()
-    .and_then(|t| serde_json::from_str::<Value>(&t).ok());
-    let last = published
-        .as_ref()
-        .and_then(|p| p["code_commit"].as_str())
-        .unwrap_or("");
-    if !last.is_empty() && (last.starts_with(&code) || code.starts_with(last)) {
-        println!("dev has no new code since the last run ({code}): nothing to do");
-        return Ok(());
-    }
-    let tree = root.join("target/bench/tree");
-    if tree.exists() {
-        crate::devenv::run(Command::new("git").current_dir(&tree).args([
-            "checkout",
-            "--quiet",
-            "--force",
-            "--detach",
-            "origin/dev",
-        ]))?;
-    } else {
-        crate::devenv::run(Command::new("git").current_dir(root).args([
-            "worktree",
-            "add",
-            "--detach",
-            &tree.to_string_lossy(),
-            "origin/dev",
-        ]))?;
-    }
-    let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".to_owned());
-    let xtask = |args: &[&str]| {
-        crate::devenv::run(
-            Command::new(&cargo)
-                .current_dir(&tree)
-                .env("CARGO_TARGET_DIR", crate::target_dir(root))
-                .args(["run", "--locked", "-q", "-p", "xtask", "--"])
-                .args(args),
-        )
-    };
-    xtask(&["bench", "all", "--publish"])?;
-    let date = loadtest::command_output(Command::new("date").args(["-u", "+%Y-%m-%d"]))?;
-    let branch = format!("bench/results-{date}");
-    let git = |args: &[&str]| crate::devenv::run(Command::new("git").current_dir(&tree).args(args));
-    git(&["checkout", "--quiet", "-B", &branch])?;
-    git(&["add", "benchmarks"])?;
-    git(&[
-        "commit",
-        "--quiet",
-        "-m",
-        &format!(
-            "Benchmarks: nightly suite results for dev {code}\n\n\
-             benchmarks/results/latest.json, history.json and benchmarks/README.md from \
-             `cargo xtask bench all --publish` (#71).\n\n\
-             Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
-        ),
-    ])?;
-    if push {
-        git(&["push", "--quiet", "--force", "origin", &branch])?;
-    }
-    println!(
-        "results committed on branch {branch}{}",
-        if push { " (pushed)" } else { "" }
-    );
-    // Its results stay on the test server (/opt/soulshale/bench/results); a regression of the
-    // gate fails the nightly run after the suite results are committed.
-    xtask(&["loadtest", "--steps", "1000,2000,2500"])
-}
