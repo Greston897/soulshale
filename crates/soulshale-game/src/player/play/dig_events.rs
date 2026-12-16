@@ -12,7 +12,7 @@ use crate::sink::PacketSink;
 
 /// Fires a block event of a digging player when a plugin listens: the event after the handlers.
 fn dig_event(
-    ctx: &PlayContext<'_>,
+    ctx: &mut PlayContext<'_>,
     kind: crate::hooks::EventKind,
     pos: BlockPos,
     fill: impl FnOnce(&mut crate::hooks::Event),
@@ -28,12 +28,23 @@ fn dig_event(
         ..crate::hooks::Event::new(kind)
     };
     fill(&mut ev);
-    ctx.hooks.event(ctx.hook_world(), &mut ev);
+    if matches!(kind, EventKind::BlockDamage | EventKind::BlockDamageAbort) {
+        ctx.hooks.event_play(
+            &mut super::breaking::PlayLoan {
+                ctx,
+                active: Vec::new(),
+                motion: None,
+            },
+            &mut ev,
+        );
+    } else {
+        ctx.hooks.event(ctx.hook_world(), &mut ev);
+    }
     Some(ev)
 }
 
 /// `BLOCK_BREAK_PROGRESS` (Paper's `BlockBreakProgressUpdateEvent`).
-pub(super) fn progress(ctx: &PlayContext<'_>, pos: BlockPos, progress: f32) {
+pub(super) fn progress(ctx: &mut PlayContext<'_>, pos: BlockPos, progress: f32) {
     dig_event(ctx, EventKind::BlockBreakProgress, pos, |ev| {
         ev.amount = f64::from(progress.min(1.0));
     });
@@ -42,7 +53,7 @@ pub(super) fn progress(ctx: &PlayContext<'_>, pos: BlockPos, progress: f32) {
 /// `BLOCK_DAMAGE` (Bukkit's `BlockDamageEvent`) as a dig starts: the progress to go on with
 /// (a plugin may make it break at once), `None` when cancelled (the dig does not start).
 pub(super) fn damage(
-    ctx: &PlayContext<'_>,
+    ctx: &mut PlayContext<'_>,
     pos: BlockPos,
     direction: u8,
     progress: f32,
@@ -64,7 +75,7 @@ pub(super) fn damage(
 }
 
 /// `BLOCK_DAMAGE_ABORT` (Paper's `BlockDamageAbortEvent`).
-pub(super) fn abort(ctx: &PlayContext<'_>, pos: BlockPos) {
+pub(super) fn abort(ctx: &mut PlayContext<'_>, pos: BlockPos) {
     if !ctx.hooks.wants(EventKind::BlockDamageAbort) {
         return;
     }
@@ -77,7 +88,7 @@ pub(super) fn abort(ctx: &PlayContext<'_>, pos: BlockPos) {
 /// `BLOCK_CAN_BUILD` (Bukkit's `BlockCanBuildEvent`): whether `state` may be placed at
 /// `target`; plugins may allow or deny what the rules decided (`buildable`).
 pub(super) fn can_build(
-    ctx: &PlayContext<'_>,
+    ctx: &mut PlayContext<'_>,
     target: BlockPos,
     state: BlockState,
     hand: u32,

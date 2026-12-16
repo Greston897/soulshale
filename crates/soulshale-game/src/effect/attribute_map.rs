@@ -373,6 +373,57 @@ fn modifiers_mut(ents: &mut Entities, id: EntityId) -> Option<&mut Modifiers> {
         .map(|p| &mut p.survival.effects.modifiers)
 }
 
+fn check_add(list: &Modifiers, attribute: Attribute, modifier: &str) -> Result<()> {
+    if list.of(attribute).any(|m| &*m.id == modifier) {
+        return Err(AttributeError::ModifierPresent);
+    }
+    if list.iter().count() >= MAX_MODIFIERS {
+        return Err(AttributeError::Refused);
+    }
+    Ok(())
+}
+
+fn save_modifier(
+    saved: &mut NbtAttributes,
+    attribute: Attribute,
+    base: f64,
+    modifier: &str,
+    change: Option<(f64, Operation)>,
+) {
+    let entry = saved.entry(attribute, base);
+    entry.modifiers.retain(|m| &*m.id != modifier);
+    if let Some((amount, operation)) = change {
+        entry.modifiers.push(Modifier {
+            attribute,
+            id: modifier.into(),
+            amount,
+            operation,
+        });
+    }
+}
+
+/// Change a permanent modifier while the packet handler owns the player's survival data.
+pub fn lent_modifier(
+    survival: &mut crate::survival::Survival,
+    kind: EntityTypeId,
+    attribute: Attribute,
+    modifier: &str,
+    change: Option<(f64, Operation)>,
+) -> Result<()> {
+    let list = &mut survival.effects.modifiers;
+    let base = list
+        .base(attribute)
+        .unwrap_or_else(|| attribute.base_of(kind));
+    if let Some((amount, operation)) = change {
+        check_add(list, attribute, modifier)?;
+        list.set(attribute, modifier, amount, operation);
+    } else if !list.remove(attribute, modifier) {
+        return Err(AttributeError::NoModifier);
+    }
+    save_modifier(&mut survival.attributes, attribute, base, modifier, change);
+    Ok(())
+}
+
 /// `getInstance(attribute).addPermanentModifier` (`/attribute ... modifier add`): fails when
 /// the id is there already.
 pub fn add_modifier(
@@ -390,12 +441,7 @@ pub fn add_modifier(
     let Some(list) = modifiers(ents, id) else {
         return Err(AttributeError::NotLiving);
     };
-    if list.of(attribute).any(|m| &*m.id == modifier) {
-        return Err(AttributeError::ModifierPresent);
-    }
-    if list.iter().count() >= MAX_MODIFIERS {
-        return Err(AttributeError::Refused);
-    }
+    check_add(list, attribute, modifier)?;
     if event
         && !allowed(
             ents,
@@ -413,15 +459,7 @@ pub fn add_modifier(
         list.set(attribute, modifier, amount, operation);
     }
     with_instances(ents, id, attribute, base, |s| {
-        if let Some(e) = s.get_mut(attribute) {
-            e.modifiers.retain(|m| &*m.id != modifier);
-            e.modifiers.push(Modifier {
-                attribute,
-                id: modifier.into(),
-                amount,
-                operation,
-            });
-        }
+        save_modifier(s, attribute, base, modifier, Some((amount, operation)));
     });
     Ok(())
 }
@@ -462,9 +500,7 @@ pub fn remove_modifier(
         list.remove(attribute, modifier);
     }
     with_instances(ents, id, attribute, base, |s| {
-        if let Some(e) = s.get_mut(attribute) {
-            e.modifiers.retain(|m| &*m.id != modifier);
-        }
+        save_modifier(s, attribute, base, modifier, None);
     });
     Ok(())
 }

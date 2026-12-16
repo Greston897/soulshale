@@ -20,6 +20,7 @@ use soulshale_plugin_host::api::{
 };
 use soulshale_plugin_host::{Location as HostLocation, Text};
 
+use super::entity_props::AttributeWrite;
 use super::{
     LevelView, PluginWorld, ReadWorld, entity_actions, entity_objects, entity_ops, entity_props,
     player_props,
@@ -772,15 +773,10 @@ impl EntitiesWrite for PluginWorld<'_> {
         attribute: Key,
         modifier: &AttributeModifier,
     ) -> Result<()> {
-        use soulshale_abi::entities::attribute_op;
-        if !modifier.amount.is_finite() || modifier.operation > attribute_op::ADD_MULTIPLIED_TOTAL {
-            return Err(Error::invalid("the amount or operation is invalid"));
-        }
         let name = keys::require(attribute)?;
-        // SAFETY: the plugin's string is valid for the call.
-        let id = persistent::key(unsafe { str_of(modifier.id) }?)?;
-        let change = Some((modifier.amount, modifier.operation));
-        entity_props::attribute_modifier(self, entity.to_u128(), name, &id, change).map_err(err)
+        let (id, change) = modifier_change(modifier)?;
+        entity_props::attribute_modifier(self, entity.to_u128(), name, &id, Some(change))
+            .map_err(err)
     }
 
     fn act(&mut self, entity: Uuid, spec: &ActionSpec) -> Result<Value> {
@@ -882,7 +878,62 @@ fn spawn_in_play(
         .ok_or_else(|| Error::invalid("the spawn was refused"))
 }
 
+fn modifier_change(
+    modifier: &AttributeModifier,
+) -> Result<(String, (f64, soulshale_game::effect::Operation))> {
+    use soulshale_abi::entities::attribute_op;
+    use soulshale_game::effect::Operation;
+    let operation = match modifier.operation {
+        attribute_op::ADD_VALUE => Operation::AddValue,
+        attribute_op::ADD_MULTIPLIED_BASE => Operation::AddMultipliedBase,
+        attribute_op::ADD_MULTIPLIED_TOTAL => Operation::AddMultipliedTotal,
+        _ => return Err(Error::invalid("the operation is invalid")),
+    };
+    if !modifier.amount.is_finite() {
+        return Err(Error::invalid("the amount is invalid"));
+    }
+    // SAFETY: the plugin's string is valid for the call.
+    let id = persistent::key(unsafe { str_of(modifier.id) }?)?;
+    Ok((id, (modifier.amount, operation)))
+}
+
 impl EntitiesWrite for LevelView<'_> {
+    fn touch_attribute(&mut self, entity: Uuid, attribute: Key) -> Result<()> {
+        entity_props::write_lent_attribute(
+            self,
+            entity.to_u128(),
+            keys::require(attribute)?,
+            AttributeWrite::Touch,
+        )
+    }
+
+    fn add_modifier(
+        &mut self,
+        entity: Uuid,
+        attribute: Key,
+        modifier: &AttributeModifier,
+    ) -> Result<()> {
+        let name = keys::require(attribute)?;
+        let (id, change) = modifier_change(modifier)?;
+        entity_props::write_lent_attribute(
+            self,
+            entity.to_u128(),
+            name,
+            AttributeWrite::Modifier(&id, Some(change)),
+        )
+    }
+
+    fn remove_modifier(&mut self, entity: Uuid, attribute: Key, id: &str) -> Result<()> {
+        let name = keys::require(attribute)?;
+        let id = persistent::key(id)?;
+        entity_props::write_lent_attribute(
+            self,
+            entity.to_u128(),
+            name,
+            AttributeWrite::Modifier(&id, None),
+        )
+    }
+
     fn spawn(&mut self, _world: WorldHandle, spec: &SpawnSpec) -> Result<Uuid> {
         use soulshale_data::entity::ids;
         let (kind, pos, nbt) = spawn_data(spec)?;
