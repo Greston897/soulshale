@@ -533,9 +533,7 @@ fn checklist(r: &mut String, s: &Switch<'_>, steps: &Steps, areas: &Areas, final
     item(format!(
         "Benchmark comparison servers: Vanilla follows `data/vanilla/version.toml`, Paper is \
          pinned by `cargo xtask bench pins` (run it again while PaperMC has no build of {new}); \
-         then provision the benchmark machines (`cargo xtask testserver --host soulshale-minipc \
-         provision`, the same for soulshale-bench) before the next nightly run: `cargo xtask \
-         bench` refuses to start while Vanilla or Paper speak another protocol than the bots."
+         then update the benchmark servers before the next run. `cargo xtask bench` refuses to start while Vanilla or Paper speak another protocol than the bots."
     ));
     item("`cargo xtask lints` and `cargo xtask parity quick`.".to_owned());
     item(if finalise {

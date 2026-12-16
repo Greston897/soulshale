@@ -56,9 +56,8 @@ impl Lock {
         Ok(Self(Some(child)))
     }
 
-    /// Waits for a lock of the same protocol taken by the remote command `lock` (for example
-    /// `soulshale-lock` on soulshale-test2).
-    pub(crate) fn take_with(host: &str, lock: &str, owner: &str) -> Result<Self> {
+    /// Wait for the remote lock.
+    fn take_with(host: &str, lock: &str, owner: &str) -> Result<Self> {
         if std::env::var(LOCK_HELD).is_ok_and(|h| h == host) {
             return Ok(Self(None));
         }
@@ -78,11 +77,8 @@ impl Lock {
                     let _ = child.wait();
                     return Err(format!(
                         "{host}: the nightly benchmark series holds the lock until its run is \
-                         done (it runs for hours between 03:00 and 07:00 Europe/Berlin). Measure \
-                         A/B pairs on the A/B machine ({}, `cargo xtask ab`), or set {WAIT_SERIES}=1 \
-                         to wait for the series; `cargo xtask bench locks` shows every machine's \
-                         lock and queue",
-                        crate::devenv::AB_HOST
+                         done. Measure A/B pairs with `cargo xtask ab`, or set {WAIT_SERIES}=1 to wait for the series; `cargo xtask bench locks` shows every machine's \
+                         lock and queue"
                     ));
                 }
                 println!("waiting for the lock on {host} (held by{holder})");
@@ -122,7 +118,13 @@ pub(crate) fn overview() {
     // `queue` of `soulshale-bench`; machines provisioned before it existed show the holder only.
     let script = "soulshale-bench queue 2> /dev/null || { (flock -n 8) 8>> /run/soulshale-bench.lock \
                   && echo free || echo \"held by $(cat /run/soulshale-bench.owner 2> /dev/null)\"; }";
-    let asks: Vec<_> = crate::devenv::BENCH_MACHINES
+    let mut hosts = crate::devenv::ab_hosts();
+    if let Ok(host) = super::bench_host()
+        && !hosts.contains(&host)
+    {
+        hosts.push(host);
+    }
+    let asks: Vec<_> = hosts
         .iter()
         .map(|host| {
             let child = Command::new("ssh")

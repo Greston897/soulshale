@@ -18,7 +18,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use serde_json::{Value, json};
 
 use crate::Result;
-use crate::devenv::AB_HOSTS;
+use crate::devenv::ab_hosts;
 
 /// Estimated measuring time of a pair without history for its kind.
 fn default_estimate(kind: &str) -> Duration {
@@ -247,14 +247,14 @@ fn estimate(kind: &str, key: &str) -> Duration {
 
 /// What a machine says about its lock and nightly series.
 struct Machine {
-    host: &'static str,
+    host: String,
     /// `soulshale-bench queue`: holder, series, waiting runs (or "unreachable").
     lines: Vec<String>,
     /// `free-until`: `None` without nightly series, `Some(0)` while it reserves the machine.
     free_until: Option<u64>,
 }
 
-fn ask(host: &'static str) -> std::io::Result<std::process::Child> {
+fn ask(host: &str) -> std::io::Result<std::process::Child> {
     let mut script = "soulshale-bench queue 2> /dev/null || echo unreachable".to_owned();
     if crate::devenv::runs_nightly(host) {
         script.push_str("; echo \"free-until $(soulshale-bench free-until 2> /dev/null)\"");
@@ -268,7 +268,13 @@ fn ask(host: &'static str) -> std::io::Result<std::process::Child> {
 }
 
 fn machines() -> Vec<Machine> {
-    let asks: Vec<_> = AB_HOSTS.iter().map(|(h, _)| (*h, ask(h))).collect();
+    let asks: Vec<_> = ab_hosts()
+        .into_iter()
+        .map(|host| {
+            let child = ask(&host);
+            (host, child)
+        })
+        .collect();
     asks.into_iter()
         .map(|(host, child)| {
             let text = match child.and_then(std::process::Child::wait_with_output) {
@@ -308,7 +314,7 @@ fn clock(at: u64) -> String {
 /// When `m` is free for the queue at the earliest (its holder outside the queue assumed to need
 /// [`UNKNOWN_HOLDER`], a pair of the queue its estimate).
 fn free_at(m: &Machine, all: &[Entry], t: u64) -> u64 {
-    if let Some(e) = all.iter().find(|e| e.running_on() == Some(m.host)) {
+    if let Some(e) = all.iter().find(|e| e.running_on() == Some(m.host.as_str())) {
         let end = e.v["started"].as_u64().unwrap_or(t) + e.estimate();
         return end.max(t + 60);
     }
@@ -362,7 +368,7 @@ pub(super) fn status() {
         let best = ms
             .iter()
             .enumerate()
-            .filter(|(_, m)| hosts.contains(&m.host))
+            .filter(|(_, m)| hosts.contains(&m.host.as_str()))
             .map(|(i, m)| (start_on(m, free[i], e.estimate(), t), i))
             .min();
         let at = best.map_or("unknown".to_owned(), |(s, i)| {

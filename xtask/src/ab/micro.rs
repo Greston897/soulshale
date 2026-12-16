@@ -80,7 +80,7 @@ pub(super) fn parse(inner: &[&str]) -> Result<Args> {
         return Err(
             "ab micro: the dispatch bench needs its bench plugin next to it, which ab \
                     does not build: use `cargo xtask microbench ab <A> <B> -p \
-                    soulshale-plugin-host --host soulshale-bench2`"
+                    soulshale-plugin-host --host <host>`"
                 .into(),
         );
     }

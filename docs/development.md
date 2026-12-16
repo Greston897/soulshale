@@ -49,7 +49,7 @@ conflicts:
 | `cargo xtask dev [--release] [-- <args>]` | Build and run the server in `./run`. |
 | `cargo xtask regen` | After a merge: rewrite generated files (egg, configuration reference). |
 | `cargo bench -p <crate> --bench <name> [-- <filter>]` | Measure micro benchmarks (see [Micro benchmarks](#micro-benchmarks)); `cargo test --bench '*' -p <crate>` runs each once. |
-| `cargo xtask microbench ab <A> <B> [<filter>] [-p <crate>]... [--host soulshale-bench2]` | A/B comparison of the micro benchmarks of two revisions (`.` = this checkout). |
+| `cargo xtask microbench ab <A> <B> [<filter>] [-p <crate>]... [--host <host>]` | A/B comparison of the micro benchmarks of two revisions (`.` = this checkout). |
 | `cargo xtask callgrind -p <crate> --test <name> [--base <rev>] [--set K=V]... [-- <args>]` | Instruction counts of one test binary at a base commit (default `origin/dev`) and in this checkout, totals and the functions that changed most. The base stays built in `target/callgrind/base`, so repeated comparisons only rebuild what changed. |
 
 ## Vanilla data
@@ -150,7 +150,7 @@ Tests that fail when a new version brings something nobody handled yet:
 |---|---|
 | `dev` | Daily work. Line tables only; dependencies optimised. |
 | `release` | Shipped binary: fat LTO, one codegen unit, stripped. Slow to build. |
-| `release-fast` | Close to release speed, quick to rebuild; test server deploys. |
+| `release-fast` | Close to release speed, quick to rebuild; development builds. |
 | `profiling` | Release code with symbols for perf, flamegraphs and heaptrack. |
 
 Keep `cargo build` and `cargo test` on one set of compiled crates: a feature enabled only in
@@ -161,56 +161,13 @@ keep dev-only crates free of dependencies (the micro benchmarks use `tools/micro
 criterion, for that reason). Build scripts share no compiled crates with the rest, so their
 dependencies (`soulshale-datagen`) stay few: downloads go through the system `curl`.
 
-## Test server
+## Optional remote tools
 
-`ssh soulshale-test` (host overridable with `SOULSHALE_TEST_HOST`). Players may only use ports
-30000-30999: Paper (reference) runs on 30000, Soulshale on 30001 and up. The machine is
-provisioned by `scripts/testserver/provision.sh`; every Soulshale server is a systemd unit
-`soulshale@<port>` in `/opt/soulshale/<port>`, with Paper's whitelist.
-
-**30001, 30002 and the proxy on 30010 always run the newest green dev.** `soulshale-autodeploy`
-(a systemd timer on the test server, every 30 minutes) downloads the build of the newest dev
-commit whose CI workflow passed (artifact `testserver-bin` of the job "Binary size", `release-fast`;
-the test server compiles nothing), announces the
-restart in chat 10 seconds ahead, restarts the instances and rolls back to the previous binary
-if one does not start. The MOTD shows the deployed commit; the deploy log is
-`/var/log/soulshale-autodeploy.log` (`soulshale-autodeploy status`). Don't deploy branches to
-these ports by hand: landing on dev is enough. For a test before landing, use a port in
-30003-30099 and stop it afterwards.
-
-| Command | What |
-|---|---|
-| `cargo xtask testserver provision` | Install or update users, units and the deploy helper (idempotent). |
-| `cargo xtask deploy [--port 30003] [--release]` | Build (`release-fast`, or `release`) and (re)start `soulshale@<port>` (not 30001/30002). |
-| `cargo xtask testserver status` | Services, listening ports and the last auto-deploys. |
-| `cargo xtask testserver logs [<port>]` | Follow the log. |
-| `cargo xtask testserver start\|stop\|restart [<port>]` | Control a server; stop also disables it. |
-| `cargo xtask testserver incidents [list [<count>]]` | The newest crashes and suspicious disconnects. |
-| `cargo xtask testserver incidents show <id>` | Summary and backtrace of an incident. |
-| `cargo xtask testserver incidents fetch [<id>...]` | Download bundles to `target/incidents/<id>/` (no ids: all not downloaded yet). |
-
-### Incidents
-
-No log digging: `soulshale-incidents` (a systemd service on the test server) follows the journal
-of every `soulshale@<port>` and of `soulshale-proxy` and saves an incident bundle in
-`/var/lib/soulshale-incidents/<id>/` for
-
-- every **crash**: a panic, a crashed world thread, an exit with an error, a kill or an OOM kill
-  (systemd restarts the instance as before);
-- every **suspicious disconnect**: a log line starting with `Suspicious disconnect` (the
-  server's disconnect diagnosis), a player who loses the connection within 10 s of logging in,
-  or a disconnect with an error as reason. Not on the load test instance 30901; at most one per
-  instance and player in 10 minutes.
-
-A bundle has `summary.txt` (time, instance, signature, deployed commit and binary, the players
-online with their world and login position, the trigger lines, the Soulshale frames of the
-backtrace), `backtrace.txt`, `journal.log` (the instance's journal from 5 minutes before a crash,
-2 minutes before a disconnect, to 30 seconds after) and `meta.json`. The signature is the panic
-location (the first Soulshale frame when the panic is inside std), the exit status or the
-disconnect reason; `list` marks the first incident of a signature `new`, so known crashes stand
-out from new ones. Bundles are kept 60 days, at most 300. `cargo xtask testserver status` shows
-the last five. On the test server itself: `soulshale-incidents list|show <id>`, and
-`soulshale-incidents scan <since> [<until>]` collects a past time range after the fact.
+Local builds and checks need no remote host. Set `SOULSHALE_TEST_HOST` to an SSH host
+for remote session recordings (`SOULSHALE_RECORDINGS_ROOT/<port>/recordings`, default root
+`/opt/soulshale`) or as a Docker fallback. To add site-specific commands, set
+`SOULSHALE_XTASK` to an executable. Unknown xtask commands are forwarded with their arguments
+from the repository root.
 
 ## Micro benchmarks
 
@@ -265,23 +222,18 @@ per benchmark:
 | noise | Robust spread of a side's round medians: 1.4826 × their median absolute deviation, in percent of the median (the larger side); one disturbed round does not move it |
 | verdict | **faster** / **SLOWER** when a rank test (Mann-Whitney U, two-sided, p < 1 %) separates the rounds of the two sides and the change is larger than the noise; `~` otherwise; `only A`/`only B` for benchmarks one side lacks |
 
-Where to run it: `--host soulshale-bench2` (the A/B machine: 4 dedicated cores, idle, under its
-benchmark lock; the binaries are copied there, the Vanilla data downloads there once) for
-changes of a few percent; without `--host` on the shared development machine only for changes
-far larger than the noise column shows (it is often heavily loaded). A **SLOWER** row on bench2
-is a regression to fix or to explain; noise over 5 % means the benchmark or the machine was
-not quiet: run it again with a filter.
-
-`cargo xtask ab <A> <B> -- micro -p <crate> --bench <name> [<filter>] [--rounds n]` measures
-one bench binary on the A/B machines through the team's A/B queue (the first free of bench2 and
-the mini-PC outside its nightly series, under its benchmark lock): both binaries are built on
-the build box (here when it is offline), run in turns A B, B A, ... (6 rounds) on the same
-machine, pinned to one thread of every physical core but the first, and the summary
-(`target/ab/<time>/summary.md`) shows per benchmark the runs, medians, B against A and its 95 %
-confidence interval. This is the way to time micro benchmarks on a measurement machine;
-instruction counts (`cargo xtask callgrind`) may still run locally.
+Use an idle machine for small changes. With `--host <host>` the binaries are copied to the
+SSH host and run under its benchmark lock. Set `SOULSHALE_AB_HOST` for queued comparisons
+with `cargo xtask ab`. An optional second machine, `SOULSHALE_NIGHTLY_HOST`, participates
+outside its reserved window. Set `SOULSHALE_AB_NOISE` and `SOULSHALE_NIGHTLY_NOISE` to
+describe the measured spread of repeated runs of the same binary on each machine.
 
 ## Benchmarks
+
+Remote benchmarks require an SSH host set by `SOULSHALE_BENCH_HOST` with the
+`soulshale-bench` helper. Reference versions and checksums are in
+`scripts/bench/references.env` and `data/vanilla/version.toml`. Use `cargo xtask bench pins`
+to update the Paper reference. Local reports and gates work without a benchmark host.
 
 `cargo xtask bench all|<scenario>...` runs the benchmark suite on the test server against
 Soulshale (soulshale@30901) with the `vanilla` and the `balanced` rule profile, Vanilla and Paper
@@ -310,26 +262,12 @@ machine's own noise.
 - `cargo xtask bench <scenarios> --publish` (clean checkout only) or, for a finished run,
   `cargo xtask bench publish <time|latest|path/to/results.json>` writes these files.
   `cargo xtask bench report` regenerates the README from them.
-- **Nightly, unattended:** the benchmark machine runs the series by itself
-  (`soulshale-bench-auto`, see `scripts/testserver/provision.sh`), a few sections per night in
-  rotation (`sections_per_night` in `/etc/soulshale-bench-auto.conf` on the machine, default 2 of
-  the 6 sections entities, dense, blocks, players, world and 1c1g; `soulshale-bench-auto status`
-  shows the next ones), and renders the results with its own history (`bench publish`); it has
-  no write access to the repository. Every scenario keeps the date of the run that measured it,
-  the gate judges only the scenarios a night measured. A daily job
-  copies those results into `benchmarks/` of a fresh dev checkout, regenerates the READMEs with
-  that checkout's `cargo xtask bench report`, commits them on the branch
-  `bench/results-<date>` and hands it over; it lands on dev like any other branch. Changes
-  under `benchmarks/` alone start no CI run. `cargo xtask bench nightly` does the same on a
-  machine that may push. When a run breaks half-way, `cargo xtask bench publish <time>`
-  publishes what it measured.
 
 ## Docker image
 
 `Dockerfile` builds a static (musl) binary on an empty base for linux/amd64 and
 linux/arm64. `cargo xtask docker [--push]` cross-compiles both binaries here (fast, sccache) and
-builds the image on `$DOCKER_HOST`, the local engine, or else the test server over SSH (dev
-containers cannot run an engine); `--push` pushes `$SOULSHALE_IMAGE` (`<registry>/<name>`,
+builds the image on `$DOCKER_HOST`, the local engine, or the configured SSH host; `--push` pushes `$SOULSHALE_IMAGE` (`<registry>/<name>`,
 required for pushing; without `--push` the image is called `soulshale`) with the tags `dev` and
 the short commit hash (needs `PRIVATE_DOCKER_REPO_KEY`). Plain
 `docker build .` builds the binary inside the image instead.
@@ -518,10 +456,7 @@ Mesa (`libgl1-mesa-dri`, and `libegl1` for clients from 26.4 on), downloads the 
 and writes `report.md` and `result.json` to `target/client-parity`. Every difference is either
 fixed or listed in `crates/soulshale-multiversion/client-differences.toml` with its versions,
 cause and owner; an unlisted difference fails the run. Packets about other entities and batched
-block changes depend on randomly spawned mobs and on tick timing: they are not compared. The heavy nightly on
-soulshale-test2 runs it (step `client-parity`) when the multi-version layer or the comparison
-changed since its last green run, or a week after it; a red run repeats every night and reaches
-PlainBoard through the daily status report.
+block changes depend on randomly spawned mobs and on tick timing: they are not compared.
 
 The state: every supported version from 1.20.1 up to the current one is compared, and no
 version shows a difference that is not listed. The listed differences are deliberate (the `raw`
@@ -741,14 +676,13 @@ Guards against the mistakes that slip past both checks:
   toolchain install --component` without a toolchain name (rustup then ignores the component;
   use `rustup component add`) and keys Cargo ignores in a `Cargo.toml` (a dependency line a
   merge moved into a `[[bench]]` table).
-- The train check (`scripts/train-check.sh`, run by `soulshale-check train`) checks what ci.yml
+- The train check (`scripts/train-check.sh`) checks what ci.yml
   checks, in four parallel lanes with target directories of their own: the tests, doc tests,
   benchmark smoke runs and the Vanilla light worlds; the quick check over the whole workspace
   with cargo-deny and the licences; the portability builds (`scripts/portability-check.sh`,
   shared with ci.yml); the binary size with the idle-CPU and join stall guards. A step added to
-  ci.yml belongs there too. Should dev still turn red on GitHub, the test server's
-  `soulshale-ci-watch` (every 10 minutes, `scripts/dev-ci-status.sh`) sends it to the signal
-  inbox.
+  ci.yml belongs there too.
+
 ### Binary size
 
 The `size` job of ci.yml (`cargo xtask size`) builds the server with the `release-fast` profile

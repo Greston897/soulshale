@@ -1,6 +1,6 @@
 # Publish gate of the nightly benchmark series (#762, `cargo xtask bench gate`): a run is
 # published automatically only when it is normal; otherwise nothing is published and the reasons
-# are printed (scripts/bench/publish-nightly.sh).
+# are printed.
 
 # Largest change of a headline against the last published run, in percent. A bigger change is
 # published by hand, with a note. A ramp's capacity in players (dense) moves by whole steps: there

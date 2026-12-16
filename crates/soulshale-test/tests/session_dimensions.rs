@@ -5,8 +5,7 @@
 //! on Soulshale.
 //!
 //! With `SOULSHALE_SESSION_RECORDINGS=<dir>` the two recordings are kept in `<dir>/session_nether/`
-//! and `<dir>/session_end/`: the nightly compares them with Vanilla (`cargo xtask parity replay`,
-//! `scripts/testserver/nightly.sh`).
+//! and `<dir>/session_end/`: the nightly compares them with Vanilla (`cargo xtask parity replay`).
 
 #![allow(
     clippy::unwrap_used,

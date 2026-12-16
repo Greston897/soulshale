@@ -666,7 +666,7 @@ jobs:
       - name: Tools present
         run: bash scripts/ci-tools.sh sccache
       # The other release-fast builds of this job start in the background before the server's:
-      # the load bot for the idle-CPU guard and, for the test server, the proxy and the native
+      # the load bot for the idle-CPU guard and, for development builds, the proxy and native
       # example plugins. The server build spends most of its time in a few large crates that
       # keep one core busy; these builds use the idle cores at the lowest CPU priority (through
       # their own sccache server, whose compilers inherit it) instead of running after it. Own
@@ -676,7 +676,7 @@ jobs:
       # them and shows their log.
       - name: Side builds (start)
         env:
-          TESTSERVER: ${{ github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/dev') }}
+          DEV_BINARIES: ${{ github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/dev') }}
         run: |
           side="$RUNNER_TEMP/side"
           mkdir -p "$side"
@@ -688,7 +688,7 @@ jobs:
             (
               set -e
               nice -n 19 cargo build --locked --profile release-fast -p loadbot
-              if [ "$TESTSERVER" = true ]; then
+              if [ "$DEV_BINARIES" = true ]; then
                 nice -n 19 cargo build --locked --profile release-fast -p soulshale-proxy
                 nice -n 19 cargo build --locked --profile release-fast \
                   -p soulshale-example-hello -p soulshale-example-packets \
@@ -716,15 +716,11 @@ jobs:
       # die and respawn; fails when a tick thread waits for background work (no tick for 1 s).
       - name: Join stall
         run: cargo xtask join-stall --loadbot "$SIDE_TARGET/release-fast/loadbot"
-      # The test server deploys the newest green dev from these files instead of compiling on
-      # its own CPUs: the server binary built above, the proxy, the load bot (for its weekly
-      # plugin start comparison), the native example plugins and the public server's plugins
-      # tablist and voice and the distant terrain server's plugin distant as packages
-      # (plugins/soulshale-<name>.soul; release-fast, from the side builds), with the pinned Open Bukkit Layer release. Only for dev pushes (and manual runs).
-      - name: Test server binaries
+      # Keep the artifact name stable for consumers of development builds.
+      - name: Development binaries
         if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/dev')
         run: |
-          out=target/testserver-bin
+          out=target/dev-binaries
           mkdir -p "$out"
           cp target/release-fast/soulshale "$SIDE_TARGET/release-fast/soulshale-proxy" \
             "$SIDE_TARGET/release-fast/loadbot" crates/soulshale-plugin-bridge/openbukkit.txt "$out/"
@@ -747,7 +743,7 @@ jobs:
         if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/dev')
         with:
           name: testserver-bin
-          path: target/testserver-bin
+          path: target/dev-binaries
           retention-days: 3
           if-no-files-found: error
 

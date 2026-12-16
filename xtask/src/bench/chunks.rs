@@ -151,7 +151,7 @@ fn area(ctx: &Ctx, center: i32, radius: i32) -> Result<(f64, u64)> {
         .ok_or_else(|| {
             format!(
                 "pregen: soulshale-bench timed returned no log line on {}. \
-             Update soulshale-bench from scripts/testserver/provision.sh",
+             Update the remote soulshale-bench helper",
                 ctx.host
             )
         })?;

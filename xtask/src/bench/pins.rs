@@ -1,16 +1,10 @@
 //! `cargo xtask bench pins [<minecraft version>]`: pins the benchmark's Paper reference to the
-//! newest build of the pinned Minecraft version in the provision scripts. Vanilla needs no pin:
-//! `cargo xtask testserver provision` passes the server jar of `data/vanilla/version.toml` in,
-//! so it always matches the protocol of the bots.
+//! newest build of the pinned Minecraft version.
 
 use crate::Result;
 use std::path::Path;
 
-/// The provision scripts that install Paper (benchmark references and the test servers' Paper).
-const SCRIPTS: &[&str] = &[
-    "scripts/testserver/provision.sh",
-    "scripts/testserver/provision-test2.sh",
-];
+const REFERENCES: &str = "scripts/bench/references.env";
 
 /// Paper's build API (fill).
 const FILL: &str = "https://fill.papermc.io/v3/projects/paper/versions";
@@ -68,7 +62,7 @@ fn set(text: &str, key: &str, value: &str) -> String {
 }
 
 /// Pins the newest Paper build of `version` (default: the pinned Minecraft version) in the
-/// provision scripts under `root`; returns what it pinned.
+/// benchmark references under `root`; returns what it pinned.
 pub fn pin_paper(root: &Path, version: Option<&str>) -> Result<String> {
     let version = if let Some(v) = version {
         v.to_owned()
@@ -84,16 +78,14 @@ pub fn pin_paper(root: &Path, version: Option<&str>) -> Result<String> {
             .to_owned()
     };
     let (build, channel, sha256) = newest_build(&version)?;
-    for script in SCRIPTS {
-        let path = root.join(script);
-        let text = crate::read(&path)?;
-        let mut out = set(&text, "PAPER_VERSION", &version);
-        out = set(&out, "PAPER_BUILD", &build.to_string());
-        out = set(&out, "PAPER_CHANNEL", &channel);
-        out = set(&out, "PAPER_SHA256", &sha256);
-        if out != text {
-            crate::write(&path, &out)?;
-        }
+    let path = root.join(REFERENCES);
+    let text = crate::read(&path)?;
+    let mut out = set(&text, "PAPER_VERSION", &version);
+    out = set(&out, "PAPER_BUILD", &build.to_string());
+    out = set(&out, "PAPER_CHANNEL", &channel);
+    out = set(&out, "PAPER_SHA256", &sha256);
+    if out != text {
+        crate::write(&path, &out)?;
     }
     Ok(format!("Paper {version} build {build} ({channel})"))
 }
@@ -106,12 +98,6 @@ pub(super) fn pins(root: &Path, args: &[&str]) -> Result<()> {
         _ => return Err(crate::USAGE.to_owned()),
     };
     let pinned = pin_paper(root, version)?;
-    println!(
-        "pinned {pinned} in {}; provision the benchmark machines before the next run \
-         (`cargo xtask testserver --host soulshale-minipc provision`, the same for \
-         soulshale-bench): `cargo xtask bench` refuses to start while a comparison server \
-         speaks another protocol than the bots",
-        SCRIPTS.join(", ")
-    );
+    println!("pinned {pinned} in {REFERENCES}. Update the benchmark servers before the next run.");
     Ok(())
 }
