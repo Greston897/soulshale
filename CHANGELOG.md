@@ -70,6 +70,14 @@ version shows its section.
 
 ### Plugins
 
+- Open Bukkit Layer 0.1.39 lets scheduled plugin tasks access player inventories across worlds.
+  Plugins can now distinguish empty slots from read failures in player inventories and ender
+  chests.
+- When a plugin makes a player drop an item, the server now removes it from the original slot
+  and spawns it in the world in one operation.
+- If the server stops while returning items from a plugin's virtual inventory, it can resume
+  the return at the next login without giving the player the same items twice.
+- Asynchronous teleports now report failure to plugins if the destination chunk fails to load.
 - Fixed a hang on Windows when plugins create worlds.
 - The server now reports save failures to plugins and keeps extra worlds loaded if a write fails.
 - Copies of entities now retain their persistent plugin data.
