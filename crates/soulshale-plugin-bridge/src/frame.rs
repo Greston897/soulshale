@@ -20,6 +20,8 @@ use soulshale_world::entity::EntityId;
 /// The plugins and what they hold. Owner: the plugin bridge.
 #[derive(Debug)]
 pub struct PluginParts {
+    /// The world's configured features, shared with generator callbacks after setup.
+    pub trees: std::sync::OnceLock<Arc<soulshale_game::block::TreeFeatures>>,
     /// The plugins.
     pub plugins: soulshale_plugin_host::PluginHost,
     /// The packet tap the network layer asks about every packet (the plugins' packet
@@ -32,6 +34,23 @@ pub struct PluginParts {
     /// A plugin asked for chunks since the last tick (a chunk ticket or request): an empty
     /// server does not pause while plugins pregenerate, and a paused one resumes.
     pub plugin_chunk_work: std::sync::atomic::AtomicBool,
+}
+
+impl PluginParts {
+    /// Initializes plugin state before the world factory supplies its configured features.
+    pub fn new(
+        plugins: soulshale_plugin_host::PluginHost,
+        packet_tap: Arc<soulshale_protocol::tap::PacketTap>,
+    ) -> Self {
+        Self {
+            trees: std::sync::OnceLock::new(),
+            plugins,
+            packet_tap,
+            item_stacks: Arc::default(),
+            client_views: crate::client_views::ClientViews::default(),
+            plugin_chunk_work: std::sync::atomic::AtomicBool::new(false),
+        }
+    }
 }
 
 /// Work for a world's owner, with the world's ports.

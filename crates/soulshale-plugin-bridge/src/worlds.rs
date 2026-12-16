@@ -123,7 +123,52 @@ fn bounds(global: &dyn PluginFrame, kind: &str) -> (i32, u32) {
     )
 }
 
+fn feature_blocks(
+    placed: Vec<(soulshale_base::BlockPos, soulshale_data::block::BlockState)>,
+    out: &mut dyn FnMut(&FeatureBlock),
+) {
+    for (pos, state) in placed {
+        out(&FeatureBlock {
+            size: soulshale_abi::size_of::<FeatureBlock>(),
+            pos: soulshale_abi::BlockPos {
+                x: pos.x,
+                y: pos.y,
+                z: pos.z,
+            },
+            state: u32::from(state.0),
+        });
+    }
+}
+
 impl WorldsGlobal for Services {
+    fn plan_feature(
+        &self,
+        _caller: &Caller<'_>,
+        spec: &FeatureSpec,
+        min: AbiPos,
+        states: &[u32],
+        out: &mut dyn FnMut(&FeatureBlock),
+    ) -> Result<()> {
+        if (spec.size as usize) < size_of::<FeatureSpec>()
+            || spec.flags != feature_flag::SEEDED | feature_flag::CAPTURE
+        {
+            return Err(Error::invalid("expected a seeded feature capture"));
+        }
+        let name = crate::field_str(spec, spec.feature)?;
+        let global = global(self)?;
+        let trees = global
+            .plugin()
+            .trees
+            .get()
+            .ok_or_else(|| Error::not_found("no configured features"))?;
+        let pos = |p: AbiPos| soulshale_base::BlockPos::new(p.x, p.y, p.z);
+        let placed = trees
+            .plan_feature(name, pos(spec.origin), spec.seed, pos(min), states)
+            .ok_or_else(|| Error::not_found("unknown feature or invalid population area"))?;
+        feature_blocks(placed, out);
+        Ok(())
+    }
+
     fn list(&self, _caller: &Caller<'_>, out: &mut dyn FnMut(&WorldHandle)) -> Result<()> {
         let global = global(self)?;
         for index in 0..global.parts().world.dimensions.len() {
@@ -873,17 +918,7 @@ impl WorldsWrite for PluginWorld<'_> {
         let origin = soulshale_base::BlockPos::new(o.x, o.y, o.z);
         let placed = soulshale_game::block::place_feature(level, name, origin, seed, capture)
             .ok_or_else(|| Error::not_found("no such tree-like feature"))?;
-        for (pos, state) in placed {
-            out(&FeatureBlock {
-                size: soulshale_abi::size_of::<FeatureBlock>(),
-                pos: soulshale_abi::BlockPos {
-                    x: pos.x,
-                    y: pos.y,
-                    z: pos.z,
-                },
-                state: u32::from(state.0),
-            });
-        }
+        feature_blocks(placed, out);
         Ok(())
     }
 

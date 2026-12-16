@@ -1041,13 +1041,7 @@ fn new_global(
             ),
             own_interventions: std::sync::atomic::AtomicU64::new(0),
         },
-        plugin: crate::global::PluginParts {
-            plugins: parts.plugins,
-            packet_tap: parts.packet_tap,
-            item_stacks: Arc::default(),
-            client_views: crate::client_views::ClientViews::default(),
-            plugin_chunk_work: std::sync::atomic::AtomicBool::new(false),
-        },
+        plugin: crate::global::PluginParts::new(parts.plugins, parts.packet_tap),
         edge: crate::global::Edge {
             bedrock: std::sync::OnceLock::new(),
             connections: std::sync::OnceLock::new(),
@@ -1213,6 +1207,9 @@ fn create_worlds(
         trees: {
             let trees =
                 crate::world_setup::tree_features(packs.as_deref(), biomes.as_deref(), seed);
+            if let Some(trees) = &trees {
+                let _ = global.plugin.trees.set(Arc::clone(trees));
+            }
             phases.lap("tree features");
             trees
         },

@@ -225,6 +225,17 @@ fn recipe_json(r: &Recipe, result: &ItemStack) -> Result<Value> {
                 "smithing_transform"
             }
         }
+        recipe_type::BREWING => {
+            if ingredients.len() != 2 {
+                return Err(Error::invalid("brewing needs an input and a reagent"));
+            }
+            return Ok(serde_json::json!({
+                "type": soulshale_data::registry::qualify("brewing"),
+                "input": {"item": ing(0)?},
+                "reagent": {"item": ing(1)?},
+                "output": template(result)?,
+            }));
+        }
         _ => return Err(Error::invalid("unknown recipe type")),
     };
     if cooking {
