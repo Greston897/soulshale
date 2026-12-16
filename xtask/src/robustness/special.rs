@@ -8,7 +8,7 @@ use std::time::Duration;
 use super::scenarios::{Data, Scenario, Start};
 use super::{
     Ctx, Opts, Outcome, Run, check_data, check_run, copy_base, copy_tree, expect_start, free_port,
-    launch, logged, seed_world, start, top, unlock_tree, with_player,
+    launch, logged, seed_world, start, top, with_player,
 };
 use crate::Result;
 use crate::roundtrip::{clean_env, link};
@@ -238,79 +238,80 @@ fn kill_while_running(ctx: &Ctx, dir: &Path, o: &mut Outcome) -> Result<()> {
     Ok(())
 }
 
-fn sudo(args: &[&str]) -> bool {
-    Command::new("sudo")
-        .arg("-n")
-        .args(args)
-        .status()
-        .is_ok_and(|s| s.success())
+fn full_disk(ctx: &Ctx, dir: &Path, o: &mut Outcome) -> Result<()> {
+    crate::write(
+        &dir.join("context.json"),
+        &serde_json::to_string(ctx).map_err(|e| e.to_string())?,
+    )?;
+    // Only this scenario gets namespace-local root. Its mount dies with the worker.
+    crate::vanilla::run(
+        Command::new("unshare")
+            .args(["--map-root-user", "--mount", "--propagation", "private"])
+            .arg(std::env::current_exe().map_err(|e| e.to_string())?)
+            .args(["robustness", "--full-disk-worker"])
+            .arg(dir)
+            .env("SOULSHALE_NO_AUTO_CLEAN", "1"),
+    )?;
+    *o = serde_json::from_str(&crate::read(&dir.join("outcome.json"))?)
+        .map_err(|e| e.to_string())?;
+    Ok(())
 }
 
-fn full_disk(ctx: &Ctx, dir: &Path, o: &mut Outcome) -> Result<()> {
-    if !sudo(&["true"]) {
-        o.skipped = Some("needs sudo for a tmpfs".into());
-        return Ok(());
-    }
+pub(super) fn full_disk_worker(dir: &Path) -> Result<()> {
+    let ctx: Ctx = serde_json::from_str(&crate::read(&dir.join("context.json"))?)
+        .map_err(|e| e.to_string())?;
     let mnt = dir.join("mnt");
-    std::fs::create_dir_all(&mnt).map_err(|e| e.to_string())?;
+    std::fs::create_dir(&mnt).map_err(|e| e.to_string())?;
     let used: u64 = super::files(&ctx.base)
         .iter()
         .filter_map(|f| std::fs::symlink_metadata(ctx.base.join(f)).ok())
         .map(|m| m.len())
         .sum();
-    let size = format!("size={}k", used / 1024 + 16 * 1024);
-    let ids = format!(
-        "uid={},gid={}",
-        String::from_utf8_lossy(
-            &Command::new("id")
-                .arg("-u")
-                .output()
-                .map_err(|e| e.to_string())?
-                .stdout
-        )
-        .trim(),
-        String::from_utf8_lossy(
-            &Command::new("id")
-                .arg("-g")
-                .output()
-                .map_err(|e| e.to_string())?
-                .stdout
-        )
-        .trim()
-    );
-    let mnt_s = mnt.to_string_lossy().into_owned();
-    if !sudo(&[
-        "mount",
-        "-t",
-        "tmpfs",
-        "-o",
-        &format!("{size},{ids}"),
-        "tmpfs",
-        &mnt_s,
-    ]) {
-        o.skipped = Some("mounting a tmpfs failed".into());
-        return Ok(());
+    let size = used / 1024 + 16 * 1024;
+    crate::vanilla::run(
+        Command::new("mount")
+            .args([
+                "-t",
+                "tmpfs",
+                "-o",
+                &format!("size={size}k,nosuid,nodev"),
+                "tmpfs",
+            ])
+            .arg(&mnt),
+    )?;
+    let mut o = Outcome::default();
+    let result = full_disk_on(&ctx, &mnt, dir, &mut o, size);
+    if let Err(e) = result {
+        o.find(format!("suite error: {e}"));
     }
-    let r = full_disk_on(ctx, &mnt, dir, o);
-    unlock_tree(&mnt);
-    // Keep the logs; the folder goes with the tmpfs.
-    sudo(&["umount", "-l", &mnt_s]);
-    r
+    crate::write(
+        &dir.join("outcome.json"),
+        &serde_json::to_string(&o).map_err(|e| e.to_string())?,
+    )
 }
 
-fn full_disk_on(ctx: &Ctx, mnt: &Path, dir: &Path, o: &mut Outcome) -> Result<()> {
+fn full_disk_on(ctx: &Ctx, mnt: &Path, dir: &Path, o: &mut Outcome, size_kib: u64) -> Result<()> {
+    if !Command::new("findmnt")
+        .args(["--noheadings", "--types", "tmpfs", "--mountpoint"])
+        .arg(mnt)
+        .output()
+        .is_ok_and(|out| out.status.success())
+    {
+        return Err("refusing to fill an unmounted directory".into());
+    }
     let srv = mnt.join("server");
     copy_base(ctx, &srv)?;
-    // Fill the rest of the disk.
     let filler = mnt.join("filler");
     {
-        use std::io::Write as _;
-        let mut f = std::fs::File::create(&filler).map_err(|e| e.to_string())?;
-        let block = vec![0u8; 64 * 1024];
-        while f.write_all(&block).is_ok() {}
-        let small = [0u8; 512];
-        while f.write_all(&small).is_ok() {}
-        let _ = f.sync_all();
+        use std::io::Read as _;
+        let mut f = std::fs::File::create_new(&filler).map_err(|e| e.to_string())?;
+        // Bound the write even if the mount limit is wrong. Allow for page rounding.
+        let mut zeros = std::io::repeat(0).take((size_kib + 64) * 1024);
+        match std::io::copy(&mut zeros, &mut f) {
+            Err(e) if e.kind() == std::io::ErrorKind::StorageFull => {}
+            Err(e) => return Err(format!("writing filler: {e}")),
+            Ok(_) => return Err("tmpfs did not fill".into()),
+        }
     }
     let before = top(&srv);
     let mut run = start(ctx, &srv, &dir.join("full.log"), &Opts::default())?;

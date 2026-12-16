@@ -302,7 +302,7 @@ pub const USAGE: &str = "usage:
   cargo xtask robustness [--only a,b] [--jobs N] [--debug] [--no-bukkit] [--plugin JAR] [--list]
       What server owners do to their folder (#713): config files, world parts and folders
       deleted, files truncated or garbled, invalid TOML/properties/JSON/YAML, read-only files
-      and folders, kill -9 during a save, a full disk (tmpfs, needs sudo), two servers on one
+      and folders, kill -9 during a save, a full disk (tmpfs, Linux user namespaces), two servers on one
       folder, level-name/profile/layout/world-format switched back and forth, worlds copied
       from and to Vanilla and Paper. Each scenario copies a base folder (a world with markers
       in every dimension, a player with items, a Bukkit plugin with the layer), applies its
