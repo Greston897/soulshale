@@ -124,7 +124,7 @@ pub(super) fn tick_leashes(
     rules: &GameRules,
     hooks: &crate::plugins::Hooks<'_>,
 ) {
-    if ents.kinds.knots.is_empty() && !ents.any_leashes() {
+    if ents.all_knots().next().is_none() && !ents.any_leashes() {
         return;
     }
     let state = &global.world.level;
