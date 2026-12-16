@@ -405,6 +405,7 @@ pub fn run(root: &Path, args: &[&str]) -> Result<()> {
         // Runs with rules, plugins or another binary stay out of the history the gate
         // compares with, and so do runs whose bots did not join.
         if !dirty
+            && std::env::var_os("SOULSHALE_DIAGNOSE").is_none()
             && !with_rules
             && !with_plugins
             && o.binary.is_none()

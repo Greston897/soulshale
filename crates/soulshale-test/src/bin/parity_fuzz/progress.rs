@@ -5,11 +5,26 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use serde_json::Value;
+use sha2::{Digest, Sha256};
+
+fn checksum(identity: &str, results: &str) -> [u8; 32] {
+    Sha256::new()
+        .chain_update(identity)
+        .chain_update(results)
+        .finalize()
+        .into()
+}
 
 /// The scenarios of a `--progress` file that need not run again: those found equal or not
 /// comparable (not a resync), by name with their line.
 pub(super) fn resumed(path: &Path) -> BTreeMap<String, String> {
     let text = std::fs::read_to_string(path).unwrap_or_default();
+    if let Ok(identity) = std::env::var("SOULSHALE_REPLAY_IDENTITY")
+        && std::fs::read(path.with_extension("sha256")).ok().as_deref()
+            != Some(checksum(&identity, &text).as_slice())
+    {
+        return BTreeMap::new();
+    }
     text.lines()
         .filter_map(|line| {
             let v: Value = serde_json::from_str(line).ok()?;
@@ -28,7 +43,14 @@ pub(super) fn save(path: Option<&Path>, results: &str) {
         return;
     };
     let tmp = path.with_extension("tmp");
-    if let Err(e) = std::fs::write(&tmp, results).and_then(|()| std::fs::rename(&tmp, path)) {
+    let write = || {
+        std::fs::write(&tmp, results)?;
+        if let Ok(identity) = std::env::var("SOULSHALE_REPLAY_IDENTITY") {
+            std::fs::write(path.with_extension("sha256"), checksum(&identity, results))?;
+        }
+        std::fs::rename(&tmp, path)
+    };
+    if let Err(e) = write() {
         eprintln!("parity-fuzz: {}: {e}", path.display());
     }
 }

@@ -206,6 +206,8 @@ pub const USAGE: &str = "usage:
       always when a side does not run: a recorder JVM that does not start or dies, an input
       that cannot be queued, or no scenario compared (#1036). parity replay and parity
       fluids take --report-divergences too.
+  cargo xtask diagnose <run directory> <step> [seed [repro.json] | recording directory]
+      Repeat a recorded check in an isolated checkout of HEAD, without publication.
   cargo xtask parity replay <recording dir | port:name | port:latest>... [--ticks N] [--jobs N]
       Replay recorded server sessions (debug.session-recording, #152) in Vanilla and
       Soulshale on its world snapshot and compare them tick by tick; a divergence is shrunk
@@ -735,6 +737,12 @@ fn main() -> ExitCode {
         ["golden", "bless", names @ ..] => golden::bless(&repo_root(), names),
         ["vectors"] => vectors::capture(&repo_root()),
         ["place-tags"] => place_tags::run(&repo_root()),
+        ["diagnose", rest @ ..] => devenv::run(
+            std::process::Command::new("python3")
+                .current_dir(repo_root())
+                .args(["scripts/release-check.py", "diagnose"])
+                .args(rest),
+        ),
         ["parity", "fuzz", rest @ ..] => parity::fuzz(&repo_root(), rest),
         ["parity", "replay", rest @ ..] => parity::replay(&repo_root(), rest),
         ["parity", "kit", out] => parity::kit(&repo_root(), Path::new(out)),

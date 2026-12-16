@@ -277,6 +277,19 @@ if visudo -cqf "$tmp"; then
 fi
 rm -f "$tmp"
 
+# Only this root-side reader can use the signal credential. Worker output is data.
+write_if_changed /usr/local/bin/soulshale-check-signals 755 <<'EOF'
+#!/usr/bin/env bash
+while IFS= read -r line; do
+    printf '%s\n' "$line"
+    if [[ $line =~ ^FINDING[[:space:]]+([a-zA-Z0-9_-]+)[[:space:]]+([a-zA-Z0-9_-]+) ]]; then
+        key=$1:${BASH_REMATCH[1]}:${BASH_REMATCH[2]}
+        soulshale-signal error nightly "$1" "$key" "Early finding: $key" "$line" </dev/null
+    fi
+done
+exit 0
+EOF
+
 echo "== nightly heavy tests (soulshale-nightly.timer, 00:30 Europe/Berlin)"
 install -d /var/lib/soulshale-nightly
 # The coverage history and its trend live next to the runs (root's directory); nightly.sh writes
@@ -324,7 +337,11 @@ git_work() {
 [ -d "$work/repo.git" ] || runuser -u soulshale-work -- git clone --quiet --bare "$repo" "$work/repo.git"
 git_work fetch --quiet origin "+refs/heads/dev:refs/heads/dev" || { echo "cannot fetch dev" >&2; exit 1; }
 # Scheduled runs use the newest green commit. A manual start tests exactly the fetched dev.
-if [ -n "${TRIGGER_UNIT:-}" ]; then
+if [ -n "${CHECK_PLAN:-}" ]; then
+    sha=${CHECK_SHA:?}
+    [[ $sha =~ ^[0-9a-f]{40}$ && $CHECK_PLAN =~ ^[0-9a-f]{64}$ ]] || exit 2
+    git_work merge-base --is-ancestor "$sha" refs/heads/dev || exit 1
+elif [ -n "${TRIGGER_UNIT:-}" ]; then
     sha=$(curl -fsS -H 'Accept: application/vnd.github+json' \
         "$api/actions/workflows/ci.yml/runs?branch=dev&event=push&status=success&per_page=1" \
         | jq -r '.workflow_runs[0].head_sha // empty')
@@ -334,14 +351,17 @@ else
 fi
 git_work reset --quiet --hard "$sha" || exit 1
 git_work clean -qffdx -e /target || exit 1
+[ "$(git_work rev-parse HEAD)" = "$sha" ] || exit 1
+export CHECK_SHA=$sha
 out=$state/$(date -u +%Y%m%d-%H%M)-${sha:0:7}
+[ ! -e "$out" ] || exit 1
 install -d -o soulshale-work -g soulshale-work "$out"
 echo "$sha" > "$out/commit"
 soulshale-work prune
 cd "$work/src" || exit 1
 runuser -u soulshale-work -- env HOME="$work" PATH="$work/.cargo/bin:/usr/bin:/bin" \
     JAVA_HOME=/usr/lib/jvm/java-25-openjdk-amd64 CARGO_INCREMENTAL=0 \
-    bash scripts/testserver/nightly.sh "$out" "$sha"
+    bash scripts/testserver/nightly.sh "$out" "$sha" | soulshale-check-signals heavy
 status=$?
 ls -1d "$state"/*/ | sort | head -n -14 | xargs -r rm -rf
 exit "$status"
@@ -408,7 +428,11 @@ git_work() {
 [ -d "$work/repo.git" ] || runuser -u soulshale-work -- git clone --quiet --bare "$repo" "$work/repo.git"
 git_work fetch --quiet origin "+refs/heads/dev:refs/heads/dev" || { echo "cannot fetch dev" >&2; exit 1; }
 # Scheduled runs use the newest green commit. A manual start tests exactly the fetched dev.
-if [ -n "${TRIGGER_UNIT:-}" ]; then
+if [ -n "${CHECK_PLAN:-}" ]; then
+    sha=${CHECK_SHA:?}
+    [[ $sha =~ ^[0-9a-f]{40}$ && $CHECK_PLAN =~ ^[0-9a-f]{64}$ ]] || exit 2
+    git_work merge-base --is-ancestor "$sha" refs/heads/dev || exit 1
+elif [ -n "${TRIGGER_UNIT:-}" ]; then
     sha=$(curl -fsS -H 'Accept: application/vnd.github+json' \
         "$api/actions/workflows/ci.yml/runs?branch=dev&event=push&status=success&per_page=1" \
         | jq -r '.workflow_runs[0].head_sha // empty')
@@ -416,7 +440,7 @@ if [ -n "${TRIGGER_UNIT:-}" ]; then
 else
     sha=$(git_work rev-parse --verify 'refs/heads/dev^{commit}') || exit 1
 fi
-if [ -s /etc/soulshale-replay-worker.ref ]; then
+if [ -z "${CHECK_PLAN:-}" ] && [ -s /etc/soulshale-replay-worker.ref ]; then
     ref=$(cat /etc/soulshale-replay-worker.ref)
     git_work ls-remote --exit-code --heads origin "$ref" > /dev/null
     case $? in
@@ -435,11 +459,13 @@ if [ -s /etc/soulshale-replay-worker.ref ]; then
 fi
 git_work reset --quiet --hard "$sha" || exit 1
 git_work clean -qffdx -e /target || exit 1
+[ "$(git_work rev-parse HEAD)" = "$sha" ] || exit 1
+export CHECK_SHA=$sha
 echo "replaying with ${sha:0:12}"
 cd "$work/src" || exit 1
-exec runuser -u soulshale-work -- env HOME="$work" PATH="$work/.cargo/bin:/usr/bin:/bin" \
+runuser -u soulshale-work -- env HOME="$work" PATH="$work/.cargo/bin:/usr/bin:/bin" \
     JAVA_HOME=/usr/lib/jvm/java-25-openjdk-amd64 CARGO_INCREMENTAL=0 \
-    nice -n 19 ionice -c 3 bash scripts/testserver/replay-worker.sh "$work/recordings" 25 "$end"
+    nice -n 19 ionice -c 3 bash scripts/testserver/replay-worker.sh "$work/recordings" 25 "$end" | soulshale-check-signals replays
 EOF
 write_if_changed /usr/local/bin/soulshale-replays 755 <<'EOF'
 #!/usr/bin/env python3

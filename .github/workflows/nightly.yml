@@ -28,7 +28,22 @@ env:
   RUST_BACKTRACE: "1"
 
 jobs:
+  revision:
+    name: Resolve development revision
+    runs-on: ubuntu-latest
+    outputs:
+      sha: ${{ steps.dev.outputs.sha }}
+    steps:
+      - id: dev
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha=$(gh api "repos/$GITHUB_REPOSITORY/commits/dev" --jq .sha)
+          [[ $sha =~ ^[0-9a-f]{40}$ ]]
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+
   version-check:
+    needs: revision
     name: Minecraft version check
     runs-on: ubuntu-latest
     permissions:
@@ -37,7 +52,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: dev
+          ref: ${{ needs.revision.outputs.sha }}
       - run: rustup toolchain install --profile minimal
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       # Fails when Mojang released a newer version than data/vanilla/version.toml pins.
@@ -60,12 +75,13 @@ jobs:
 
   # The same check as CI's dependency job, against the advisory database of the night.
   deny:
+    needs: revision
     name: Dependencies (cargo-deny)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: dev
+          ref: ${{ needs.revision.outputs.sha }}
       - run: rustup toolchain install --profile minimal
       - uses: taiki-e/install-action@9f78f439ff4ba5688fff80825994fe9316579347 # v2.90.17
         with:
@@ -73,12 +89,13 @@ jobs:
       - run: cargo deny --log-level warn --all-features check
 
   bulk-tests:
+    needs: revision
     name: Bulk parity tests
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: dev
+          ref: ${{ needs.revision.outputs.sha }}
       - run: rustup toolchain install --profile minimal
       # The Vanilla data the build extracts from Mojang's server jars (#213), one entry per
       # pinned version and pipeline: restored instead of extracted again; a missing entry is
@@ -125,12 +142,13 @@ jobs:
         run: cargo nextest run --workspace --all-features --locked --profile nightly --run-ignored all --no-tests=warn
 
   release-build:
+    needs: revision
     name: Release build
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: dev
+          ref: ${{ needs.revision.outputs.sha }}
       - run: rustup toolchain install --profile minimal
       # The Vanilla data the build extracts from Mojang's server jars (#213), one entry per
       # pinned version and pipeline: restored instead of extracted again; a missing entry is
@@ -153,6 +171,7 @@ jobs:
   # times to "Done" are printed and a start over its limit (xtask/src/web.rs) turns it red.
   # Last the runtime's browser end-to-end test (xtask/src/web_e2e.rs).
   web-smoke:
+    needs: revision
     name: Web shell smoke runs
     runs-on: ubuntu-latest
     env:
@@ -160,7 +179,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: dev
+          ref: ${{ needs.revision.outputs.sha }}
       - run: |
           rustup toolchain install --profile minimal
           rustup target add wasm32-wasip1-threads
@@ -205,6 +224,18 @@ jobs:
           # The relay repository is private: a read-only deploy key of it.
           ssh-key: ${{ secrets.RELAY_DEPLOY_KEY }}
       - if: ${{ !cancelled() }}
+        name: Record actual checkouts and budgets
+        id: versions
+        run: |
+          git rev-parse HEAD > "$RUNNER_TEMP/revisions"
+          git -C relay rev-parse HEAD >> "$RUNNER_TEMP/revisions"
+          echo "relay=$(git -C relay rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: revisions-${{ needs.revision.outputs.sha }}-${{ steps.versions.outputs.relay }}-${{ inputs.fuzz_seconds || 300 }}-${{ inputs.parity_minutes || 40 }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/revisions
+          if-no-files-found: error
+      - if: ${{ !cancelled() }}
         name: Web runtime end to end
         # Built outside this checkout: inside it, cargo takes the relay for a member of this
         # workspace and refuses to build it.
@@ -214,12 +245,13 @@ jobs:
           cargo xtask web --e2e "$RUNNER_TEMP/relay-target/debug/soulshale-relay" --chrome google-chrome
 
   fuzz:
+    needs: revision
     name: Fuzzing
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: dev
+          ref: ${{ needs.revision.outputs.sha }}
       - run: rustup toolchain install nightly --profile minimal
       # The Vanilla data the build extracts from Mojang's server jars (#213), one entry per
       # pinned version and pipeline: restored instead of extracted again; a missing entry is
@@ -255,12 +287,13 @@ jobs:
             fuzz/*.log
 
   parity-fuzz:
+    needs: revision
     name: Random parity scenarios
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: dev
+          ref: ${{ needs.revision.outputs.sha }}
       - run: rustup toolchain install --profile minimal
       # The Vanilla data the build extracts from Mojang's server jars (#213), one entry per
       # pinned version and pipeline: restored instead of extracted again; a missing entry is

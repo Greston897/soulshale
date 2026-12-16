@@ -11,6 +11,13 @@ set -uo pipefail
 out=${1:?usage: nightly.sh <out dir> <commit>}
 commit=${2:-unknown}
 failed=0
+export CHECK_SHA=$commit
+unset SWEEP_REFERENCES
+layer_ref=${CHECK_LAYER:-main}
+[[ $layer_ref == main || $layer_ref =~ ^[0-9a-f]{40}$ ]] || exit 2
+if [ -n "${CHECK_PLAN:-}" ]; then
+    printf '%s\n' "$CHECK_PLAN" > "$out/plan" || exit 1
+fi
 
 {
     echo "Nightly heavy tests of dev ${commit:0:12}, started $(date -u '+%Y-%m-%d %H:%M UTC')"
@@ -22,6 +29,7 @@ failed=0
 # step <name> <time limit in minutes> <command...>
 step() {
     local name=$1 limit=$2 started=$SECONDS status result
+    local epoch=$(date +%s)
     shift 2
     timeout --signal=INT --kill-after=120 "${limit}m" "$@" > "$out/$name.log" 2>&1
     status=$?
@@ -30,6 +38,14 @@ step() {
         124) result="time limit (${limit} min)" ;;
         *) result="FAILED ($status)" ;;
     esac
+    if [ "$status" = 0 ] && [[ $name == parity-* ]] &&
+        grep -qE '^## .* \(unregistered\)$|^Unregistered divergences: [1-9]' "target/$name/summary.md" 2>/dev/null; then
+        echo "FINDING ${out##*/} $name $commit unregistered divergence"
+    fi
+    if ! python3 scripts/testserver/evidence.py event "$out" "$name" "$epoch" "$status" "$out/$name.log" "$@"; then
+        status=1
+        result="FAILED (missing evidence)"
+    fi
     [ "$status" = 0 ] || failed=1
     echo "| $name | $result | $(((SECONDS - started) / 60)) |" >> "$out/summary.md"
     return "$status"
@@ -66,9 +82,11 @@ step build 30 bash -c 'cargo build --locked -q -p xtask -p soulshale-test --bins
 # repository's provenance.toml fails the step and is listed in provenance*.md.
 step provenance 20 python3 scripts/provenance.py clones --report "$out/provenance.md"
 bukkit=$HOME/.cache/soulshale/provenance/openbukkit
-step provenance-bukkit 20 bash -c "{ git -C '$bukkit' fetch -q --depth 1 origin main &&
+step provenance-bukkit 20 bash -c "{ git -C '$bukkit' fetch -q --depth 1 origin '$layer_ref' &&
     git -C '$bukkit' reset -q --hard FETCH_HEAD; } 2> /dev/null ||
-    { rm -rf '$bukkit' && git clone -q --depth 1 https://github.com/hthoene/open-bukkit-layer.git '$bukkit'; } &&
+    { rm -rf '$bukkit' && git clone -q --depth 1 https://github.com/hthoene/open-bukkit-layer.git '$bukkit' &&
+    git -C '$bukkit' fetch -q --depth 1 origin '$layer_ref' && git -C '$bukkit' reset -q --hard FETCH_HEAD; } &&
+    git -C '$bukkit' rev-parse HEAD > '$out/bukkit.sha' &&
     python3 '$bukkit/scripts/provenance.py' clones --root '$bukkit' --report '$out/provenance-bukkit.md'"
 
 # Bulk parity scenarios: records missing or stale bulk goldens and runs the ignored tests.
@@ -165,9 +183,11 @@ weak=$(ls -d target/loadtest-weak/2* 2> /dev/null | tail -n 1)
 # times on a quiet machine).
 layer=$HOME/.cache/soulshale/openbukkit-load
 rm -f "$layer/build/load-bench/report.md"
-step plugin-load 40 bash -c "{ git -C '$layer' fetch -q --depth 1 origin main &&
+step plugin-load 40 bash -c "{ git -C '$layer' fetch -q --depth 1 origin '$layer_ref' &&
     git -C '$layer' reset -q --hard FETCH_HEAD; } 2> /dev/null ||
-    { rm -rf '$layer' && git clone -q --depth 1 https://github.com/hthoene/open-bukkit-layer.git '$layer'; } &&
+    { rm -rf '$layer' && git clone -q --depth 1 https://github.com/hthoene/open-bukkit-layer.git '$layer' &&
+    git -C '$layer' fetch -q --depth 1 origin '$layer_ref' && git -C '$layer' reset -q --hard FETCH_HEAD; } &&
+    git -C '$layer' rev-parse HEAD > '$out/layer.sha' &&
     cargo build --locked -q --profile release-fast -p soulshale -p loadbot --bin soulshale --bin loadbot &&
     EULA=true SOULSHALE_BIN='$PWD/target/release-fast/soulshale' LOADBOT_BIN='$PWD/target/release-fast/loadbot' \
         '$layer/scripts/load-bench.sh' --port 30950 --gate 'Block.setType (physics on)=2.5'"
@@ -214,7 +234,7 @@ green_file=$HOME/.cache/soulshale/client-parity-green
 last_green=
 last_time=0
 [ -f "$green_file" ] && read -r last_green last_time < "$green_file"
-if [ -z "$last_green" ] || [ $(($(date +%s) - last_time)) -ge $((7 * 86400)) ] ||
+if [ -n "${CHECK_PLAN:-}" ] || [ -z "$last_green" ] || [ $(($(date +%s) - last_time)) -ge $((7 * 86400)) ] ||
     ! git --git-dir="$HOME/repo.git" diff --quiet "$last_green" "$commit" -- \
         crates/soulshale-multiversion crates/soulshale-datagen/src/multiversion.rs data/multiversion \
         xtask/src/clientparity.rs xtask/src/clientparity xtask/src/realclients.rs 2> /dev/null; then
@@ -257,12 +277,24 @@ fi
 seed=$(($(date -u +%s) / 86400 * 1000))
 fuzz=$(($(minutes_left) - 10))
 if [ "$fuzz" -ge 5 ]; then
+    if [ -f target/parity-coverage/coverage.json ]; then
+        cp target/parity-coverage/coverage.json "$out/coverage.json" || failed=1
+    fi
     step parity-fuzz $((fuzz + 8)) cargo xtask parity fuzz --seed "$seed" --minutes "$fuzz" --report-divergences
     [ -d target/parity-fuzz ] && cp -r target/parity-fuzz "$out/parity-fuzz"
 else
     echo "| parity-fuzz | skipped (no time left) | 0 |" >> "$out/summary.md"
 fi
 
+# Reproduce an earlier seed group after allocating the full nightly fuzz budget.
+if [ -n "${CHECK_SWEEP:-}" ]; then
+    if grep -Fq -- "--seed $CHECK_SWEEP\`)" "$out/worldgen-sweep.md"; then
+        cp "$out/worldgen-sweep.md" "$out/original-sweep.md" || failed=1
+    else
+        step original-sweep 30 cargo xtask worldgen sweep --seed "$CHECK_SWEEP" --seeds 4
+        cp target/worldgen-sweep/summary.md "$out/original-sweep.md" || failed=1
+    fi
+fi
 for report in provenance provenance-bukkit; do
     if [ "$(wc -l < "$out/$report.md" 2> /dev/null || echo 0)" -gt 2 ]; then
         { echo; echo "## $report: new common runs"; cat "$out/$report.md"; } >> "$out/summary.md"
@@ -306,4 +338,7 @@ if [ -f "$out/parity-fuzz/summary.md" ]; then
 fi
 echo >> "$out/summary.md"
 echo "Finished $(date -u '+%Y-%m-%d %H:%M UTC')" >> "$out/summary.md"
+if [ "$failed" = 0 ] && [ -n "${CHECK_PLAN:-}" ]; then
+    python3 scripts/testserver/evidence.py finish "$out" || exit 1
+fi
 exit "$failed"
