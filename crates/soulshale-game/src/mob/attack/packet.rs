@@ -47,7 +47,7 @@ impl PacketAttack {
             ))
         } else {
             let Some(source) = combat::player_source(ents, env, target, hit.source) else {
-                finish_hit(level, ents, env, cx, hit, false);
+                finish_hit(level, ents, env, cx, &hit, false);
                 post_piercing_attack(level, ents, env, cx, attacker);
                 return None;
             };
@@ -68,7 +68,7 @@ impl PacketAttack {
                 |e, p, env| hurt.step(e, p, env, None),
             )?;
             if let Some(taken) = done {
-                finish_hit(level, ents, env, cx, hit, taken);
+                finish_hit(level, ents, env, cx, &hit, taken);
                 post_piercing_attack(level, ents, env, cx, attacker);
                 return None;
             }
@@ -142,7 +142,7 @@ impl PacketAttack {
                             }
                             let types = env.types;
                             player::event_world(env, e, p, |hooks, world| {
-                                hurt.ask(hooks, types, DamageWorld::Read(world))
+                                hurt.ask(hooks, types, DamageWorld::Read(world));
                             });
                         }
                     },
@@ -153,7 +153,7 @@ impl PacketAttack {
                 taken
             }
         };
-        finish_hit(level, ents, env, cx, hit, taken);
+        finish_hit(level, ents, env, cx, &hit, taken);
         post_piercing_attack(level, ents, env, cx, attacker);
     }
 }

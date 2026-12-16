@@ -413,7 +413,7 @@ pub fn player_attack(
 ) {
     if let Some(hit) = prepare_attack(level, ents, env, cx, attacker, target) {
         let hurt = combat::hurt(level, ents, env, cx, target, hit.source, hit.total());
-        finish_hit(level, ents, env, cx, hit, hurt);
+        finish_hit(level, ents, env, cx, &hit, hurt);
         post_piercing_attack(level, ents, env, cx, attacker);
     }
 }
@@ -722,7 +722,7 @@ fn finish_hit(
     ents: &mut Entities,
     env: &mut Env<'_>,
     cx: &mut MobContext,
-    hit: PreparedHit,
+    hit: &PreparedHit,
     hurt: bool,
 ) {
     let total = hit.total();
@@ -744,7 +744,7 @@ fn finish_hit(
         sweep,
         old_movement,
         old_health,
-    } = hit;
+    } = *hit;
     let full = scale > 0.9;
     let combat = combat_data(env.data);
     let (enchants, tags): (&Enchantments, &dyn EntityTags) = (&combat.enchants, combat);

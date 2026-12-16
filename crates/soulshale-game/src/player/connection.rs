@@ -578,7 +578,7 @@ impl Connection {
                     let cancelled = p.0.shift != self.vehicle.input.shift
                         && play
                             .player_event(crate::hooks::EventKind::PlayerToggleSneak, |_, e| {
-                                e.flags = u32::from(p.0.shift)
+                                e.flags = u32::from(p.0.shift);
                             })
                             .is_some_and(|e| e.cancelled);
                     if !cancelled {
@@ -915,7 +915,7 @@ impl Connection {
                 let cancelled = flying != state.flying
                     && play
                         .player_event(crate::hooks::EventKind::PlayerToggleFlight, |_, e| {
-                            e.flags = u32::from(flying)
+                            e.flags = u32::from(flying);
                         })
                         .is_some_and(|e| e.cancelled);
                 if cancelled {
