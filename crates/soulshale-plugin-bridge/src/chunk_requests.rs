@@ -396,16 +396,18 @@ pub(super) fn queue(
         .plugin_chunk_work
         .store(true, Ordering::Relaxed);
     let plugin = plugin.to_owned();
-    global.run_in_world(world, move |w| {
-        let mut requests = std::mem::take(&mut w.plugin_tickets().requests);
-        requests.request(
-            &w.level_mut().chunks,
-            &plugin,
-            ChunkPos::new(x, z),
-            generate,
-            token,
-        );
-        w.plugin_tickets().requests = requests;
-    });
-    Ok(())
+    global
+        .run_in_world(world, move |w| {
+            let mut requests = std::mem::take(&mut w.plugin_tickets().requests);
+            requests.request(
+                &w.level_mut().chunks,
+                &plugin,
+                ChunkPos::new(x, z),
+                generate,
+                token,
+            );
+            w.plugin_tickets().requests = requests;
+        })
+        .then_some(())
+        .ok_or(status::NOT_FOUND)
 }

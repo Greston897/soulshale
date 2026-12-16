@@ -496,7 +496,14 @@ impl PlayersGlobal for Services {
         let player = player.to_u128();
         let cause = soulshale_abi::events::teleport_cause::PLUGIN;
         let (g, rotation) = (Arc::clone(&global), (to.yaw, to.pitch));
+        let generation = to.world.generation;
+        if g.parts().world.dimensions.generation(dest) != Some(generation) {
+            return Err(Error::invalid("stale destination"));
+        }
         self.live()?.run_in_world(from, move |w| {
+            if g.parts().world.dimensions.generation(dest) != Some(generation) {
+                return;
+            }
             let frame = w.plugin_frame();
             if dest != w.id() {
                 w.teleport_to_world(player, dest, pos, Some(rotation), Some(cause));

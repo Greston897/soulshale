@@ -101,7 +101,7 @@ pub(super) fn spawn_world_thread(
 }
 
 /// The loop of a world thread: ticks on command and runs the world's tasks in between. Ends
-/// when the world does not come back from a lend (it always does: see [`lent::lend`]).
+/// when the world does not come back from a lend (the server unloaded it).
 #[allow(
     clippy::too_many_arguments,
     reason = "shared state and frame are separate parameters"
@@ -149,6 +149,9 @@ fn world_loop(
             WorldMsg::Lend(reply) => {
                 if let Some(lent) = slot.take() {
                     *slot = lent::lend(lent, reply, || heartbeat.leave());
+                    if slot.is_none() {
+                        return;
+                    }
                 }
             }
             WorldMsg::Stop { save } => {

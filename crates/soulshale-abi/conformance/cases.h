@@ -2613,6 +2613,11 @@ static SoulStatus conf_call_Server_request_sprint(ConfCall *c, const void *table
     return conf_done(c, t->request_sprint(c->plugin, a1, out));
 }
 
+static SoulStatus conf_call_Server_save_players_now(ConfCall *c, const void *table) {
+    const SoulServer *t = (const SoulServer *)table;
+    return conf_done(c, t->save_players_now(conf_ctx(c)));
+}
+
 static SoulStatus conf_call_Entities_location(ConfCall *c, const void *table) {
     const SoulEntities *t = (const SoulEntities *)table;
     SoulUuid a1;
@@ -3885,6 +3890,24 @@ static SoulStatus conf_call_Worlds_plan_feature(ConfCall *c, const void *table) 
     SoulListSink_FeatureBlock sink = {(uint32_t)sizeof sink, c, conf_push_FeatureBlock};
     const SoulListSink_FeatureBlock *out = &sink;
     return conf_done(c, t->plan_feature(c->plugin, a1, a2, a3, out));
+}
+
+static SoulStatus conf_call_Worlds_save_now(ConfCall *c, const void *table) {
+    const SoulWorlds *t = (const SoulWorlds *)table;
+    SoulWorldHandle a1;
+    a1 = conf_world(c);
+    SoulBool a2;
+    a2 = conf_bool(c);
+    return conf_done(c, t->save_now(conf_ctx(c), a1, a2));
+}
+
+static SoulStatus conf_call_Worlds_unload_now(ConfCall *c, const void *table) {
+    const SoulWorlds *t = (const SoulWorlds *)table;
+    SoulWorldHandle a1;
+    a1 = conf_world(c);
+    SoulBool a2;
+    a2 = conf_bool(c);
+    return conf_done(c, t->unload_now(conf_ctx(c), a1, a2));
 }
 
 static SoulStatus conf_call_Blocks_parse_state(ConfCall *c, const void *table) {
@@ -6793,7 +6816,7 @@ static const ConfInterface conf_interfaces[CONF_INTERFACES] = {
     {"soulshale.trim", SOUL_TRIM_MAJOR, SOUL_TRIM_MINOR, sizeof(SoulTrim), CONF_TIER_EXTENSION},
 };
 
-#define CONF_FUNCTIONS 539
+#define CONF_FUNCTIONS 542
 static const ConfFunction conf_functions[CONF_FUNCTIONS] = {
     {0, "data_dir", offsetof(SoulLifecycle, data_dir), CONF_TIER_CORE, CONF_OWNER_HOST, CONF_F_STR_OUT, conf_call_Lifecycle_data_dir},
     {0, "plugins", offsetof(SoulLifecycle, plugins), CONF_TIER_CORE, CONF_OWNER_HOST, CONF_F_LIST_OUT, conf_call_Lifecycle_plugins},
@@ -6965,6 +6988,7 @@ static const ConfFunction conf_functions[CONF_FUNCTIONS] = {
     {7, "idle_timeout", offsetof(SoulServer, idle_timeout), CONF_TIER_CORE, CONF_OWNER_GLOBAL, 0, conf_call_Server_idle_timeout},
     {7, "default_game_mode", offsetof(SoulServer, default_game_mode), CONF_TIER_CORE, CONF_OWNER_GLOBAL, 0, conf_call_Server_default_game_mode},
     {7, "request_sprint", offsetof(SoulServer, request_sprint), CONF_TIER_CORE, CONF_OWNER_GLOBAL, 0, conf_call_Server_request_sprint},
+    {7, "save_players_now", offsetof(SoulServer, save_players_now), CONF_TIER_CORE, CONF_OWNER_HOST, CONF_F_CTX, conf_call_Server_save_players_now},
     {8, "location", offsetof(SoulEntities, location), CONF_TIER_COMMON, CONF_OWNER_READ, CONF_F_CTX, conf_call_Entities_location},
     {8, "kind", offsetof(SoulEntities, kind), CONF_TIER_COMMON, CONF_OWNER_READ, CONF_F_CTX, conf_call_Entities_kind},
     {8, "teleport", offsetof(SoulEntities, teleport), CONF_TIER_COMMON, CONF_OWNER_WRITE, CONF_F_CTX, conf_call_Entities_teleport},
@@ -7077,6 +7101,8 @@ static const ConfFunction conf_functions[CONF_FUNCTIONS] = {
     {10, "particles", offsetof(SoulWorlds, particles), CONF_TIER_CORE, CONF_OWNER_GLOBAL, CONF_F_WORLD_IN, conf_call_Worlds_particles},
     {10, "play_sound", offsetof(SoulWorlds, play_sound), CONF_TIER_CORE, CONF_OWNER_GLOBAL, CONF_F_WORLD_IN, conf_call_Worlds_play_sound},
     {10, "plan_feature", offsetof(SoulWorlds, plan_feature), CONF_TIER_CORE, CONF_OWNER_GLOBAL, CONF_F_LIST_OUT, conf_call_Worlds_plan_feature},
+    {10, "save_now", offsetof(SoulWorlds, save_now), CONF_TIER_CORE, CONF_OWNER_HOST, CONF_F_CTX | CONF_F_WORLD_IN, conf_call_Worlds_save_now},
+    {10, "unload_now", offsetof(SoulWorlds, unload_now), CONF_TIER_CORE, CONF_OWNER_HOST, CONF_F_CTX | CONF_F_WORLD_IN, conf_call_Worlds_unload_now},
     {11, "parse_state", offsetof(SoulBlocks, parse_state), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, CONF_F_STR_IN, conf_call_Blocks_parse_state},
     {11, "state_text", offsetof(SoulBlocks, state_text), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, CONF_F_STR_OUT, conf_call_Blocks_state_text},
     {11, "state_type", offsetof(SoulBlocks, state_type), CONF_TIER_COMMON, CONF_OWNER_GLOBAL, 0, conf_call_Blocks_state_type},

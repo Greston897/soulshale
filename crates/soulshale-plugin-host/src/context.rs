@@ -13,6 +13,7 @@ pub(crate) struct CallCtx<'w, 'p> {
     pub(crate) world: Option<&'w mut dyn crate::api::World>,
     /// Every loaded world, for a callback of the global owner.
     pub(crate) worlds: Option<&'w mut dyn GlobalWorlds>,
+    exclusive: bool,
     /// The plugin called.
     pub(crate) plugin: &'p Plugin,
 }
@@ -22,6 +23,7 @@ impl<'w, 'p> CallCtx<'w, 'p> {
         CallCtx {
             world,
             worlds: None,
+            exclusive: false,
             plugin,
         }
     }
@@ -31,6 +33,7 @@ impl<'w, 'p> CallCtx<'w, 'p> {
         CallCtx {
             world: None,
             worlds: Some(worlds),
+            exclusive: true,
             plugin,
         }
     }
@@ -44,9 +47,25 @@ impl<'w, 'p> CallCtx<'w, 'p> {
             CallCtx {
                 world: None,
                 worlds: None,
+                exclusive: false,
                 plugin,
             }
         }
+    }
+
+    pub(crate) fn event(worlds: &'w mut dyn GlobalWorlds, plugin: &'p Plugin) -> Self {
+        let mut ctx = Self::global(worlds, plugin);
+        ctx.exclusive = false;
+        ctx
+    }
+
+    pub(crate) fn exclusive(&mut self) -> crate::api::Result<&mut (dyn GlobalWorlds + 'w)> {
+        if !self.exclusive || self.world.is_some() || IN_USE.with_borrow(|held| held.len() != 1) {
+            return Err(crate::api::Error::wrong_owner());
+        }
+        self.worlds
+            .as_deref_mut()
+            .ok_or_else(crate::api::Error::wrong_owner)
     }
 
     /// The pointer handed to the plugin; valid until `self` is dropped, which host functions

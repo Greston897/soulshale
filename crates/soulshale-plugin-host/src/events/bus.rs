@@ -486,7 +486,7 @@ impl Inner {
         }
         let mut ctx = match scope {
             Scope::Local(world) => CallCtx::new(crate::context::reborrow(world), &plugin),
-            Scope::Global(worlds) => CallCtx::global(*worlds, &plugin),
+            Scope::Global(worlds) => CallCtx::event(*worlds, &plugin),
         };
         TAKE.set(if last_plugin {
             Take::Open(std::ptr::from_mut(&mut ctx).addr())

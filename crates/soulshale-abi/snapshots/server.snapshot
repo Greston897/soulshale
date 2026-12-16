@@ -1,4 +1,4 @@
-abi 1.8
+abi 1.9
 const tick_flag::FROZEN: u32 = 1
 const tick_flag::SPRINTING: u32 = 2
 const tick_flag::STEPPING: u32 = 4
@@ -23,7 +23,7 @@ struct AccessEntry size=56 align=8
   player: Uuid @8
   name: Str @24
   reason: Str @40
-struct Server size=264 align=8
+struct Server size=272 align=8
   stats(plugin:PluginId)->ServerStats [global] @8
   set_motd(plugin:PluginId,motd:Text) [global] @16
   broadcast(plugin:PluginId,message:Text) [global] @24
@@ -56,3 +56,4 @@ struct Server size=264 align=8
   idle_timeout(plugin:PluginId)->i32 [global] @240
   default_game_mode(plugin:PluginId)->i32 [global] @248
   request_sprint(plugin:PluginId,ticks:i32)->Bool [global] @256
+  save_players_now(ctx:Ctx) [host] @264

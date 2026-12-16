@@ -105,14 +105,13 @@ enum ServerMsg {
     Arrivals,
 }
 
-#[derive(Clone)]
 enum Route {
     Server,
     World(Sender<WorldMsg>),
 }
 
 /// How tasks reach each world, by world index; `None` for unloaded worlds.
-type Routes = Arc<std::sync::RwLock<Vec<Option<Route>>>>;
+type Routes = Arc<std::sync::RwLock<Vec<Option<Arc<Route>>>>>;
 
 /// Who owns the worlds, by world index; `None` for unloaded extra worlds.
 enum Worlds {
@@ -150,8 +149,20 @@ fn attach_world(
         }
         Worlds::Sequential(worlds) => {
             let wake = sender.clone();
+            let dims = global.world.dimensions.clone();
+            let generation = dims.generation(id);
             world.set_chunk_waker(Arc::new(move || {
-                let _ = wake.send(ServerMsg::WorldTask(id, Box::new(ServerWorld::pump_chunks)));
+                let _ = wake.send(ServerMsg::WorldTask(
+                    id,
+                    Box::new({
+                        let dims = dims.clone();
+                        move |w| {
+                            if dims.generation(id) == generation {
+                                w.pump_chunks();
+                            }
+                        }
+                    }),
+                ));
             }));
             put(worlds, id, world);
             Route::Server
@@ -160,7 +171,7 @@ fn attach_world(
     put(
         &mut routes.write().unwrap_or_else(PoisonError::into_inner),
         id,
-        route,
+        Arc::new(route),
     );
     Ok(())
 }
@@ -208,7 +219,6 @@ impl ServerHandle {
         world: WorldId,
         task: impl FnOnce(&mut ServerWorld) + Send + 'static,
     ) -> bool {
-        let task: WorldTask = Box::new(task);
         let route = self
             .routes
             .read()
@@ -216,10 +226,16 @@ impl ServerHandle {
             .get(world.index())
             .cloned()
             .flatten();
-        match route {
-            Some(Route::Server) => self.sender.send(ServerMsg::WorldTask(world, task)).is_ok(),
-            Some(Route::World(sender)) => sender.send(WorldMsg::Task(task)).is_ok(),
-            None => false,
+        let Some(route) = route else { return false };
+        // A queued task pins this generation until execution or cancellation.
+        let pin = Arc::clone(&route);
+        let task: WorldTask = Box::new(move |w| {
+            let _pin = pin;
+            task(w);
+        });
+        match &*route {
+            Route::Server => self.sender.send(ServerMsg::WorldTask(world, task)).is_ok(),
+            Route::World(sender) => sender.send(WorldMsg::Task(task)).is_ok(),
         }
     }
 }

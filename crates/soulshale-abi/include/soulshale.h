@@ -11944,7 +11944,7 @@ struct SoulBossBars {
 /* Tier: core. */
 #define SOUL_SERVER_NAME "soulshale.server"
 #define SOUL_SERVER_MAJOR 1
-#define SOUL_SERVER_MINOR 8
+#define SOUL_SERVER_MINOR 9
 struct SoulServer {
     uint32_t size;
     uint16_t major;
@@ -12109,6 +12109,11 @@ struct SoulServer {
      * Since 1.8. Starts a sprint of positive length and reports whether it interrupted one.
      */
     SoulStatus (*request_sprint)(SoulPluginId plugin, int32_t ticks, SoulBool *out);
+    /**
+     * Since 1.9. In an exclusive global callback, saves all online players including
+     * statistics and advancements. Failure can mean a partial save.
+     */
+    SoulStatus (*save_players_now)(SoulContext *ctx);
 };
 
 /**
@@ -12423,7 +12428,7 @@ struct SoulAi {
 /* Tier: core. */
 #define SOUL_WORLDS_NAME "soulshale.worlds"
 #define SOUL_WORLDS_MAJOR 1
-#define SOUL_WORLDS_MINOR 18
+#define SOUL_WORLDS_MINOR 19
 struct SoulWorlds {
     uint32_t size;
     uint16_t major;
@@ -12726,6 +12731,16 @@ struct SoulWorlds {
      * each position once with its final state, or no blocks if placement failed.
      */
     SoulStatus (*plan_feature)(SoulPluginId plugin, const SoulFeatureSpec *spec, SoulBlockPos min, SoulItems_u32 states, const SoulListSink_FeatureBlock *out);
+    /**
+     * Since 1.19. Exclusive global callbacks only. Saves this generation without players.
+     * Without flush, success confirms acceptance. With flush, it confirms the writes.
+     */
+    SoulStatus (*save_now)(SoulContext *ctx, SoulWorldHandle world, SoulBool flush);
+    /**
+     * Since 1.19. Removes this extra world during an exclusive global callback.
+     * With save, all writes must succeed first. Failure leaves the world loaded.
+     */
+    SoulStatus (*unload_now)(SoulContext *ctx, SoulWorldHandle world, SoulBool save);
 };
 
 /**

@@ -1127,32 +1127,48 @@ impl ServerWorld {
         log::debug!("Saving {} (flush: {flush})", self.dimension);
         self.players.save_all(&self.level);
         if !skip_chunks {
-            if let Some(hooks) = self
-                .level
-                .hooks_for(soulshale_game::hooks::EventKind::WorldSave)
-            {
-                hooks.event(
-                    soulshale_game::hooks::HookWorld::NONE,
-                    &mut soulshale_game::hooks::Event::new(
-                        soulshale_game::hooks::EventKind::WorldSave,
-                    ),
-                );
-            }
-            if let Some(border) = self.level.border.take_dirty() {
-                self.data.write(crate::border::SAVED_DATA, border.to_nbt());
-            }
-            if self.level.structure_refs().take_dirty() {
-                self.data.write(
-                    soulshale_game::level::STRUCTURE_REFS_SAVED_DATA,
-                    self.level.structure_refs().to_nbt(),
-                );
-            }
-            if self.level.forced.take_dirty() | std::mem::take(&mut self.tickets_dirty) {
-                crate::chunk_tickets::save(&self.data, &self.level, &self.saved_tickets());
-            }
-            self.data.save();
-            self.level.save(flush);
+            self.fire_save();
+            self.save_world(flush);
         }
+    }
+
+    pub(crate) fn fire_save(&self) {
+        if let Some(hooks) = self
+            .level
+            .hooks_for(soulshale_game::hooks::EventKind::WorldSave)
+        {
+            hooks.event(
+                soulshale_game::hooks::HookWorld::NONE,
+                &mut soulshale_game::hooks::Event::new(soulshale_game::hooks::EventKind::WorldSave),
+            );
+        }
+    }
+
+    pub(crate) fn save_world(&mut self, flush: bool) {
+        if let Some(border) = self.level.border.take_dirty() {
+            self.data.write(crate::border::SAVED_DATA, border.to_nbt());
+        }
+        if self.level.structure_refs().take_dirty() {
+            self.data.write(
+                soulshale_game::level::STRUCTURE_REFS_SAVED_DATA,
+                self.level.structure_refs().to_nbt(),
+            );
+        }
+        if self.level.forced.take_dirty() | std::mem::take(&mut self.tickets_dirty) {
+            crate::chunk_tickets::save(&self.data, &self.level, &self.saved_tickets());
+        }
+        self.data.save();
+        self.level.save(flush);
+    }
+
+    pub(crate) fn occupied(&self) -> bool {
+        self.level.entities.all_players().next().is_some()
+            || !self.plugin_tickets.requests.is_empty()
+            || !self.spawn_waiting.is_empty()
+            || !self.spawn_prepared.is_empty()
+            || !self.arrivals.is_empty()
+            || !self.entity_arrivals.is_empty()
+            || !self.gateway_waits.is_empty()
     }
 }
 

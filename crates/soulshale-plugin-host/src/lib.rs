@@ -167,6 +167,25 @@ pub trait GlobalWorlds {
         f: &mut dyn FnMut(&mut dyn crate::api::World) -> Status,
     ) -> Status;
 
+    /// Save a loaded generation, optionally waiting for its writes.
+    fn save_now(&mut self, _world: soulshale_abi::WorldHandle, _flush: bool) -> Result<(), Status> {
+        Err(soulshale_abi::status::UNSUPPORTED)
+    }
+
+    /// Remove an idle extra generation, optionally after a confirmed save.
+    fn unload_now(
+        &mut self,
+        _world: soulshale_abi::WorldHandle,
+        _save: bool,
+    ) -> Result<(), Status> {
+        Err(soulshale_abi::status::UNSUPPORTED)
+    }
+
+    /// Confirm the records of all online sessions.
+    fn save_players_now(&mut self) -> Result<(), Status> {
+        Err(soulshale_abi::status::UNSUPPORTED)
+    }
+
     /// Opens an extra world now, created from `creator` when its folder holds none and
     /// `create`, and lends it as well; its world index (`world_open`). Its
     /// [`soulshale_abi::events::event::WORLD_LOAD`] follows in the next global phase.

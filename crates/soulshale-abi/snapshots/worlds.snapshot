@@ -1,4 +1,4 @@
-abi 1.18
+abi 1.19
 const world_prop::VOID_DAMAGE: u32 = 1
 const world_prop::VOID_DAMAGE_AMOUNT: u32 = 2
 const world_prop::VOID_DAMAGE_OFFSET: u32 = 3
@@ -187,7 +187,7 @@ struct Broadcast size=32 align=8
   size: u32 @0
   range: f64 @8
   except: Uuid @16
-struct Worlds size=440 align=8
+struct Worlds size=456 align=8
   list(plugin:PluginId)->Each<WorldHandle> [global] @8
   info(plugin:PluginId,world:WorldHandle)->Each<WorldInfo> [global] @16
   find(plugin:PluginId,name:Str)->WorldHandle [global] @24
@@ -242,3 +242,5 @@ struct Worlds size=440 align=8
   particles(plugin:PluginId,world:WorldHandle,particles:In<ParticleSpec>,to:In<Broadcast>) [global] @416
   play_sound(plugin:PluginId,world:WorldHandle,sound:In<SoundSpec>,to:In<Broadcast>) [global] @424
   plan_feature(plugin:PluginId,spec:In<FeatureSpec>,min:BlockPos,states:Items<u32>)->Each<FeatureBlock> [global] @432
+  save_now(ctx:Ctx,world:WorldHandle,flush:Bool) [host] @440
+  unload_now(ctx:Ctx,world:WorldHandle,save:Bool) [host] @448

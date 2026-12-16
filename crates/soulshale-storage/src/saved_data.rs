@@ -68,6 +68,8 @@ pub trait SavedData: Send + Sync {
 pub struct SavedDataStore {
     dir: PathBuf,
     writer: FileWriter,
+    /// Pending writes and failures in this scope.
+    pub writes: crate::writer::WriteGroup,
     registered: Mutex<Vec<Arc<dyn SavedData>>>,
 }
 
@@ -85,6 +87,7 @@ impl SavedDataStore {
         SavedDataStore {
             dir: dir.into(),
             writer,
+            writes: crate::writer::WriteGroup::default(),
             registered: Mutex::new(Vec::new()),
         }
     }
@@ -111,16 +114,9 @@ impl SavedDataStore {
     pub fn write(&self, id: &str, data: Compound) {
         let dir = self.dir.clone();
         let id = id.to_owned();
-        let writer = self.writer.clone();
-        self.writer.submit(move || {
-            let key = format!("saved data {} {id}", dir.display());
-            let name = id.clone();
-            // A failed write is kept and retried by the writer.
-            if let Err(e) =
-                writer.write_or_keep(key, move || write_saved_data(&dir, &id, data.clone()))
-            {
-                log::error!("Could not save data {name}: {e}");
-            }
+        let key = format!("saved data {} {id}", dir.display());
+        self.writes.submit(&self.writer, key, move || {
+            write_saved_data(&dir, &id, data.clone())
         });
     }
 

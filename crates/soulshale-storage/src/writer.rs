@@ -8,6 +8,7 @@
 
 use std::cell::Cell;
 use std::io;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{self, RecvTimeoutError};
 
 use soulshale_platform::thread::mailbox::{self, Sender};
@@ -17,6 +18,53 @@ use soulshale_base::hash::FxHashMap;
 use soulshale_platform::time::Instant;
 
 use crate::health::{Backoff, StorageHealth};
+
+/// Tracks a scope's queued and retained writes. Each write owns one reference
+/// until it succeeds or is superseded, even while the writer retries it.
+#[derive(Default, Debug)]
+pub struct WriteGroup(Arc<AtomicU64>);
+
+impl WriteGroup {
+    /// Number of failed attempts, including those since superseded.
+    pub fn failures(&self) -> u64 {
+        self.0.load(Ordering::Acquire)
+    }
+
+    /// Whether a queued write or retry still owns a snapshot.
+    pub fn pending(&self) -> bool {
+        Arc::strong_count(&self.0) > 1
+    }
+
+    /// Submit a whole-file snapshot in writer order, retaining it on failure.
+    pub fn submit(
+        &self,
+        writer: &FileWriter,
+        key: String,
+        mut write: impl FnMut() -> io::Result<()> + Send + 'static,
+    ) {
+        let failures = Arc::clone(&self.0);
+        let owner = writer.clone();
+        if !writer.enqueue(move || {
+            let name = key.clone();
+            let _ = owner.write_or_keep(key, move || {
+                let result = attempt(&mut write);
+                if let Err(e) = &result {
+                    failures.fetch_add(1, Ordering::Release);
+                    log::error!("Could not save {name}, retaining for retry: {e}");
+                }
+                result
+            });
+        }) {
+            self.0.fetch_add(1, Ordering::Release);
+            log::error!("Storage writer stopped, attempted the save on the caller");
+        }
+    }
+}
+
+fn attempt(write: impl FnOnce() -> io::Result<()>) -> io::Result<()> {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(write))
+        .unwrap_or_else(|_| Err(io::Error::other("storage write panicked")))
+}
 
 enum Job {
     Run(Box<dyn FnOnce() + Send>),
@@ -59,7 +107,7 @@ impl Kept {
         let mut error = None;
         let mut left = FxHashMap::default();
         for (key, mut write) in writes {
-            if let Err(e) = write() {
+            if let Err(e) = attempt(&mut write) {
                 error.get_or_insert(e);
                 left.insert(key, write);
             }
@@ -162,9 +210,20 @@ impl FileWriter {
 
     /// Queues a write. Without the thread (it panicked) the job runs on the calling thread.
     pub fn submit(&self, job: impl FnOnce() + Send + 'static) {
+        self.enqueue(job);
+    }
+
+    fn enqueue(&self, job: impl FnOnce() + Send + 'static) -> bool {
         if let Err(mpsc::SendError(Job::Run(job))) = self.jobs.send(Job::Run(Box::new(job))) {
-            job();
+            let previous = ON_WRITER.replace(true);
+            let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(job));
+            ON_WRITER.set(previous);
+            if let Err(panic) = result {
+                std::panic::resume_unwind(panic);
+            }
+            return false;
         }
+        true
     }
 
     /// Runs `write`, the write of the file or record `key`, from a job of this writer: if it
@@ -181,7 +240,7 @@ impl FileWriter {
             "kept writes run on the writer thread only, in the order of their jobs"
         );
         let key = key.into();
-        let result = write();
+        let result = attempt(&mut write);
         let mut kept = self.kept.lock();
         let count = kept.by_key.len();
         if result.is_ok() {
@@ -209,10 +268,13 @@ impl FileWriter {
 
     /// Waits until every write queued before this call is done.
     pub fn flush(&self) {
+        let _ = self.barrier();
+    }
+
+    /// Confirms queue progress only. Callers check their own write groups for failures.
+    pub fn barrier(&self) -> bool {
         let (done, wait) = mpsc::channel();
-        if self.jobs.send(Job::Barrier(done)).is_ok() {
-            let _ = wait.recv();
-        }
+        self.jobs.send(Job::Barrier(done)).is_ok() && wait.recv().is_ok()
     }
 }
 

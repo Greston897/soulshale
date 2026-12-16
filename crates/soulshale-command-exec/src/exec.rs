@@ -766,10 +766,13 @@ pub fn move_to_world(
     rotation: Option<(f32, f32)>,
     cause: Option<u32>,
 ) {
-    let _ = global;
+    let dims = global.world.dimensions.clone();
+    let generation = dims.generation(world);
     let uuid = target.uuid;
     frame.run_in_world(target.world, move |w| {
-        w.teleport_to_world(uuid, world, pos, rotation, cause);
+        if dims.is_loaded(world) && dims.generation(world) == generation {
+            w.teleport_to_world(uuid, world, pos, rotation, cause);
+        }
     });
 }
 
