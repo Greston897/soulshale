@@ -15,6 +15,7 @@ use soulshale_data::entity::EntityTypeId;
 use soulshale_data::registry::qualify;
 use soulshale_game::effect::{EffectInstance, MobEffect};
 use soulshale_game::entities::PERSISTENT_DATA;
+use soulshale_game::survival::RespawnConfig;
 use soulshale_nbt::Compound;
 use soulshale_plugin_host::Location;
 use soulshale_world::entity::EntityFlags;
@@ -311,6 +312,18 @@ pub(super) fn merge_entity_nbt(
         .map_err(|_| status::INVALID_ARGUMENT)
 }
 
+pub(super) fn respawn_config(tag: &soulshale_nbt::Tag) -> Result<Option<RespawnConfig>> {
+    let soulshale_nbt::Tag::Compound(data) = tag else {
+        return Err(status::INVALID_ARGUMENT);
+    };
+    if data.is_empty() {
+        return Ok(None);
+    }
+    RespawnConfig::load(data)
+        .map(Some)
+        .ok_or(status::INVALID_ARGUMENT)
+}
+
 /// A player's data is not merged (as `/data` refuses players), but plugins set the fields Paper
 /// sets on players: its `Tags` as `/tag` changes them (a plugin's `addScoreboardTag`),
 /// `HasVisualFire` and its `respawn` point (an empty compound clears it); any other key is
@@ -330,14 +343,7 @@ fn merge_player_data(
         Some(_) => return Err(status::INVALID_ARGUMENT),
         None => None,
     };
-    let respawn = match nbt.get("respawn") {
-        Some(Tag::Compound(c)) if c.is_empty() => Some(None),
-        Some(Tag::Compound(c)) => Some(Some(
-            soulshale_game::survival::RespawnConfig::load(c).ok_or(status::INVALID_ARGUMENT)?,
-        )),
-        Some(_) => return Err(status::INVALID_ARGUMENT),
-        None => None,
-    };
+    let respawn = nbt.get("respawn").map(respawn_config).transpose()?;
     let known = [fire.is_some(), tags.is_some(), respawn.is_some()];
     if nbt.len() != known.iter().filter(|k| **k).count() {
         return Err(status::INVALID_ARGUMENT);

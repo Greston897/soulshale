@@ -221,12 +221,33 @@ fn persistent_mut(entities: &mut Entities, entity: u128) -> Result<&mut Compound
 }
 
 impl LevelView<'_> {
-    fn merge_tags(&mut self, entity: Uuid, nbt: &Compound) -> Result<()> {
-        let Some(Tag::List(tags)) = nbt.get("Tags").filter(|_| nbt.len() == 1) else {
+    fn merge_event_nbt(&mut self, entity: Uuid, nbt: &Compound) -> Result<()> {
+        if nbt.len() != 1 {
+            return Err(Error::wrong_owner());
+        }
+        let uuid = entity.to_u128();
+        if let Some(tag) = nbt.get("respawn") {
+            let respawn = entity_ops::respawn_config(tag).map_err(err)?;
+            let survival = if self.lent_play(uuid).is_some() {
+                self.acting_player(uuid)?
+                    .survival_mut()
+                    .ok_or_else(Error::wrong_owner)?
+            } else {
+                let entities = self.event_entities()?;
+                let id = player_props::any_entity(entities, uuid).map_err(err)?;
+                &mut entities
+                    .player_mut(id)
+                    .ok_or_else(Error::wrong_owner)?
+                    .survival
+            };
+            survival.respawn = respawn;
+            return Ok(());
+        }
+        let Some(Tag::List(tags)) = nbt.get("Tags") else {
             return Err(Error::wrong_owner());
         };
         let entities = self.event_entities()?;
-        let id = player_props::any_entity(entities, entity.to_u128()).map_err(err)?;
+        let id = player_props::any_entity(entities, uuid).map_err(err)?;
         entity_ops::set_tags(entities, id, tags).map_err(err)
     }
 
@@ -1133,11 +1154,11 @@ impl EntitiesWrite for LevelView<'_> {
     }
 
     fn merge_nbt(&mut self, entity: Uuid, snbt: &str) -> Result<()> {
-        self.merge_tags(entity, &parse_snbt(snbt)?)
+        self.merge_event_nbt(entity, &parse_snbt(snbt)?)
     }
 
     fn merge_nbt_bytes(&mut self, entity: Uuid, nbt: &[u8]) -> Result<()> {
-        self.merge_tags(entity, &super::items::read_nbt(nbt)?)
+        self.merge_event_nbt(entity, &super::items::read_nbt(nbt)?)
     }
 
     fn set_data(&mut self, entity: Uuid, k: &str, value: &DataValue) -> Result<()> {
