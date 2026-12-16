@@ -70,14 +70,27 @@ version shows its section.
 
 ### Plugins
 
-- Open Bukkit Layer 0.1.39 lets scheduled plugin tasks access player inventories across worlds.
+- Scheduled plugin tasks can access player inventories across worlds.
   Plugins can now distinguish empty slots from read failures in player inventories and ender
   chests.
 - When a plugin makes a player drop an item, the server now removes it from the original slot
-  and spawns it in the world in one operation.
+  and spawns it in the world in one operation, including during right-click events.
 - If the server stops while returning items from a plugin's virtual inventory, it can resume
   the return at the next login without giving the player the same items twice.
 - Asynchronous teleports now report failure to plugins if the destination chunk fails to load.
+- Fixed cross-world teleports initiated by plugins and block reads during physics events.
+- Tab completion works again for plugin commands.
+- Plugins can read current player data during disconnects and game mode changes, and check
+  view and simulation distances when players take damage or die.
+- Plugins can update health, hunger and experience during movement, interaction and block
+  break events. Local teleports and status effects take effect immediately during movement
+  and right-click events.
+- Plugins can equip mobs before they appear, write persistent data during spawn events,
+  read it during removal and inspect entity attributes at death.
+- Plugins can make item displays glow when a mob takes damage in the same world.
+- Chests opened by plugins now show their default titles in the player's language.
+  Custom names stay unchanged.
+- The Java plugin layer now releases unused buffers and clears idle caches to reduce memory use.
 - Fixed a hang on Windows when plugins create worlds.
 - The server now reports save failures to plugins and keeps extra worlds loaded if a write fails.
 - Copies of entities now retain their persistent plugin data.
