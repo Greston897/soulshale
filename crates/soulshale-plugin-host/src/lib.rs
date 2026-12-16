@@ -181,6 +181,15 @@ pub trait GlobalWorlds {
         Err(soulshale_abi::status::UNSUPPORTED)
     }
 
+    /// Transfer a player between two lent worlds before returning.
+    fn move_player_now(
+        &mut self,
+        _player: u128,
+        _to: &soulshale_abi::Location,
+    ) -> Result<(), Status> {
+        Err(soulshale_abi::status::UNSUPPORTED)
+    }
+
     /// Confirm the records of all online sessions.
     fn save_players_now(&mut self) -> Result<(), Status> {
         Err(soulshale_abi::status::UNSUPPORTED)

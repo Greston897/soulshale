@@ -109,6 +109,77 @@ impl ServerWorld {
             .insert(chunk, (until, ticket, simulation));
     }
 
+    /// Synchronous command travel between worlds already lent to a plugin task. Finish all
+    /// fallible preparation before removing the player from its world.
+    pub(crate) fn move_player_now(
+        &mut self,
+        global: &Global,
+        uuid: u128,
+        target: &mut Self,
+        to: &soulshale_abi::Location,
+    ) -> Result<(), soulshale_abi::Status> {
+        use soulshale_abi::status;
+        use soulshale_game::hooks::{EventKind, HookWorld, Place};
+
+        let entities = &self.level.entities;
+        let id = entities.player_by_uuid(uuid).ok_or(status::NOT_FOUND)?;
+        if entities.player(id).is_none_or(|p| {
+            p.survival.is_dead_or_dying()
+                || p.survival.portal.won_game
+                || p.connection.sink.is_closed()
+        }) || target.level.entities.player_by_uuid(uuid).is_some()
+        {
+            return Err(status::DENIED);
+        }
+        let pos = Vec3::new(to.pos.x, to.pos.y, to.pos.z);
+        if !placement::valid_destination(pos) || !to.yaw.is_finite() || !to.pitch.is_finite() {
+            return Err(status::INVALID_ARGUMENT);
+        }
+        let mut place = Place {
+            world: Some(to.world.index),
+            ..Place::looking(pos, to.yaw, to.pitch)
+        };
+        if let Some(hooks) = self.level.hooks_for(EventKind::PlayerTeleport) {
+            place = player::teleport_event(
+                Some(&*hooks),
+                HookWorld::of(&self.level),
+                id,
+                soulshale_abi::events::teleport_cause::PLUGIN,
+                place,
+            )
+            .ok_or(status::DENIED)?;
+        }
+        if place.world != Some(to.world.index) || !placement::valid_destination(place.vec()) {
+            return Err(status::DENIED);
+        }
+        let route = Route::Command {
+            pos: place.vec(),
+            y_rot: soulshale_base::math::wrap_degrees_f(place.yaw),
+            x_rot: soulshale_base::math::wrap_degrees_f(place.pitch),
+            keep_rotation: false,
+        };
+        let (center, radius) = super::arrival_area(&route).ok_or(status::ERROR)?;
+        for x in center.x - radius..=center.x + radius {
+            for z in center.z - radius..=center.z + radius {
+                target.level.load_chunk(ChunkPos::new(x, z));
+            }
+        }
+        if !target.area_loaded(center, radius) {
+            return Err(status::NOT_LOADED);
+        }
+        let mut traveller = self.take_player(id, route).ok_or(status::NOT_FOUND)?;
+        traveller.data.connection.movement.floating.reset_ticks();
+        traveller.velocity = Vec3::new(0.0, 0.0, 0.0);
+        global.roster.players.set_world(Uuid(uuid), target.id);
+        let frame = std::sync::Arc::clone(&target.frame);
+        if let Some(back) = target.place(global, &frame, traveller) {
+            global.roster.players.set_world(Uuid(uuid), self.id);
+            self.place_back(back);
+            return Err(status::ERROR);
+        }
+        Ok(())
+    }
+
     pub(super) fn place_arrivals(
         &mut self,
         global: &Global,

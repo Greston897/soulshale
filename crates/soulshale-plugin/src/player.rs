@@ -248,6 +248,11 @@ impl<'c> PlayerMut<'c> {
         raw::players::request_respawn(self.ctx, self.uuid)
     }
 
+    /// Moves to another loaded world synchronously in an exclusive task.
+    pub fn move_now(&self, to: &Location) -> Result<()> {
+        raw::players::move_now(self.ctx, self.uuid, to)
+    }
+
     /// The entity the player spectates.
     pub fn spectator_target(&self) -> Result<Uuid> {
         raw::players::spectator_target(self.ctx, self.uuid)

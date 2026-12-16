@@ -217,6 +217,26 @@ impl GlobalWorlds for LentWorlds<'_> {
         self.unload_checked(world, save)
     }
 
+    fn move_player_now(
+        &mut self,
+        player: u128,
+        to: &soulshale_abi::Location,
+    ) -> Result<(), Status> {
+        let home = self.entity_world(player).ok_or(status::NOT_FOUND)?;
+        if home == to.world.index {
+            return Err(status::INVALID_ARGUMENT);
+        }
+        let target = self.handle(to.world.index).ok_or(status::NOT_FOUND)?;
+        if target.generation != to.world.generation {
+            return Err(status::NOT_FOUND);
+        }
+        let global = Arc::clone(&self.global);
+        let (Some(a), Some(b)) = self.pair(home as usize, target.index as usize) else {
+            return Err(status::NOT_FOUND);
+        };
+        a.move_player_now(&global, player, b, to)
+    }
+
     fn save_players_now(&mut self) -> Result<(), Status> {
         self.save_sessions()
     }
