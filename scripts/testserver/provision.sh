@@ -44,7 +44,7 @@
 #   distant.conf) with the plugin soulshale-distant (Distant Horizons 3.4 clients) from each dev
 #   build soulshale-autodeploy brings; pregenerate its spawn area with `/soulshale pregen`.
 # - Join info on 30001, 30002, 30030, 30040, 30060 and 30100 (soulshale-join-notice@<port>): links,
-#   version and dev commit, profile, hardware share, distances, recording notice and
+#   version and dev commit, profile, hardware share (live use on 30100), distances, recording notice and
 #   how to report bugs, in chat for every player who joins.
 # - Plugins of the public server 30100: the packages of the voice chat (UDP 30100) and the
 #   tab-list numbers (RAM, CPU in the footer), from each dev build soulshale-autodeploy brings.
@@ -2963,8 +2963,8 @@ systemctl daemon-reload
 echo "== join info (soulshale-join-notice@<port>: info in chat for every player who joins)"
 # Soulshale has no join message setting yet: a watcher follows the instance's journal and sends
 # the info with tellraw through the console: a framed header, aligned rows (version and dev
-# commit, update time, profile and distances, the instance's hardware share), notices (daily
-# reset, recording with details on hover, how to report bugs) and the links as clickable words.
+# commit, update time, profile and distances, the instance's hardware share), notices
+# (recording with details on hover, how to report bugs) and the links as clickable words.
 # All read when the player joins, so it is never stale; every line fits the chat width.
 write_if_changed /usr/local/bin/soulshale-join-notice 755 <<'EOF'
 #!/usr/bin/env python3
@@ -2975,10 +2975,14 @@ a framed header, label/value rows (version, update, profile, hardware), notices 
 Every line fits the default chat width (320 px; measured with the glyph widths below).
 Installed by scripts/testserver/provision.sh."""
 import json, os, re, subprocess, sys, threading, time
+from pathlib import Path
+from weakref import WeakValueDictionary
 
 port = sys.argv[1] if len(sys.argv) > 1 else "30001"
 unit = f"soulshale@{port}.service"
+public = port == "30100"
 LOGIN = re.compile(r"\]: ([.A-Za-z0-9_]{1,17})\[[^\]]*\] logged in with entity id ")
+BACK = re.compile(r"\]: ([.A-Za-z0-9_]{1,17}) is back after the restart ")
 WIDTH = 300  # px; the chat is 320 px wide at the default settings, the rest is slack
 # Advance in px of the default font (glyph + 1 px); 6 for everything else in ASCII. Symbols
 # outside it come from the Unicode font (9). Bold adds 1 px per character.
@@ -3018,6 +3022,50 @@ def rule(middle):
 def show(prop):
     return subprocess.run(["systemctl", "show", unit, "-p", prop, "--value"],
                           capture_output=True, text=True).stdout.strip()
+
+
+def resource_rows():
+    """Use the tab list's cgroup metrics, sampled afresh just before sending."""
+    root = Path("/sys/fs/cgroup")
+    group = show("ControlGroup")
+    if not group.endswith("/" + unit):
+        return [("Usage", "unavailable")]
+    directory = root / group.lstrip("/")
+
+    def counter(file, key):
+        fields = dict(line.split() for line in (directory / file).read_text().splitlines())
+        return int(fields[key])
+
+    try:
+        inode = directory.stat().st_ino
+        start = time.monotonic()
+        before = counter("cpu.stat", "usage_usec")
+        time.sleep(0.5)
+        used = counter("cpu.stat", "usage_usec") - before
+        elapsed = time.monotonic() - start
+        memory = int((directory / "memory.current").read_text()) - counter("memory.stat", "inactive_file")
+        limits, quotas = [], []
+        current = directory
+        while current != root:
+            limit = (current / "memory.max").read_text().strip()
+            quota, period = (current / "cpu.max").read_text().split()
+            if limit != "max":
+                limits.append(int(limit))
+            if quota != "max":
+                quotas.append(int(quota) / int(period))
+            current = current.parent
+        if directory.stat().st_ino != inode or used < 0 or memory < 0:
+            return [("Usage", "unavailable")]
+    except (OSError, KeyError, ValueError, ZeroDivisionError):
+        return [("Usage", "unavailable")]
+    ram = f"{memory / 2**20:.0f}"
+    cores = used / 1e6 / elapsed
+    cpu = "<0.01" if 0 < cores < 0.01 else f"{cores:.2f}"
+    if limits:
+        ram += f" / {min(limits) / 2**20:g}"
+    if quotas:
+        cpu += f" / {min(quotas):g}"
+    return [("RAM", f"{ram} MiB"), ("CPU", f"{cpu} cores · Hold Tab for live usage")]
 
 
 def props():
@@ -3061,28 +3109,32 @@ def message():
             cpu = re.sub(r"\(R\)|\(TM\)|CPU|@.*|\d+-Core Processor|Processor|^\s*(AMD|Intel)", "", cpu)
             cpu = " ".join(cpu.split())
             break
-    quota = show("CPUQuotaPerSecUSec")
-    cores = float(quota[:-1]) if re.fullmatch(r"[\d.]+s", quota) else os.cpu_count()
-    mem = show("MemoryMax")
-    ram = f"{int(mem) / 2**30:g} GiB" if mem.isdigit() else "no limit"
     p = props()
     dot = " · "
-    public = port == "30100"
 
     rows = [("Version", f"{version}{dot}dev {sha}"),
             ("Updated", updated),
-            ("Profile", f"{profile}{dot}view {p.get('view-distance', '10')}{dot}sim {p.get('simulation-distance', '10')}"),
-            ("Hardware", f"{cpu}{dot}{cores:g} cores{dot}{ram}")]
+            ("Profile", f"{profile}{dot}view {p.get('view-distance', '10')}{dot}sim {p.get('simulation-distance', '10')}")]
+    if public:
+        rows.append(("Hardware", cpu))
+        rows.extend(resource_rows())
+    else:
+        quota = show("CPUQuotaPerSecUSec")
+        cores = float(quota[:-1]) if re.fullmatch(r"[\d.]+s", quota) else os.cpu_count()
+        mem = show("MemoryMax")
+        ram = f"{int(mem) / 2**30:g} GiB" if mem.isdigit() else "no limit"
+        rows.append(("Hardware", f"{cpu}{dot}{cores:g} cores{dot}{ram}"))
     indent = 12
     label_w = max(px(label) for label, _ in rows) + 12
-    lines = [[t("")],
-             rule([t("Soulshale", "gold", bold=True), t(" "),
-                   t("Public test server" if public else "Test server", "gray")])]
+    header = ([t("Public test server", "gold", bold=True)] if public else
+              [t("Soulshale", "gold", bold=True), t(" "), t("Test server", "gray")])
+    lines = [rule(header)] if public else [[t("")], rule(header)]
     for label, value in rows:
         while px(value) > WIDTH - indent - label_w and len(value) > 4:
             value = value[:-2] + "…"
         lines.append(gap(indent) + [t(label, "gold")] + gap(label_w - px(label)) + [t(value, "white")])
-    lines.append([t("")])
+    if not public:
+        lines.append([t("")])
     notices = []
     if "SOULSHALE_DEBUG__SESSION_RECORDING=true" in env:
         hover = t("Your gameplay is recorded to replay it against Vanilla\nand find differences. "
@@ -3105,11 +3157,15 @@ def message():
                  hover_event={"action": "show_text", "value": t(url, "gray")})
     lines.append(rule([link("Website", "https://soulshale.org"), t(dot, "dark_gray"),
                        link("Docs", "https://docs.soulshale.org")]))
-    lines.append([t("")])
+    if not public:
+        lines.append([t("")])
     out = [""]
     for i, line in enumerate(lines):
         out += ([t("\n")] if i else []) + line
     return out, lines
+
+
+pending = WeakValueDictionary()
 
 
 def send(name):
@@ -3118,18 +3174,31 @@ def send(name):
     except Exception as e:  # never stop the watcher
         print(f"join info for {name}: {e}", file=sys.stderr)
         return
-    subprocess.run(["soulshale-console", port, f"tellraw {name} {json.dumps(out, ensure_ascii=False)}"],
-                   capture_output=True)
+    if public and pending.get(name) is not threading.current_thread():
+        return
+    payload = json.dumps(out, ensure_ascii=False, separators=(",", ":"))
+    subprocess.run(["soulshale-console", port, f"tellraw {name} {payload}"], capture_output=True)
 
 
 if __name__ == "__main__":
     journal = subprocess.Popen(["journalctl", "-q", "-f", "-n", "0", "-o", "cat", "-u", unit],
                                stdout=subprocess.PIPE, text=True)
     for line in journal.stdout:
+        if public and (back := BACK.search(line)):
+            timer = pending.pop(back.group(1), None)
+            if timer:
+                timer.cancel()
+            continue
         m = LOGIN.search(line)
         if m:
             # The client shows chat once it has loaded the world.
-            threading.Timer(3, send, (m.group(1),)).start()
+            name = m.group(1)
+            timer = threading.Timer(3, send, (name,))
+            if public:
+                if previous := pending.get(name):
+                    previous.cancel()
+                pending[name] = timer
+            timer.start()
 EOF
 write_if_changed /etc/systemd/system/soulshale-join-notice@.service <<'EOF'
 [Unit]
