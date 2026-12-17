@@ -353,11 +353,11 @@ fn create_state(
         let max = input.limits.cap(c) * state.spawnable_chunks / 289;
         (i, if due { max } else { i32::MAX })
     });
-    let at_cap = |counts: &[i32; 7]| needed.iter().all(|&(i, max)| counts[i] >= max);
+    let at_cap = |counts: [i32; 7]| needed.iter().all(|&(i, max)| counts[i] >= max);
     let level: &Level = level;
     let mut early = 0;
     for (id, m) in level.entities.all_mobs() {
-        if early >= PHASE_PART || at_cap(&state.counts) {
+        if early >= PHASE_PART || at_cap(state.counts) {
             break;
         }
         early += 1;
@@ -365,7 +365,7 @@ fn create_state(
             state.counts[c.index()] += 1;
         }
     }
-    if at_cap(&state.counts) {
+    if at_cap(state.counts) {
         return state;
     }
     state.counts = [0; 7];
