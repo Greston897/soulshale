@@ -85,7 +85,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
-      SOULSHALE_DATA_DIR: ${{ runner.temp }}/vanilla-data
       CARGO_PROFILE_TEST_DEBUG: "0"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -95,6 +94,8 @@ jobs:
           name: vanilla-data
           path: ${{ runner.temp }}/vanilla-data
       - name: Test player index and reach equivalence
+        env:
+          SOULSHALE_DATA_DIR: ${{ runner.temp }}/vanilla-data
         run: |
           cargo test --locked -p soulshale-game --lib single_player_tests
           cargo test --locked -p soulshale-game --lib one_player_memo_matches_original_cell_scan
