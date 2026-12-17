@@ -4,27 +4,9 @@
 # annotations (which the checks API returns), for a client that cannot download Actions logs.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-case "${1:-}" in
-fmt)
-    args=(fmt --all --check)
-    ;;
-check)
-    args=(check --workspace --all-features --locked)
-    ;;
-tests)
-    args=(test -p soulshale-world -p soulshale-game --lib --all-features --locked)
-    ;;
-*)
-    echo "usage: ci-debug.sh fmt|check|tests" >&2
-    exit 2
-    ;;
-esac
-set +e
-out="$(cargo "${args[@]}" 2>&1)"
-status=$?
-set -e
-if [ "$status" -ne 0 ]; then
-    ANNOTATE="$out" python3 - <<'PY'
+
+annotate() {
+    ANNOTATE="$1" python3 - <<'PY'
 import os
 
 text = os.environ.get("ANNOTATE", "")
@@ -34,5 +16,44 @@ for i, chunk in enumerate(chunks):
     esc = chunk.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
     print(f"::error title=ci-debug ({i + 1}/{len(chunks)})::{esc}")
 PY
-fi
-exit "$status"
+}
+
+run_annotated() {
+    set +e
+    out="$("$@" 2>&1)"
+    status=$?
+    set -e
+    if [ "$status" -ne 0 ]; then
+        files="$(printf '%s' "$out" | grep -o 'Diff in [^:]*' | sort | uniq -c || true)"
+        annotate "drifted files:
+$files
+
+$out"
+    fi
+    return "$status"
+}
+
+case "${1:-}" in
+fix)
+    cargo fmt --all
+    git config user.name "github-actions[bot]"
+    git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+    if ! git diff --quiet; then
+        git commit -am "rustfmt (ci-debug auto-fix)"
+        git push origin "HEAD:${GITHUB_HEAD_REF:?}"
+    fi
+    ;;
+fmt)
+    run_annotated cargo fmt --all --check
+    ;;
+check)
+    run_annotated cargo check --workspace --all-features --locked
+    ;;
+tests)
+    run_annotated cargo test -p soulshale-world -p soulshale-game --lib --all-features --locked
+    ;;
+*)
+    echo "usage: ci-debug.sh fix|fmt|check|tests" >&2
+    exit 2
+    ;;
+esac
