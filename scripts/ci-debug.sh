@@ -35,13 +35,16 @@ $out"
 
 case "${1:-}" in
 fix)
-    cargo fmt --all
-    git config user.name "github-actions[bot]"
-    git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-    if ! git diff --quiet; then
-        git commit -am "rustfmt (ci-debug auto-fix)"
-        git push origin "HEAD:${GITHUB_HEAD_REF:?}"
-    fi
+    run_annotated bash -c '
+        set -e
+        cargo fmt --all
+        git config user.name "github-actions[bot]"
+        git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+        if ! git diff --quiet; then
+            git commit -am "rustfmt (ci-debug auto-fix)"
+            git push origin "HEAD:${GITHUB_HEAD_REF:?}"
+        fi
+    '
     ;;
 fmt)
     run_annotated cargo fmt --all --check
