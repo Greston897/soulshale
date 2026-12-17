@@ -885,8 +885,8 @@ impl EntityTracker for ChunkTracker {
 
         // `ChunkMap.tick`: section changes update the entity's viewers (`sendChanges` runs
         // after the entities ticked, in `send_changes`), in the order of `entityMap`.
-        for &i in order.iter() {
-            let i = i as usize;
+        for &slot in order.iter() {
+            let i = slot as usize;
             let row = tracked
                 .get(i)
                 .and_then(Option::as_ref)
@@ -921,9 +921,9 @@ impl EntityTracker for ChunkTracker {
                 let chunk = section.chunk();
                 if entry.chunk != Some(chunk) {
                     if let Some(old) = entry.chunk {
-                        remove_from(by_chunk, old.as_long(), i);
+                        remove_from(by_chunk, old.as_long(), slot);
                     }
-                    by_chunk.entry(chunk.as_long()).or_default().push(i);
+                    by_chunk.entry(chunk.as_long()).or_default().push(slot);
                     entry.chunk = Some(chunk);
                 }
                 entry.section = Some(section);
