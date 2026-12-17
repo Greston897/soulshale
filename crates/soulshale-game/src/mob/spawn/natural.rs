@@ -293,12 +293,13 @@ fn prefetch_starts(
     }
 }
 
-fn count_mob(
+/// The category a mob counts for and where, if it counts at all (`count_mob` without the
+/// spawn cost, which the caps early exit does not need).
+fn counts_toward(
     level: &Level,
-    table: &SpawnTable,
     id: soulshale_world::entity::EntityId,
     m: &MobData,
-) -> Option<(Category, BlockPos, Option<f64>)> {
+) -> Option<(Category, BlockPos)> {
     if !counts_for_caps(level, id, m) {
         return None;
     }
@@ -309,7 +310,18 @@ fn count_mob(
     if !level.chunks.is_loaded_full(block.chunk()) {
         return None;
     }
-    let charge = spawn_cost(level, table, e.kind(), block).map(|(charge, _)| charge);
+    Some((c, block))
+}
+
+fn count_mob(
+    level: &Level,
+    table: &SpawnTable,
+    id: soulshale_world::entity::EntityId,
+    m: &MobData,
+) -> Option<(Category, BlockPos, Option<f64>)> {
+    let (c, block) = counts_toward(level, id, m)?;
+    let kind = level.entities.store.get(id)?.kind();
+    let charge = spawn_cost(level, table, kind, block).map(|(charge, _)| charge);
     Some((c, block, charge))
 }
 
@@ -330,10 +342,36 @@ fn create_state(
     };
     spawner.potential.charges.clear();
     spawner.mob_chunks.clear();
+    // The caps early exit: `createState` counts every mob of the world, but the round only
+    // asks `can_spawn_global`, and counts at or above a category's cap answer it the same
+    // however far above they went. Once every category that may spawn this tick fills its
+    // cap, the walk stops — a few dozen mobs in a world at its caps, not all of them — and
+    // `spawn_categories` takes none, exactly as the full counts would.
+    let needed: [(usize, i32); 7] = std::array::from_fn(|i| {
+        let c = Category::ALL[i];
+        let due = (input.spawn_enemies || c.is_friendly()) && input.due[i];
+        let max = input.limits.cap(c) * state.spawnable_chunks / 289;
+        (i, if due { max } else { i32::MAX })
+    });
+    let at_cap = |counts: &[i32; 7]| needed.iter().all(|&(i, max)| counts[i] >= max);
+    let level: &Level = level;
+    let mut early = 0;
+    for (id, m) in level.entities.all_mobs() {
+        if early >= PHASE_PART || at_cap(&state.counts) {
+            break;
+        }
+        early += 1;
+        if let Some((c, _)) = counts_toward(level, id, m) {
+            state.counts[c.index()] += 1;
+        }
+    }
+    if at_cap(&state.counts) {
+        return state;
+    }
+    state.counts = [0; 7];
     // `createState`: the non-persistent mobs per category, globally and per player, and the
     // charges of the mobs with a spawn cost. The checks only read and run as a parallel
     // phase when enough mobs exist; the counts and charges are added in the mobs' order.
-    let level: &Level = level;
     let mut record = |c: Category, block: BlockPos, charge: Option<f64>| {
         if let Some(charge) = charge {
             spawner.potential.add(block, charge);

@@ -174,7 +174,7 @@ impl Level {
                 }
             }
             let chunk_mark = super::timings::BlockTimings::mark(&self.timings);
-            self.tick_chunk(chunk, speed, scratch.get(i + 1).copied());
+            self.tick_chunk(chunk, speed);
             if let (Some(timings), Some(start)) = (&mut self.timings, chunk_mark) {
                 let entry = timings.random_chunks.entry(chunk).or_default();
                 entry.0 += start.elapsed();
@@ -209,9 +209,8 @@ impl Level {
     }
 
     /// `ServerLevel.tickChunk`: precipitation checks and `randomTickSpeed` random ticks per
-    /// section that has randomly ticking blocks or fluids. `next` is the chunk that ticks
-    /// next: the blocks its random ticks will probably pick start loading into the cache.
-    pub(super) fn tick_chunk(&mut self, chunk: ChunkPos, speed: i32, next: Option<ChunkPos>) {
+    /// section that has randomly ticking blocks or fluids.
+    pub(super) fn tick_chunk(&mut self, chunk: ChunkPos, speed: i32) {
         let min_x = chunk.x * 16;
         let min_z = chunk.z * 16;
         let mark = super::timings::BlockTimings::mark(&self.timings);
@@ -226,15 +225,14 @@ impl Level {
             return;
         }
         let mark = super::timings::BlockTimings::mark(&self.timings);
-        self.tick_random_chunk_picks(chunk, speed, next);
+        self.tick_random_chunk_picks(chunk, speed);
         super::timings::BlockTimings::record_phase(&mut self.timings, 22, mark);
     }
 
     /// The random section picks after precipitation. The surrounding timer includes handlers.
-    fn tick_random_chunk_picks(&mut self, chunk: ChunkPos, speed: i32, next: Option<ChunkPos>) {
+    fn tick_random_chunk_picks(&mut self, chunk: ChunkPos, speed: i32) {
         let min_x = chunk.x * 16;
         let min_z = chunk.z * 16;
-        let mut upcoming = next;
         let min_section = self.min_y >> 4;
         // The section being ticked and the picks it has left. The next randomly ticking
         // section is found when the loop gets there (ticks of lower sections may change it);
@@ -254,14 +252,6 @@ impl Level {
                 }
                 break;
             };
-            if let Some(after) = upcoming.take()
-                && speed <= MAX_PREFETCH_SPEED
-                && let Some(there) = self.chunks.chunk(after)
-            {
-                let mark = super::timings::BlockTimings::mark(&self.timings);
-                Self::prefetch_picks(c, there, speed, *rand_value);
-                super::timings::BlockTimings::record_phase(&mut self.timings, 23, mark);
-            }
             let sections = c.chunk.sections();
             loop {
                 if left == 0 {
@@ -294,42 +284,6 @@ impl Level {
             if let Some((pos, state)) = hit {
                 self.random_tick_state(pos, state);
             }
-        }
-    }
-
-    /// Prefetch hint for the random ticks of `there` after `here`: the blocks they pick if the
-    /// randomly ticking sections of both stay as they are and `there` draws no precipitation
-    /// position, or one (each section's picks plus one). Only reads; a wrong guess only costs
-    /// the cache lines.
-    fn prefetch_picks(
-        here: &soulshale_chunk::ProtoChunk,
-        there: &soulshale_chunk::ProtoChunk,
-        speed: i32,
-        mut value: i32,
-    ) {
-        let Some(first_there) = there.chunk.next_randomly_ticking(0) else {
-            return;
-        };
-        let mut index = 0;
-        while let Some(found) = here.chunk.next_randomly_ticking(index) {
-            for _ in 0..speed {
-                random_pos(&mut value, 0, 0, 0, 0);
-            }
-            index = found + 1;
-        }
-        let sections = there.chunk.sections();
-        let mut index = first_there;
-        while let Some(found) = there.chunk.next_randomly_ticking(index) {
-            let section = &sections[found];
-            let mut pick = value;
-            for _ in 0..=speed {
-                let pos = random_pos(&mut pick, 0, 0, 0, 15);
-                section.prefetch_block(pos.x as u32, pos.y as u32, pos.z as u32);
-            }
-            for _ in 0..speed {
-                random_pos(&mut value, 0, 0, 0, 0);
-            }
-            index = found + 1;
         }
     }
 
@@ -467,9 +421,6 @@ impl Level {
         self.handling_tick = false;
     }
 }
-
-/// Above this `randomTickSpeed`, the picks of the next chunk are not prefetched.
-const MAX_PREFETCH_SPEED: i32 = 16;
 
 /// `getBlockRandomPos` over a `randValue`: the level's, or a tile's in tile region mode.
 #[inline]
