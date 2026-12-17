@@ -35,7 +35,13 @@ impl ServerWorld {
         if self.profiling || self.level.timings.is_some() {
             self.begin_profile_tick(started);
         }
+        // A session's snapshot and checkpoint are saving work, not the network's: their time
+        // books under `Saving`, so `network in` stays the packets alone.
+        let duties_started = soulshale_platform::time::now();
         self.session_duties(ctx.global);
+        if let Some(profile) = self.profile.as_deref_mut() {
+            profile.add(crate::profiler::Phase::Saving, duties_started.elapsed());
+        }
         let protection = self.players.level_spawn_protection(ctx.global, &self.level);
         if self.level.settings.spawn_protection != protection {
             self.level.settings.spawn_protection = protection;
