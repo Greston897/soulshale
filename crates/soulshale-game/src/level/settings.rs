@@ -115,6 +115,14 @@ impl Default for ExploitSettings {
     }
 }
 
+/// Explosion behaviour switches (`performance.explosions`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct ExplosionSettings {
+    /// Resting primed TNT ticks without re-checking its collision and its way
+    /// (`performance.explosions.resting-fast-path`, Vanilla `false`).
+    pub resting_fast_path: bool,
+}
+
 /// Rules and budgets of a world's simulation.
 #[derive(Clone, Debug)]
 pub struct LevelSettings {
@@ -176,6 +184,8 @@ pub struct LevelSettings {
     pub portal_dimension: bool,
     /// Exploit switches (D1).
     pub exploits: ExploitSettings,
+    /// Explosion behaviour switches.
+    pub explosions: ExplosionSettings,
     /// What the world hides of the items other players see (`anticheat.obfuscation.items`).
     pub item_obfuscation: crate::item_obfuscation::ItemObfuscation,
     /// Book and sign limits.
@@ -317,6 +327,7 @@ impl Default for LevelSettings {
             cloud_height: Some(192.33),
             portal_dimension: true,
             exploits: ExploitSettings::default(),
+            explosions: ExplosionSettings::default(),
             item_obfuscation: crate::item_obfuscation::ItemObfuscation::default(),
             writing: WritingSettings::default(),
             structure_searches: StructureSearchSettings::default(),

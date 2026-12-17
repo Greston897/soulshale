@@ -843,6 +843,9 @@ pub fn apply_simulation_rules(
     settings.max_fluid_ticks = usize::try_from(simulation.max_fluid_ticks).unwrap_or(usize::MAX);
     settings.max_chained_neighbor_updates = max_chained;
     settings.exploits = exploit_settings(rules);
+    settings.explosions = soulshale_game::level::ExplosionSettings {
+        resting_fast_path: rules.explosions.resting_fast_path,
+    };
     settings.item_obfuscation = (&rules.item_obfuscation).into();
     let writing = &rules.writing;
     let size = |v: u32| usize::try_from(v).unwrap_or(usize::MAX);
