@@ -3,9 +3,15 @@
 #[allow(clippy::wildcard_imports, reason = "moved out of the parent module")]
 use super::*;
 
+/// Chunks unloaded in one [`Chunks::tick`] ([`Chunks::unload`]): a wave (a view move, a pregen
+/// batch) spreads over the next ticks instead of one heavy tick. The game keeps the block
+/// entities of a chunk that waits its turn live until it really goes
+/// ([`Chunks::unloading_next_tick`]).
+const UNLOAD_BATCH: usize = 32;
+
 impl Chunks {
-    /// Live chunks the next [`Chunks::tick`] unloads unless a ticket comes back meanwhile (the
-    /// game writes their block entities back first).
+    /// Live chunks the next [`Chunks::tick`] unloads unless a ticket comes back meanwhile or the
+    /// tick's unload batch is full (the game writes their block entities back first).
     pub fn unloading_next_tick(&self, out: &mut Vec<ChunkPos>) {
         if self.no_save {
             return;
@@ -185,7 +191,8 @@ impl Chunks {
     }
 
     /// Unloads the unneeded chunks whose time came, full ones here and those below full in the
-    /// chunk system; what is unsaved is saved.
+    /// chunk system; what is unsaved is saved. At most [`UNLOAD_BATCH`] go per call: a wave of
+    /// unloads spreads over the next ticks instead of one heavy tick.
     pub(super) fn unload(&mut self, system: &mut system::ChunkSystem) {
         if self.no_save {
             return;
@@ -195,6 +202,9 @@ impl Chunks {
         let save_allowed = self.slots.store.backlog() <= self.settings.save.max_backlog;
         let mut ready = Vec::new();
         for &pos in &self.unload_candidates {
+            if ready.len() >= UNLOAD_BATCH {
+                break;
+            }
             if let Some(holder) = self.holders.get(&pos)
                 && holder.level > MAX_LEVEL
                 && holder.unload_at.is_due(now)
