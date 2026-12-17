@@ -378,13 +378,17 @@ pub(super) fn move_and_collide(t: &mut Tick<'_, '_>, delta: Vec3) {
     let snow = snow_collision(t.mob_ref(), aabb);
     // `getEntityCollisions(this, box.expandTowards(movement).expandTowards(0, maxUpStep, 0))`.
     let mut solid = Vec::new();
-    crate::block::piston::solid_entity_boxes(
-        t.ents,
-        t.id,
-        aabb.expand_towards(delta.x, delta.y, delta.z)
-            .expand_towards(0.0, f64::from(step), 0.0),
-        &mut solid,
-    );
+    // The collision solver does not inspect entity boxes when the squared movement is zero,
+    // nor can that movement cause a step. Avoid the spatial query for stationary mobs.
+    if delta.length_sqr() != 0.0 {
+        crate::block::piston::solid_entity_boxes(
+            t.ents,
+            t.id,
+            aabb.expand_towards(delta.x, delta.y, delta.z)
+                .expand_towards(0.0, f64::from(step), 0.0),
+            &mut solid,
+        );
+    }
     let movement = physics::collide_with_entities(
         &t.level.view(),
         aabb,

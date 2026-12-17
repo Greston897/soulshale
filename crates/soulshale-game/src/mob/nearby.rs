@@ -44,6 +44,9 @@ pub struct NearbyPlayers {
     crowd_grid: bool,
     slots: FxHashMap<EntityId, u32>,
     players: Vec<Player>,
+    /// Slot of the sole live player, maintained once per update. Avoids a chunk hash lookup
+    /// for the common one-player activation and spawning checks.
+    single: Option<u32>,
     free: Vec<u32>,
     chunks: FxHashMap<ChunkPos, Vec<u32>>,
     /// The players by the chunk they are in, for crowds.
@@ -53,8 +56,34 @@ pub struct NearbyPlayers {
     ranges_changed: bool,
 }
 
-fn within(a: ChunkPos, b: ChunkPos, radius: i32) -> bool {
-    (a.x - b.x).abs() <= radius && (a.z - b.z).abs() <= radius
+/// Visits the square around `center` excluding the square around `other`, in the same
+/// x-then-z order as filtering the whole square. Adjacent moves visit only the entering or
+/// leaving strips instead of scanning both complete squares.
+fn square_difference(center: ChunkPos, other: Option<ChunkPos>, radius: i32, mut visit: impl FnMut(ChunkPos)) {
+    let (x0, x1) = (center.x - radius, center.x + radius);
+    let (z0, z1) = (center.z - radius, center.z + radius);
+    for x in x0..=x1 {
+        if let Some(o) = other
+            && x >= o.x - radius && x <= o.x + radius
+        {
+            let overlap_start = (o.z - radius).max(z0);
+            let overlap_end = (o.z + radius).min(z1);
+            if overlap_start <= overlap_end {
+                for z in z0..overlap_start {
+                    visit(ChunkPos::new(x, z));
+                }
+                if overlap_end < z1 {
+                    for z in (overlap_end + 1)..=z1 {
+                        visit(ChunkPos::new(x, z));
+                    }
+                }
+                continue;
+            }
+        }
+        for z in z0..=z1 {
+            visit(ChunkPos::new(x, z));
+        }
+    }
 }
 
 impl Default for NearbyPlayers {
@@ -82,6 +111,7 @@ impl NearbyPlayers {
             crowd_grid,
             slots: FxHashMap::default(),
             players: Vec::new(),
+            single: None,
             free: Vec::new(),
             chunks: FxHashMap::default(),
             grid: Grid::default(),
@@ -162,6 +192,11 @@ impl NearbyPlayers {
                 self.move_square(slot, Some(chunk), None);
             }
         }
+        self.single = if self.slots.len() == 1 {
+            self.slots.values().next().copied()
+        } else {
+            None
+        };
         if self.crowd_grid {
             self.grid.build(&self.players);
         }
@@ -171,33 +206,21 @@ impl NearbyPlayers {
     fn move_square(&mut self, slot: u32, old: Option<ChunkPos>, new: Option<ChunkPos>) {
         let r = self.radius;
         if let Some(o) = old {
-            for x in o.x - r..=o.x + r {
-                for z in o.z - r..=o.z + r {
-                    let key = ChunkPos::new(x, z);
-                    if new.is_some_and(|n| within(key, n, r)) {
-                        continue;
+            square_difference(o, new, r, |key| {
+                if let Some(list) = self.chunks.get_mut(&key) {
+                    if let Some(i) = list.iter().position(|&s| s == slot) {
+                        list.swap_remove(i);
                     }
-                    if let Some(list) = self.chunks.get_mut(&key) {
-                        if let Some(i) = list.iter().position(|&s| s == slot) {
-                            list.swap_remove(i);
-                        }
-                        if list.is_empty() {
-                            self.chunks.remove(&key);
-                        }
+                    if list.is_empty() {
+                        self.chunks.remove(&key);
                     }
                 }
-            }
+            });
         }
         if let Some(n) = new {
-            for x in n.x - r..=n.x + r {
-                for z in n.z - r..=n.z + r {
-                    let key = ChunkPos::new(x, z);
-                    if old.is_some_and(|o| within(key, o, r)) {
-                        continue;
-                    }
-                    self.chunks.entry(key).or_default().push(slot);
-                }
-            }
+            square_difference(n, old, r, |key| {
+                self.chunks.entry(key).or_default().push(slot);
+            });
         }
     }
 
@@ -289,10 +312,27 @@ impl NearbyPlayers {
         self.chunks.get(&chunk).map_or(&[], Vec::as_slice)
     }
 
+    /// The sole player if its indexed square includes `chunk`. The index is square, even
+    /// for the circular spawn range. Widen before subtracting so distant chunk coordinates do
+    /// not overflow as they would when simply subtracting two i32s.
+    #[inline]
+    fn sole_near(&self, chunk: ChunkPos) -> Option<&Player> {
+        let player = self.players.get(self.single? as usize)?;
+        let r = i64::from(self.radius);
+        ((i64::from(player.chunk.x) - i64::from(chunk.x)).abs() <= r
+            && (i64::from(player.chunk.z) - i64::from(chunk.z)).abs() <= r)
+            .then_some(player)
+    }
+
     /// Whether a player stands at most `range` blocks from `pos` on both the X and the Z axis
     /// (any height). `range` must not reach past the radius: at most 16 × radius blocks.
     pub fn any_within_xz(&self, pos: Vec3, range: f64) -> bool {
         let chunk = BlockPos::containing(pos.x, pos.y, pos.z).chunk();
+        if self.single.is_some() {
+            return self.sole_near(chunk).is_some_and(|p| {
+                (p.pos.x - pos.x).abs() <= range && (p.pos.z - pos.z).abs() <= range
+            });
+        }
         self.around(chunk).iter().any(|&s| {
             let p = self.players[s as usize].pos;
             (p.x - pos.x).abs() <= range && (p.z - pos.z).abs() <= range
@@ -302,6 +342,10 @@ impl NearbyPlayers {
     /// Whether a player is close enough to `chunk` for spawning
     /// (`anyPlayerCloseEnoughForSpawning`).
     pub fn any_close_for_spawning(&self, chunk: ChunkPos) -> bool {
+        if self.single.is_some() {
+            return self.sole_near(chunk)
+                .is_some_and(|p| chunk_center_distance_sqr(chunk, p.pos) < p.range);
+        }
         self.around(chunk)
             .iter()
             .any(|&s| self.is_close_for_spawning(s, chunk))
@@ -323,6 +367,17 @@ impl NearbyPlayers {
     /// 64²); infinity when no player is within [`RADIUS`] chunks and 128 blocks.
     pub fn nearest_distance_sqr(&self, at: Vec3, near: f64) -> f64 {
         let chunk = BlockPos::containing(at.x, at.y, at.z).chunk();
+        if self.single.is_some() {
+            let Some(player) = self.sole_near(chunk) else {
+                return f64::INFINITY;
+            };
+            let distance = player.pos.distance_to_sqr(at);
+            return if distance <= near {
+                distance
+            } else {
+                f64::INFINITY.min(distance)
+            };
+        }
         self.nearest_distance_sqr_around(at, near, self.around(chunk))
     }
 
@@ -497,5 +552,85 @@ impl CloseForSpawning {
             (start, u32::try_from(self.slots.len()).unwrap_or(u32::MAX))
         });
         &self.slots[start as usize..end as usize]
+    }
+}
+
+#[cfg(test)]
+mod single_player_tests {
+    use super::*;
+    use soulshale_base::slot_map::{RawKey, SlotKey};
+
+    fn id(n: u64) -> EntityId {
+        EntityId::from_raw(RawKey::from_bits((1 << 32) | n).unwrap())
+    }
+
+    /// Compare the fast path with the original indexed implementation over chunk and radius
+    /// boundaries, player movement, changed plugin ranges and joins/leaves (including slot reuse).
+    fn check(index: &NearbyPlayers) {
+        for x in -170..=170 {
+            for z in [-145, -129, -128, -17, -16, -1, 0, 15, 16, 127, 128, 145] {
+                let pos = Vec3::new(f64::from(x) + 0.25, 63.0, f64::from(z) + 0.75);
+                let chunk = BlockPos::containing(pos.x, pos.y, pos.z).chunk();
+                for range in [0.0, 16.0, 32.0, 128.0] {
+                    let expected = index.around(chunk).iter().any(|&s| {
+                        let p = index.players[s as usize].pos;
+                        (p.x - pos.x).abs() <= range && (p.z - pos.z).abs() <= range
+                    });
+                    assert_eq!(index.any_within_xz(pos, range), expected, "at {pos:?}, range {range}");
+                }
+                let expected = index.around(chunk).iter().any(|&s| index.is_close_for_spawning(s, chunk));
+                assert_eq!(index.any_close_for_spawning(chunk), expected, "chunk {chunk:?}");
+                let expected = index.nearest_distance_sqr_around(pos, 576.0, index.around(chunk));
+                assert_eq!(index.nearest_distance_sqr(pos, 576.0), expected, "at {pos:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn square_difference_matches_original_order() {
+        for radius in 0..=8 {
+            for dx in -18..=18 {
+                for dz in -18..=18 {
+                    let center = ChunkPos::new(-3, 7);
+                    let other = ChunkPos::new(center.x + dx, center.z + dz);
+                    let mut actual = Vec::new();
+                    square_difference(center, Some(other), radius, |chunk| actual.push(chunk));
+                    let mut expected = Vec::new();
+                    for x in center.x - radius..=center.x + radius {
+                        for z in center.z - radius..=center.z + radius {
+                            if (x - other.x).abs() > radius || (z - other.z).abs() > radius {
+                                expected.push(ChunkPos::new(x, z));
+                            }
+                        }
+                    }
+                    assert_eq!(actual, expected, "radius {radius} offset {dx},{dz}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn sole_player_fast_path_matches_index_after_updates() {
+        let mut index = NearbyPlayers::new(8, false);
+        let a = id(1);
+        let b = id(2);
+        index.update(&[(a, Vec3::new(0.0, 64.0, 0.0))]);
+        check(&index);
+        index.set_spawn_range(a, Some(3));
+        check(&index);
+        index.set_spawn_range(a, None);
+        check(&index);
+        index.reset_spawn_ranges();
+        index.update(&[(a, Vec3::new(-16.25, 80.0, 15.99)), (b, Vec3::new(8.0, 64.0, -1.0))]);
+        check(&index);
+        index.update(&[(b, Vec3::new(8.0, 64.0, -1.0))]);
+        check(&index);
+        index.update(&[]);
+        check(&index);
+        index.update(&[(a, Vec3::new(31.9, 63.0, -32.1))]);
+        check(&index);
+        index.set_radius(4);
+        index.update(&[(a, Vec3::new(31.9, 63.0, -32.1))]);
+        check(&index);
     }
 }
