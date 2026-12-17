@@ -994,30 +994,6 @@ impl Level {
         self.game_time
     }
 
-    /// Whether an explosion may start now under `performance.explosions.tick-budget-ms`
-    /// (`true` when the budget is off).
-    pub fn explosion_budget_room(&mut self) -> bool {
-        self.reset_explosion_window();
-        self.settings
-            .explosions
-            .tick_budget
-            .is_none_or(|budget| self.explosion_spent < budget)
-    }
-
-    /// Adds the wall-clock time one explosion spent to this tick's budget.
-    pub fn charge_explosion(&mut self, elapsed: std::time::Duration) {
-        self.reset_explosion_window();
-        self.explosion_spent += elapsed;
-    }
-
-    /// Opens a fresh budget window when a new tick began.
-    fn reset_explosion_window(&mut self) {
-        if self.explosion_budget_tick != self.game_time {
-            self.explosion_budget_tick = self.game_time;
-            self.explosion_spent = std::time::Duration::ZERO;
-        }
-    }
-
     /// `ServerLevel.isHandlingTick()`: between the start of the tick and the end of the block
     /// events.
     pub fn is_handling_tick(&self) -> bool {
