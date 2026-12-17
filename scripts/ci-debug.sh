@@ -6,13 +6,13 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 case "${1:-}" in
 fmt)
-    cmd=(cargo fmt --all --check)
+    args=(fmt --all --check)
     ;;
 check)
-    cmd=(cargo check --workspace --all-features --locked)
+    args=(check --workspace --all-features --locked)
     ;;
 tests)
-    cmd=(cargo test -p soulshale-world -p soulshale-game --lib --all-features --locked)
+    args=(test -p soulshale-world -p soulshale-game --lib --all-features --locked)
     ;;
 *)
     echo "usage: ci-debug.sh fmt|check|tests" >&2
@@ -20,7 +20,7 @@ tests)
     ;;
 esac
 set +e
-out="$("${command[@]}" 2>&1)"
+out="$(cargo "${args[@]}" 2>&1)"
 status=$?
 set -e
 if [ "$status" -ne 0 ]; then
