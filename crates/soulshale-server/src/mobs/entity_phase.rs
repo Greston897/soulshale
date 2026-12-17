@@ -270,7 +270,11 @@ impl WorldMobs {
         self.cx.ai_throttled = false;
         if is_mob {
             let decision = if activation {
-                let start = self.cx.profile_parts.as_ref().map(|_| soulshale_platform::time::now());
+                let start = self
+                    .cx
+                    .profile_parts
+                    .as_ref()
+                    .map(|_| soulshale_platform::time::now());
                 let decision = self.activation.check(&mut *ents, id);
                 if let (Some(start), Some(parts)) = (start, self.cx.profile_parts.as_mut()) {
                     parts.record(kind, mob::profile::MobPart::Activation, start.elapsed());
@@ -408,11 +412,17 @@ impl WorldMobs {
         outside: bool,
     ) -> bool {
         let sample = self.cx.profile_parts.as_ref().and_then(|_| {
-            ents.store.get(id).map(|e| (e.kind(), soulshale_platform::time::now()))
+            ents.store
+                .get(id)
+                .map(|e| (e.kind(), soulshale_platform::time::now()))
         });
         let removed = mob::living::check_despawn_idle(ents, &self.cx, difficulty, id);
         if let (Some((kind, start)), Some(parts)) = (sample, self.cx.profile_parts.as_mut()) {
-            let part = if outside { mob::profile::MobPart::DespawnOutside } else { mob::profile::MobPart::DespawnIdle };
+            let part = if outside {
+                mob::profile::MobPart::DespawnOutside
+            } else {
+                mob::profile::MobPart::DespawnIdle
+            };
             parts.record(kind, part, start.elapsed());
         }
         if !removed {

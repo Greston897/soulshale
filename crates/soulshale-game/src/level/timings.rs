@@ -97,7 +97,10 @@ impl BlockTimings {
             slot.0 += elapsed;
             slot.1 += 1;
             let at = std::panic::Location::caller();
-            let site = timings.phase_sites.entry((index, at.file(), at.line())).or_default();
+            let site = timings
+                .phase_sites
+                .entry((index, at.file(), at.line()))
+                .or_default();
             site.0 += elapsed;
             site.1 += 1;
         }

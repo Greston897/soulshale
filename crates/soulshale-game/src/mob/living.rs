@@ -18,8 +18,8 @@ use soulshale_protocol::packets::play::clientbound::EntityEvent;
 use soulshale_world::entity::{EntityFlags, EntityId};
 
 use super::physics::{self, Blocks};
-use super::{Tick, combat, goals, kinds, nav};
 use super::profile::{MobPart, measure};
+use super::{Tick, combat, goals, kinds, nav};
 use crate::survival::Effect;
 use crate::survival::blocks::{Landing, is_in_wall};
 use crate::survival::damage::DamageSource;
@@ -237,7 +237,9 @@ fn base_tick(t: &mut Tick<'_, '_>) {
     if t.mob_ref().is_alive() {
         let eye = Vec3::new(t.pos().x, t.eye_y(), t.pos().z);
         let width = t.core().dims().width;
-        if measure(t, MobPart::BaseWall, |t| is_in_wall(t.env.blocks, t.env.facts, eye, width)) {
+        if measure(t, MobPart::BaseWall, |t| {
+            is_in_wall(t.env.blocks, t.env.facts, eye, width)
+        }) {
             let source = DamageSource::of(t.env.types.in_wall);
             hurt_self(t, source, 1.0);
         }
@@ -1137,11 +1139,19 @@ fn server_ai_step(t: &mut Tick<'_, '_>) {
     } else if t.cx.ai_throttled {
         // Dynamic activation: the mob goes on with the goals it chose before.
     } else if full {
-        measure(t, MobPart::Targets, |t| goals::tick_selector(t, goals::Which::Targets));
-        measure(t, MobPart::Goals, |t| goals::tick_selector(t, goals::Which::Goals));
+        measure(t, MobPart::Targets, |t| {
+            goals::tick_selector(t, goals::Which::Targets)
+        });
+        measure(t, MobPart::Goals, |t| {
+            goals::tick_selector(t, goals::Which::Goals)
+        });
     } else {
-        measure(t, MobPart::Targets, |t| goals::tick_running(t, goals::Which::Targets, false));
-        measure(t, MobPart::Goals, |t| goals::tick_running(t, goals::Which::Goals, false));
+        measure(t, MobPart::Targets, |t| {
+            goals::tick_running(t, goals::Which::Targets, false)
+        });
+        measure(t, MobPart::Goals, |t| {
+            goals::tick_running(t, goals::Which::Goals, false)
+        });
     }
     if !t.exists() || t.mob_ref().removed {
         return;

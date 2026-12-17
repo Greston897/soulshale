@@ -268,7 +268,11 @@ impl ServerWorld {
     pub(super) fn tick_chunk_source(&mut self, ctx: &mut TickContext<'_>) {
         let mark = soulshale_game::level::timings::BlockTimings::mark(&self.level.timings);
         self.update_player_tickets(tickets::spectators_generate_chunks(ctx.global));
-        soulshale_game::level::timings::BlockTimings::record_phase(&mut self.level.timings, 9, mark);
+        soulshale_game::level::timings::BlockTimings::record_phase(
+            &mut self.level.timings,
+            9,
+            mark,
+        );
         let level = &mut self.level;
         // `/save-off` (`ServerLevel.noSave`): chunks without tickets stay loaded.
         level.chunks.set_no_save(
@@ -292,10 +296,18 @@ impl ServerWorld {
         if pregen {
             crate::operator::pregen::collect(self);
         }
-        soulshale_game::level::timings::BlockTimings::record_phase(&mut self.level.timings, 10, mark);
+        soulshale_game::level::timings::BlockTimings::record_phase(
+            &mut self.level.timings,
+            10,
+            mark,
+        );
         let mark = soulshale_game::level::timings::BlockTimings::mark(&self.level.timings);
         self.level.post_process();
-        soulshale_game::level::timings::BlockTimings::record_phase(&mut self.level.timings, 11, mark);
+        soulshale_game::level::timings::BlockTimings::record_phase(
+            &mut self.level.timings,
+            11,
+            mark,
+        );
         lap!(self, Chunks);
         let level = &mut self.level;
         if ctx.runs_normally {
@@ -329,7 +341,11 @@ impl ServerWorld {
             lap!(self, RandomTicks);
             let mark = soulshale_game::level::timings::BlockTimings::mark(&level.timings);
             self.mobs.custom_spawn(level, ctx.global, &self.dimension);
-            soulshale_game::level::timings::BlockTimings::record_phase(&mut level.timings, 13, mark);
+            soulshale_game::level::timings::BlockTimings::record_phase(
+                &mut level.timings,
+                13,
+                mark,
+            );
         }
         let mark = soulshale_game::level::timings::BlockTimings::mark(&level.timings);
         self.updates.chunk_source_tick(level);
@@ -344,7 +360,11 @@ impl ServerWorld {
         // and the entities tick.
         let mark = soulshale_game::level::timings::BlockTimings::mark(&self.level.timings);
         self.track_entities(ctx.compute, ctx.global, ctx.frame);
-        soulshale_game::level::timings::BlockTimings::record_phase(&mut self.level.timings, 14, mark);
+        soulshale_game::level::timings::BlockTimings::record_phase(
+            &mut self.level.timings,
+            14,
+            mark,
+        );
         lap!(self, Tracking);
         if ctx.runs_normally {
             self.level.run_block_events();
@@ -363,14 +383,26 @@ impl ServerWorld {
                 lent.with(ctx.other_levels(), || self.tick_entities(global, frame));
                 self.level.entities.pause_pairing(false);
             }
-            soulshale_game::level::timings::BlockTimings::record_phase(&mut self.level.timings, 15, mark);
+            soulshale_game::level::timings::BlockTimings::record_phase(
+                &mut self.level.timings,
+                15,
+                mark,
+            );
             let mark = soulshale_game::level::timings::BlockTimings::mark(&self.level.timings);
             self.entity_travel(ctx);
-            soulshale_game::level::timings::BlockTimings::record_phase(&mut self.level.timings, 16, mark);
+            soulshale_game::level::timings::BlockTimings::record_phase(
+                &mut self.level.timings,
+                16,
+                mark,
+            );
             lap!(self, Entities);
             let mark = soulshale_game::level::timings::BlockTimings::mark(&self.level.timings);
             self.level.tick_block_entities();
-            soulshale_game::level::timings::BlockTimings::record_phase(&mut self.level.timings, 18, mark);
+            soulshale_game::level::timings::BlockTimings::record_phase(
+                &mut self.level.timings,
+                18,
+                mark,
+            );
             crate::scoreboard::entities_destroyed(&ctx.global.parts(), &mut self.level.entities);
             // Removed player NPCs leave the clients' player infos.
             if self.level.entities.has_npcs_gone() {
@@ -415,7 +447,11 @@ impl ServerWorld {
         // now, those of synchronous loads since the last tick with the next one.
         let mark = soulshale_game::level::timings::BlockTimings::mark(&self.level.timings);
         self.level.tick_entity_manager();
-        soulshale_game::level::timings::BlockTimings::record_phase(&mut self.level.timings, 17, mark);
+        soulshale_game::level::timings::BlockTimings::record_phase(
+            &mut self.level.timings,
+            17,
+            mark,
+        );
         lap!(self, Entities);
     }
 
@@ -438,7 +474,11 @@ impl ServerWorld {
         // connection tick after the level tick, on the new game time.
         let mark = soulshale_game::level::timings::BlockTimings::mark(&self.level.timings);
         self.players_inside_blocks(ctx.compute);
-        soulshale_game::level::timings::BlockTimings::record_phase(&mut self.level.timings, 19, mark);
+        soulshale_game::level::timings::BlockTimings::record_phase(
+            &mut self.level.timings,
+            19,
+            mark,
+        );
         let mark = soulshale_game::level::timings::BlockTimings::mark(&self.level.timings);
         self.survival.do_tick(
             &mut self.level,
@@ -448,7 +488,11 @@ impl ServerWorld {
             &self.dimension,
             &mut portals,
         );
-        soulshale_game::level::timings::BlockTimings::record_phase(&mut self.level.timings, 20, mark);
+        soulshale_game::level::timings::BlockTimings::record_phase(
+            &mut self.level.timings,
+            20,
+            mark,
+        );
         // `BrushItem.onUseTick` in the players' `updateUsingItem`, after this tick's use tick.
         soulshale_game::player::using::tick_brushes(&mut self.level);
         self.mobs.after_player_ticks(

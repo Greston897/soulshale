@@ -45,7 +45,9 @@ impl MobPart {
             Self::BaseEffects => "base / status effects",
             Self::Activation => "activation decision (includes nearby player checks)",
             Self::DespawnIdle => "inactive or selectors-only / despawn check",
-            Self::DespawnOutside => "outside block-ticking range / despawn check (outside entity type total)",
+            Self::DespawnOutside => {
+                "outside block-ticking range / despawn check (outside entity type total)"
+            }
             Self::Targets => "target selector",
             Self::Goals => "goal selector",
             Self::Navigation => "navigation (includes synchronous path searches)",
@@ -84,7 +86,15 @@ impl MobParts {
     #[track_caller]
     pub fn record(&mut self, kind: EntityTypeId, part: MobPart, elapsed: Duration) {
         let at = std::panic::Location::caller();
-        self.record_at(kind, part, elapsed, TimerSite { file: at.file(), line: at.line() });
+        self.record_at(
+            kind,
+            part,
+            elapsed,
+            TimerSite {
+                file: at.file(),
+                line: at.line(),
+            },
+        );
     }
 
     fn record_at(&mut self, kind: EntityTypeId, part: MobPart, elapsed: Duration, site: TimerSite) {
@@ -97,7 +107,11 @@ impl MobParts {
 /// Times only the named call. No clocks or allocations when profiling is off.
 #[inline]
 #[track_caller]
-pub(crate) fn measure<R>(t: &mut Tick<'_, '_>, part: MobPart, f: impl FnOnce(&mut Tick<'_, '_>) -> R) -> R {
+pub(crate) fn measure<R>(
+    t: &mut Tick<'_, '_>,
+    part: MobPart,
+    f: impl FnOnce(&mut Tick<'_, '_>) -> R,
+) -> R {
     if t.cx.profile_parts.is_none() {
         return f(t);
     }
@@ -107,7 +121,15 @@ pub(crate) fn measure<R>(t: &mut Tick<'_, '_>, part: MobPart, f: impl FnOnce(&mu
     let elapsed = start.elapsed();
     if let Some(profile) = t.cx.profile_parts.as_mut() {
         let at = std::panic::Location::caller();
-        profile.record_at(kind, part, elapsed, TimerSite { file: at.file(), line: at.line() });
+        profile.record_at(
+            kind,
+            part,
+            elapsed,
+            TimerSite {
+                file: at.file(),
+                line: at.line(),
+            },
+        );
     }
     result
 }
@@ -124,7 +146,11 @@ mod tests {
             parts.record(kind, MobPart::Activation, Duration::from_micros(micros));
         }
         parts.record(kind, MobPart::DespawnIdle, Duration::from_micros(7));
-        let activation = parts.by.iter().find(|((_, part, _), _)| *part == MobPart::Activation).unwrap();
+        let activation = parts
+            .by
+            .iter()
+            .find(|((_, part, _), _)| *part == MobPart::Activation)
+            .unwrap();
         assert_eq!(*activation.1, (Duration::from_micros(5), 2));
         assert!(activation.0.2.file.ends_with("mob/profile.rs"));
         assert!(activation.0.2.line > 0);
