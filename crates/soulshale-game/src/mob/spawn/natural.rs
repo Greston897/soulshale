@@ -355,12 +355,10 @@ fn create_state(
     });
     let at_cap = |counts: [i32; 7]| needed.iter().all(|&(i, max)| counts[i] >= max);
     let level: &Level = level;
-    let mut early = 0;
-    for (id, m) in level.entities.all_mobs() {
+    for (early, (id, m)) in level.entities.all_mobs().enumerate() {
         if early >= PHASE_PART || at_cap(state.counts) {
             break;
         }
-        early += 1;
         if let Some((c, _)) = counts_toward(level, id, m) {
             state.counts[c.index()] += 1;
         }
