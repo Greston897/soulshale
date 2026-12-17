@@ -295,6 +295,7 @@ mod tests {
             ticks: 1,
             server: [Duration::ZERO; 3],
             tick_time: Duration::from_millis(100),
+            tick_samples: vec![Duration::from_millis(100)],
             plugins: vec![PluginTime {
                 name: "Example".into(),
                 time: Duration::from_millis(1),
