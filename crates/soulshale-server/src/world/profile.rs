@@ -13,6 +13,7 @@ impl ServerWorld {
             self.park_block_timings();
             return;
         }
+        self.level.chunks.start_runtime_profile();
         let chunks = &self.level.chunks;
         self.profile
             .get_or_insert_with(|| {
@@ -45,6 +46,9 @@ impl ServerWorld {
         let mut profile = *self.profile.take()?;
         if let Some(entities) = self.mobs.take_entity_profile() {
             profile.entities = entities;
+        }
+        if let Some(details) = self.level.chunks.take_runtime_profile() {
+            profile.chunk_runtime = *details;
         }
         let loads = self.level.chunks.sync_loads();
         let (count, waited) = profile.sync_loads_at_start;

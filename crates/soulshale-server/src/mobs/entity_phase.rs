@@ -268,8 +268,22 @@ impl WorldMobs {
         // `performance.activation-range`: inactive mobs only age or think.
         let mut think = false;
         self.cx.ai_throttled = false;
-        if is_mob && activation {
-            match self.activation.check(&mut *ents, id) {
+        if is_mob {
+            let decision = if activation {
+                self.activation.check(&mut *ents, id)
+            } else {
+                Decision::Active
+            };
+            if let Some(profile) = profile.as_mut() {
+                let index = match decision {
+                    Decision::Active => 0,
+                    Decision::Throttled => 1,
+                    Decision::Inactive => 2,
+                    Decision::Think => 3,
+                };
+                profile.decisions.entry(kind).or_default()[index] += 1;
+            }
+            match decision {
                 Decision::Active => {}
                 Decision::Throttled => self.cx.ai_throttled = true,
                 Decision::Inactive => {

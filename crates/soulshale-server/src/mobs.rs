@@ -197,7 +197,13 @@ impl WorldMobs {
 
     /// Takes the entity times of the last profile.
     pub(crate) fn take_entity_profile(&mut self) -> Option<crate::profiler::EntityProfile> {
-        self.entity_profile.take()
+        let mut profile = self.entity_profile.take();
+        if let Some(parts) = self.cx.profile_parts.take()
+            && let Some(profile) = profile.as_mut()
+        {
+            profile.parts = *parts;
+        }
+        profile
     }
 
     /// Whether no generated chunks, queued dragon events or active dragon fight need a tick.
@@ -798,6 +804,9 @@ impl WorldMobs {
         players: &crate::players::PlayerWalk<'_>,
     ) {
         self.ticks += 1;
+        if self.profiling && self.cx.profile_parts.is_none() {
+            self.cx.profile_parts = Some(Box::default());
+        }
         level.flush_poi_changes();
         if self.can_skip_entity_tick(level, survival) {
             survival.deliver(level, global, frame);
@@ -923,7 +932,17 @@ impl WorldMobs {
         run.pause_profile();
         self.cx.ai_throttled = false;
         self.entity_profile = run.profile;
+        let paths = if self.entity_profile.is_some() {
+            self.cx.paths.len()
+        } else {
+            0
+        };
+        let path_start = (paths > 0).then(soulshale_platform::time::now);
         self.run_paths(level, survival, path_threads);
+        if let (Some(profile), Some(start)) = (&mut self.entity_profile, path_start) {
+            profile.paths.0 += start.elapsed();
+            profile.paths.1 += paths as u64;
+        }
         boss::wither::sweep_boss_bars(&mut self.cx, &ents, &mut survival.effects);
         entity_tick::tick_leashes(
             level, &mut ents, survival, global, dimension, &rules, &hooks,

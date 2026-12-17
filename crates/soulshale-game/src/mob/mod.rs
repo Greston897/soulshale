@@ -32,6 +32,7 @@ pub mod nearby;
 pub mod path;
 pub mod physics;
 pub mod projectile;
+pub mod profile;
 pub mod randompos;
 pub mod spawn;
 pub mod structures;
@@ -845,6 +846,8 @@ pub struct MobContext {
     pub lend_spares: Option<crate::survival::player::LendSpares>,
     /// This tick's team collision rules (`pushEntities`); `None` while no team has one.
     pub team_push: Option<crate::scoreboard::TeamPush>,
+    /// Per-operation timings, present only while a profiler session runs.
+    pub profile_parts: Option<Box<profile::MobParts>>,
     pub finder: path::PathFinder,
     /// The path searches queued for the parallel path phase.
     pub paths: nav::PathQueue,
@@ -1261,11 +1264,15 @@ pub fn think(
     }
     m.seen.clear();
     m.unseen.clear();
-    goals::tick_selector(&mut t, goals::Which::Targets);
+    profile::measure(&mut t, profile::MobPart::Targets, |t| {
+        goals::tick_selector(t, goals::Which::Targets);
+    });
     if !t.exists() || t.mob_ref().removed {
         return;
     }
-    goals::tick_selector(&mut t, goals::Which::Goals);
+    profile::measure(&mut t, profile::MobPart::Goals, |t| {
+        goals::tick_selector(t, goals::Which::Goals);
+    });
 }
 
 #[cfg(test)]

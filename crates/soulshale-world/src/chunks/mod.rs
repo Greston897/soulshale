@@ -470,6 +470,8 @@ impl From<system::SystemDone> for Done {
 
 /// The chunk runtime of one world.
 pub struct Chunks {
+    /// Owner-thread timings of the chunk tick, present only during a profile.
+    runtime_profile: Option<Box<[(Duration, u64); CHUNK_PROFILE_LABELS.len()]>>,
     info: WorldInfo,
     settings: ChunkSettings,
     slots: ChunkSlots,
@@ -669,7 +671,45 @@ impl fmt::Debug for Chunks {
     }
 }
 
+/// Selected owner-thread parts of `Chunks::tick`; worker CPU and `pump` are not included.
+pub const CHUNK_PROFILE_LABELS: [&str; 9] = [
+    "start tick / completed jobs setup",
+    "apply completed chunk jobs",
+    "apply ticket level changes",
+    "dispatch chunk jobs",
+    "start ticking chunks",
+    "schedule relights",
+    "unload chunks",
+    "visibility and cold-chunk maintenance",
+    "idle trim and deferred frees",
+];
+
 impl Chunks {
+    /// Begin collecting owner-thread chunk tick timings if not already collecting.
+    pub fn start_runtime_profile(&mut self) {
+        self.runtime_profile.get_or_insert_with(Box::default);
+    }
+
+    /// Stop collecting and return the accumulated owner-thread timings.
+    pub fn take_runtime_profile(&mut self) -> Option<Box<[(Duration, u64); CHUNK_PROFILE_LABELS.len()]>> {
+        self.runtime_profile.take()
+    }
+
+    #[inline]
+    fn runtime_profile_mark(&self) -> Option<soulshale_platform::time::Instant> {
+        self.runtime_profile.is_some().then(soulshale_platform::time::now)
+    }
+
+    #[inline]
+    fn runtime_profile_record(&mut self, index: usize, start: Option<soulshale_platform::time::Instant>) {
+        if let (Some(profile), Some(start)) = (&mut self.runtime_profile, start)
+            && let Some(entry) = profile.get_mut(index)
+        {
+            entry.0 += start.elapsed();
+            entry.1 += 1;
+        }
+    }
+
     /// The chunk runtime of a world.
     pub fn new(info: WorldInfo, settings: ChunkSettings, slots: ChunkSlots) -> Self {
         let (done_tx, done_rx) = mailbox::channel();
@@ -702,6 +742,7 @@ impl Chunks {
             tokens,
         );
         Chunks {
+            runtime_profile: None,
             info,
             settings,
             slots,
@@ -977,27 +1018,45 @@ impl Chunks {
         self.generated_full.clear();
         self.with_system(|system, world| {
             // Everything waiting goes live now.
+            let mark = world.runtime_profile_mark();
             system.start_tick(world);
+            world.runtime_profile_record(0, mark);
             for _ in 0..1024 {
+                let mark = world.runtime_profile_mark();
                 let mut progress = world.drain_done(system);
+                world.runtime_profile_record(1, mark);
+                let mark = world.runtime_profile_mark();
                 world.apply_level_changes(system);
+                world.runtime_profile_record(2, mark);
+                let mark = world.runtime_profile_mark();
                 progress |= system.dispatch(world);
+                world.runtime_profile_record(3, mark);
                 if !progress {
                     break;
                 }
             }
             if start_ticking {
+                let mark = world.runtime_profile_mark();
                 world.start_ticking();
+                world.runtime_profile_record(4, mark);
             }
             // What changed since the last tick ended (tasks between ticks).
+            let mark = world.runtime_profile_mark();
             system.start_relights(world);
+            world.runtime_profile_record(5, mark);
+            let mark = world.runtime_profile_mark();
             world.unload(system);
+            world.runtime_profile_record(6, mark);
         });
+        let mark = self.runtime_profile_mark();
         self.check_visibility(false);
         self.note_cooled();
         self.run_cold();
+        self.runtime_profile_record(7, mark);
+        let mark = self.runtime_profile_mark();
         self.trim_when_idle();
         self.free_dead();
+        self.runtime_profile_record(8, mark);
     }
 
     /// The visibility of a chunk (`ChunkMap.onFullChunkStatusChange`): hidden unless it is

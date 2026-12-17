@@ -146,6 +146,7 @@ impl Level {
     /// `ServerChunkCache.tickChunks` as far as blocks go: random ticks of every chunk in
     /// simulation distance (`ServerLevel.tickChunk`).
     pub fn tick_chunks(&mut self, scratch: &mut Vec<ChunkPos>, phases: &Phases<'_>) {
+        let mark = super::timings::BlockTimings::mark(&self.timings);
         let epoch = self.chunks.ticking_epoch();
         if self.random_ticking_cache.0 != epoch {
             let mut cached = std::mem::take(&mut self.random_ticking_cache.1);
@@ -155,11 +156,13 @@ impl Level {
         }
         scratch.clear();
         scratch.extend_from_slice(&self.random_ticking_cache.1);
+        super::timings::BlockTimings::record_phase(&mut self.timings, 2, mark);
         self.tick_listed_chunks(scratch);
     }
 
     /// [`Level::tick_chunks`] over its chunks, already chosen.
     pub(super) fn tick_listed_chunks(&mut self, scratch: &[ChunkPos]) {
+        let mark = super::timings::BlockTimings::mark(&self.timings);
         let speed = self.settings.random_tick_speed;
         for (i, &chunk) in scratch.iter().enumerate() {
             if speed > 0 {
@@ -170,8 +173,15 @@ impl Level {
                     }
                 }
             }
+            let chunk_mark = super::timings::BlockTimings::mark(&self.timings);
             self.tick_chunk(chunk, speed, scratch.get(i + 1).copied());
+            if let (Some(timings), Some(start)) = (&mut self.timings, chunk_mark) {
+                let entry = timings.random_chunks.entry(chunk).or_default();
+                entry.0 += start.elapsed();
+                entry.1 += 1;
+            }
         }
+        super::timings::BlockTimings::record_phase(&mut self.timings, 3, mark);
     }
 
     /// The chunks that get random ticks this tick, in Vanilla's order

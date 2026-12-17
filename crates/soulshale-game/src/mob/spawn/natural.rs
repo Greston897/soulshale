@@ -91,7 +91,9 @@ fn tick_world_chunks_only(
     input: &SpawnInput<'_>,
     phases: &Phases<'_>,
 ) {
+    let mark = crate::level::timings::BlockTimings::mark(&level.timings);
     collect_spawning_chunks(level, spawner, phases, &input.limits, false);
+    crate::level::timings::BlockTimings::record_phase(&mut level.timings, 1, mark);
     let chunks = std::mem::take(&mut spawner.chunks);
     for &chunk in &chunks {
         tick_spawning_chunk(level, chunk, input);
@@ -112,14 +114,18 @@ fn tick_world(
         tick_world_chunks_only(level, spawner, input, phases);
         return;
     }
+    let mark = crate::level::timings::BlockTimings::mark(&level.timings);
     let mut state = create_state(level, table, spawner, input, phases);
+    crate::level::timings::BlockTimings::record_phase(&mut level.timings, 0, mark);
     let categories = spawn_categories(&state, input);
     if categories.is_empty() {
         tick_world_chunks_only(level, spawner, input, phases);
         return;
     }
     update_reach(spawner, table, input);
+    let mark = crate::level::timings::BlockTimings::mark(&level.timings);
     collect_spawning_chunks(level, spawner, phases, &input.limits, true);
+    crate::level::timings::BlockTimings::record_phase(&mut level.timings, 1, mark);
     let chunks = std::mem::take(&mut spawner.chunks);
     let out_of_reach = std::mem::take(&mut spawner.out_of_reach);
     let flags = &spawner.flags;
@@ -408,6 +414,7 @@ pub fn tick_tiled(
         tick_world(level, table, spawner, input, phases);
         return;
     }
+    let prepare_mark = crate::level::timings::BlockTimings::mark(&level.timings);
     // Without categories only the chunks tick (their thunder).
     let (state, categories) = if any_category_due(input) {
         let state = create_state(level, table, spawner, input, phases);
@@ -437,6 +444,8 @@ pub fn tick_tiled(
     }
     // Tiles that are no longer busy drop their caches.
     spawner.tiles.clear();
+    crate::level::timings::BlockTimings::record_phase(&mut level.timings, 6, prepare_mark);
+    let propose_mark = crate::level::timings::BlockTimings::mark(&level.timings);
     let shared: &Level = level;
     let nearby = &spawner.nearby;
     let reach = &spawner.reach;
@@ -480,6 +489,8 @@ pub fn tick_tiled(
             (own, spawning, mobs, spent)
         },
     );
+    crate::level::timings::BlockTimings::record_phase(&mut level.timings, 7, propose_mark);
+    let commit_mark = crate::level::timings::BlockTimings::mark(&level.timings);
     for reply in replies {
         // The tile's changes: its spawning chunks and its new mobs. Its caches stay with it.
         let (own, spawning, mobs, spent) = reply.changes;
@@ -518,6 +529,7 @@ pub fn tick_tiled(
             added.push(id);
         }
     }
+    crate::level::timings::BlockTimings::record_phase(&mut level.timings, 8, commit_mark);
     spawner.chunks = chunks;
 }
 

@@ -19,6 +19,7 @@ use soulshale_world::entity::{EntityFlags, EntityId};
 
 use super::physics::{self, Blocks};
 use super::{Tick, combat, goals, kinds, nav};
+use super::profile::{MobPart, measure};
 use crate::survival::Effect;
 use crate::survival::blocks::{Landing, is_in_wall};
 use crate::survival::damage::DamageSource;
@@ -93,7 +94,7 @@ fn mob_tick(t: &mut Tick<'_, '_>) {
     if t.mob_ref().removed {
         return;
     }
-    base_tick(t);
+    measure(t, MobPart::Base, base_tick);
     if t.mob_ref().removed {
         return;
     }
@@ -611,9 +612,9 @@ fn ai_step(t: &mut Tick<'_, '_>) {
     } else if effective_ai {
         let m = t.mob_ref();
         let input = Vec3::new(f64::from(m.xxa), f64::from(m.yya), f64::from(m.zza));
-        travel(t, input);
+        measure(t, MobPart::Travel, |t| travel(t, input));
     }
-    apply_effects_from_blocks(t);
+    measure(t, MobPart::BlockEffects, apply_effects_from_blocks);
     if !t.exists() {
         return;
     }
@@ -621,7 +622,7 @@ fn ai_step(t: &mut Tick<'_, '_>) {
     if !t.exists() {
         return;
     }
-    push_entities(t);
+    measure(t, MobPart::Push, push_entities);
     if !t.exists() {
         return;
     }
@@ -647,15 +648,16 @@ fn ai_step(t: &mut Tick<'_, '_>) {
         burn_undead(t);
     }
     // `Mob.aiStep`'s looting.
-    if t.mob_ref().kind == super::Kind::Skeleton {
-        // `AbstractSkeleton`'s pickup rules and `onEquipItem` reassessment.
-        super::fam::undead::skeletons::pick_up_items(t);
-    } else if t.mob_ref().kind.family() == super::Family::Classic {
-        let rules = super::equipment::PickupRules::default();
-        super::equipment::pick_up_items(t, &rules, None, (1.0, 0.0, 1.0));
-    } else {
-        super::fam::pick_up_items(t);
-    }
+    measure(t, MobPart::Loot, |t| {
+        if t.mob_ref().kind == super::Kind::Skeleton {
+            super::fam::undead::skeletons::pick_up_items(t);
+        } else if t.mob_ref().kind.family() == super::Family::Classic {
+            let rules = super::equipment::PickupRules::default();
+            super::equipment::pick_up_items(t, &rules, None, (1.0, 0.0, 1.0));
+        } else {
+            super::fam::pick_up_items(t);
+        }
+    });
     if !t.exists() {
         return;
     }
@@ -1135,33 +1137,35 @@ fn server_ai_step(t: &mut Tick<'_, '_>) {
     } else if t.cx.ai_throttled {
         // Dynamic activation: the mob goes on with the goals it chose before.
     } else if full {
-        goals::tick_selector(t, goals::Which::Targets);
-        goals::tick_selector(t, goals::Which::Goals);
+        measure(t, MobPart::Targets, |t| goals::tick_selector(t, goals::Which::Targets));
+        measure(t, MobPart::Goals, |t| goals::tick_selector(t, goals::Which::Goals));
     } else {
-        goals::tick_running(t, goals::Which::Targets, false);
-        goals::tick_running(t, goals::Which::Goals, false);
+        measure(t, MobPart::Targets, |t| goals::tick_running(t, goals::Which::Targets, false));
+        measure(t, MobPart::Goals, |t| goals::tick_running(t, goals::Which::Goals, false));
     }
     if !t.exists() || t.mob_ref().removed {
         return;
     }
-    nav::tick(t);
+    measure(t, MobPart::Navigation, nav::tick);
     if !without_ai {
-        kinds::custom_server_ai_step(t);
+        measure(t, MobPart::CustomAi, kinds::custom_server_ai_step);
     }
     if !t.exists() || t.mob_ref().removed {
         return;
     }
-    if !super::boss::move_control(t) {
-        nav::tick_move_control(t);
-    }
-    nav::tick_look_control(t);
-    if t.mob_ref().kind == super::Kind::Rabbit {
-        super::fam::companion::rabbit::jump_control(t);
-        return;
-    }
-    let m = t.mob();
-    m.jumping = m.jump;
-    m.jump = false;
+    measure(t, MobPart::Controls, |t| {
+        if !super::boss::move_control(t) {
+            nav::tick_move_control(t);
+        }
+        nav::tick_look_control(t);
+        if t.mob_ref().kind == super::Kind::Rabbit {
+            super::fam::companion::rabbit::jump_control(t);
+            return;
+        }
+        let m = t.mob();
+        m.jumping = m.jump;
+        m.jump = false;
+    });
 }
 
 /// `Mob.shouldDespawnInPeaceful` with Paper's `despawnInPeacefulOverride`.

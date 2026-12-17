@@ -506,6 +506,7 @@ impl Level {
     /// fluid ticks randomly (most do not); the picks then run serially in tile order. Falls
     /// back to [`Level::tick_chunks`]' order when [`TileRun`] does not apply.
     pub fn tick_chunks_tiled(&mut self, scratch: &mut Vec<ChunkPos>, run: &TileRun<'_>) {
+        let mark_select = super::timings::BlockTimings::mark(&self.timings);
         let speed = self.settings.random_tick_speed;
         scratch.clear();
         self.chunks.random_ticking_candidates(scratch);
@@ -522,9 +523,12 @@ impl Level {
                 self.random_ticking_cache.1.clear();
                 self.random_ticking_cache.1.extend_from_slice(scratch);
             }
+            super::timings::BlockTimings::record_phase(&mut self.timings, 2, mark_select);
             self.tick_listed_chunks(scratch);
             return;
         }
+        super::timings::BlockTimings::record_phase(&mut self.timings, 2, mark_select);
+        let mark = super::timings::BlockTimings::mark(&self.timings);
         let tiles = run.group(scratch);
         let level: &Level = self;
         let replies = run.map(Phase::RandomTicks, tiles, |tile, mut chunks| {
@@ -571,6 +575,8 @@ impl Level {
             }
             out
         });
+        super::timings::BlockTimings::record_phase(&mut self.timings, 4, mark);
+        let mark = super::timings::BlockTimings::mark(&self.timings);
         let picks: Vec<Pick> = replies
             .into_iter()
             .flat_map(|reply| reply.changes)
@@ -587,6 +593,7 @@ impl Level {
                 Pick::Block(pos) => self.random_tick_at(pos),
             }
         }
+        super::timings::BlockTimings::record_phase(&mut self.timings, 5, mark);
     }
 
     /// Prefetch hint for a pick a few ahead, in stages: 0 its chunk, 1 the section of a block

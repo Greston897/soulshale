@@ -37,6 +37,54 @@ pub struct BlockTimings {
     /// [`Category::ALL`](crate::mob::spawn::Category::ALL) order. In tile mode the attempts
     /// run in parallel: their times are summed over the threads.
     pub spawning: [(Duration, u64); 7],
+    /// Selected phase wall-clock operations; indices and labels are in `PHASE_DETAILS`.
+    pub phase_details: [(Duration, u64); PHASE_DETAILS.len()],
+    /// Inclusive serial random-tick chunk loop times, by chunk.
+    pub random_chunks: FxHashMap<ChunkPos, (Duration, u64)>,
+}
+
+/// Select phase details. Each row describes exactly the enclosed call, including nested work.
+pub const PHASE_DETAILS: [&str; 21] = [
+    "serial spawn: build mob counts and caps",
+    "serial spawn: collect and prepare spawning chunks",
+    "random ticks: select/copy chunk candidates (serial or tiled)",
+    "serial random ticks: tick selected chunks (includes handlers)",
+    "tiled random ticks: propose picks (wall, includes worker wait)",
+    "tiled random ticks: apply picks (includes handlers)",
+    "tiled spawn: prepare counts, caps and jobs",
+    "tiled spawn: propose spawns (wall, includes worker wait)",
+    "tiled spawn: apply spawns and tick chunks",
+    "chunk system: update player tickets",
+    "chunk system: pregen and chunk runtime (includes plugin hooks)",
+    "chunk system: post-process",
+    "chunk system: block update queue",
+    "chunk system: custom/special spawning",
+    "entities: tracking and pairing",
+    "entities: entity walk including mobs and deferred paths",
+    "entities: dimension travel",
+    "entities: entity manager and chunk visibility changes",
+    "block entities: ticking (includes handler timings)",
+    "player ticks: inside-block effects",
+    "player ticks: survival tick",
+];
+
+impl BlockTimings {
+    /// Starts a phase detail only if timings are enabled.
+    #[inline]
+    pub fn mark(timings: &Option<Box<Self>>) -> Option<Instant> {
+        timings.is_some().then(soulshale_platform::time::now)
+    }
+
+    /// Adds one wall-clock sample for a selected phase detail.
+    #[inline]
+    pub fn record_phase(timings: &mut Option<Box<Self>>, index: usize, start: Option<Instant>) {
+        if let (Some(timings), Some(start)) = (timings.as_mut(), start)
+            && let Some(slot) = timings.phase_details.get_mut(index)
+        {
+            slot.0 += start.elapsed();
+            slot.1 += 1;
+        }
+    }
 }
 
 /// Times the blocks of a tick loop.
