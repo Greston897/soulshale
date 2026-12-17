@@ -55,8 +55,21 @@ check)
 tests)
     run_annotated cargo test -p soulshale-world -p soulshale-game --lib --all-features --locked
     ;;
+lints)
+    run_annotated cargo xtask lints
+    ;;
+parity)
+    run_annotated env SOULSHALE_SCENARIO_SHARD=1/3 cargo test -p soulshale-test --all-features --locked \
+        --config 'profile.dev.package.soulshale-world.opt-level=1' --no-fail-fast
+    ;;
+wasm)
+    run_annotated env PORTABILITY_FETCH=1 bash scripts/portability-check.sh wasm32-wasip1-threads
+    ;;
+side)
+    run_annotated cargo build --locked --profile release-fast -p loadbot
+    ;;
 *)
-    echo "usage: ci-debug.sh fix|fmt|check|tests" >&2
+    echo "usage: ci-debug.sh fix|fmt|check|tests|lints|parity|wasm|side" >&2
     exit 2
     ;;
 esac
