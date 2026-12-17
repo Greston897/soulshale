@@ -1140,17 +1140,17 @@ fn server_ai_step(t: &mut Tick<'_, '_>) {
         // Dynamic activation: the mob goes on with the goals it chose before.
     } else if full {
         measure(t, MobPart::Targets, |t| {
-            goals::tick_selector(t, goals::Which::Targets)
+            goals::tick_selector(t, goals::Which::Targets);
         });
         measure(t, MobPart::Goals, |t| {
-            goals::tick_selector(t, goals::Which::Goals)
+            goals::tick_selector(t, goals::Which::Goals);
         });
     } else {
         measure(t, MobPart::Targets, |t| {
-            goals::tick_running(t, goals::Which::Targets, false)
+            goals::tick_running(t, goals::Which::Targets, false);
         });
         measure(t, MobPart::Goals, |t| {
-            goals::tick_running(t, goals::Which::Goals, false)
+            goals::tick_running(t, goals::Which::Goals, false);
         });
     }
     if !t.exists() || t.mob_ref().removed {

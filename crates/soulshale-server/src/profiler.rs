@@ -466,6 +466,10 @@ const TOP: usize = 10;
 
 /// Builds the report of a profile from the server's part and each world's
 /// (dimension name, profile).
+#[allow(
+    clippy::too_many_lines,
+    reason = "the tables of the report are one straight walk over the measured parts"
+)]
 pub(crate) fn report<S>(finished: &Finished<S>, worlds: &[(String, WorldProfile)]) -> Report {
     let ticks = finished.ticks.max(1);
     let per_tick = |d: Duration| d.as_secs_f64() * 1000.0 / ticks as f64;
@@ -791,6 +795,10 @@ fn short_name(name: &str) -> &str {
 }
 
 /// The report as text (the file under `profiles/`).
+#[allow(
+    clippy::too_many_lines,
+    reason = "the text of the report is one straight render of its tables"
+)]
 pub(crate) fn report_text(report: &Report, version: &str) -> String {
     let mut out = String::new();
     let _ = writeln!(out, "Soulshale profile ({version})");
@@ -957,7 +965,10 @@ mod tests {
             ticks,
             server: [Duration::from_millis(ticks), Duration::ZERO, Duration::ZERO],
             tick_time: Duration::from_millis(ticks * tick_ms),
-            tick_samples: vec![Duration::from_millis(tick_ms); ticks as usize],
+            tick_samples: vec![
+                Duration::from_millis(tick_ms);
+                usize::try_from(ticks).expect("a test's sample count fits usize")
+            ],
             plugins: Vec::new(),
         }
     }

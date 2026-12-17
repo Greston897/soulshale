@@ -498,7 +498,7 @@ impl ChunkTracker {
         changed.clear();
         changed.extend(order.iter().filter_map(|&i| {
             let t = tracked.get(i as usize)?.as_ref()?;
-            let row = input.entities.row(t.id)? as usize;
+            let row = input.entities.row(t.id)?;
             let same = t.section == Some(core.section[row]);
             let moved = settings.move_rechecks_viewers()
                 && !input.moved_viewers.is_empty()
@@ -691,7 +691,6 @@ impl EntityTracker for ChunkTracker {
             let Some(row) = input.entities.row(entry.id) else {
                 continue;
             };
-            let row = row as usize;
             entry.row = u32::try_from(row).unwrap_or(u32::MAX);
             let is_viewer = viewer_of(viewer_slot, viewers, entry.id).is_some();
             match crowd.as_deref_mut().filter(|c| c.tiers(entry.kind)) {
@@ -907,7 +906,6 @@ impl EntityTracker for ChunkTracker {
                 }
                 continue;
             };
-            let row = row as usize;
             let Some(entry) = tracked[i].as_mut() else {
                 continue;
             };
