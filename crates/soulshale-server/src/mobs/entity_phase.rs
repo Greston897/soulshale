@@ -222,11 +222,17 @@ impl WorldMobs {
                 stop_profile(profile);
                 return;
             }
-            // `max-tnt-per-tick`: the rest waits for a later tick.
+            // `max-tnt-per-tick`: the rest waits for a later tick — but the fuse never
+            // pauses, and the blast runs within the explosion budget while it waits
+            // (`performance.explosions.tick-budget-ms`).
             if kind == ids::TNT
                 && let Some(left) = tnt_left.as_mut()
             {
                 if *left == 0 {
+                    std::mem::swap(&mut level.entities, ents);
+                    soulshale_game::block::tnt::waiting_tick(level, id);
+                    std::mem::swap(&mut level.entities, ents);
+                    self.apply_explosion_hurts(level, survival, global, frame, dimension);
                     stop_profile(profile);
                     return;
                 }

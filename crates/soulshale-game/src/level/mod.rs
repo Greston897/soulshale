@@ -388,6 +388,10 @@ pub struct Level {
     pending_blast: Option<explosion::PendingBlast>,
     /// Reused buffers of the explosions and their per-tick exposure cache.
     explosion_scratch: explosion::Scratch,
+    /// The game time the explosion budget window belongs to.
+    explosion_budget_tick: i64,
+    /// The wall-clock time the explosions of this tick spent so far.
+    explosion_spent: std::time::Duration,
     /// The navigating mobs' path checks while a [`Level::block_batch`] runs.
     pub(crate) path_batch: Option<crate::mob::nav::PathBatch>,
     /// The immune blocks and look of the enchantment explosion in progress
@@ -576,6 +580,8 @@ impl Level {
             output: LevelOutput::default(),
             pending_blast: None,
             explosion_scratch: explosion::Scratch::default(),
+            explosion_budget_tick: -1,
+            explosion_spent: std::time::Duration::ZERO,
             path_batch: None,
             custom_explosion: None,
             menu_requests: Vec::new(),
@@ -986,6 +992,30 @@ impl Level {
     /// The game time.
     pub fn game_time(&self) -> i64 {
         self.game_time
+    }
+
+    /// Whether an explosion may start now under `performance.explosions.tick-budget-ms`
+    /// (`true` when the budget is off).
+    pub fn explosion_budget_room(&mut self) -> bool {
+        self.reset_explosion_window();
+        self.settings
+            .explosions
+            .tick_budget
+            .is_none_or(|budget| self.explosion_spent < budget)
+    }
+
+    /// Adds the wall-clock time one explosion spent to this tick's budget.
+    pub fn charge_explosion(&mut self, elapsed: std::time::Duration) {
+        self.reset_explosion_window();
+        self.explosion_spent += elapsed;
+    }
+
+    /// Opens a fresh budget window when a new tick began.
+    fn reset_explosion_window(&mut self) {
+        if self.explosion_budget_tick != self.game_time {
+            self.explosion_budget_tick = self.game_time;
+            self.explosion_spent = std::time::Duration::ZERO;
+        }
     }
 
     /// `ServerLevel.isHandlingTick()`: between the start of the tick and the end of the block

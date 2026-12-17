@@ -118,6 +118,9 @@ impl Default for ExploitSettings {
 /// Explosion behaviour switches (`performance.explosions`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct ExplosionSettings {
+    /// Per-tick budget for the work of one explosion; `None` = no budget
+    /// (`performance.explosions.tick-budget-ms`, Vanilla `disabled`).
+    pub tick_budget: Option<std::time::Duration>,
     /// Resting primed TNT ticks without re-checking its collision and its way
     /// (`performance.explosions.resting-fast-path`, Vanilla `false`).
     pub resting_fast_path: bool,

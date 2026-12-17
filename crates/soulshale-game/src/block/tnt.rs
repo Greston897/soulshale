@@ -508,7 +508,7 @@ pub fn tick_entity(level: &mut Level, id: EntityId) {
     if on_ground {
         velocity = velocity.multiply(0.7, -0.5, 0.7);
     }
-    let fuse = data.fuse - 1;
+    let fuse = (data.fuse - 1).max(0);
     if let Some(d) = level.entities.primed_tnt_mut(id) {
         d.fuse = fuse;
         d.tick_count = d.tick_count.saturating_add(1);
@@ -526,12 +526,17 @@ pub fn tick_entity(level: &mut Level, id: EntityId) {
             moved.horizontal || moved.vertical,
         );
     }
-    if fuse <= 0 {
+    // `performance.explosions.tick-budget-ms`: the blast waits for the budget of a later
+    // tick; the fuse stays at zero and retries. That the client shows a fuse at zero while
+    // the TNT waits is the deviation the setting documents.
+    if fuse <= 0 && level.explosion_budget_room() {
         // Paper's `isIncendiary` a plugin set (Vanilla's TNT sets no fire).
         let fire = level.entities.incendiary(id).unwrap_or(false);
         // Vanilla discards the TNT before `explode`; it leaves the store only afterwards so the
         // plugins' prime and explode events name it (an explosion never touches its source).
+        let started = soulshale_platform::time::now();
         explode(level, id, new_pos, data, fire);
+        level.charge_explosion(started.elapsed());
         level
             .entities
             .despawn_for(id, crate::gameplay_actions::remove_cause::EXPLODE);
@@ -579,7 +584,7 @@ fn resting_fast_tick(
     }
     let still = crate::survival::inside::Movement::still(pos);
     super::plate::entity_inside_along(level, id, dims, &[still], None);
-    let fuse = data.fuse - 1;
+    let fuse = (data.fuse - 1).max(0);
     let Some(d) = level.entities.primed_tnt_mut(id) else {
         return true;
     };
@@ -610,15 +615,48 @@ fn resting_fast_tick(
         // even when it moves nothing.
         entity.set_flags(EntityFlags::PRECISE_POSITION, gravity != 0.0);
     }
-    if fuse <= 0 {
+    // `performance.explosions.tick-budget-ms`: the blast waits for the budget of a later
+    // tick; the fuse stays at zero and retries. That the client shows a fuse at zero while
+    // the TNT waits is the deviation the setting documents.
+    if fuse <= 0 && level.explosion_budget_room() {
         // Paper's `isIncendiary` a plugin set (Vanilla's TNT sets no fire).
         let fire = level.entities.incendiary(id).unwrap_or(false);
+        let started = soulshale_platform::time::now();
         explode(level, id, pos, data, fire);
+        level.charge_explosion(started.elapsed());
         level
             .entities
             .despawn_for(id, crate::gameplay_actions::remove_cause::EXPLODE);
     }
     true
+}
+
+/// The `max-tnt-per-tick` wait of one primed TNT: its fuse keeps ticking and the blast still
+/// runs within the explosion budget while it waits — only the movement and the block reactions
+/// wait for a later tick. The blast runs at the place the TNT waits at.
+pub fn waiting_tick(level: &mut Level, id: EntityId) {
+    let Some(data) = level.entities.primed_tnt(id).copied() else {
+        return;
+    };
+    let fuse = (data.fuse - 1).max(0);
+    let Some(d) = level.entities.primed_tnt_mut(id) else {
+        return;
+    };
+    d.fuse = fuse;
+    d.tick_count = d.tick_count.saturating_add(1);
+    if let Some(mut entity) = level.entities.store.get_mut(id) {
+        // `setFuse` changes synched data every tick.
+        entity.mark_data_dirty();
+    }
+    if fuse <= 0 && level.explosion_budget_room() {
+        let fire = level.entities.incendiary(id).unwrap_or(false);
+        let started = soulshale_platform::time::now();
+        explode(level, id, Vec3::new(data.x, data.y, data.z), data, fire);
+        level.charge_explosion(started.elapsed());
+        level
+            .entities
+            .despawn_for(id, crate::gameplay_actions::remove_cause::EXPLODE);
+    }
 }
 
 /// `Entity.updateFluidInteraction` of a primed TNT at its current place: in water its fall

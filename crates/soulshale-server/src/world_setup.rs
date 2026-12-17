@@ -844,6 +844,11 @@ pub fn apply_simulation_rules(
     settings.max_chained_neighbor_updates = max_chained;
     settings.exploits = exploit_settings(rules);
     settings.explosions = soulshale_game::level::ExplosionSettings {
+        tick_budget: rules
+            .explosions
+            .tick_budget_ms
+            .get()
+            .map(|ms| std::time::Duration::from_millis(u64::from(ms))),
         resting_fast_path: rules.explosions.resting_fast_path,
     };
     settings.item_obfuscation = (&rules.item_obfuscation).into();

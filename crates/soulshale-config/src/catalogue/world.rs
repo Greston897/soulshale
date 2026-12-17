@@ -656,12 +656,22 @@ rules! {
         }
         /// Explosions.
         explosions: ExplosionRules = "performance.explosions" {
-            /// Primed TNT entities ticked per world tick; the rest wait (their fuse pauses)
-            /// until a later tick. Keeps huge TNT chains from stalling the server. Deviation:
-            /// above the limit, TNT explodes later than in Vanilla.
+            /// Primed TNT entities ticked per world tick; the rest wait for a later tick, their
+            /// fuse keeps ticking and they may still detonate while they wait, within the
+            /// explosion budget. Keeps huge TNT chains from stalling the server. Deviation:
+            /// above the limit, the waiting TNT moves and reacts to blocks later than in
+            /// Vanilla.
             max_tnt_per_tick: DisabledOr<u32> = "max-tnt-per-tick", Limit, range = [1, 100_000],
                 vanilla = DisabledOr::Disabled, balanced = DisabledOr::Value(100),
                 spigot = DisabledOr::Value(100), performance = DisabledOr::Value(100);
+            /// Per-tick budget for the work of an explosion (raycast, block removal, damage).
+            /// An explosion past its fuse waits for the budget of a later tick; the fuse itself
+            /// never pauses. `disabled` = no budget, every explosion runs in the tick its fuse
+            /// reaches zero, like Vanilla. Deviation when set: under load the blast runs up to
+            /// a few ticks after the fuse reaches zero.
+            tick_budget_ms: DisabledOr<u32> = "tick-budget-ms", Limit, range = [1, 50],
+                vanilla = DisabledOr::Disabled, balanced = DisabledOr::Value(3),
+                performance = DisabledOr::Value(3);
             /// Primed TNT at rest (no speed, on the ground, no impulse, nothing stuck on it,
             /// no fluid tracked at its place and a support under it) ticks its fuse and its
             /// synched data without re-checking its collision and its way; the block

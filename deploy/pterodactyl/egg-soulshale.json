@@ -1705,8 +1705,18 @@
     },
     {
       "name": "Performance: Explosions › Max TNT Per Tick",
-      "description": "Primed TNT entities ticked per world tick; the rest wait (their fuse pauses) until a later tick. Keeps huge TNT chains from stalling the server. Deviation: above the limit, TNT explodes later than in Vanilla. Applies to every world. Range: 1 to 100000. Also accepts disabled. Empty: soulshale.toml decides, else the profile (balanced profile: 100). soulshale.toml: performance.explosions.max-tnt-per-tick.",
+      "description": "Primed TNT entities ticked per world tick; the rest wait for a later tick, their fuse keeps ticking and they may still detonate while they wait, within the explosion budget. Keeps huge TNT chains from stalling the server. Deviation: above the limit, the waiting TNT moves and reacts to blocks later than in Vanilla. Applies to every world. Range: 1 to 100000. Also accepts disabled. Empty: soulshale.toml decides, else the profile (balanced profile: 100). soulshale.toml: performance.explosions.max-tnt-per-tick.",
       "env_variable": "SOULSHALE_PERFORMANCE__EXPLOSIONS__MAX_TNT_PER_TICK",
+      "default_value": "",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|string|regex:/^(?!disabled[0-9])(disabled)?[0-9]*$/",
+      "field_type": "text"
+    },
+    {
+      "name": "Performance: Explosions › Tick Budget Ms",
+      "description": "Per-tick budget for the work of an explosion (raycast, block removal, damage). An explosion past its fuse waits for the budget of a later tick; the fuse itself never pauses. `disabled` = no budget, every explosion runs in the tick its fuse reaches zero, like Vanilla. Deviation when set: under load the blast runs up to a few ticks after the fuse reaches zero. Applies to every world. Range: 1 to 50. Also accepts disabled. Empty: soulshale.toml decides, else the profile (balanced profile: 3). soulshale.toml: performance.explosions.tick-budget-ms.",
+      "env_variable": "SOULSHALE_PERFORMANCE__EXPLOSIONS__TICK_BUDGET_MS",
       "default_value": "",
       "user_viewable": true,
       "user_editable": true,
