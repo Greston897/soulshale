@@ -122,7 +122,9 @@ fn tick_world(
         tick_world_chunks_only(level, spawner, input, phases);
         return;
     }
+    let mark = crate::level::timings::BlockTimings::mark(&level.timings);
     update_reach(spawner, table, input);
+    crate::level::timings::BlockTimings::record_phase(&mut level.timings, 28, mark);
     let mark = crate::level::timings::BlockTimings::mark(&level.timings);
     collect_spawning_chunks(level, spawner, phases, &input.limits, true);
     crate::level::timings::BlockTimings::record_phase(&mut level.timings, 1, mark);
@@ -793,13 +795,16 @@ fn collect_spawning_chunks(
     candidates.clear();
     // The natural spawn counter of the server's player tickets gives Vanilla's order; a
     // level without them (tests) takes the chunks around the players, sorted.
+    let mark = crate::level::timings::BlockTimings::mark(&level.timings);
     level.chunks.spawn_candidates(&mut candidates);
     let ordered = !candidates.is_empty();
     if !ordered {
         candidates.extend(spawner.nearby.chunks());
     }
+    crate::level::timings::BlockTimings::record_phase(&mut level.timings, 24, mark);
     let parallel = phases.threads > 1 && candidates.len() > PHASE_PART;
     if !need_spawn {
+        let mark = crate::level::timings::BlockTimings::mark(&level.timings);
         if parallel {
             let shared: &Level = level;
             let nearby = &spawner.nearby;
@@ -818,18 +823,24 @@ fn collect_spawning_chunks(
                 }
             }
         }
+        crate::level::timings::BlockTimings::record_phase(&mut level.timings, 29, mark);
+        let mark = crate::level::timings::BlockTimings::mark(&level.timings);
         spawner.candidates = candidates;
         if !ordered {
             spawner.chunks.sort_unstable_by_key(|c| (c.x, c.z));
         }
         shuffle(&mut spawner.chunks, level.random());
+        crate::level::timings::BlockTimings::record_phase(&mut level.timings, 27, mark);
         return;
     }
     if spawner.reach.on {
+        let mark = crate::level::timings::BlockTimings::mark(&level.timings);
         spawner.reach_memo.prepare(&spawner.reach, &candidates);
+        crate::level::timings::BlockTimings::record_phase(&mut level.timings, 25, mark);
     }
     let mut spawning = std::mem::take(&mut spawner.spawning);
     spawning.clear();
+    let mark = crate::level::timings::BlockTimings::mark(&level.timings);
     spawner.flags.reset(&candidates);
     {
         let shared: &Level = level;
@@ -875,6 +886,8 @@ fn collect_spawning_chunks(
             }
         }
     }
+    crate::level::timings::BlockTimings::record_phase(&mut level.timings, 26, mark);
+    let mark = crate::level::timings::BlockTimings::mark(&level.timings);
     spawner.candidates = candidates;
     if !ordered {
         spawning.sort_unstable_by_key(|(c, _)| (c.x, c.z));
@@ -886,6 +899,7 @@ fn collect_spawning_chunks(
         out_of_reach.push(mask);
     }
     spawner.spawning = spawning;
+    crate::level::timings::BlockTimings::record_phase(&mut level.timings, 27, mark);
 }
 
 /// `ServerLevel.canSpawnEntitiesInChunk`: the chunk's entities tick (`canPositionTick`, its

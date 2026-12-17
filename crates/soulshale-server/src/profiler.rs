@@ -537,12 +537,21 @@ pub(crate) fn report<S>(finished: &Finished<S>, worlds: &[(String, WorldProfile)
                 phase_details.push(row(format!("{short}: chunk tick / {label}"), time, count));
             }
         }
-        for (label, (time, count)) in soulshale_game::level::timings::PHASE_DETAILS
+        for (index, (label, (time, count))) in soulshale_game::level::timings::PHASE_DETAILS
             .iter()
             .zip(world.blocks.phase_details)
+            .enumerate()
         {
-            if count > 0 {
-                phase_details.push(row(format!("{short}: {label}"), time, count));
+            // The same phase can be measured at several distinct call sites. Keep them apart.
+            let mut found_site = false;
+            for (&(site_index, file, line), &(spent, calls)) in &world.blocks.phase_sites {
+                if site_index == index && calls > 0 {
+                    found_site = true;
+                    phase_details.push(row(format!("{short}: {label} [timer end: {file}:{line}]"), spent, calls));
+                }
+            }
+            if !found_site && count > 0 {
+                phase_details.push(row(format!("{short}: {label} [source unavailable]"), time, count));
             }
         }
         for (pos, (time, count)) in &world.blocks.random_chunks {
@@ -552,9 +561,9 @@ pub(crate) fn report<S>(finished: &Finished<S>, worlds: &[(String, WorldProfile)
                 *count,
             ));
         }
-        for ((kind, part), (time, count)) in &world.entities.parts.by {
+        for ((kind, part, site), (time, count)) in &world.entities.parts.by {
             mob_parts.push(row(
-                format!("{short}: {} / {}", short_name(kind.name()), part.label()),
+                format!("{short}: {} / {} [timer call: {}:{}]", short_name(kind.name()), part.label(), site.file, site.line),
                 *time,
                 *count,
             ));
@@ -759,7 +768,7 @@ pub(crate) fn report_text(report: &Report, version: &str) -> String {
             );
         }
     }
-    let _ = writeln!(out, "How to read: ms/tick is total measured time divided by server ticks, not wall duration. Percent is relative to average server tick. Count is measured calls or samples, never unique entities. World phases can run in parallel; spawn category times may sum worker threads. Do not add parallel or nested rows. Timed sub-operations cover only named calls; the remainder is not attributed. Per-type entity time excludes deferred paths. Profiling itself adds overhead, especially for very short calls; compare normal MSPT separately.");
+    let _ = writeln!(out, "How to read: ms/tick is total measured time divided by server ticks, not wall duration. Percent is relative to average server tick. Count is measured calls or samples, never unique entities. World phases can run in parallel; spawn category times may sum worker threads. Do not add parallel or nested rows. Timed sub-operations cover only named calls; the remainder is not attributed. File:line is the timer call or end of the measured scope in this build, not the exact costly instruction; time includes everything called below that scope. Per-type entity time excludes deferred paths. Profiling itself adds overhead, especially for very short calls; compare normal MSPT separately.");
     let _ = writeln!(out, "Mob decisions: full = normal tick; throttled = movement with reduced AI; inactive = ageing/despawn work; selectors-only = limited goal work. These are tick decisions, not mob counts. Activation is checked only for eligible mobs in block-ticking chunks.");
     let _ = writeln!(out, "Chunk counters cover the measurement window, not necessarily the same chunks: full/unloaded/reloaded values are not a ratio. Unsent chunks can be needed as dependencies. Chunk runtime detail measures owner-thread Chunks::tick only; between-tick pump and background CPU have separate or incomplete coverage.");
     let _ = writeln!(
@@ -868,10 +877,9 @@ mod tests {
         let zombie = EntityTypeId::by_name("minecraft:zombie").unwrap();
         let cow = EntityTypeId::by_name("minecraft:cow").unwrap();
         world.entities.decisions.insert(zombie, [10, 20, 30, 40]);
-        world.entities.parts.by.insert(
-            (zombie, soulshale_game::mob::profile::MobPart::Goals),
-            (Duration::from_millis(10), 5),
-        );
+        for _ in 0..5 {
+            world.entities.parts.record(zombie, soulshale_game::mob::profile::MobPart::Goals, Duration::from_millis(2));
+        }
         world.entities.paths = (Duration::from_millis(20), 12);
         world.entities.by.insert(
             (zombie, ChunkPos::new(1, 2)),
@@ -894,6 +902,7 @@ mod tests {
         );
         world.blocks.spawning[Category::Ambient.index()] = (Duration::from_millis(2), 50);
         world.blocks.phase_details[0] = (Duration::from_millis(4), 20);
+        world.blocks.phase_sites.insert((0, "crates/example.rs", 42), (Duration::from_millis(4), 20));
         world.chunk_runtime[1] = (Duration::from_millis(6), 20);
         world.blocks.random_chunks.insert(ChunkPos::new(0, 0), (Duration::from_millis(10), 20));
         let report = report(
@@ -930,8 +939,10 @@ mod tests {
         let text = report_text(&report, "Soulshale test");
         assert!(text.contains("20 ticks"), "{text}");
         assert!(text.contains("zombie"), "{text}");
-        assert!(text.contains("overworld: zombie / goal selector"), "{text}");
-        assert!(text.contains("serial spawn: build mob counts and caps"), "{text}");
+        assert!(text.contains("overworld: zombie / goal selector [timer call:"), "{text}");
+        assert!(text.contains("profiler.rs:"), "{text}");
+        assert!(text.contains("serial spawn: build mob counts and caps [timer end: crates/example.rs:42]"), "{text}");
+        assert!(text.contains("not the exact costly instruction"), "{text}");
         assert!(text.contains("chunk tick / apply completed chunk jobs"), "{text}");
         assert!(text.contains("overworld 1 2: zombie"), "{text}");
         assert!(text.contains("overworld 0 0: random block grass_block"), "{text}");

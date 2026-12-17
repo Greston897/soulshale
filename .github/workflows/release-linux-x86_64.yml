@@ -100,6 +100,8 @@ jobs:
           cargo test --locked -p soulshale-game --lib single_player_tests
           cargo test --locked -p soulshale-game --lib one_player_memo_matches_original_cell_scan
           cargo test --locked -p soulshale-game --lib accumulates_selected_operations_by_kind
+          cargo test --locked -p soulshale-game --lib records_phase_call_sites_only_when_enabled
+          cargo test --locked -p soulshale-server --lib report_sorts_phases_types_and_chunks_by_time
           cargo test --locked -p soulshale-config --lib release_performance_config_is_valid_and_inherits_balanced
 
   build:

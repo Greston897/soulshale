@@ -65,17 +65,30 @@ impl MobPart {
     }
 }
 
+/// Source location of a timer, not a sampled instruction or proof of the expensive line.
+#[derive(Clone, Copy, Debug, Hash, PartialEq, Eq)]
+pub struct TimerSite {
+    pub file: &'static str,
+    pub line: u32,
+}
+
 /// Accumulated timings, retained only during a profile.
 #[derive(Debug, Default)]
 pub struct MobParts {
     /// Mob type and operation to elapsed time and calls.
-    pub by: FxHashMap<(EntityTypeId, MobPart), (Duration, u64)>,
+    pub by: FxHashMap<(EntityTypeId, MobPart, TimerSite), (Duration, u64)>,
 }
 
 impl MobParts {
-    /// Records a selected wall-clock operation; only called during an active profile.
+    /// Records a wall-clock operation at its instrumented call site.
+    #[track_caller]
     pub fn record(&mut self, kind: EntityTypeId, part: MobPart, elapsed: Duration) {
-        let entry = self.by.entry((kind, part)).or_default();
+        let at = std::panic::Location::caller();
+        self.record_at(kind, part, elapsed, TimerSite { file: at.file(), line: at.line() });
+    }
+
+    fn record_at(&mut self, kind: EntityTypeId, part: MobPart, elapsed: Duration, site: TimerSite) {
+        let entry = self.by.entry((kind, part, site)).or_default();
         entry.0 += elapsed;
         entry.1 += 1;
     }
@@ -83,6 +96,7 @@ impl MobParts {
 
 /// Times only the named call. No clocks or allocations when profiling is off.
 #[inline]
+#[track_caller]
 pub(crate) fn measure<R>(t: &mut Tick<'_, '_>, part: MobPart, f: impl FnOnce(&mut Tick<'_, '_>) -> R) -> R {
     if t.cx.profile_parts.is_none() {
         return f(t);
@@ -92,7 +106,8 @@ pub(crate) fn measure<R>(t: &mut Tick<'_, '_>, part: MobPart, f: impl FnOnce(&mu
     let result = f(t);
     let elapsed = start.elapsed();
     if let Some(profile) = t.cx.profile_parts.as_mut() {
-        profile.record(kind, part, elapsed);
+        let at = std::panic::Location::caller();
+        profile.record_at(kind, part, elapsed, TimerSite { file: at.file(), line: at.line() });
     }
     result
 }
@@ -105,10 +120,14 @@ mod tests {
     fn accumulates_selected_operations_by_kind() {
         let mut parts = MobParts::default();
         let kind = soulshale_data::entity::ids::RABBIT;
-        parts.record(kind, MobPart::Activation, Duration::from_micros(2));
-        parts.record(kind, MobPart::Activation, Duration::from_micros(3));
+        for micros in [2, 3] {
+            parts.record(kind, MobPart::Activation, Duration::from_micros(micros));
+        }
         parts.record(kind, MobPart::DespawnIdle, Duration::from_micros(7));
-        assert_eq!(parts.by[&(kind, MobPart::Activation)], (Duration::from_micros(5), 2));
-        assert_eq!(parts.by[&(kind, MobPart::DespawnIdle)], (Duration::from_micros(7), 1));
+        let activation = parts.by.iter().find(|((_, part, _), _)| *part == MobPart::Activation).unwrap();
+        assert_eq!(*activation.1, (Duration::from_micros(5), 2));
+        assert!(activation.0.2.file.ends_with("mob/profile.rs"));
+        assert!(activation.0.2.line > 0);
+        assert_eq!(parts.by.len(), 2);
     }
 }

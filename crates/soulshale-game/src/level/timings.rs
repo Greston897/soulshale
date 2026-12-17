@@ -39,12 +39,14 @@ pub struct BlockTimings {
     pub spawning: [(Duration, u64); 7],
     /// Selected phase wall-clock operations; indices and labels are in `PHASE_DETAILS`.
     pub phase_details: [(Duration, u64); PHASE_DETAILS.len()],
+    /// Site is the end of an inclusive measured scope, not a sampled hot instruction.
+    pub phase_sites: FxHashMap<(usize, &'static str, u32), (Duration, u64)>,
     /// Inclusive serial random-tick chunk loop times, by chunk.
     pub random_chunks: FxHashMap<ChunkPos, (Duration, u64)>,
 }
 
 /// Select phase details. Each row describes exactly the enclosed call, including nested work.
-pub const PHASE_DETAILS: [&str; 24] = [
+pub const PHASE_DETAILS: [&str; 30] = [
     "serial spawn: build mob counts and caps",
     "serial spawn: collect and prepare spawning chunks",
     "random ticks: select/copy chunk candidates (serial or tiled)",
@@ -69,6 +71,12 @@ pub const PHASE_DETAILS: [&str; 24] = [
     "serial random ticks: precipitation rolls and checks (inside selected chunks)",
     "serial random ticks: section picks and handlers (inside selected chunks)",
     "serial random ticks: speculative pick prefetch (inside section picks)",
+    "serial spawn: load candidate chunk list",
+    "serial spawn: prepare reach memo",
+    "serial spawn: evaluate candidate chunks (wall, includes worker wait)",
+    "serial spawn: sort, shuffle and transfer selected chunks",
+    "serial spawn: update player reach index",
+    "serial spawn: filter candidates when no category is due (wall, includes worker wait)",
 ];
 
 impl BlockTimings {
@@ -80,12 +88,18 @@ impl BlockTimings {
 
     /// Adds one wall-clock sample for a selected phase detail.
     #[inline]
+    #[track_caller]
     pub fn record_phase(timings: &mut Option<Box<Self>>, index: usize, start: Option<Instant>) {
         if let (Some(timings), Some(start)) = (timings.as_mut(), start)
             && let Some(slot) = timings.phase_details.get_mut(index)
         {
-            slot.0 += start.elapsed();
+            let elapsed = start.elapsed();
+            slot.0 += elapsed;
             slot.1 += 1;
+            let at = std::panic::Location::caller();
+            let site = timings.phase_sites.entry((index, at.file(), at.line())).or_default();
+            site.0 += elapsed;
+            site.1 += 1;
         }
     }
 }
@@ -125,5 +139,30 @@ impl Timer for BlockTimings {
         let slot = self.costs.entry((cost(), pos.chunk())).or_default();
         slot.0 += spent;
         slot.1 += 1;
+    }
+}
+
+#[cfg(test)]
+mod site_tests {
+    use super::*;
+
+    #[test]
+    fn records_phase_call_sites_only_when_enabled() {
+        let mut off = None;
+        let mark = BlockTimings::mark(&off);
+        BlockTimings::record_phase(&mut off, 24, mark);
+        assert!(off.is_none());
+        let mut timings = Some(Box::<BlockTimings>::default());
+        for _ in 0..2 {
+            let mark = BlockTimings::mark(&timings);
+            BlockTimings::record_phase(&mut timings, 24, mark);
+        }
+        let timings = timings.unwrap();
+        assert_eq!(timings.phase_details[24].1, 2);
+        assert_eq!(timings.phase_sites.len(), 1);
+        let ((index, file, line), (_, calls)) = timings.phase_sites.iter().next().unwrap();
+        assert_eq!((*index, *calls), (24, 2));
+        assert!(file.ends_with("level/timings.rs"));
+        assert!(*line > 0);
     }
 }
