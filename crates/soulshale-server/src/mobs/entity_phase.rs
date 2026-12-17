@@ -250,7 +250,7 @@ impl WorldMobs {
             stop_profile(profile);
             // `checkDespawn` runs for the whole tick list, also outside the simulation distance.
             if is_mob && level.chunks.visibility(chunk) == Visibility::Ticking {
-                self.despawn_idle(ents, state.difficulty(), id);
+                self.despawn_idle(ents, state.difficulty(), id, true);
             }
             return;
         }
@@ -270,7 +270,12 @@ impl WorldMobs {
         self.cx.ai_throttled = false;
         if is_mob {
             let decision = if activation {
-                self.activation.check(&mut *ents, id)
+                let start = self.cx.profile_parts.as_ref().map(|_| soulshale_platform::time::now());
+                let decision = self.activation.check(&mut *ents, id);
+                if let (Some(start), Some(parts)) = (start, self.cx.profile_parts.as_mut()) {
+                    parts.record(kind, mob::profile::MobPart::Activation, start.elapsed());
+                }
+                decision
             } else {
                 Decision::Active
             };
@@ -287,7 +292,7 @@ impl WorldMobs {
                 Decision::Active => {}
                 Decision::Throttled => self.cx.ai_throttled = true,
                 Decision::Inactive => {
-                    if self.despawn_idle(ents, state.difficulty(), id) {
+                    if self.despawn_idle(ents, state.difficulty(), id, false) {
                         return;
                     }
                     if let Some(m) = ents.mob_mut(id) {
@@ -296,7 +301,7 @@ impl WorldMobs {
                     return;
                 }
                 Decision::Think => {
-                    if self.despawn_idle(ents, state.difficulty(), id) {
+                    if self.despawn_idle(ents, state.difficulty(), id, false) {
                         return;
                     }
                     think = true;
@@ -400,8 +405,17 @@ impl WorldMobs {
         ents: &mut Entities,
         difficulty: soulshale_game::survival::rules::Difficulty,
         id: EntityId,
+        outside: bool,
     ) -> bool {
-        if !mob::living::check_despawn_idle(ents, &self.cx, difficulty, id) {
+        let sample = self.cx.profile_parts.as_ref().and_then(|_| {
+            ents.store.get(id).map(|e| (e.kind(), soulshale_platform::time::now()))
+        });
+        let removed = mob::living::check_despawn_idle(ents, &self.cx, difficulty, id);
+        if let (Some((kind, start)), Some(parts)) = (sample, self.cx.profile_parts.as_mut()) {
+            let part = if outside { mob::profile::MobPart::DespawnOutside } else { mob::profile::MobPart::DespawnIdle };
+            parts.record(kind, part, start.elapsed());
+        }
+        if !removed {
             return false;
         }
         ents.despawn_removed_mob(id);

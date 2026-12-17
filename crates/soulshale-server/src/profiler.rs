@@ -804,7 +804,7 @@ pub(crate) fn report_text(report: &Report, version: &str) -> String {
         ("Tick phases", &report.phases),
         ("Phase details (selected inclusive wall times; chunk tick details exclude pump and worker CPU)", &report.phase_details),
         ("Entities by type", &report.entity_types),
-        ("Mob internal operations by world and type (selected calls; brain details are inside kind-specific AI; do not add together)", &report.mob_parts),
+        ("Mob operations by world and type (selected wall-clock calls; base/travel/brain subparts are nested, and outside-range despawn is outside entity totals; do not add rows)", &report.mob_parts),
         ("Entity hotspots by world, chunk and type (top 30)", &report.entity_locations),
         ("Block entities, scheduled ticks and events by world and kind (included in their phases)", &report.block_work),
         ("Serial random tick hotspots by world and chunk (inclusive, top 30; not available in tiled mode)", &report.random_chunk_work),

@@ -44,7 +44,7 @@ pub struct BlockTimings {
 }
 
 /// Select phase details. Each row describes exactly the enclosed call, including nested work.
-pub const PHASE_DETAILS: [&str; 21] = [
+pub const PHASE_DETAILS: [&str; 24] = [
     "serial spawn: build mob counts and caps",
     "serial spawn: collect and prepare spawning chunks",
     "random ticks: select/copy chunk candidates (serial or tiled)",
@@ -66,6 +66,9 @@ pub const PHASE_DETAILS: [&str; 21] = [
     "block entities: ticking (includes handler timings)",
     "player ticks: inside-block effects",
     "player ticks: survival tick",
+    "serial random ticks: precipitation rolls and checks (inside selected chunks)",
+    "serial random ticks: section picks and handlers (inside selected chunks)",
+    "serial random ticks: speculative pick prefetch (inside section picks)",
 ];
 
 impl BlockTimings {

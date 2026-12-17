@@ -99,6 +99,8 @@ jobs:
         run: |
           cargo test --locked -p soulshale-game --lib single_player_tests
           cargo test --locked -p soulshale-game --lib one_player_memo_matches_original_cell_scan
+          cargo test --locked -p soulshale-game --lib accumulates_selected_operations_by_kind
+          cargo test --locked -p soulshale-config --lib release_performance_config_is_valid_and_inherits_balanced
 
   build:
     name: Build linux-x86_64 ${{ matrix.file }}
@@ -246,6 +248,14 @@ jobs:
           done
       - name: Build Linux x86_64 server jar
         run: JAVA_HOME="$JAVA_HOME_21_X64" scripts/release/server-jar.sh --platform linux-x86_64 dist
+      - name: Performance config and installer
+        env:
+          TAG: ${{ needs.meta.outputs.tag }}
+          NAME: ${{ needs.meta.outputs.name }}
+        run: |
+          cp config/soulshale-performance.toml dist/soulshale-performance.toml
+          sed -e "s/@RELEASE_TAG@/$TAG/g" -e "s/@RELEASE_NAME@/$NAME/g" scripts/release/install-performance.sh > dist/soulshale-install-performance.sh
+          chmod 755 dist/soulshale-install-performance.sh
       - name: Checksums and notes
         env:
           VERSION: ${{ needs.meta.outputs.version }}
@@ -264,6 +274,7 @@ jobs:
             echo "- Bare glibc binary (for plugins, place next to \`soulshale\` as \`soulshale-gnu\`): \`${NAME}-linux-x86_64-gnu\`"
             echo "- Launcher jar (\`java -jar ${NAME}-linux-x86_64.jar nogui\`): \`${NAME}-linux-x86_64.jar\`"
             echo "- Official plugins (Linux x86_64): \`${NAME}-trim.soul\`, \`${NAME}-voice.soul\`, \`${NAME}-tablist.soul\`, \`${NAME}-distant.soul\`"
+            echo "- Optional aggressive config and installer: \`soulshale-performance.toml\`, \`soulshale-install-performance.sh\` (simulation distance 6; see config for gameplay trade-offs)."
             echo "- Checksums: \`SHA256SUMS\` (verify with \`sha256sum -c SHA256SUMS\`; Sigstore bundle: \`SHA256SUMS.sigstore.json\`)"
             echo
             echo "Licence: [LICENSE](https://github.com/${REPO}/blob/${TAG}/LICENSE), [NOTICE](https://github.com/${REPO}/blob/${TAG}/NOTICE)."

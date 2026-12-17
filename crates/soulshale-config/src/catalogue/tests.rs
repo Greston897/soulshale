@@ -195,3 +195,20 @@ fn locator_bar_interval_by_profile() {
     assert_eq!(interval(Profile::Performance), 5);
     assert_eq!(interval(Profile::Crowd), 10);
 }
+
+#[test]
+fn release_performance_config_is_valid_and_inherits_balanced() {
+    use crate::{Config, EnvOverrides, ServerProperties};
+    let text = include_str!("../../../../config/soulshale-performance.toml");
+    let config = Config::from_parts(
+        ServerProperties::default(),
+        text.parse().unwrap(),
+        &EnvOverrides::from_vars([]),
+    ).unwrap();
+    let rules = config.world_rules("minecraft:overworld");
+    assert_eq!(rules.distances.simulation_distance, VanillaOr::Value(6));
+    assert!(rules.mobs.parallel_pathfinding);
+    assert!(rules.spawning.skip_out_of_reach);
+    assert!(rules.hoppers.sleep);
+    assert_eq!(rules.exploits, WorldRules::for_profile(Profile::Balanced).exploits);
+}

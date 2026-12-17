@@ -12,6 +12,12 @@ use super::Tick;
 #[derive(Clone, Copy, Debug, Hash, PartialEq, Eq)]
 pub enum MobPart {
     Base,
+    BaseFluids,
+    BaseWall,
+    BaseEffects,
+    Activation,
+    DespawnIdle,
+    DespawnOutside,
     Targets,
     Goals,
     Navigation,
@@ -21,6 +27,9 @@ pub enum MobPart {
     BrainTick,
     Controls,
     Travel,
+    TravelEntities,
+    TravelCollision,
+    TravelSupport,
     BlockEffects,
     Push,
     Loot,
@@ -31,6 +40,12 @@ impl MobPart {
     pub fn label(self) -> &'static str {
         match self {
             Self::Base => "base tick (effects, fluids, damage)",
+            Self::BaseFluids => "base / fluid detection",
+            Self::BaseWall => "base / suffocation check",
+            Self::BaseEffects => "base / status effects",
+            Self::Activation => "activation decision (includes nearby player checks)",
+            Self::DespawnIdle => "inactive or selectors-only / despawn check",
+            Self::DespawnOutside => "outside block-ticking range / despawn check (outside entity type total)",
             Self::Targets => "target selector",
             Self::Goals => "goal selector",
             Self::Navigation => "navigation (includes synchronous path searches)",
@@ -40,6 +55,9 @@ impl MobPart {
             Self::BrainTick => "brain behavior tick (inside kind-specific AI)",
             Self::Controls => "move/look/jump controls",
             Self::Travel => "travel and block collision",
+            Self::TravelEntities => "travel / solid entity collision lookup",
+            Self::TravelCollision => "travel / block and entity collision solver",
+            Self::TravelSupport => "travel / supporting block",
             Self::BlockEffects => "inside-block effects",
             Self::Push => "entity pushing",
             Self::Loot => "item pickup",
@@ -54,6 +72,15 @@ pub struct MobParts {
     pub by: FxHashMap<(EntityTypeId, MobPart), (Duration, u64)>,
 }
 
+impl MobParts {
+    /// Records a selected wall-clock operation; only called during an active profile.
+    pub fn record(&mut self, kind: EntityTypeId, part: MobPart, elapsed: Duration) {
+        let entry = self.by.entry((kind, part)).or_default();
+        entry.0 += elapsed;
+        entry.1 += 1;
+    }
+}
+
 /// Times only the named call. No clocks or allocations when profiling is off.
 #[inline]
 pub(crate) fn measure<R>(t: &mut Tick<'_, '_>, part: MobPart, f: impl FnOnce(&mut Tick<'_, '_>) -> R) -> R {
@@ -65,9 +92,23 @@ pub(crate) fn measure<R>(t: &mut Tick<'_, '_>, part: MobPart, f: impl FnOnce(&mu
     let result = f(t);
     let elapsed = start.elapsed();
     if let Some(profile) = t.cx.profile_parts.as_mut() {
-        let entry = profile.by.entry((kind, part)).or_default();
-        entry.0 += elapsed;
-        entry.1 += 1;
+        profile.record(kind, part, elapsed);
     }
     result
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn accumulates_selected_operations_by_kind() {
+        let mut parts = MobParts::default();
+        let kind = soulshale_data::entity::ids::RABBIT;
+        parts.record(kind, MobPart::Activation, Duration::from_micros(2));
+        parts.record(kind, MobPart::Activation, Duration::from_micros(3));
+        parts.record(kind, MobPart::DespawnIdle, Duration::from_micros(7));
+        assert_eq!(parts.by[&(kind, MobPart::Activation)], (Duration::from_micros(5), 2));
+        assert_eq!(parts.by[&(kind, MobPart::DespawnIdle)], (Duration::from_micros(7), 1));
+    }
 }

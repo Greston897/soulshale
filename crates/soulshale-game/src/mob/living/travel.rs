@@ -2,6 +2,7 @@
 
 use super::super::Tick;
 use super::super::physics;
+use super::super::profile::{MobPart, measure};
 use super::{
     block_speed_factor, check_supporting_block, fluid_jump_threshold, java_equal, move_self,
     movement_emission, on_pos, pos_below_affecting_movement, post_game_event,
@@ -381,26 +382,30 @@ pub(super) fn move_and_collide(t: &mut Tick<'_, '_>, delta: Vec3) {
     // The collision solver does not inspect entity boxes when the squared movement is zero,
     // nor can that movement cause a step. Avoid the spatial query for stationary mobs.
     if delta.length_sqr() != 0.0 {
-        crate::block::piston::solid_entity_boxes(
-            t.ents,
-            t.id,
-            aabb.expand_towards(delta.x, delta.y, delta.z)
-                .expand_towards(0.0, f64::from(step), 0.0),
-            &mut solid,
-        );
+        measure(t, MobPart::TravelEntities, |t| {
+            crate::block::piston::solid_entity_boxes(
+                t.ents,
+                t.id,
+                aabb.expand_towards(delta.x, delta.y, delta.z)
+                    .expand_towards(0.0, f64::from(step), 0.0),
+                &mut solid,
+            );
+        });
     }
-    let movement = physics::collide_with_entities(
-        &t.level.view(),
-        aabb,
-        delta,
-        step,
-        on_ground,
-        &mut t.cx.colliders,
-        on_lava,
-        snow,
-        true,
-        &solid,
-    );
+    let movement = measure(t, MobPart::TravelCollision, |t| {
+        physics::collide_with_entities(
+            &t.level.view(),
+            aabb,
+            delta,
+            step,
+            on_ground,
+            &mut t.cx.colliders,
+            on_lava,
+            snow,
+            true,
+            &solid,
+        )
+    });
     let length = movement.length_sqr();
     if length > 1.0e-7 || delta.length_sqr() - length < 1.0e-7 {
         let p = t.pos();
@@ -434,7 +439,9 @@ pub(super) fn move_and_collide(t: &mut Tick<'_, '_>, delta: Vec3) {
             physics::SnowCollision::Walker(_) => physics::SnowCollision::Walker(t.aabb().min_y),
             other => other,
         };
-        check_supporting_block(t, below, Some(movement), lava_bottom, snow);
+        measure(t, MobPart::TravelSupport, |t| {
+            check_supporting_block(t, below, Some(movement), lava_bottom, snow);
+        });
     }
     let effect_pos = on_pos(t, f64::from(0.2_f32));
     let effect_state = t.level.block(effect_pos);

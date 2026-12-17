@@ -197,7 +197,7 @@ fn base_tick(t: &mut Tick<'_, '_>) {
         }
     }
     sprint_particle(t);
-    update_fluids(t);
+    measure(t, MobPart::BaseFluids, update_fluids);
     let fire_immune = t.core().kind().info().fire_immune;
     let in_lava = t.mob_ref().fluids.in_lava();
     if t.mob_ref().fire_ticks > 0 {
@@ -237,7 +237,7 @@ fn base_tick(t: &mut Tick<'_, '_>) {
     if t.mob_ref().is_alive() {
         let eye = Vec3::new(t.pos().x, t.eye_y(), t.pos().z);
         let width = t.core().dims().width;
-        if is_in_wall(t.env.blocks, t.env.facts, eye, width) {
+        if measure(t, MobPart::BaseWall, |t| is_in_wall(t.env.blocks, t.env.facts, eye, width)) {
             let source = DamageSource::of(t.env.types.in_wall);
             hurt_self(t, source, 1.0);
         }
@@ -294,7 +294,7 @@ fn base_tick(t: &mut Tick<'_, '_>) {
         }
     }
     // `tickEffects`.
-    crate::effect::living::tick_mob(t);
+    measure(t, MobPart::BaseEffects, crate::effect::living::tick_mob);
     if !t.exists() || t.mob_ref().removed {
         return;
     }

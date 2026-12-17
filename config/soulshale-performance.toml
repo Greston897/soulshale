@@ -1,0 +1,24 @@
+# Soulshale: performance for a small active survival server.
+# performance inherits every balanced setting unless it explicitly overrides it.
+# Environment variables, per-world settings and hardware auto-adapt can change effective values.
+# Inspect with /soulshale config get <key>. Restart after installing this file.
+#
+# Trade-offs: simulation distance 6 stops farms/redstone outside that distance;
+# performance already changes spawn rates/caps and alternate redstone order,
+# throttles far mobs, and skips AI of trapped villagers (iron farms may stop).
+# For 128-block mob farms set simulation-distance = 8.
+profile = "performance"
+
+[performance.distances]
+simulation-distance = 6
+
+[performance.mobs]
+parallel-pathfinding = true
+# Set this to "disabled" to preserve trapped villager/iron farm AI.
+villager-lobotomy = 100
+
+[performance.spawning]
+skip-out-of-reach = true
+
+[performance.hoppers]
+sleep = true

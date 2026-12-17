@@ -214,15 +214,26 @@ impl Level {
     pub(super) fn tick_chunk(&mut self, chunk: ChunkPos, speed: i32, next: Option<ChunkPos>) {
         let min_x = chunk.x * 16;
         let min_z = chunk.z * 16;
+        let mark = super::timings::BlockTimings::mark(&self.timings);
         for _ in 0..speed {
             if self.random.next_int_bounded(48) == 0 {
                 let pos = self.block_random_pos(min_x, 0, min_z, 15);
                 self.tick_precipitation_at(pos);
             }
         }
+        super::timings::BlockTimings::record_phase(&mut self.timings, 21, mark);
         if speed <= 0 {
             return;
         }
+        let mark = super::timings::BlockTimings::mark(&self.timings);
+        self.tick_random_chunk_picks(chunk, speed, next);
+        super::timings::BlockTimings::record_phase(&mut self.timings, 22, mark);
+    }
+
+    /// The random section picks after precipitation. The surrounding timer includes handlers.
+    fn tick_random_chunk_picks(&mut self, chunk: ChunkPos, speed: i32, next: Option<ChunkPos>) {
+        let min_x = chunk.x * 16;
+        let min_z = chunk.z * 16;
         let mut upcoming = next;
         let min_section = self.min_y >> 4;
         // The section being ticked and the picks it has left. The next randomly ticking
@@ -247,7 +258,9 @@ impl Level {
                 && speed <= MAX_PREFETCH_SPEED
                 && let Some(there) = self.chunks.chunk(after)
             {
+                let mark = super::timings::BlockTimings::mark(&self.timings);
                 Self::prefetch_picks(c, there, speed, *rand_value);
+                super::timings::BlockTimings::record_phase(&mut self.timings, 23, mark);
             }
             let sections = c.chunk.sections();
             loop {
