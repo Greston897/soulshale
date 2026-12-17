@@ -1714,6 +1714,16 @@
       "field_type": "text"
     },
     {
+      "name": "Performance: Explosions › Resting Fast Path",
+      "description": "Primed TNT at rest (no speed, on the ground, no impulse, nothing stuck on it, no fluid tracked at its place and a support under it) ticks its fuse and its synched data without re-checking its collision and its way; the block reactions of its place stay (`stepOn`, `entityInside` of the blocks around: a pressure plate under it stays pressed) and the fluids at its place still push. Deviation: a fluid or bubble column that starts touching the TNT where it rests pushes it one tick late, and a boat, shulker or happy ghast pressing against it does not push it. `false` re-checks the collision and the way of every tick like Vanilla. Applies to every world. default: soulshale.toml decides, else the profile (balanced profile: true). soulshale.toml: performance.explosions.resting-fast-path.",
+      "env_variable": "SOULSHALE_PERFORMANCE__EXPLOSIONS__RESTING_FAST_PATH",
+      "default_value": "default",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|string|in:default,true,false",
+      "field_type": "text"
+    },
+    {
       "name": "Performance: Explosions › Exposure Cache",
       "description": "Retired, no effect: the explosions of one tick always share the exposure of the entities they hit (the share of rays from an entity's box to the centre that no block stops) for the same centre and box, as long as no block changed between them, as with many TNT exploding at one spot in TNT cannons. The result is Vanilla's in every profile. The key is still accepted. Applies to every world. default: soulshale.toml decides, else the profile (balanced profile: false). soulshale.toml: performance.explosions.exposure-cache.",
       "env_variable": "SOULSHALE_PERFORMANCE__EXPLOSIONS__EXPOSURE_CACHE",

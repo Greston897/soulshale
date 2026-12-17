@@ -662,6 +662,17 @@ rules! {
             max_tnt_per_tick: DisabledOr<u32> = "max-tnt-per-tick", Limit, range = [1, 100_000],
                 vanilla = DisabledOr::Disabled, balanced = DisabledOr::Value(100),
                 spigot = DisabledOr::Value(100), performance = DisabledOr::Value(100);
+            /// Primed TNT at rest (no speed, on the ground, no impulse, nothing stuck on it,
+            /// no fluid tracked at its place and a support under it) ticks its fuse and its
+            /// synched data without re-checking its collision and its way; the block
+            /// reactions of its place stay (`stepOn`, `entityInside` of the blocks around: a
+            /// pressure plate under it stays pressed) and the fluids at its place still push.
+            /// Deviation: a fluid or bubble column that starts touching the TNT where it
+            /// rests pushes it one tick late, and a boat, shulker or happy ghast pressing
+            /// against it does not push it. `false` re-checks the collision and the way of
+            /// every tick like Vanilla.
+            resting_fast_path: bool = "resting-fast-path", Performance, vanilla = false,
+                balanced = true, performance = true;
             /// Retired, no effect: the explosions of one tick always share the exposure of the
             /// entities they hit (the share of rays from an entity's box to the centre that no
             /// block stops) for the same centre and box, as long as no block changed between

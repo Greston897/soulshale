@@ -403,6 +403,76 @@ pub fn tick_entity(level: &mut Level, id: EntityId) {
     } else {
         GRAVITY
     };
+    // `PrimedTnt.tick` of a TNT at rest: its gravity step collides to nothing, its fall
+    // distance is zero and the way it stands still on reacts the same (`stepOn`,
+    // `entityInside` of the blocks around: a pressure plate under it stays pressed, the
+    // fluids at its place still push). The support under it keeps a collision: when the
+    // block goes, the full path pulls the TNT down again.
+    // `performance.explosions.resting-fast-path` off re-checks the collision and the way of
+    // every tick like Vanilla.
+    if level.settings.explosions.resting_fast_path
+        && velocity == Vec3::ZERO
+        && flags.contains(EntityFlags::ON_GROUND)
+        && !flags.contains(EntityFlags::HAS_IMPULSE)
+        && data.stuck.length_sqr() <= 1.0e-7
+        && !data.fluid_tracked
+    {
+        let on = BlockPos::new(
+            floor(pos.x),
+            floor(pos.y - f64::from(0.2_f32)),
+            floor(pos.z),
+        );
+        let on_state = level.block(on);
+        // The support under it: a cell of the collision shape reaches the bottom of its box
+        // over its footprint. When the block goes (or only a corner held it), the full path
+        // pulls the TNT down again.
+        let (ox, oy, oz) = (f64::from(on.x), f64::from(on.y), f64::from(on.z));
+        let supported = on_state.collision_shape().iter().any(|b| {
+            b[4] + oy >= aabb.min_y - 1.0e-3
+                && b[0] + ox < aabb.max_x
+                && b[3] + ox > aabb.min_x
+                && b[2] + oz < aabb.max_z
+                && b[5] + oz > aabb.min_z
+        });
+        if supported {
+            let dims = entity.dims();
+            if level.entities.store.contains(id) {
+                super::contact::non_living_step_on(level, on, id);
+            }
+            let still = crate::survival::inside::Movement::still(pos);
+            super::plate::entity_inside_along(level, id, dims, &[still], None);
+            let fuse = data.fuse - 1;
+            let Some(d) = level.entities.primed_tnt_mut(id) else {
+                return;
+            };
+            d.fuse = fuse;
+            d.tick_count = d.tick_count.saturating_add(1);
+            let mut rest = Vec3::ZERO;
+            if fuse > 0 {
+                // `updateFluidInteraction`: water resets the fall distance, flowing water and
+                // lava push. A fluid that starts touching the TNT here flags the next tick
+                // for the full path again.
+                rest = push_by_fluids(level, id, rest);
+            }
+            if let Some(mut entity) = level.entities.store.get_mut(id) {
+                entity.set_velocity(rest);
+                // `setFuse` changes synched data every tick.
+                entity.mark_data_dirty();
+                // The gravity step the full path collides reports a vertical move
+                // (`Moved.vertical`) even when it moves nothing.
+                entity.set_flags(EntityFlags::PRECISE_POSITION, gravity != 0.0);
+            }
+            if fuse <= 0 {
+                // Paper's `isIncendiary` a plugin set (Vanilla's TNT sets no fire).
+                let fire = level.entities.incendiary(id).unwrap_or(false);
+                explode(level, id, pos, data, fire);
+                level
+                    .entities
+                    .despawn_for(id, crate::gameplay_actions::remove_cause::EXPLODE);
+            }
+            return;
+        }
+    }
     // Added as a vector: a -0.0 of x or z becomes 0.0 like in Java.
     if gravity != 0.0 {
         velocity = velocity + Vec3::new(0.0, -gravity, 0.0);
