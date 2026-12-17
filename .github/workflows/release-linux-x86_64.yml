@@ -79,6 +79,26 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
+  mob-optimization-tests:
+    name: Mob and spawn optimization tests
+    needs: vanilla-data
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      SOULSHALE_DATA_DIR: ${{ runner.temp }}/vanilla-data
+      CARGO_PROFILE_TEST_DEBUG: "0"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: rustup toolchain install --profile minimal
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: vanilla-data
+          path: ${{ runner.temp }}/vanilla-data
+      - name: Test player index and reach equivalence
+        run: |
+          cargo test --locked -p soulshale-game --lib single_player_tests
+          cargo test --locked -p soulshale-game --lib one_player_memo_matches_original_cell_scan
+
   build:
     name: Build linux-x86_64 ${{ matrix.file }}
     needs: [meta, vanilla-data]
@@ -178,7 +198,7 @@ jobs:
 
   publish:
     name: ${{ needs.meta.outputs.publish == 'true' && 'Package and publish (Linux x86_64)' || 'Package (dry run)' }}
-    needs: [meta, build]
+    needs: [meta, build, mob-optimization-tests]
     runs-on: ubuntu-latest
     timeout-minutes: 25
     permissions:
