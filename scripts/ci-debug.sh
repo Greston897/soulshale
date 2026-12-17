@@ -6,36 +6,45 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 annotate() {
-    ANNOTATE="$1" python3 - <<'PY'
+    # $1 = label, $2 = path of the output file
+    LABEL="$1" FILE="$2" python3 - <<'PY'
 import os
 
-text = os.environ.get("ANNOTATE", "")
-tail = text[-28000:]
-chunks = [tail[i:i + 4000] for i in range(0, len(tail), 4000)][:8]
+with open(os.environ["FILE"], "rb") as handle:
+    raw = handle.read().decode("utf-8", "replace")
+# The head (first failures) and the tail (the summary) both matter on long outputs.
+text = raw[:8000] + raw[-24000:] if len(raw) > 32000 else raw
+chunks = [text[i:i + 4000] for i in range(0, len(text), 4000)][:8]
+label = os.environ["LABEL"]
 for i, chunk in enumerate(chunks):
     esc = chunk.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
-    print(f"::error title=ci-debug ({i + 1}/{len(chunks)})::{esc}")
+    print(f"::error title=ci-debug {label} ({i + 1}/{len(chunks)})::{esc}")
 PY
 }
 
 run_annotated() {
+    label="$1"
+    shift
+    out_file="$(mktemp)"
     set +e
-    out="$("$@" 2>&1)"
+    "$@" > "$out_file" 2>&1
     status=$?
     set -e
     if [ "$status" -ne 0 ]; then
-        files="$(printf '%s' "$out" | grep -o 'Diff in [^:]*' | sort | uniq -c || true)"
-        annotate "drifted files:
-$files
-
-$out"
+        files="$(grep -o 'Diff in [^:]*' "$out_file" | sort | uniq -c || true)"
+        {
+            printf 'drifted files:\n%s\n\n' "$files"
+            cat "$out_file"
+        } > "$out_file.head"
+        annotate "$label" "$out_file.head"
     fi
+    rm -f "$out_file" "$out_file.head"
     return "$status"
 }
 
 case "${1:-}" in
 fix)
-    run_annotated bash -c '
+    run_annotated fix bash -c '
         set -e
         cargo fmt --all
         git config user.name "github-actions[bot]"
@@ -47,26 +56,26 @@ fix)
     '
     ;;
 fmt)
-    run_annotated cargo fmt --all --check
+    run_annotated fmt cargo fmt --all --check
     ;;
 check)
-    run_annotated cargo check --workspace --all-features --locked
+    run_annotated check cargo check --workspace --all-features --locked
     ;;
 tests)
-    run_annotated cargo test -p soulshale-world -p soulshale-game --lib --all-features --locked
+    run_annotated tests cargo test -p soulshale-world -p soulshale-game --lib --all-features --locked
     ;;
 lints)
-    run_annotated cargo xtask lints
+    run_annotated lints cargo xtask lints
     ;;
 parity)
-    run_annotated env SOULSHALE_SCENARIO_SHARD=1/3 cargo test -p soulshale-test --all-features --locked \
+    run_annotated parity env SOULSHALE_SCENARIO_SHARD=1/3 cargo test -p soulshale-test --all-features --locked \
         --config 'profile.dev.package.soulshale-world.opt-level=1' --no-fail-fast
     ;;
 wasm)
-    run_annotated env PORTABILITY_FETCH=1 bash scripts/portability-check.sh wasm32-wasip1-threads
+    run_annotated wasm env PORTABILITY_FETCH=1 bash scripts/portability-check.sh wasm32-wasip1-threads
     ;;
 side)
-    run_annotated cargo build --locked --profile release-fast -p loadbot
+    run_annotated side cargo build --locked --profile release-fast -p loadbot
     ;;
 *)
     echo "usage: ci-debug.sh fix|fmt|check|tests|lints|parity|wasm|side" >&2
