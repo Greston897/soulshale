@@ -214,7 +214,8 @@ pub struct ChunkTracker {
     /// (`Int2ObjectOpenHashMap`): its iteration order is the order the tracker walks the
     /// entities in.
     entity_map: JavaIntMap<u32>,
-    /// The rows of the tracked entities in [`Self::entity_map`]'s order at this update.
+    /// The entity indices of the tracked entities in [`Self::entity_map`]'s order at this
+    /// update.
     order: Vec<u32>,
     /// Whether [`Self::order`] must be rebuilt before the next update or change pass.
     order_dirty: bool,
@@ -495,16 +496,13 @@ impl ChunkTracker {
         // this update's positions, so they run first, in parallel; the loop below applies the
         // pairs that change in Vanilla's order.
         changed.clear();
-        changed.extend(order.iter().filter_map(|&row| {
-            let row = row as usize;
-            let id = core.id[row];
-            let same = tracked
-                .get(index(id) as usize)
-                .and_then(Option::as_ref)
-                .is_some_and(|t| t.id == id && t.section == Some(core.section[row]));
+        changed.extend(order.iter().filter_map(|&i| {
+            let t = tracked.get(i as usize)?.as_ref()?;
+            let row = input.entities.row(t.id)? as usize;
+            let same = t.section == Some(core.section[row]);
             let moved = settings.move_rechecks_viewers()
                 && !input.moved_viewers.is_empty()
-                && viewer_of(viewer_slot, viewers, id)
+                && viewer_of(viewer_slot, viewers, t.id)
                     .and_then(|slot| viewers.get(slot as usize)?.as_ref())
                     .is_some_and(|state| state.client_moved == stamp);
             (!same || moved).then(|| u32::try_from(row).unwrap_or(u32::MAX))
@@ -550,24 +548,16 @@ fn queue(moved: &mut Vec<u32>, state: &mut ViewerState, slot: u32, stamp: u32) {
     }
 }
 
-/// Forgets a tracked entity and sends `Remove` to its viewers.
-/// The rows of the tracked entities in the iteration order of `entity_map` (Vanilla's
-/// `ChunkMap.entityMap`).
-fn fill_order(
-    entity_map: &JavaIntMap<u32>,
-    tracked: &[Option<Tracked>],
-    input: &TrackerInput<'_>,
-    order: &mut Vec<u32>,
-) {
-    let core = input.entities.columns();
+/// The entity indices of the tracked entities in the iteration order of `entity_map`
+/// (Vanilla's `ChunkMap.entityMap`), as the walks take them.
+fn fill_order(entity_map: &JavaIntMap<u32>, order: &mut Vec<u32>) {
+    // The walks resolve an index's current store row when they use it, so a rebuild on
+    // every add or removal costs one pass over the map's slots and no lookup per entity.
     order.clear();
-    order.extend(entity_map.iter().filter_map(|(_, i)| {
-        let id = tracked.get(i as usize)?.as_ref()?.id;
-        let row = input.entities.row(id)?;
-        (core.id.get(row) == Some(&id)).then(|| u32::try_from(row).unwrap_or(u32::MAX))
-    }));
+    order.extend(entity_map.iter().map(|(_, i)| i));
 }
 
+/// Forgets a tracked entity and sends `Remove` to its viewers.
 fn forget(
     tracked: &Tracked,
     entity_map: &mut JavaIntMap<u32>,
@@ -681,7 +671,7 @@ impl EntityTracker for ChunkTracker {
         let core = input.entities.columns();
         let scale = input.update_scale;
         if self.order_dirty || !input.entities.changes().is_empty() {
-            fill_order(&self.entity_map, &self.tracked, input, &mut self.order);
+            fill_order(&self.entity_map, &mut self.order);
             self.order_dirty = !input.entities.changes().is_empty();
         }
         let ChunkTracker {
@@ -693,17 +683,17 @@ impl EntityTracker for ChunkTracker {
             ..
         } = self;
         // `ChunkMap.sendEntityChanges` walks `entityMap`.
-        for &row in order.iter() {
-            let row = row as usize;
-            let id = core.id[row];
-            let Some(Some(entry)) = tracked.get_mut(index(id) as usize) else {
+        for &i in order.iter() {
+            let i = i as usize;
+            let Some(Some(entry)) = tracked.get_mut(i) else {
                 continue;
             };
-            if entry.id != id {
+            let Some(row) = input.entities.row(entry.id) else {
                 continue;
-            }
+            };
+            let row = row as usize;
             entry.row = u32::try_from(row).unwrap_or(u32::MAX);
-            let is_viewer = viewer_of(viewer_slot, viewers, id).is_some();
+            let is_viewer = viewer_of(viewer_slot, viewers, entry.id).is_some();
             match crowd.as_deref_mut().filter(|c| c.tiers(entry.kind)) {
                 None => send::send_changes(entry, None, core, row, is_viewer, scale, out),
                 Some(crowd) => {
@@ -853,7 +843,7 @@ impl EntityTracker for ChunkTracker {
         }
         self.admit_new(input, out);
         if self.order_dirty || !input.entities.changes().is_empty() {
-            fill_order(&self.entity_map, &self.tracked, input, &mut self.order);
+            fill_order(&self.entity_map, &mut self.order);
             self.order_dirty = false;
         }
         self.find_section_changes(input);
@@ -895,40 +885,34 @@ impl EntityTracker for ChunkTracker {
 
         // `ChunkMap.tick`: section changes update the entity's viewers (`sendChanges` runs
         // after the entities ticked, in `send_changes`), in the order of `entityMap`.
-        for &row in order.iter() {
+        for &i in order.iter() {
+            let i = i as usize;
+            let row = tracked
+                .get(i)
+                .and_then(Option::as_ref)
+                .and_then(|t| input.entities.row(t.id));
+            let Some(row) = row else {
+                // An entity that left without a removal record: forget it like a removed one.
+                if let Some(stale) = tracked.get_mut(i).and_then(Option::take) {
+                    forget(
+                        &stale,
+                        entity_map,
+                        by_chunk,
+                        viewer_slot,
+                        pairing.viewers,
+                        pairing.crowd.as_deref_mut(),
+                        out,
+                    );
+                    *order_dirty = true;
+                }
+                continue;
+            };
             let row = row as usize;
-            let id = core.id[row];
+            let Some(entry) = tracked[i].as_mut() else {
+                continue;
+            };
+            let id = entry.id;
             let section = core.section[row];
-            let i = index(id);
-            if tracked.len() <= i as usize {
-                tracked.resize_with(i as usize + 1, || None);
-            }
-            let slot = &mut tracked[i as usize];
-            // An entity that left without a removal record: forget it like a removed one.
-            if let Some(stale) = slot.take_if(|t| t.id != id) {
-                forget(
-                    &stale,
-                    entity_map,
-                    by_chunk,
-                    viewer_slot,
-                    pairing.viewers,
-                    pairing.crowd.as_deref_mut(),
-                    out,
-                );
-                *order_dirty = true;
-            }
-            let entry = slot.get_or_insert_with(|| Tracked {
-                id,
-                row: 0,
-                stamp: 0,
-                network_id: core.network_id[row],
-                kind: core.kind[row],
-                section: None,
-                chunk: None,
-                seen_by: Vec::new(),
-                seen_slots: SlotSet::default(),
-                sync: SyncState::new(core, row),
-            });
             entry.row = u32::try_from(row).unwrap_or(u32::MAX);
             entry.stamp = stamp;
             let own_slot = viewer_of(viewer_slot, pairing.viewers, id);
