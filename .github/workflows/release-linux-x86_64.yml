@@ -106,9 +106,7 @@ jobs:
             cargo test --locked -p soulshale-server --lib report_sorts_phases_types_and_chunks_by_time &&
             cargo test --locked -p soulshale-config --lib release_performance_config_is_valid_and_inherits_balanced
           ) 2>&1 | tee "$RUNNER_TEMP/profile-tests.log" || {
-            tail -n 60 "$RUNNER_TEMP/profile-tests.log" | while IFS= read -r line; do
-              echo "::error::$line"
-            done
+            tail -n 120 "$RUNNER_TEMP/profile-tests.log" | python3 -c 'import re,sys; s=re.sub(r"\x1b\[[0-9;]*m", "", sys.stdin.read()); print("::error::"+s.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A"))' 
             exit 1
           }
 
