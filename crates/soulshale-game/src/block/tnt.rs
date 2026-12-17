@@ -648,10 +648,13 @@ pub fn waiting_tick(level: &mut Level, id: EntityId) {
         // `setFuse` changes synched data every tick.
         entity.mark_data_dirty();
     }
+    let Some(pos) = level.entities.store.get(id).map(|e| e.pos()) else {
+        return;
+    };
     if fuse <= 0 && level.explosion_budget_room() {
         let fire = level.entities.incendiary(id).unwrap_or(false);
         let started = soulshale_platform::time::now();
-        explode(level, id, Vec3::new(data.x, data.y, data.z), data, fire);
+        explode(level, id, pos, data, fire);
         level.charge_explosion(started.elapsed());
         level
             .entities
