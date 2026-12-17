@@ -590,10 +590,10 @@ fn resting_fast_tick(
     // signed zeros of the velocity without a pull, then the air drag and the ground friction
     // multiply. The `-0.5` of the friction makes the y of a resting TNT the `-0.0` the
     // clients read in its motion.
-    let settled = if gravity != 0.0 {
-        Vec3::new(velocity.x, 0.0, velocity.z)
-    } else {
+    let settled = if gravity == 0.0 {
         velocity
+    } else {
+        Vec3::new(velocity.x, 0.0, velocity.z)
     };
     let mut rest = (settled * f64::from(0.98_f32)).multiply(0.7, -0.5, 0.7);
     if fuse > 0 {
