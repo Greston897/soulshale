@@ -200,10 +200,12 @@ impl Phases<'_> {
 /// host — the tick does not wait: it either recomputes itself or takes the freshest older
 /// result ([`Posted::take_latest`], the plan's documented "the result is applied the next
 /// tick"). No tick ever blocks on a worker.
+#[derive(Debug)]
 pub struct Posted<O> {
     inner: Mutex<PostedInner<O>>,
 }
 
+#[derive(Debug)]
 struct PostedInner<O> {
     /// The epoch the next jobs stand for.
     epoch: u64,
@@ -1017,8 +1019,8 @@ mod tests {
     fn the_mailbox_forgets_older_epochs() {
         let posted: Posted<&str> = Posted::new();
         posted.post(0, "ancient");
-        let epoch = posted.begin();
-        let epoch = posted.begin();
+        posted.begin();
+        posted.begin();
         let epoch = posted.begin();
         // The clean-up at `begin` keeps the previous epoch's result at most.
         posted.post(epoch - 1, "previous");
