@@ -447,6 +447,25 @@ jobs:
         run: >-
           cargo nextest run -p soulshale-test --all-features --locked --profile ci --no-tests=warn
           --config 'profile.dev.package.soulshale-world.opt-level=1' -E '${{ matrix.filter }}'
+      # The failing tests as workflow annotations: their names and messages are then in the
+      # run summary beside the job, whose log is the only other record of them.
+      - name: Failing tests as annotations
+        if: failure()
+        run: |
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+          try:
+              root = ET.parse('target/nextest/ci/junit.xml').getroot()
+          except (OSError, ET.ParseError) as e:
+              print(f'::notice::no junit to annotate ({e})')
+              raise SystemExit(0)
+          for case in root.iter('testcase'):
+              for fail in list(case.iter('failure')) + list(case.iter('error')):
+                  message = (fail.get('message') or fail.text or '?').strip()
+                  message = ' | '.join(message.splitlines())[:600]
+                  name = case.get('name', '?')
+                  print(f'::error title={name}::{message}')
+          PY
       - name: Micro benchmarks (smoke run)
         if: matrix.shard == 1
         run: >-
