@@ -62,7 +62,7 @@ fn spawned(ticks: usize, run: Option<&TileRun<'_>>) -> (Vec<(EntityTypeId, [i64;
                 run,
                 &Phases::INLINE,
             ),
-            None => tick(&mut level, &table, &mut spawner, &input, &Phases::INLINE),
+            None => tick(&mut level, &table, &mut spawner, &input),
         }
     }
     crate::mob::set_entity_seed_stream(None);
