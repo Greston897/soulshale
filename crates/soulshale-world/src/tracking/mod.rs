@@ -513,6 +513,7 @@ impl TrackerOutput {
     /// The messages and their viewer lists, copied out for a reader that outlives this
     /// output (the world fan-out's encode job): [`TrackerOutput::messages`] and
     /// [`TrackerOutput::viewers_of`] work the same on the copy, which carries no other rows.
+    #[must_use]
     pub fn copy(&self) -> TrackerOutput {
         TrackerOutput {
             messages: self.messages.clone(),

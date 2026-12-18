@@ -243,15 +243,28 @@ impl FanOut {
     }
 
     /// Waits for the encode job of this tick and queues its batches ([`FanOut::run`]): the
-    /// packets reach the connections before the tick's one write.
+    /// packets reach the connections before the tick's one write. The wait helps the urgent
+    /// queue ([`Compute::scheduler`]) like a fork-join scope does: a pool whose helpers idle
+    /// runs the job there, a pool without helpers runs it here — never a wait without work.
     pub(crate) fn finish_encode(&mut self, compute: &Compute) {
         let Some(pending) = self.pending.take() else {
             return;
         };
-        let Ok(result) = pending.result.recv() else {
-            // The job panicked: fresh frames and batches for the next tick.
-            self.encode = EncodeState::default();
-            return;
+        let scheduler = compute.scheduler();
+        let result = loop {
+            match pending.result.try_recv() {
+                Ok(result) => break result,
+                Err(std::sync::mpsc::TryRecvError::Empty) => {
+                    if !scheduler.help() {
+                        std::thread::yield_now();
+                    }
+                }
+                Err(std::sync::mpsc::TryRecvError::Disconnected) => {
+                    // The job panicked: fresh frames and batches for the next tick.
+                    self.encode = EncodeState::default();
+                    return;
+                }
+            }
         };
         self.deliver(compute, &pending, result);
     }
