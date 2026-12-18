@@ -792,7 +792,7 @@ pub fn tick(t: &mut Tick<'_, '_>) {
             let kind = brain_ref(t).sensors[i].kind;
             // `updateTargetingConditionRanges`.
             t.cx.sensor_range = Some(t.mob_ref().attrs.follow_range);
-            super::profile::measure(t, super::profile::MobPart::BrainSensors, |t| {
+            super::profile::measure!(t, super::profile::MobPart::BrainSensors, |t| {
                 sensor::tick(t, kind);
             });
             if !t.exists() {
@@ -821,7 +821,7 @@ pub fn tick(t: &mut Tick<'_, '_>) {
         let Some((j, (_, _, node))) = next else {
             break;
         };
-        super::profile::measure(t, super::profile::MobPart::BrainStart, |t| {
+        super::profile::measure!(t, super::profile::MobPart::BrainStart, |t| {
             behavior::try_start(t, node, now);
         });
         i = j + 1;
@@ -845,7 +845,7 @@ pub fn tick(t: &mut Tick<'_, '_>) {
         if k > 0 && !alive(t) {
             return;
         }
-        super::profile::measure(t, super::profile::MobPart::BrainTick, |t| {
+        super::profile::measure!(t, super::profile::MobPart::BrainTick, |t| {
             behavior::tick_or_stop(t, node, now);
         });
     }

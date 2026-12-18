@@ -129,11 +129,15 @@ impl Phase {
     }
 }
 
-/// The time of the ticked entities by type and chunk.
+/// The time of the ticked entities by type and chunk. One entity tick in
+/// [`soulshale_game::mob::profile::SAMPLE_RATE`] is timed and stands for that many: the
+/// report keeps its rows while the profile costs a fraction of every entity tick.
 #[derive(Debug, Default)]
 pub(crate) struct EntityProfile {
     pub(crate) by: FxHashMap<(EntityTypeId, ChunkPos), (Duration, u64)>,
     current: Option<(EntityTypeId, ChunkPos, Instant)>,
+    /// The entities seen this profile, to sample one in [`soulshale_game::mob::profile::SAMPLE_RATE`].
+    seen: u32,
     /// Mob tick decisions by type: full, throttled, inactive, selectors only.
     pub(crate) decisions: FxHashMap<EntityTypeId, [u64; 4]>,
     /// Wall time and number of deferred path requests, outside the individual mob timers.
@@ -143,11 +147,20 @@ pub(crate) struct EntityProfile {
 }
 
 impl EntityProfile {
-    /// The next entity's tick starts; the one before ends.
+    /// The next entity's tick starts; the one before ends. One entity in
+    /// [`soulshale_game::mob::profile::SAMPLE_RATE`] is timed and stands for that many; the
+    /// others cost no clock when no span is open.
     pub(crate) fn next(&mut self, kind: EntityTypeId, chunk: ChunkPos) {
+        self.seen = self.seen.wrapping_add(1);
+        let sample = self.seen % soulshale_game::mob::profile::SAMPLE_RATE == 0;
+        if self.current.is_none() && !sample {
+            return;
+        }
         let now = soulshale_platform::time::now();
         self.close(now);
-        self.current = Some((kind, chunk, now));
+        if sample {
+            self.current = Some((kind, chunk, now));
+        }
     }
 
     /// The last entity's tick ended.
@@ -161,8 +174,8 @@ impl EntityProfile {
         if let Some((kind, chunk, start)) = self.current.take() {
             let spent = now.saturating_duration_since(start);
             let slot = self.by.entry((kind, chunk)).or_default();
-            slot.0 += spent;
-            slot.1 += 1;
+            slot.0 += spent.saturating_mul(soulshale_game::mob::profile::SAMPLE_RATE);
+            slot.1 += u64::from(soulshale_game::mob::profile::SAMPLE_RATE);
         }
     }
 }
@@ -571,7 +584,7 @@ pub(crate) fn report<S>(finished: &Finished<S>, worlds: &[(String, WorldProfile)
         for (pos, (time, count)) in &world.blocks.random_chunks {
             random_chunk_work.push(row(format!("{short} {} {}", pos.x, pos.z), *time, *count));
         }
-        for ((kind, part, site), (time, count)) in &world.entities.parts.by {
+        for (kind, part, site, time, count) in world.entities.parts.rows() {
             mob_parts.push(row(
                 format!(
                     "{short}: {} / {} [timer call: {}:{}]",
@@ -580,8 +593,8 @@ pub(crate) fn report<S>(finished: &Finished<S>, worlds: &[(String, WorldProfile)
                     site.file,
                     site.line
                 ),
-                *time,
-                *count,
+                time,
+                count,
             ));
         }
         for (kind, counts) in &world.entities.decisions {

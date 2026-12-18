@@ -94,7 +94,7 @@ fn mob_tick(t: &mut Tick<'_, '_>) {
     if t.mob_ref().removed {
         return;
     }
-    measure(t, MobPart::Base, base_tick);
+    measure!(t, MobPart::Base, base_tick);
     if t.mob_ref().removed {
         return;
     }
@@ -197,7 +197,7 @@ fn base_tick(t: &mut Tick<'_, '_>) {
         }
     }
     sprint_particle(t);
-    measure(t, MobPart::BaseFluids, update_fluids);
+    measure!(t, MobPart::BaseFluids, update_fluids);
     let fire_immune = t.core().kind().info().fire_immune;
     let in_lava = t.mob_ref().fluids.in_lava();
     if t.mob_ref().fire_ticks > 0 {
@@ -237,7 +237,7 @@ fn base_tick(t: &mut Tick<'_, '_>) {
     if t.mob_ref().is_alive() {
         let eye = Vec3::new(t.pos().x, t.eye_y(), t.pos().z);
         let width = t.core().dims().width;
-        if measure(t, MobPart::BaseWall, |t| {
+        if measure!(t, MobPart::BaseWall, |t| {
             is_in_wall(t.env.blocks, t.env.facts, eye, width)
         }) {
             let source = DamageSource::of(t.env.types.in_wall);
@@ -296,7 +296,7 @@ fn base_tick(t: &mut Tick<'_, '_>) {
         }
     }
     // `tickEffects`.
-    measure(t, MobPart::BaseEffects, crate::effect::living::tick_mob);
+    measure!(t, MobPart::BaseEffects, crate::effect::living::tick_mob);
     if !t.exists() || t.mob_ref().removed {
         return;
     }
@@ -614,9 +614,9 @@ fn ai_step(t: &mut Tick<'_, '_>) {
     } else if effective_ai {
         let m = t.mob_ref();
         let input = Vec3::new(f64::from(m.xxa), f64::from(m.yya), f64::from(m.zza));
-        measure(t, MobPart::Travel, |t| travel(t, input));
+        measure!(t, MobPart::Travel, |t| travel(t, input));
     }
-    measure(t, MobPart::BlockEffects, apply_effects_from_blocks);
+    measure!(t, MobPart::BlockEffects, apply_effects_from_blocks);
     if !t.exists() {
         return;
     }
@@ -624,7 +624,7 @@ fn ai_step(t: &mut Tick<'_, '_>) {
     if !t.exists() {
         return;
     }
-    measure(t, MobPart::Push, push_entities);
+    measure!(t, MobPart::Push, push_entities);
     if !t.exists() {
         return;
     }
@@ -650,7 +650,7 @@ fn ai_step(t: &mut Tick<'_, '_>) {
         burn_undead(t);
     }
     // `Mob.aiStep`'s looting.
-    measure(t, MobPart::Loot, |t| {
+    measure!(t, MobPart::Loot, |t| {
         if t.mob_ref().kind == super::Kind::Skeleton {
             super::fam::undead::skeletons::pick_up_items(t);
         } else if t.mob_ref().kind.family() == super::Family::Classic {
@@ -1139,31 +1139,31 @@ fn server_ai_step(t: &mut Tick<'_, '_>) {
     } else if t.cx.ai_throttled {
         // Dynamic activation: the mob goes on with the goals it chose before.
     } else if full {
-        measure(t, MobPart::Targets, |t| {
+        measure!(t, MobPart::Targets, |t| {
             goals::tick_selector(t, goals::Which::Targets);
         });
-        measure(t, MobPart::Goals, |t| {
+        measure!(t, MobPart::Goals, |t| {
             goals::tick_selector(t, goals::Which::Goals);
         });
     } else {
-        measure(t, MobPart::Targets, |t| {
+        measure!(t, MobPart::Targets, |t| {
             goals::tick_running(t, goals::Which::Targets, false);
         });
-        measure(t, MobPart::Goals, |t| {
+        measure!(t, MobPart::Goals, |t| {
             goals::tick_running(t, goals::Which::Goals, false);
         });
     }
     if !t.exists() || t.mob_ref().removed {
         return;
     }
-    measure(t, MobPart::Navigation, nav::tick);
+    measure!(t, MobPart::Navigation, nav::tick);
     if !without_ai {
-        measure(t, MobPart::CustomAi, kinds::custom_server_ai_step);
+        measure!(t, MobPart::CustomAi, kinds::custom_server_ai_step);
     }
     if !t.exists() || t.mob_ref().removed {
         return;
     }
-    measure(t, MobPart::Controls, |t| {
+    measure!(t, MobPart::Controls, |t| {
         if !super::boss::move_control(t) {
             nav::tick_move_control(t);
         }
