@@ -1119,8 +1119,10 @@ mod tests {
 
     #[test]
     fn entity_laps_go_to_the_entity_before() {
-        let mut p = EntityProfile::default();
-        p.sample_every = 1;
+        let mut p = EntityProfile {
+            sample_every: 1,
+            ..Default::default()
+        };
         let pig = EntityTypeId::by_name("minecraft:pig").unwrap();
         p.next(pig, ChunkPos::new(0, 0));
         p.next(pig, ChunkPos::new(0, 1));
