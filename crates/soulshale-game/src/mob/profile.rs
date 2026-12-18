@@ -137,28 +137,26 @@ impl MobParts {
     }
 
     /// The rows of the report: kind, part, call site, time and the calls it stands for.
-    pub fn rows(
-        &self,
-    ) -> impl Iterator<Item = (EntityTypeId, MobPart, TimerSite, Duration, u64)> + '_ {
+    pub fn rows(&self) -> impl Iterator<Item = (EntityTypeId, MobPart, TimerSite, Duration, u64)> {
         let sites: Vec<SiteInfo> = lock(&SITES).iter().copied().collect();
-        sites.into_iter().enumerate().flat_map(move |(slot, info)| {
+        let mut rows = Vec::new();
+        for (slot, info) in sites.into_iter().enumerate() {
             let start = slot * KINDS;
-            self.by
-                .get(start..start + KINDS)
-                .unwrap_or(&[])
-                .iter()
-                .enumerate()
-                .filter(|(_, cell)| cell.1 > 0)
-                .map(move |(kind, cell)| {
-                    (
-                        EntityTypeId(kind as u16),
-                        info.part,
-                        info.site,
-                        cell.0,
-                        cell.1,
-                    )
-                })
-        })
+            for kind in 0..KINDS {
+                if let Some(cell) = self.by.get(start + kind) {
+                    if cell.1 > 0 {
+                        rows.push((
+                            EntityTypeId(u16::try_from(kind).unwrap_or(u16::MAX)),
+                            info.part,
+                            info.site,
+                            cell.0,
+                            cell.1,
+                        ));
+                    }
+                }
+            }
+        }
+        rows.into_iter()
     }
 
     /// One measured sample: `elapsed` stands for `calls` calls at `slot`.
@@ -205,7 +203,10 @@ pub(crate) fn measure_site<R>(
     if t.cx.profile_parts.is_none() {
         return f(t);
     }
-    if seen.fetch_add(1, Ordering::Relaxed) % SAMPLE_RATE != 0 {
+    if !seen
+        .fetch_add(1, Ordering::Relaxed)
+        .is_multiple_of(SAMPLE_RATE)
+    {
         return f(t);
     }
     let mut site = slot.load(Ordering::Relaxed);
@@ -264,7 +265,10 @@ mod tests {
         // Eight invocations of one call site: one measured sample of eight calls.
         let mut parts = MobParts::default();
         for _ in 0..SAMPLE_RATE {
-            if SEEN.fetch_add(1, Ordering::Relaxed) % SAMPLE_RATE == 0 {
+            if SEEN
+                .fetch_add(1, Ordering::Relaxed)
+                .is_multiple_of(SAMPLE_RATE)
+            {
                 let kind = soulshale_data::entity::ids::RABBIT;
                 let site = SLOT.load(Ordering::Relaxed);
                 let site = if site == u32::MAX {

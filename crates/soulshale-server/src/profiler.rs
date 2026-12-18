@@ -152,7 +152,9 @@ impl EntityProfile {
     /// others cost no clock when no span is open.
     pub(crate) fn next(&mut self, kind: EntityTypeId, chunk: ChunkPos) {
         self.seen = self.seen.wrapping_add(1);
-        let sample = self.seen % soulshale_game::mob::profile::SAMPLE_RATE == 0;
+        let sample = self
+            .seen
+            .is_multiple_of(soulshale_game::mob::profile::SAMPLE_RATE);
         if self.current.is_none() && !sample {
             return;
         }
