@@ -166,11 +166,10 @@ impl Level {
         let speed = self.settings.random_tick_speed;
         for (i, &chunk) in scratch.iter().enumerate() {
             if speed > 0 {
-                // The chunks ahead start loading into the cache while this one ticks.
-                for (ahead, stage) in [(4, 0), (3, 1), (2, 2)] {
-                    if let Some(&next) = scratch.get(i + ahead) {
-                        self.chunks.prefetch(next, stage);
-                    }
+                // The chunk four ahead runs its hint pipeline now (one holder lookup) and
+                // loads into the cache while this one ticks.
+                if let Some(&next) = scratch.get(i + 4) {
+                    self.chunks.prefetch_ticking(next);
                 }
             }
             let chunk_mark = super::timings::BlockTimings::mark(&self.timings);

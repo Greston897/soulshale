@@ -891,12 +891,16 @@ pub fn solid_boxes(ents: &crate::entities::Entities, id: EntityId, out: &mut Vec
 }
 
 /// The area around an item entity at `pos` with `velocity` that holds every box its next move
-/// can collide with (more boxes than `getEntityCollisions` finds do not change the move).
+/// can collide with: the movement solver tests the box of [`move_with_collisions`] expanded
+/// towards the movement, and [`stuck_inside`] the body itself. The movement is the velocity
+/// after the fluid phase, which only adds gravity (0.04 down) and the fluid impulses (at most
+/// 0.021 a tick together), so 0.1 around the velocity covers every case. The 1.0 margin of
+/// before gathered the entities of up to 27 sections for the solver to test one by one.
 pub fn solid_area(pos: Vec3, velocity: Vec3) -> Aabb {
     body_at(pos).inflate(
-        velocity.x.abs() + 1.0,
-        velocity.y.abs() + 1.0,
-        velocity.z.abs() + 1.0,
+        velocity.x.abs() + 0.1,
+        velocity.y.abs() + 0.1,
+        velocity.z.abs() + 0.1,
     )
 }
 
