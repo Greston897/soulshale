@@ -23,19 +23,13 @@ use std::sync::Arc;
 
 /// `ServerChunkCache.tickChunks`' spawning chunks: counts, caps, and per shuffled chunk near
 /// players the thunder (`tickThunder`) and one attempt per category.
-pub fn tick(
-    level: &mut Level,
-    table: &SpawnTable,
-    spawner: &mut Spawner,
-    input: &SpawnInput<'_>,
-    phases: &Phases<'_>,
-) {
+pub fn tick(level: &mut Level, table: &SpawnTable, spawner: &mut Spawner, input: &SpawnInput<'_>) {
     if input.players.is_empty() {
         return;
     }
     spawner.nearby.update(input.players);
     player_spawn_ranges(level, &mut spawner.nearby, input);
-    tick_world(level, table, spawner, input, phases);
+    tick_world(level, table, spawner, input);
 }
 
 /// Paper's `PlayerNaturallySpawnCreaturesEvent` of every player while mobs spawn: the chunk
@@ -85,14 +79,9 @@ fn any_category_due(input: &SpawnInput<'_>) -> bool {
 }
 
 /// Runs the spawning chunk tick (inhabited time and thunder) when no category spawns.
-fn tick_world_chunks_only(
-    level: &mut Level,
-    spawner: &mut Spawner,
-    input: &SpawnInput<'_>,
-    phases: &Phases<'_>,
-) {
+fn tick_world_chunks_only(level: &mut Level, spawner: &mut Spawner, input: &SpawnInput<'_>) {
     let mark = crate::level::timings::BlockTimings::mark(&level.timings);
-    collect_spawning_chunks(level, spawner, phases, &input.limits, false);
+    collect_spawning_chunks(level, spawner, &input.limits, false);
     crate::level::timings::BlockTimings::record_phase(&mut level.timings, 1, mark);
     let chunks = std::mem::take(&mut spawner.chunks);
     for &chunk in &chunks {
@@ -107,11 +96,10 @@ fn tick_world(
     table: &SpawnTable,
     spawner: &mut Spawner,
     input: &SpawnInput<'_>,
-    phases: &Phases<'_>,
 ) {
     spawner.close.clear();
     if !any_category_due(input) {
-        tick_world_chunks_only(level, spawner, input, phases);
+        tick_world_chunks_only(level, spawner, input);
         return;
     }
     let mark = crate::level::timings::BlockTimings::mark(&level.timings);
@@ -119,14 +107,14 @@ fn tick_world(
     crate::level::timings::BlockTimings::record_phase(&mut level.timings, 0, mark);
     let categories = spawn_categories(&state, input);
     if categories.is_empty() {
-        tick_world_chunks_only(level, spawner, input, phases);
+        tick_world_chunks_only(level, spawner, input);
         return;
     }
     let mark = crate::level::timings::BlockTimings::mark(&level.timings);
     update_reach(spawner, table, input);
     crate::level::timings::BlockTimings::record_phase(&mut level.timings, 28, mark);
     let mark = crate::level::timings::BlockTimings::mark(&level.timings);
-    collect_spawning_chunks(level, spawner, phases, &input.limits, true);
+    collect_spawning_chunks(level, spawner, &input.limits, true);
     crate::level::timings::BlockTimings::record_phase(&mut level.timings, 1, mark);
     let chunks = std::mem::take(&mut spawner.chunks);
     let out_of_reach = std::mem::take(&mut spawner.out_of_reach);
@@ -426,7 +414,7 @@ pub fn tick_tiled(
     // collecting the chunks around them first.
     if input.players.len().saturating_mul(NEARBY_CHUNKS) < run.min_chunks {
         spawner.tiles.clear();
-        tick_world(level, table, spawner, input, phases);
+        tick_world(level, table, spawner, input);
         return;
     }
     let mut chunks = std::mem::take(&mut spawner.chunks);
@@ -436,7 +424,7 @@ pub fn tick_tiled(
     if !run.applies(&chunks) {
         spawner.chunks = chunks;
         spawner.tiles.clear();
-        tick_world(level, table, spawner, input, phases);
+        tick_world(level, table, spawner, input);
         return;
     }
     let prepare_mark = crate::level::timings::BlockTimings::mark(&level.timings);
@@ -806,7 +794,6 @@ fn shuffle<T>(chunks: &mut [T], random: &mut LegacyRandom) {
 fn collect_spawning_chunks(
     level: &mut Level,
     spawner: &mut Spawner,
-    phases: &Phases<'_>,
     limits: &SpawnLimits,
     need_spawn: bool,
 ) {
@@ -825,25 +812,11 @@ fn collect_spawning_chunks(
         candidates.extend(spawner.nearby.chunks());
     }
     crate::level::timings::BlockTimings::record_phase(&mut level.timings, 24, mark);
-    let parallel = phases.threads > 1 && candidates.len() > PHASE_PART;
     if !need_spawn {
         let mark = crate::level::timings::BlockTimings::mark(&level.timings);
-        if parallel {
-            let shared: &Level = level;
-            let nearby = &spawner.nearby;
-            let chosen = phases.map(&candidates, PHASE_PART, |part, out| {
-                for &c in part {
-                    if nearby.any_close_for_spawning(c) && shared.chunks.is_ticking_chunk(c) {
-                        out.push(c);
-                    }
-                }
-            });
-            spawner.chunks.extend(chosen);
-        } else {
-            for &c in &candidates {
-                if spawner.nearby.any_close_for_spawning(c) && level.chunks.is_ticking_chunk(c) {
-                    spawner.chunks.push(c);
-                }
+        for &c in &candidates {
+            if spawner.nearby.any_close_for_spawning(c) && level.chunks.is_ticking_chunk(c) {
+                spawner.chunks.push(c);
             }
         }
         crate::level::timings::BlockTimings::record_phase(&mut level.timings, 29, mark);
@@ -889,23 +862,11 @@ fn collect_spawning_chunks(
             };
             (if can_spawn { CAN_SPAWN } else { 0 }) | CLOSE | u16::from(out_of_reach) << 8
         };
-        if parallel {
-            let flags = phases.map(&candidates, PHASE_PART, |part, out| {
-                out.extend(part.iter().map(|&c| eval(c)));
-            });
-            for (&c, f) in candidates.iter().zip(flags) {
-                if f & CLOSE != 0 {
-                    spawner.flags.set(c, f & CAN_SPAWN != 0);
-                    spawning.push((c, (f >> 8) as u8));
-                }
-            }
-        } else {
-            for &c in &candidates {
-                let f = eval(c);
-                if f & CLOSE != 0 {
-                    spawner.flags.set(c, f & CAN_SPAWN != 0);
-                    spawning.push((c, (f >> 8) as u8));
-                }
+        for &c in &candidates {
+            let f = eval(c);
+            if f & CLOSE != 0 {
+                spawner.flags.set(c, f & CAN_SPAWN != 0);
+                spawning.push((c, (f >> 8) as u8));
             }
         }
     }

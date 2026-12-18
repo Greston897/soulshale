@@ -634,7 +634,7 @@ impl WorldMobs {
             Some(run) => {
                 spawn::tick_tiled(level, &table, &mut self.spawner, &input, run, phases);
             }
-            None => spawn::tick(level, &table, &mut self.spawner, &input, phases),
+            None => spawn::tick(level, &table, &mut self.spawner, &input),
         }
         self.spawn_players = players;
     }
