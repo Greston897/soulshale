@@ -115,7 +115,7 @@ fn tick_world(
         return;
     }
     let mark = crate::level::timings::BlockTimings::mark(&level.timings);
-    let mut state = create_state(level, table, spawner, input, phases);
+    let mut state = create_state(level, table, spawner, input);
     crate::level::timings::BlockTimings::record_phase(&mut level.timings, 0, mark);
     let categories = spawn_categories(&state, input);
     if categories.is_empty() {
@@ -332,7 +332,6 @@ fn create_state(
     table: &SpawnTable,
     spawner: &mut Spawner,
     input: &SpawnInput<'_>,
-    phases: &Phases<'_>,
 ) -> SpawnState {
     let mut state = SpawnState {
         // `getNaturalSpawnChunkCount` ([`NearbyPlayers::spawn_chunk_count`]).
@@ -368,8 +367,11 @@ fn create_state(
     }
     state.counts = [0; 7];
     // `createState`: the non-persistent mobs per category, globally and per player, and the
-    // charges of the mobs with a spawn cost. The checks only read and run as a parallel
-    // phase when enough mobs exist; the counts and charges are added in the mobs' order.
+    // charges of the mobs with a spawn cost. The count runs inline in the mobs' order: the
+    // parallel phase it replaces joined worker threads inside the tick, where a worker
+    // descheduled on a shared host stalled every tick (the plan's bounded wait). This is the
+    // path the parity tests always ran (`Phases::INLINE`); a heavy mob world pays the honest
+    // serial work instead of a straggler's stall.
     let mut record = |c: Category, block: BlockPos, charge: Option<f64>| {
         if let Some(charge) = charge {
             spawner.potential.add(block, charge);
@@ -377,23 +379,8 @@ fn create_state(
         state.counts[c.index()] += 1;
         spawner.mob_chunks.entry(block.chunk()).or_insert([0; 7])[c.index()] += 1;
     };
-    if phases.threads <= 1 || level.entities.kinds.mobs.len() <= PHASE_PART {
-        for (id, m) in level.entities.all_mobs() {
-            if let Some((c, block, charge)) = count_mob(level, table, id, m) {
-                record(c, block, charge);
-            }
-        }
-    } else {
-        let mobs: Vec<(soulshale_world::entity::EntityId, &MobData)> =
-            level.entities.all_mobs().collect();
-        let counted = phases.map(&mobs, PHASE_PART, |part, out| {
-            for &(id, m) in part {
-                if let Some(item) = count_mob(level, table, id, m) {
-                    out.push(item);
-                }
-            }
-        });
-        for (c, block, charge) in counted {
+    for (id, m) in level.entities.all_mobs() {
+        if let Some((c, block, charge)) = count_mob(level, table, id, m) {
             record(c, block, charge);
         }
     }
@@ -455,7 +442,7 @@ pub fn tick_tiled(
     let prepare_mark = crate::level::timings::BlockTimings::mark(&level.timings);
     // Without categories only the chunks tick (their thunder).
     let (state, categories) = if any_category_due(input) {
-        let state = create_state(level, table, spawner, input, phases);
+        let state = create_state(level, table, spawner, input);
         let categories = spawn_categories(&state, input);
         (state, categories)
     } else {
