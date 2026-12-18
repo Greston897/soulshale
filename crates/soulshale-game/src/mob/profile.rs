@@ -143,16 +143,16 @@ impl MobParts {
         for (slot, info) in sites.into_iter().enumerate() {
             let start = slot * KINDS;
             for kind in 0..KINDS {
-                if let Some(cell) = self.by.get(start + kind) {
-                    if cell.1 > 0 {
-                        rows.push((
-                            EntityTypeId(u16::try_from(kind).unwrap_or(u16::MAX)),
-                            info.part,
-                            info.site,
-                            cell.0,
-                            cell.1,
-                        ));
-                    }
+                if let Some(cell) = self.by.get(start + kind)
+                    && cell.1 > 0
+                {
+                    rows.push((
+                        EntityTypeId(u16::try_from(kind).unwrap_or(u16::MAX)),
+                        info.part,
+                        info.site,
+                        cell.0,
+                        cell.1,
+                    ));
                 }
             }
         }

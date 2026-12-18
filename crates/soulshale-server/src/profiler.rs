@@ -130,14 +130,17 @@ impl Phase {
 }
 
 /// The time of the ticked entities by type and chunk. One entity tick in
-/// [`soulshale_game::mob::profile::SAMPLE_RATE`] is timed and stands for that many: the
-/// report keeps its rows while the profile costs a fraction of every entity tick.
-#[derive(Debug, Default)]
+/// [`EntityProfile::sample_every`] is timed and stands for that many: the report keeps
+/// its rows while the profile costs a fraction of every entity tick.
+#[derive(Debug)]
 pub(crate) struct EntityProfile {
     pub(crate) by: FxHashMap<(EntityTypeId, ChunkPos), (Duration, u64)>,
     current: Option<(EntityTypeId, ChunkPos, Instant)>,
-    /// The entities seen this profile, to sample one in [`soulshale_game::mob::profile::SAMPLE_RATE`].
+    /// The entities seen this profile, to sample one in [`EntityProfile::sample_every`].
     seen: u32,
+    /// How many entity ticks one timed one stands for ([`soulshale_game::mob::profile::SAMPLE_RATE`]
+    /// in the server; `1` times every entity exactly).
+    sample_every: u32,
     /// Mob tick decisions by type: full, throttled, inactive, selectors only.
     pub(crate) decisions: FxHashMap<EntityTypeId, [u64; 4]>,
     /// Wall time and number of deferred path requests, outside the individual mob timers.
@@ -146,15 +149,27 @@ pub(crate) struct EntityProfile {
     pub(crate) parts: soulshale_game::mob::profile::MobParts,
 }
 
+impl Default for EntityProfile {
+    fn default() -> Self {
+        Self {
+            by: FxHashMap::default(),
+            current: None,
+            seen: 0,
+            sample_every: soulshale_game::mob::profile::SAMPLE_RATE,
+            decisions: FxHashMap::default(),
+            paths: (Duration::ZERO, 0),
+            parts: soulshale_game::mob::profile::MobParts::default(),
+        }
+    }
+}
+
 impl EntityProfile {
     /// The next entity's tick starts; the one before ends. One entity in
-    /// [`soulshale_game::mob::profile::SAMPLE_RATE`] is timed and stands for that many; the
-    /// others cost no clock when no span is open.
+    /// [`EntityProfile::sample_every`] is timed and stands for that many; the others cost
+    /// no clock when no span is open.
     pub(crate) fn next(&mut self, kind: EntityTypeId, chunk: ChunkPos) {
         self.seen = self.seen.wrapping_add(1);
-        let sample = self
-            .seen
-            .is_multiple_of(soulshale_game::mob::profile::SAMPLE_RATE);
+        let sample = self.seen.is_multiple_of(self.sample_every);
         if self.current.is_none() && !sample {
             return;
         }
@@ -176,8 +191,8 @@ impl EntityProfile {
         if let Some((kind, chunk, start)) = self.current.take() {
             let spent = now.saturating_duration_since(start);
             let slot = self.by.entry((kind, chunk)).or_default();
-            slot.0 += spent.saturating_mul(soulshale_game::mob::profile::SAMPLE_RATE);
-            slot.1 += u64::from(soulshale_game::mob::profile::SAMPLE_RATE);
+            slot.0 += spent.saturating_mul(self.sample_every);
+            slot.1 += u64::from(self.sample_every);
         }
     }
 }
@@ -1105,6 +1120,7 @@ mod tests {
     #[test]
     fn entity_laps_go_to_the_entity_before() {
         let mut p = EntityProfile::default();
+        p.sample_every = 1;
         let pig = EntityTypeId::by_name("minecraft:pig").unwrap();
         p.next(pig, ChunkPos::new(0, 0));
         p.next(pig, ChunkPos::new(0, 1));
