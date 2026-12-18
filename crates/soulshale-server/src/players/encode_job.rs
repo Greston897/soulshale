@@ -204,7 +204,7 @@ impl EncodeState {
             .resize_with(jobs.max(self.batches.len()), Vec::new);
         self.last_sizes
             .resize_with(jobs.max(self.last_sizes.len()), Vec::new);
-        for (batches, sizes) in self.batches.iter_mut().zip(&self.last_sizes) {
+        for (batches, sizes) in self.batches.iter_mut().zip(&mut self.last_sizes) {
             batches.resize_with(viewers_n, Vec::new);
             sizes.resize(viewers_n, 0);
         }

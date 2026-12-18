@@ -10,7 +10,6 @@
 use soulshale_game::entities::PERSISTENT_DATA;
 use std::sync::{Arc, Mutex};
 
-use soulshale_base::slot_map::SlotKey;
 use soulshale_base::{BlockPos, ChunkPos, Vec3};
 use soulshale_config::GameMode;
 use soulshale_game::entities::Entities;
