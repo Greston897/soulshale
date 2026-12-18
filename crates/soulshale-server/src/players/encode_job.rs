@@ -3,6 +3,7 @@
 //! thread only resolves the packets that read the entity store and queues the finished
 //! batches at the job's join, so the packets leave in the same order as they are made.
 
+use soulshale_base::slot_map::SlotKey;
 use soulshale_game::entities::Entities;
 use soulshale_game::player::encode::encode_update_pure;
 use soulshale_protocol::SharedPacket;

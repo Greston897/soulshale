@@ -24,7 +24,7 @@ use soulshale_game::player::play::Actor;
 
 use soulshale_game::player::{Body, ChunkSource, ClientInformation, GameProfile, PacketSink};
 use soulshale_game::survival::player::Survival;
-use soulshale_protocol::tap::{BatchMark, PacketTap, Stage};
+use soulshale_protocol::tap::{PacketTap, Stage};
 use soulshale_protocol::text::Component;
 use soulshale_protocol::{Direction, SharedPacket};
 use soulshale_storage::player_data::{self, PlayerDataStore};
@@ -98,9 +98,13 @@ pub(crate) struct FanOut {
 
 /// While the encode job runs: its result and what [`FanOut::deliver`] queues it to.
 struct PendingEncode {
+    /// The job's delivery ([`JobResult`]).
     result: std::sync::mpsc::Receiver<JobResult>,
+    /// The connections of the viewers, by viewer slot ([`FanOut::run`]).
     sinks: Vec<Arc<dyn PacketSink>>,
+    /// The viewers' compression threshold ([`FanOut::run`]).
     threshold: Option<usize>,
+    /// The number of viewer slots ([`FanOut::run`]).
     viewers_n: usize,
 }
 
