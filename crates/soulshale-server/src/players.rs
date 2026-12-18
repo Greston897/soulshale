@@ -277,9 +277,9 @@ impl FanOut {
             self.encode = result.state;
             return;
         }
-        let (pairs, jobs, mark) = (result.pairs, result.jobs, result.mark);
+        let (jobs, mark) = (result.jobs, result.mark);
         let state = &mut result.state;
-        let sinks = &pending.sinks[..];
+        let sinks = pending.sinks.as_slice();
         let threshold = pending.threshold;
         let workers = compute.phase_threads();
 
