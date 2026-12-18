@@ -38,6 +38,9 @@ use soulshale_platform::thread::ThreadClass;
 const SCARCE_CORES: f64 = 2.0;
 /// The accounting period of the CPU quota (the kernel's default `cpu.max` period).
 const PERIOD: Duration = Duration::from_millis(100);
+/// [`Limits::cpu_source`] of a cgroup CPU quota: re-read while the server runs, since a VDS
+/// provider may cut it on the fly.
+const CGROUP_QUOTA: &str = "cgroup CPU quota";
 /// What the allocator holds, in bytes; `None` where it does not tell (`soulshale memory`).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct AllocatorMemory {
@@ -196,7 +199,7 @@ impl Limits {
         } else {
             match platform::limits::cpu_quota() {
                 // `available_parallelism` already rounds the quota up to whole cores.
-                Some(quota) if quota <= cores => (quota, "cgroup CPU quota"),
+                Some(quota) if quota <= cores => (quota, CGROUP_QUOTA),
                 _ => (cores, AVAILABLE_CORES),
             }
         };
@@ -254,6 +257,9 @@ pub struct Budget {
     scarce: bool,
     /// The CPU limit is a quota (not whole cores): background work is paced per period.
     paced: bool,
+    /// The live CPU quota for the pacing (`f64::to_bits`): a VDS's quota is cut on the fly,
+    /// so it is re-read at every quota period ([`Budget::redetect_quota`]).
+    quota: AtomicU64,
     /// Nice value of the compute workers.
     worker_nice: i32,
     /// The compute workers run in the idle scheduling class (`compute-idle`, not scarce).
@@ -317,6 +323,7 @@ impl Budget {
             worker_idle: worker_idle && limits.cpu >= SCARCE_CORES && !limits.shares_cpus(),
             scarce: limits.cpu < SCARCE_CORES,
             paced: limits.cpu_source != AVAILABLE_CORES,
+            quota: AtomicU64::new(limits.cpu.to_bits()),
             limits,
             in_tick: AtomicBool::new(false),
             tick_start: AtomicU64::new(0),
@@ -533,6 +540,26 @@ impl Budget {
         }
     }
 
+    /// A VDS's CPU quota is cut on the fly, so it is re-read at every quota period: the
+    /// pacing then follows the live quota instead of pushing the process into the new, smaller
+    /// one ([`Budget::background_wait`]). The compute pool's threads are fixed at startup;
+    /// the pacing is what keeps the tick and the background work from drowning each other.
+    fn redetect_quota(&self) {
+        if self.limits.cpu_source != CGROUP_QUOTA {
+            return;
+        }
+        if let Some(quota) = platform::limits::cpu_quota() {
+            let held = self.quota.load(Ordering::Relaxed);
+            if quota.to_bits() != held {
+                self.quota.store(quota.to_bits(), Ordering::Relaxed);
+                log::info!(
+                    "cgroup CPU quota changed: {} -> {quota} cores; the background pacing follows",
+                    f64::from_bits(held)
+                );
+            }
+        }
+    }
+
     /// Whether a compute worker may start a background job now: `None` if it may, else how
     /// long to wait at most before asking again (a wake-up may come earlier).
     pub(crate) fn background_wait(&self) -> Option<Duration> {
@@ -560,12 +587,14 @@ impl Budget {
         let elapsed = now.duration_since(period.0);
         if elapsed >= PERIOD {
             *period = (now, cpu);
+            drop(period);
+            self.redetect_quota();
             return None;
         }
         let used = cpu.saturating_sub(period.1);
         let reserve = Duration::from_nanos(self.tick_nanos.load(Ordering::Relaxed) * 2);
         let allowed = PERIOD
-            .mul_f64(self.limits.cpu * QUOTA_SHARE)
+            .mul_f64(f64::from_bits(self.quota.load(Ordering::Relaxed)) * QUOTA_SHARE)
             .saturating_sub(reserve);
         if used < allowed {
             None
@@ -752,6 +781,15 @@ mod tests {
             Budget::new(limits(1.0, Some(128 << 20)), 0, false).default_workers(),
             1
         );
+    }
+
+    #[test]
+    fn the_pacing_quota_starts_at_the_budget() {
+        let budget = Budget::new(limits(2.0, None), 0, false);
+        assert_eq!(budget.quota.load(Ordering::Relaxed), 2.0_f64.to_bits());
+        // A configured budget is not a cgroup quota: the period's re-read leaves it alone.
+        budget.redetect_quota();
+        assert_eq!(budget.quota.load(Ordering::Relaxed), 2.0_f64.to_bits());
     }
 
     /// Idle-class workers on a shared machine got about 20 % fewer cores than their budget
