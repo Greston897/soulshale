@@ -190,6 +190,85 @@ impl Phases<'_> {
     }
 }
 
+/// The mailbox of jobs that own their inputs and run without the tick waiting for them: the
+/// job posts what it computed and the tick takes it when it is there.
+///
+/// This is the chunk pipeline's done-queue ([`crate::level`] chunk jobs collect between
+/// ticks), for jobs over owned fact rows instead of chunk data: [`Posted::begin`] names the
+/// tick's epoch, the jobs post `(epoch, result)`, and [`Posted::take_ready`] is the normal
+/// path (this epoch's result). When the jobs are late — a worker descheduled on a shared
+/// host — the tick does not wait: it either recomputes itself or takes the freshest older
+/// result ([`Posted::take_latest`], the plan's documented "the result is applied the next
+/// tick"). No tick ever blocks on a worker.
+pub struct Posted<O> {
+    inner: Mutex<PostedInner<O>>,
+}
+
+struct PostedInner<O> {
+    /// The epoch the next jobs stand for.
+    epoch: u64,
+    /// Delivered results by the epoch they stand for, in delivery order.
+    results: VecDeque<(u64, O)>,
+}
+
+impl<O> Posted<O> {
+    /// An empty mailbox before epoch 1.
+    pub const fn new() -> Self {
+        Self {
+            inner: Mutex::new(PostedInner {
+                epoch: 0,
+                results: VecDeque::new(),
+            }),
+        }
+    }
+
+    /// Starts the next epoch and returns it: this tick's jobs post results for it. Results
+    /// older than the previous epoch are dropped: no one asks for them again.
+    pub fn begin(&self) -> u64 {
+        let mut inner = self.inner.lock().unwrap_or_else(PoisonError::into_inner);
+        inner.epoch += 1;
+        let keep_from = inner.epoch.saturating_sub(1);
+        inner.results.retain(|(epoch, _)| *epoch >= keep_from);
+        inner.epoch
+    }
+
+    /// A job's delivery: `result` stands for `epoch`.
+    pub fn post(&self, epoch: u64, result: O) {
+        self.inner
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .results
+            .push_back((epoch, result));
+    }
+
+    /// This epoch's result, if its jobs delivered it: the normal path.
+    pub fn take_ready(&self, epoch: u64) -> Option<O> {
+        let mut inner = self.inner.lock().unwrap_or_else(PoisonError::into_inner);
+        let at = inner.results.iter().position(|(e, _)| *e == epoch)?;
+        inner.results.remove(at).map(|(_, result)| result)
+    }
+
+    /// The freshest delivered result (this epoch's included) that no one took yet: the "the
+    /// result is applied the next tick" path for consumers that cannot recompute in time.
+    pub fn take_latest(&self) -> Option<O> {
+        let mut inner = self.inner.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut best: Option<(u64, usize)> = None;
+        for (index, (epoch, _)) in inner.results.iter().enumerate() {
+            if best.is_none_or(|(best_epoch, _)| *epoch > best_epoch) {
+                best = Some((*epoch, index));
+            }
+        }
+        let (_, at) = best?;
+        inner.results.remove(at).map(|(_, result)| result)
+    }
+}
+
+impl<O> Default for Posted<O> {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 /// A tile: `size × size` chunks, aligned to the chunk grid.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct TilePos {
@@ -908,5 +987,44 @@ mod tests {
         assert_ne!(with(run(fork), false), serial);
         // A synchronous load at the border of the loaded chunks: still tiled, same result.
         assert_eq!(with(run(fork), true), with(run(fork), false));
+    }
+
+    #[test]
+    fn the_mailbox_delivers_by_epoch() {
+        let posted = Posted::new();
+        let epoch = posted.begin();
+        assert_eq!(posted.take_ready(epoch), None);
+        posted.post(epoch, "this tick");
+        assert_eq!(posted.take_ready(epoch), Some("this tick"));
+        assert_eq!(posted.take_ready(epoch), None);
+        assert_eq!(posted.take_latest(), None);
+    }
+
+    #[test]
+    fn a_late_result_stays_for_the_next_tick() {
+        let posted: Posted<&str> = Posted::new();
+        let first = posted.begin();
+        let second = posted.begin();
+        assert_ne!(first, second);
+        // The first tick's job delivers after the tick moved on.
+        posted.post(first, "late");
+        assert_eq!(posted.take_ready(second), None);
+        assert_eq!(posted.take_latest(), Some("late"));
+        assert_eq!(posted.take_latest(), None);
+    }
+
+    #[test]
+    fn the_mailbox_forgets_older_epochs() {
+        let posted: Posted<&str> = Posted::new();
+        posted.post(0, "ancient");
+        let epoch = posted.begin();
+        let epoch = posted.begin();
+        let epoch = posted.begin();
+        // The clean-up at `begin` keeps the previous epoch's result at most.
+        posted.post(epoch - 1, "previous");
+        posted.post(epoch, "current");
+        assert_eq!(posted.take_ready(epoch), Some("current"));
+        assert_eq!(posted.take_latest(), Some("previous"));
+        assert_eq!(posted.take_latest(), None);
     }
 }
