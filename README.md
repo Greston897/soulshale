@@ -10,17 +10,27 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/hthoene/soulshale/releases"><img src="https://img.shields.io/github/v/release/hthoene/soulshale?include_prereleases&label=release" alt="Release"></a>
-  <a href="https://hub.docker.com/r/thoenehannes/soulshale"><img src="https://img.shields.io/docker/v/thoenehannes/soulshale/beta?label=docker" alt="Docker"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="License: Apache 2.0"></a>
-  <img src="https://img.shields.io/badge/Minecraft-26.4-62b47a" alt="Minecraft 26.4">
+  <a href="https://github.com/hthoene/soulshale/actions/workflows/ci.yml?query=branch%3Adev"><img src="https://img.shields.io/github/actions/workflow/status/hthoene/soulshale/ci.yml?branch=dev&label=CI&logo=github" alt="CI status on dev"></a>
+  <a href="https://github.com/hthoene/soulshale/releases"><img src="https://img.shields.io/github/v/release/hthoene/soulshale?include_prereleases&sort=semver&label=release" alt="Latest release"></a>
+  <a href="https://hub.docker.com/r/thoenehannes/soulshale"><img src="https://img.shields.io/docker/v/thoenehannes/soulshale/beta?label=docker&logo=docker&logoColor=white" alt="Docker image"></a>
+  <img src="https://img.shields.io/badge/Minecraft-26.4.1-62b47a" alt="Minecraft 26.4.1">
+  <a href="rust-toolchain.toml"><img src="https://img.shields.io/badge/dynamic/toml?url=https%3A%2F%2Fraw.githubusercontent.com%2Fhthoene%2Fsoulshale%2Fdev%2FCargo.toml&query=%24.workspace.package%5B%22rust-version%22%5D&label=rust&logo=rust&color=dea584" alt="Rust version"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/hthoene/soulshale?color=blue" alt="License: Apache 2.0"></a>
+  <a href="https://github.com/hthoene/soulshale/stargazers"><img src="https://img.shields.io/github/stars/hthoene/soulshale?style=flat&logo=github" alt="GitHub stars"></a>
 </p>
 
 <p align="center">
-  <a href="https://soulshale.org">Website</a> ·
-  <a href="https://docs.soulshale.org">Documentation</a> ·
-  <a href="https://github.com/hthoene/soulshale/releases">Downloads</a> ·
-  <a href="https://discord.soulshale.org">Discord</a>
+  <a href="https://soulshale.org"><img src="https://img.shields.io/badge/website-soulshale.org-e2ac3f" alt="Website"></a>
+  <a href="https://docs.soulshale.org"><img src="https://img.shields.io/badge/docs-docs.soulshale.org-e2ac3f" alt="Documentation"></a>
+  <a href="https://discord.soulshale.org"><img src="https://img.shields.io/badge/Discord-join-5865f2?logo=discord&logoColor=white" alt="Discord"></a>
+</p>
+
+<p align="center">
+  <a href="#try-it">Try it</a> ·
+  <a href="#features">Features</a> ·
+  <a href="#how-light-is-it">Benchmarks</a> ·
+  <a href="#quick-start">Quick start</a> ·
+  <a href="https://github.com/hthoene/soulshale/releases">Downloads</a>
 </p>
 
 > **Beta.** Soulshale `0.1.0-beta.34` is a beta. Back up your worlds and report problems in the
@@ -33,11 +43,11 @@
 
 My goal with Soulshale has been, from the very beginning of development, to create a clean, high-performance, and customizable structure that can be easily expanded upon with AI models. I don’t want the project to end up as AI slop, which is why I place a great deal of importance on its architecture. I want to keep Soulshale up to date, fix bugs, and maintain a strong foundation. Major changes can be made easily in plugins or forks—the code is built for that.
 
-— Hannes
+— Hannes (Translated with DeepL)
 
 ## Try it
 
-Join the public test server with Minecraft: Java Edition 26.4 (or any version from 1.20):
+Join the public test server with Minecraft: Java Edition 26.4.1 (or any version from 1.20):
 
 ```
 soulshale.org
@@ -47,18 +57,19 @@ The test server runs the newest development build, and its world is reset every 
 
 Or get your own free Soulshale test server at [megapanel.cloud](https://megapanel.cloud).
 
-## What works
+## Features
 
-- **Minecraft 26.4**, with Vanilla world generation, mobs, redstone, commands and survival.
-- **Older Java clients** from 1.20 to 26.2 can join.
-- **Bedrock players** can join (built in).
-- **Paper and Spigot plugins**: put the jars into `plugins/` (optional, still beta).
+- **Plays like Vanilla.** Minecraft 26.4.1 with Vanilla world generation, mobs, redstone, commands and survival.
+- **Every player joins.** Java clients from 1.20 to 26.4.1, and Bedrock players (built in).
+- **Native and WebAssembly (WASM) plugins.** Native plugins in Rust or C load directly with a
+  stable API; WASM plugins load through an optional layer.
+- **Paper and Spigot plugins (beta).** Put the jars into `plugins/`.
   The [Open Bukkit Layer](https://github.com/hthoene/open-bukkit-layer) can also be used by other
   servers; its interface is still being reworked for that, so expect changes.
-- **Native plugins** in Rust or C with a stable API.
-- **Vanilla, Paper and Spigot worlds** open as they are.
-- **Profiles**: `balanced` (default: faster than Vanilla without changes players notice) or `vanilla` for the most exact Vanilla behaviour.
-- **Windows, Linux, macOS, Docker and Pterodactyl.** No Java needed.
+- **Your worlds.** Vanilla, Paper and Spigot worlds open as they are.
+- **Profiles.** `balanced` (default: faster than Vanilla without changes players notice) or
+  `vanilla` for the most exact Vanilla behaviour.
+- **Runs anywhere.** Windows, Linux, macOS, Docker and Pterodactyl. No Java needed.
 
 ## How light is it?
 
@@ -83,16 +94,18 @@ from outside over the internet.
 - About **155 MiB RAM** with one player.
 - **8–11 ms per tick** while playing (50 ms is the limit for 20 ticks per second).
 
-## Get started
+## Quick start
 
-**Download** the program for your system from the
+### Download
+
+Get the program for your system from the
 [releases](https://github.com/hthoene/soulshale/releases), put it into its own folder and start it.
 On Linux take the `.tar.xz` archive (`tar -xf <file>`): it also holds `soulshale-gnu`, which loads
 the plugins. The single Linux program loads plugins only together with it; it downloads it from its
 own release on the first start with plugins.
 On the first start, accept the [Minecraft EULA](https://aka.ms/MinecraftEULA).
 
-**Linux and Raspberry Pi (64-bit, systemd), with autostart:**
+### Linux and Raspberry Pi (64-bit, systemd), with autostart
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/hthoene/soulshale/main/scripts/install.sh | sudo sh
@@ -101,16 +114,20 @@ curl -fsSL https://raw.githubusercontent.com/hthoene/soulshale/main/scripts/inst
 It installs the newest release into `/opt/soulshale` as a service; run it again to update. Read
 [the script](scripts/install.sh) first if you like; `sh install.sh --help` lists its options.
 
-**Docker:**
+### Docker
 
 ```sh
 docker run -d -p 25565:25565 -v soulshale-data:/data -e SOULSHALE_EULA=true thoenehannes/soulshale
 ```
 
-**Hosts that only start a jar:** upload `soulshale-<version>-mc<minecraft>-<os>-<arch>.jar` for the host's system (or `soulshale-<version>-mc<minecraft>.jar` for every system) from the release as the server jar ([details](docs/server-jar.md)).
+### Hosts that only start a jar
 
-Installation, Pterodactyl, configuration and everything else:
-[docs.soulshale.org](https://docs.soulshale.org).
+Upload `soulshale-<version>-mc<minecraft>-<os>-<arch>.jar` for the host's system (or `soulshale-<version>-mc<minecraft>.jar` for every system) from the release as the server jar ([details](docs/server-jar.md)).
+
+### Next steps
+
+- [Documentation](https://docs.soulshale.org): installation, Pterodactyl, configuration and everything else
+- [Configuration](docs/configuration.md) · [Commands](docs/commands.md) · [Worlds](docs/worlds.md) · [Updating](docs/updating.md)
 
 ## Contributing
 
@@ -120,6 +137,16 @@ open an issue and agree on them first; pull requests without that may be closed.
 requests on `dev`. See [CONTRIBUTING.md](CONTRIBUTING.md) and the
 [architecture guide](docs/architecture/README.md). Report security problems privately, see
 [SECURITY.md](SECURITY.md).
+
+## Star History
+
+<a href="https://www.star-history.com/?repos=hthoene%2Fsoulshale&type=date&legend=top-left">
+ <picture>
+   <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=hthoene/soulshale&type=date&theme=dark&legend=top-left" />
+   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=hthoene/soulshale&type=date&legend=top-left" />
+   <img alt="Star History Chart" src="https://api.star-history.com/chart?repos=hthoene/soulshale&type=date&legend=top-left" width="520" />
+ </picture>
+</a>
 
 ## License
 
