@@ -24,7 +24,6 @@ use soulshale_game::player::play::Actor;
 
 use soulshale_game::player::{Body, ChunkSource, ClientInformation, GameProfile, PacketSink};
 use soulshale_game::survival::player::Survival;
-use soulshale_protocol::compress::Codec;
 use soulshale_protocol::tap::{BatchMark, PacketTap, Stage};
 use soulshale_protocol::text::Component;
 use soulshale_protocol::{Direction, SharedPacket};
@@ -37,9 +36,11 @@ use crate::chunk_packets::ChunkPackets;
 use crate::compute::Compute;
 use crate::global::Global;
 pub(crate) use crate::net_sink::NetSink;
+use encode_job::{EncodeState, JobResult, MsgPrep, PrepPackets};
 
 mod arrival;
 mod connection_tick;
+mod encode_job;
 mod menus;
 mod orbs;
 mod protection;
@@ -84,26 +85,31 @@ type BatchPart<'a> = (&'a mut [Vec<u8>], &'a mut [usize]);
 /// The appends only touch the ends of the viewers' batches, which stay in cache.
 #[derive(Debug, Default)]
 pub(crate) struct FanOut {
-    /// Frames of this tick, built once for the viewers' compression threshold.
-    arena: Vec<u8>,
-    codec: Codec,
-    /// Runs: arena range and the index of the message whose viewers receive it; past the
-    /// messages, the index into [`FanOut::riders`].
-    runs: Vec<(u32, u32, u32)>,
-    /// The viewers of the vehicle passengers that went apart from a passenger's spawn
-    /// ([`KnownVehicles::split`]).
-    riders: Vec<Vec<EntityId>>,
-    /// Generation and viewer slot by entity index (generation 0 = no viewer): one load per
-    /// viewer of a message.
-    slot_of: Vec<(u32, u32)>,
-    /// Batches per job, by viewer slot.
-    batches: Vec<Vec<Vec<u8>>>,
-    /// Size of each batch at the last tick, by job and viewer slot: its capacity this tick.
-    last_sizes: Vec<Vec<usize>>,
+    /// The frames of one tick and the viewers' batches: moved to the encode job while it
+    /// runs ([`FanOut::run`]), queued at its join ([`FanOut::finish_encode`]).
+    encode: EncodeState,
     /// The synched data sent of each entity: `set_entity_data` carries only what changed.
     data: DataSync,
     /// The attribute changes due this tick by entity, for [`EntityUpdate::Attributes`].
     pub(crate) attributes: Vec<(EntityId, Arc<SharedPacket>)>,
+    /// The encode job in flight, if any.
+    pending: Option<PendingEncode>,
+}
+
+/// While the encode job runs: its result and what [`FanOut::deliver`] queues it to.
+struct PendingEncode {
+    result: std::sync::mpsc::Receiver<JobResult>,
+    sinks: Vec<Arc<dyn PacketSink>>,
+    threshold: Option<usize>,
+    viewers_n: usize,
+}
+
+impl std::fmt::Debug for PendingEncode {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("PendingEncode")
+            .field("viewers_n", &self.viewers_n)
+            .finish_non_exhaustive()
+    }
 }
 
 impl FanOut {
@@ -124,8 +130,9 @@ impl FanOut {
         updates: &TrackerOutput,
         tracker: &dyn EntityTracker,
         compute: &Compute,
-        tap: &PacketTap,
+        tap: &Arc<PacketTap>,
     ) {
+        self.finish_encode(compute);
         for &id in updates.data_packed() {
             self.data.packed(entities, id);
         }
@@ -139,18 +146,126 @@ impl FanOut {
             .and_then(|(_, player)| player.connection.sink.frame_threshold());
 
         // Viewer slots: the players of this world with their sinks.
-        let sinks: Vec<&Arc<dyn PacketSink>> = entities
+        let sinks: Vec<Arc<dyn PacketSink>> = entities
             .all_players()
-            .map(|(_, player)| &player.connection.sink)
+            .map(|(_, player)| Arc::clone(&player.connection.sink))
             .collect();
         let viewers_n = sinks.len();
-        self.fill_slots(entities);
-        let (pairs, mark) = self.encode_runs(entities, updates, tracker, tap, threshold);
-        if pairs == 0 || viewers_n == 0 {
+        self.encode.fill_slots(entities);
+        let mut prepared = self.prepare(entities, updates, tracker);
+
+        // The job owns everything it reads: the world thread keeps working while it encodes
+        // the messages and fills the batches, which `finish_encode` queues before the tick's
+        // one write.
+        let mut state = std::mem::take(&mut self.encode);
+        let job_updates = updates.copy();
+        let tapped = tap.active(Direction::Clientbound);
+        let receivers = tapped && tap.listens(Stage::Receiver);
+        let mark = tap.batch_mark();
+        let (tx, rx) = std::sync::mpsc::channel();
+        let tap = Arc::clone(tap);
+        let job = move || {
+            let mut enc = riders::Encoding {
+                tap: tap.as_ref(),
+                tapped,
+                receivers,
+                mark,
+                threshold,
+            };
+            let pairs = state.encode_runs(&mut prepared, &job_updates, &mut enc);
+            let jobs = state.fill_batches(&job_updates, 1, viewers_n, pairs);
+            tx.send(JobResult {
+                state,
+                pairs,
+                jobs,
+                mark: enc.mark,
+            })
+            .ok();
+        };
+        compute.scheduler().spawn_urgent(Box::new(job));
+        self.pending = Some(PendingEncode {
+            result: rx,
+            sinks,
+            threshold,
+            viewers_n,
+        });
+    }
+
+    /// The world thread's part of the encode ([`FanOut::run`]): the packets that read the
+    /// entity store and the vehicle passengers of a spawn, resolved ahead for the job.
+    fn prepare(
+        &mut self,
+        entities: &Entities,
+        updates: &TrackerOutput,
+        tracker: &dyn EntityTracker,
+    ) -> Vec<MsgPrep> {
+        let messages = updates.messages();
+        let mut prepared = Vec::with_capacity(messages.len());
+        let mut known = riders::KnownVehicles::default();
+        for (index, message) in messages.iter().enumerate() {
+            let rider = known.split(entities, updates, tracker, index, message);
+            let packets = if matches!(message.update, EntityUpdate::Data) {
+                PrepPackets::Ready(
+                    self.data
+                        .changes(entities, message.entity, message.network_id.0)
+                        .map(|p| vec![p]),
+                )
+            } else if matches!(message.update, EntityUpdate::Attributes) {
+                PrepPackets::Ready(
+                    self.attributes
+                        .iter()
+                        .find(|(e, _)| *e == message.entity)
+                        .map(|(_, p)| vec![Arc::clone(p)]),
+                )
+            } else if matches!(
+                message.update,
+                EntityUpdate::Spawn { .. }
+                    | EntityUpdate::TrackedMotion(_)
+                    | EntityUpdate::MinecartMove { pending: true, .. }
+            ) {
+                PrepPackets::Ready(encode_update_with(message, entities, rider.is_none()))
+            } else {
+                PrepPackets::Pure
+            };
+            let riders = match rider {
+                Some((vehicle, keep)) if !keep.is_empty() => {
+                    soulshale_game::riding::passengers_packet(entities, vehicle)
+                        .map(|packet| (keep, SharedPacket::of(&packet)))
+                }
+                _ => None,
+            };
+            prepared.push(MsgPrep { packets, riders });
+        }
+        prepared
+    }
+
+    /// Waits for the encode job of this tick and queues its batches ([`FanOut::run`]): the
+    /// packets reach the connections before the tick's one write.
+    pub(crate) fn finish_encode(&mut self, compute: &Compute) {
+        let Some(pending) = self.pending.take() else {
+            return;
+        };
+        let Ok(result) = pending.result.recv() else {
+            // The job panicked: fresh frames and batches for the next tick.
+            self.encode = EncodeState::default();
+            return;
+        };
+        self.deliver(compute, &pending, result);
+    }
+
+    /// Queues the finished batches of the encode job to their viewers, in job order
+    /// ([`FanOut::finish_encode`]).
+    fn deliver(&mut self, compute: &Compute, pending: &PendingEncode, mut result: JobResult) {
+        let viewers_n = pending.viewers_n;
+        if result.pairs == 0 || viewers_n == 0 {
+            self.encode = result.state;
             return;
         }
+        let (pairs, jobs, mark) = (result.pairs, result.jobs, result.mark);
+        let state = &mut result.state;
+        let sinks = &pending.sinks[..];
+        let threshold = pending.threshold;
         let workers = compute.phase_threads();
-        let jobs = self.fill_batches(updates, compute, workers, viewers_n, pairs);
 
         // Queue each viewer's batches in job order, in parallel over ranges of viewers.
         let send_jobs = workers
@@ -159,10 +274,10 @@ impl FanOut {
         let per_range = viewers_n.div_ceil(send_jobs);
         let mut parts: Vec<Vec<BatchPart<'_>>> =
             (0..send_jobs).map(|_| Vec::with_capacity(jobs)).collect();
-        for (batches, sizes) in self
+        for (batches, sizes) in state
             .batches
             .iter_mut()
-            .zip(self.last_sizes.iter_mut())
+            .zip(state.last_sizes.iter_mut())
             .take(jobs)
         {
             let chunks = batches[..viewers_n]
@@ -191,10 +306,12 @@ impl FanOut {
             for part in parts {
                 send(0, part);
             }
+            self.encode = result.state;
             return;
         }
         let mut parts = parts.into_iter().enumerate();
         let Some((_, first)) = parts.next() else {
+            self.encode = result.state;
             return;
         };
         compute.scope(|scope| {
@@ -204,210 +321,7 @@ impl FanOut {
             }
             send(0, first);
         });
-    }
-
-    /// The viewer slot of each player of this world by entity index ([`FanOut::run`]).
-    fn fill_slots(&mut self, entities: &Entities) {
-        self.slot_of.fill((0, u32::MAX));
-        for (slot, (id, _)) in entities.all_players().enumerate() {
-            let index = id.raw().index() as usize;
-            if self.slot_of.len() <= index {
-                self.slot_of.resize(index + 1, (0, u32::MAX));
-            }
-            self.slot_of[index] = (
-                id.raw().generation(),
-                u32::try_from(slot).unwrap_or(u32::MAX),
-            );
-        }
-    }
-
-    /// Encodes the tracker's messages once into runs in the arena ([`FanOut::run`]): returns
-    /// the number of (run, viewer) pairs and the batch mark of the packet listeners.
-    fn encode_runs(
-        &mut self,
-        entities: &Entities,
-        updates: &TrackerOutput,
-        tracker: &dyn EntityTracker,
-        tap: &PacketTap,
-        threshold: Option<usize>,
-    ) -> (usize, BatchMark) {
-        let messages = updates.messages();
-        // Packet listeners: the broadcast stage runs here, once per encoded packet; the
-        // viewers' writers run the stage per receiver on their batches.
-        let tapped = tap.active(Direction::Clientbound);
-        // Whether a writer has to look into the batches for packet types with a listener per
-        // receiver: only if this tick's packets hold one (#169).
-        let receivers = tapped && tap.listens(Stage::Receiver);
-        let mut enc = riders::Encoding {
-            tap,
-            tapped,
-            receivers,
-            mark: tap.batch_mark(),
-            threshold,
-        };
-
-        // Encode once into runs.
-        self.arena.clear();
-        self.runs.clear();
-        self.riders.clear();
-        let mut pairs = 0usize;
-        let mut last: Option<&[EntityId]> = None;
-        let mut known = riders::KnownVehicles::default();
-        for (index, message) in messages.iter().enumerate() {
-            // A passenger's spawn carries its vehicle's passengers only for the viewers that
-            // know the vehicle at this point: the others get them with the vehicle's spawn,
-            // or never (`sendToTrackingPlayers` of the vehicle).
-            let rider = known.split(entities, updates, tracker, index, message);
-            let packets = if matches!(message.update, EntityUpdate::Data) {
-                self.data
-                    .changes(entities, message.entity, message.network_id.0)
-                    .map(|p| vec![p])
-            } else if matches!(message.update, EntityUpdate::Attributes) {
-                self.attributes
-                    .iter()
-                    .find(|(e, _)| *e == message.entity)
-                    .map(|(_, p)| vec![Arc::clone(p)])
-            } else {
-                encode_update_with(message, entities, rider.is_none())
-            };
-            let Some(packets) = packets else {
-                continue;
-            };
-            let start = self.arena.len();
-            for packet in &packets {
-                enc.frame(packet, &mut self.codec, &mut self.arena);
-            }
-            let end = self.arena.len();
-            let (Ok(start32), Ok(end32), Ok(index32)) = (
-                u32::try_from(start),
-                u32::try_from(end),
-                u32::try_from(index),
-            ) else {
-                break;
-            };
-            let viewers = updates.viewers_of(message);
-            // `PosRot` + `HeadRot` and the like share one viewer list: one copy per viewer.
-            if let (Some(prev), Some(run)) = (last, self.runs.last_mut())
-                && std::ptr::eq(prev, viewers)
-                && run.1 == start32
-            {
-                run.1 = end32;
-            } else {
-                self.runs.push((start32, end32, index32));
-                pairs += viewers.len();
-                last = Some(viewers);
-            }
-            // The vehicle's passengers right after the spawn, to the viewers that know it.
-            if let Some((vehicle, keep)) = rider
-                && !keep.is_empty()
-                && let Some(packet) = soulshale_game::riding::passengers_packet(entities, vehicle)
-            {
-                let start = self.arena.len();
-                enc.frame(&SharedPacket::of(&packet), &mut self.codec, &mut self.arena);
-                let (Ok(start32), Ok(end32), Ok(rider32)) = (
-                    u32::try_from(start),
-                    u32::try_from(self.arena.len()),
-                    u32::try_from(messages.len() + self.riders.len()),
-                ) else {
-                    break;
-                };
-                pairs += keep.len();
-                self.riders.push(keep);
-                self.runs.push((start32, end32, rider32));
-                last = None;
-            }
-        }
-        (pairs, enc.mark)
-    }
-
-    /// Appends each run to the batches of its viewers, one batch per job and viewer, in jobs
-    /// over ranges of runs with about the same number of pairs ([`FanOut::run`]): returns the
-    /// number of jobs.
-    fn fill_batches(
-        &mut self,
-        updates: &TrackerOutput,
-        compute: &Compute,
-        workers: usize,
-        viewers_n: usize,
-        pairs: usize,
-    ) -> usize {
-        let messages = updates.messages();
-        let slot_of = &self.slot_of;
-        let slot = |viewer: &EntityId| -> usize {
-            match slot_of.get(viewer.raw().index() as usize) {
-                Some(&(generation, s)) if generation == viewer.raw().generation() => s as usize,
-                _ => usize::MAX,
-            }
-        };
-        let runs = &self.runs;
-        let arena = &self.arena;
-        let riders = &self.riders;
-        let viewers_of = |run: &(u32, u32, u32)| match messages.get(run.2 as usize) {
-            Some(message) => updates.viewers_of(message),
-            None => riders
-                .get((run.2 as usize).wrapping_sub(messages.len()))
-                .map_or(&[][..], Vec::as_slice),
-        };
-
-        // Jobs over ranges of runs with about the same number of pairs.
-        let jobs = workers.min(pairs.div_ceil(FAN_OUT_PAIRS_PER_JOB)).max(1);
-        let per_job = pairs.div_ceil(jobs);
-        let mut ranges = Vec::with_capacity(jobs);
-        let (mut first, mut acc) = (0, 0);
-        for (i, run) in runs.iter().enumerate() {
-            acc += viewers_of(run).len();
-            if acc >= per_job {
-                ranges.push(first..i + 1);
-                first = i + 1;
-                acc = 0;
-            }
-        }
-        if first < runs.len() {
-            ranges.push(first..runs.len());
-        }
-        let jobs = ranges.len();
-        self.batches
-            .resize_with(jobs.max(self.batches.len()), Vec::new);
-        self.last_sizes
-            .resize_with(jobs.max(self.last_sizes.len()), Vec::new);
-        for (batches, sizes) in self.batches.iter_mut().zip(&mut self.last_sizes) {
-            batches.resize_with(viewers_n, Vec::new);
-            sizes.resize(viewers_n, 0);
-        }
-        let fill = |range: std::ops::Range<usize>, batches: &mut [Vec<u8>], sizes: &[usize]| {
-            for run in &runs[range] {
-                let bytes = &arena[run.0 as usize..run.1 as usize];
-                for viewer in viewers_of(run) {
-                    let s = slot(viewer);
-                    if let Some(batch) = batches.get_mut(s) {
-                        if batch.capacity() == 0 {
-                            let hint = sizes.get(s).copied().unwrap_or(0);
-                            batch.reserve(hint + hint / 4);
-                        }
-                        batch.extend_from_slice(bytes);
-                    }
-                }
-            }
-        };
-        let mut per_job = self
-            .batches
-            .iter_mut()
-            .zip(&self.last_sizes)
-            .zip(ranges.iter().cloned());
-        if jobs == 1 {
-            for ((batches, sizes), range) in per_job {
-                fill(range, batches, sizes);
-            }
-        } else if let Some(((first_batches, first_sizes), first_range)) = per_job.next() {
-            compute.scope(|scope| {
-                let fill = &fill;
-                for ((batches, sizes), range) in per_job {
-                    scope.spawn(move || fill(range, batches, sizes));
-                }
-                fill(first_range, first_batches, first_sizes);
-            });
-        }
-        jobs
+        self.encode = result.state;
     }
 }
 
@@ -796,7 +710,7 @@ impl WorldPlayers {
         tracker: &dyn EntityTracker,
         compute: &Compute,
         fan_out: &mut FanOut,
-        tap: &PacketTap,
+        tap: &Arc<PacketTap>,
     ) {
         fan_out.run(entities, updates, tracker, compute, tap);
     }

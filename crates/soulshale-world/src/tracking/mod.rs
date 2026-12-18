@@ -459,6 +459,12 @@ pub struct Message {
 }
 
 impl Message {
+    /// Whether both messages go to the same viewer list: the fan-out merges their frames
+    /// into one run then (one copy per viewer).
+    pub fn same_viewers(&self, other: &Self) -> bool {
+        self.viewers_start == other.viewers_start && self.viewers_len == other.viewers_len
+    }
+
     /// A message without viewers, for code that sends it itself (a plugin's respawn of an
     /// entity for the players that see it).
     pub fn unaddressed(entity: EntityId, network_id: NetworkId, update: EntityUpdate) -> Message {
@@ -504,6 +510,19 @@ pub struct TrackerOutput {
 }
 
 impl TrackerOutput {
+    /// The messages and their viewer lists, copied out for a reader that outlives this
+    /// output (the world fan-out's encode job): [`TrackerOutput::messages`] and
+    /// [`TrackerOutput::viewers_of`] work the same on the copy, which carries no other rows.
+    pub fn copy(&self) -> TrackerOutput {
+        TrackerOutput {
+            messages: self.messages.clone(),
+            viewers: self.viewers.clone(),
+            steps_sent: Vec::new(),
+            attributes_due: Vec::new(),
+            data_packed: Vec::new(),
+        }
+    }
+
     /// Empties the output and gives back its capacity.
     pub fn release_memory(&mut self) {
         self.messages = Vec::new();

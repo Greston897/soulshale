@@ -1240,6 +1240,108 @@ pub fn encode_update_with(message: &Message, entities: &Entities, riding: bool) 
     }
 }
 
+/// [`encode_update_with`] for the message kinds that do not read the entity store (`Remove`,
+/// the motions, `HeadRot`, a minecart move without recorded steps): the world's fan-out
+/// encodes these on its encode job, away from the world thread. The kinds that read the
+/// store return `None` (the world thread prepares their packets ahead), and so does
+/// `Attributes` (the fan-out sends its own attribute changes).
+pub fn encode_update_pure(message: &Message) -> Option<Encoded> {
+    let id = message.network_id.0;
+    let one = |p: Arc<SharedPacket>| Some(vec![p]);
+    match message.update {
+        EntityUpdate::Remove => one(SharedPacket::of(&RemoveEntities {
+            ids: VarIntList(vec![id]),
+        })),
+        EntityUpdate::Sync {
+            pos,
+            velocity: _,
+            y_rot,
+            x_rot,
+            y_head_rot,
+            on_ground,
+            step,
+        } => one(SharedPacket::of(&EntityPositionSync {
+            entity_id: id,
+            path: match step {
+                Some(s) => PositionPath::OneStep(wire_vec(pos), s.ticks, s.start_immediately),
+                None => PositionPath::Linear(wire_vec(pos)),
+            },
+            y_rot,
+            x_rot,
+            y_head_rot,
+            on_ground,
+        })),
+        EntityUpdate::Pos {
+            dx,
+            dy,
+            dz,
+            on_ground,
+            step,
+        } => one(SharedPacket::of(&MoveEntityPos {
+            entity_id: id,
+            delta: vec_delta([dx, dy, dz], step),
+            on_ground,
+        })),
+        EntityUpdate::PosRot {
+            dx,
+            dy,
+            dz,
+            y_rot,
+            x_rot,
+            on_ground,
+            step,
+        } => one(SharedPacket::of(&MoveEntityPosRot {
+            entity_id: id,
+            delta: vec_delta([dx, dy, dz], step),
+            y_rot,
+            x_rot,
+            on_ground,
+        })),
+        EntityUpdate::Rot {
+            y_rot,
+            x_rot,
+            on_ground,
+        } => one(SharedPacket::of(&MoveEntityRot {
+            entity_id: id,
+            on_ground,
+            y_rot,
+            x_rot,
+        })),
+        EntityUpdate::HeadRot(head) => one(SharedPacket::of(&RotateHead {
+            entity_id: id,
+            head_y_rot: head,
+        })),
+        EntityUpdate::Motion(velocity) => one(SharedPacket::of(&SetEntityMotion {
+            entity_id: id,
+            movement: LpVec3(wire_vec(velocity)),
+        })),
+        EntityUpdate::Attributes => None,
+        EntityUpdate::MinecartMove {
+            pos,
+            velocity,
+            y_rot,
+            x_rot,
+            pending: false,
+        } => {
+            let step = |pos, movement, y_rot, x_rot, weight| MinecartStep {
+                position: wire_vec(pos),
+                movement: wire_vec(movement),
+                y_rot: pack_degrees(y_rot),
+                x_rot: pack_degrees(x_rot),
+                weight,
+            };
+            one(SharedPacket::of(&MoveMinecartAlongTrack {
+                entity_id: id,
+                steps: vec![step(pos, velocity, y_rot, x_rot, 1.0)],
+            }))
+        }
+        EntityUpdate::Spawn { .. }
+        | EntityUpdate::TrackedMotion(_)
+        | EntityUpdate::Data
+        | EntityUpdate::MinecartMove { pending: true, .. } => None,
+    }
+}
+
 #[cfg(test)]
 pub(crate) mod layout_tests {
     #![allow(clippy::indexing_slicing, reason = "tests build input by hand")]
