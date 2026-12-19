@@ -461,8 +461,8 @@ jobs:
               raise SystemExit(0)
           for case in root.iter('testcase'):
               for fail in list(case.iter('failure')) + list(case.iter('error')):
-                  message = (fail.get('message') or fail.text or '?').strip()
-                  message = ' | '.join(message.splitlines())[:600]
+                  message = ((fail.get('message') or '') + '\n' + (fail.text or '?')).strip()
+                  message = ' | '.join(message.splitlines())[:4000]
                   name = case.get('name', '?')
                   print(f'::error title={name}::{message}')
           PY
