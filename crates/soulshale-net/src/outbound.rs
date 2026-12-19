@@ -563,6 +563,9 @@ impl OutTap {
                 self.peer.address = Some(address);
                 None
             }
+            // A batch slot resolves whether or not anything listens: its frames arrive with
+            // the encode job, and the write stage only knows `Out::Batch`.
+            Out::BatchSlot(..) => self.apply(msg, codec),
             msg if self.tap.active(Direction::Clientbound) => self.apply(msg, codec),
             msg => Some(msg),
         }
