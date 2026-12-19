@@ -222,6 +222,14 @@ pub(super) fn send_changes(
     let flags = core.flags[row];
     let stepped = count_step(&mut entry.sync, !info.attributes.is_empty());
     let sends = sends(entry, core, row, update_scale);
+    if !sends
+        && !flags.contains(EntityFlags::POSITION_SYNC)
+        && !flags.contains(EntityFlags::HURT_MARKED)
+    {
+        // Nothing can send this tick: only the tick counter moves.
+        entry.sync.tick_count = entry.sync.tick_count.wrapping_add(1);
+        return;
+    }
     let mut spans = Spans::default();
     if flags.contains(EntityFlags::POSITION_SYNC) {
         position_sync(entry, &mut spans, core, row, flags, out);

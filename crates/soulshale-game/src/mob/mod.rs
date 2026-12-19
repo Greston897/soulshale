@@ -31,8 +31,8 @@ pub mod nbt;
 pub mod nearby;
 pub mod path;
 pub mod physics;
-pub mod projectile;
 pub mod profile;
+pub mod projectile;
 pub mod randompos;
 pub mod spawn;
 pub mod structures;
@@ -1264,13 +1264,13 @@ pub fn think(
     }
     m.seen.clear();
     m.unseen.clear();
-    profile::measure(&mut t, profile::MobPart::Targets, |t| {
+    profile::measure!(&mut t, profile::MobPart::Targets, |t| {
         goals::tick_selector(t, goals::Which::Targets);
     });
     if !t.exists() || t.mob_ref().removed {
         return;
     }
-    profile::measure(&mut t, profile::MobPart::Goals, |t| {
+    profile::measure!(&mut t, profile::MobPart::Goals, |t| {
         goals::tick_selector(t, goals::Which::Goals);
     });
 }

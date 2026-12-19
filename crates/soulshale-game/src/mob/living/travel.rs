@@ -382,7 +382,7 @@ pub(super) fn move_and_collide(t: &mut Tick<'_, '_>, delta: Vec3) {
     // The collision solver does not inspect entity boxes when the squared movement is zero,
     // nor can that movement cause a step. Avoid the spatial query for stationary mobs.
     if delta.length_sqr() != 0.0 {
-        measure(t, MobPart::TravelEntities, |t| {
+        measure!(t, MobPart::TravelEntities, |t| {
             crate::block::piston::solid_entity_boxes(
                 t.ents,
                 t.id,
@@ -392,7 +392,7 @@ pub(super) fn move_and_collide(t: &mut Tick<'_, '_>, delta: Vec3) {
             );
         });
     }
-    let movement = measure(t, MobPart::TravelCollision, |t| {
+    let movement = measure!(t, MobPart::TravelCollision, |t| {
         physics::collide_with_entities(
             &t.level.view(),
             aabb,
@@ -439,7 +439,7 @@ pub(super) fn move_and_collide(t: &mut Tick<'_, '_>, delta: Vec3) {
             physics::SnowCollision::Walker(_) => physics::SnowCollision::Walker(t.aabb().min_y),
             other => other,
         };
-        measure(t, MobPart::TravelSupport, |t| {
+        measure!(t, MobPart::TravelSupport, |t| {
             check_supporting_block(t, below, Some(movement), lava_bottom, snow);
         });
     }

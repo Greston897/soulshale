@@ -126,6 +126,10 @@ fn check(found: &Found, lines: &BTreeMap<String, usize>, harness: &[String]) -> 
             let shown = found.rendered.get(&(file.clone(), lint.clone()));
             for message in shown.into_iter().flatten().take(SHOW) {
                 eprintln!("{message}");
+                // Also as a workflow annotation: the run summary shows the warnings themselves,
+                // whose log lines are the only record of them (`cargo xtask lints` prints its
+                // own rendering, which plain cargo problem matchers cannot read).
+                println!("::warning::{}", message.replace('\n', " | "));
             }
         }
     }

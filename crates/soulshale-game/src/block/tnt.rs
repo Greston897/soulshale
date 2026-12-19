@@ -403,6 +403,23 @@ pub fn tick_entity(level: &mut Level, id: EntityId) {
     } else {
         GRAVITY
     };
+    // `PrimedTnt.tick` of a TNT at rest: its gravity step collides to nothing, its fall
+    // distance is zero and the way it stands still on reacts the same (`stepOn`,
+    // `entityInside` of the blocks around: a pressure plate under it stays pressed, the
+    // fluids at its place still push). The support under it keeps a collision: when the
+    // block goes, the full path pulls the TNT down again.
+    // `performance.explosions.resting-fast-path` off re-checks the collision and the way of
+    // every tick like Vanilla.
+    if level.settings.explosions.resting_fast_path
+        && velocity == Vec3::ZERO
+        && flags.contains(EntityFlags::ON_GROUND)
+        && !flags.contains(EntityFlags::HAS_IMPULSE)
+        && data.stuck.length_sqr() <= 1.0e-7
+        && !data.fluid_tracked
+        && resting_fast_tick(level, id, pos, aabb, velocity, gravity, data)
+    {
+        return;
+    }
     // Added as a vector: a -0.0 of x or z becomes 0.0 like in Java.
     if gravity != 0.0 {
         velocity = velocity + Vec3::new(0.0, -gravity, 0.0);
@@ -491,7 +508,7 @@ pub fn tick_entity(level: &mut Level, id: EntityId) {
     if on_ground {
         velocity = velocity.multiply(0.7, -0.5, 0.7);
     }
-    let fuse = data.fuse - 1;
+    let fuse = (data.fuse - 1).max(0);
     if let Some(d) = level.entities.primed_tnt_mut(id) {
         d.fuse = fuse;
         d.tick_count = d.tick_count.saturating_add(1);
@@ -509,12 +526,136 @@ pub fn tick_entity(level: &mut Level, id: EntityId) {
             moved.horizontal || moved.vertical,
         );
     }
-    if fuse <= 0 {
+    // `performance.explosions.tick-budget-ms`: the blast waits for the budget of a later
+    // tick; the fuse stays at zero and retries. That the client shows a fuse at zero while
+    // the TNT waits is the deviation the setting documents.
+    if fuse <= 0 && level.explosion_budget_room() {
         // Paper's `isIncendiary` a plugin set (Vanilla's TNT sets no fire).
         let fire = level.entities.incendiary(id).unwrap_or(false);
         // Vanilla discards the TNT before `explode`; it leaves the store only afterwards so the
         // plugins' prime and explode events name it (an explosion never touches its source).
+        let started = soulshale_platform::time::now();
         explode(level, id, new_pos, data, fire);
+        level.charge_explosion(started.elapsed());
+        level
+            .entities
+            .despawn_for(id, crate::gameplay_actions::remove_cause::EXPLODE);
+    }
+}
+
+/// The resting fast path of `tick_entity` (`performance.explosions.resting-fast-path`): `true`
+/// when the tick of the TNT at rest ran without the collision and the way of the full path.
+/// The guard in `tick_entity` already checked its velocity, flags, stuck and fluids.
+fn resting_fast_tick(
+    level: &mut Level,
+    id: EntityId,
+    pos: Vec3,
+    aabb: Aabb,
+    velocity: Vec3,
+    gravity: f64,
+    data: PrimedTntData,
+) -> bool {
+    let on = BlockPos::new(
+        floor(pos.x),
+        floor(pos.y - f64::from(0.2_f32)),
+        floor(pos.z),
+    );
+    let on_state = level.block(on);
+    // The support under it: a cell of the collision shape reaches the bottom of its box over
+    // its footprint. When the block goes (or only a corner held it), the full path pulls the
+    // TNT down again.
+    let (ox, oy, oz) = (f64::from(on.x), f64::from(on.y), f64::from(on.z));
+    let supported = on_state.collision_shape().iter().any(|b| {
+        b[4] + oy >= aabb.min_y - 1.0e-3
+            && b[0] + ox < aabb.max_x
+            && b[3] + ox > aabb.min_x
+            && b[2] + oz < aabb.max_z
+            && b[5] + oz > aabb.min_z
+    });
+    if !supported {
+        return false;
+    }
+    let Some(entity) = level.entities.store.get(id) else {
+        return true;
+    };
+    let dims = entity.dims();
+    if level.entities.store.contains(id) {
+        super::contact::non_living_step_on(level, on, id);
+    }
+    let still = crate::survival::inside::Movement::still(pos);
+    super::plate::entity_inside_along(level, id, dims, &[still], None);
+    let fuse = (data.fuse - 1).max(0);
+    let Some(d) = level.entities.primed_tnt_mut(id) else {
+        return true;
+    };
+    d.fuse = fuse;
+    d.tick_count = d.tick_count.saturating_add(1);
+    // The tail of the full path on a motion the collisions stop, bit for bit: `move_self`
+    // writes the y of a gravity pull as `(0.0 - current.y) * 1.0 * 0.0` (+0.0) and keeps the
+    // signed zeros of the velocity without a pull, then the air drag and the ground friction
+    // multiply. The `-0.5` of the friction makes the y of a resting TNT the `-0.0` the
+    // clients read in its motion.
+    let settled = if gravity == 0.0 {
+        velocity
+    } else {
+        Vec3::new(velocity.x, 0.0, velocity.z)
+    };
+    let mut rest = (settled * f64::from(0.98_f32)).multiply(0.7, -0.5, 0.7);
+    if fuse > 0 {
+        // `updateFluidInteraction`: water resets the fall distance, flowing water and lava
+        // push. A fluid that starts touching the TNT here flags the next tick for the full
+        // path again.
+        rest = push_by_fluids(level, id, rest);
+    }
+    if let Some(mut entity) = level.entities.store.get_mut(id) {
+        entity.set_velocity(rest);
+        // `setFuse` changes synched data every tick.
+        entity.mark_data_dirty();
+        // The gravity step the full path collides reports a vertical move (`Moved.vertical`)
+        // even when it moves nothing.
+        entity.set_flags(EntityFlags::PRECISE_POSITION, gravity != 0.0);
+    }
+    // `performance.explosions.tick-budget-ms`: the blast waits for the budget of a later
+    // tick; the fuse stays at zero and retries. That the client shows a fuse at zero while
+    // the TNT waits is the deviation the setting documents.
+    if fuse <= 0 && level.explosion_budget_room() {
+        // Paper's `isIncendiary` a plugin set (Vanilla's TNT sets no fire).
+        let fire = level.entities.incendiary(id).unwrap_or(false);
+        let started = soulshale_platform::time::now();
+        explode(level, id, pos, data, fire);
+        level.charge_explosion(started.elapsed());
+        level
+            .entities
+            .despawn_for(id, crate::gameplay_actions::remove_cause::EXPLODE);
+    }
+    true
+}
+
+/// The `max-tnt-per-tick` wait of one primed TNT: its fuse keeps ticking and the blast still
+/// runs within the explosion budget while it waits — only the movement and the block reactions
+/// wait for a later tick. The blast runs at the place the TNT waits at.
+pub fn waiting_tick(level: &mut Level, id: EntityId) {
+    let Some(data) = level.entities.primed_tnt(id).copied() else {
+        return;
+    };
+    let fuse = (data.fuse - 1).max(0);
+    let Some(d) = level.entities.primed_tnt_mut(id) else {
+        return;
+    };
+    d.fuse = fuse;
+    d.tick_count = d.tick_count.saturating_add(1);
+    if let Some(mut entity) = level.entities.store.get_mut(id) {
+        // `setFuse` changes synched data every tick.
+        entity.mark_data_dirty();
+    }
+    let Some(pos) = level.entities.store.get(id).map(|e| e.pos()) else {
+        return;
+    };
+    if fuse <= 0 && level.explosion_budget_room() {
+        let fire = level.entities.incendiary(id).unwrap_or(false);
+        let started = soulshale_platform::time::now();
+        explode(level, id, pos, data, fire);
+        level.charge_explosion(started.elapsed());
         level
             .entities
             .despawn_for(id, crate::gameplay_actions::remove_cause::EXPLODE);

@@ -691,17 +691,25 @@ impl Chunks {
     }
 
     /// Stop collecting and return the accumulated owner-thread timings.
-    pub fn take_runtime_profile(&mut self) -> Option<Box<[(Duration, u64); CHUNK_PROFILE_LABELS.len()]>> {
+    pub fn take_runtime_profile(
+        &mut self,
+    ) -> Option<Box<[(Duration, u64); CHUNK_PROFILE_LABELS.len()]>> {
         self.runtime_profile.take()
     }
 
     #[inline]
     fn runtime_profile_mark(&self) -> Option<soulshale_platform::time::Instant> {
-        self.runtime_profile.is_some().then(soulshale_platform::time::now)
+        self.runtime_profile
+            .is_some()
+            .then(soulshale_platform::time::now)
     }
 
     #[inline]
-    fn runtime_profile_record(&mut self, index: usize, start: Option<soulshale_platform::time::Instant>) {
+    fn runtime_profile_record(
+        &mut self,
+        index: usize,
+        start: Option<soulshale_platform::time::Instant>,
+    ) {
         if let (Some(profile), Some(start)) = (&mut self.runtime_profile, start)
             && let Some(entry) = profile.get_mut(index)
         {

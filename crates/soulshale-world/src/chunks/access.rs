@@ -34,6 +34,19 @@ impl Chunks {
         }
     }
 
+    /// The stages 0 to 2 of [`Self::prefetch`] in order on one chunk, behind one holder
+    /// lookup: a loop that reaches several chunks ahead pays one map probe per chunk for the
+    /// whole hint pipeline instead of one per stage.
+    #[inline]
+    pub fn prefetch_ticking(&self, pos: ChunkPos) {
+        let Some(c) = self.holders.get(&pos).and_then(|h| h.chunk.live()) else {
+            return;
+        };
+        soulshale_base::prefetch::read(&raw const c.chunk);
+        c.chunk.prefetch_sections();
+        c.chunk.prefetch_ticking_sections();
+    }
+
     /// `ChunkAccess.getInhabitedTime` of a full chunk.
     pub fn inhabited_time(&self, pos: ChunkPos) -> Option<i64> {
         let holder = self.holders.get(&pos)?;

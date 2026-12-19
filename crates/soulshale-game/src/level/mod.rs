@@ -77,8 +77,8 @@ mod settings;
 
 pub use generation::Generation;
 pub use settings::{
-    ExploitSettings, LevelSettings, SpawnProtection, StructureSearchSettings, VoidDamage,
-    WritingSettings,
+    ExploitSettings, ExplosionSettings, LevelSettings, SpawnProtection, StructureSearchSettings,
+    VoidDamage, WritingSettings,
 };
 
 /// Vanilla's update depth of `setBlock` (`Block.UPDATE_LIMIT`).
@@ -388,6 +388,10 @@ pub struct Level {
     pending_blast: Option<explosion::PendingBlast>,
     /// Reused buffers of the explosions and their per-tick exposure cache.
     explosion_scratch: explosion::Scratch,
+    /// The game time the explosion budget window belongs to.
+    explosion_budget_tick: i64,
+    /// The wall-clock time the explosions of this tick spent so far.
+    explosion_spent: std::time::Duration,
     /// The navigating mobs' path checks while a [`Level::block_batch`] runs.
     pub(crate) path_batch: Option<crate::mob::nav::PathBatch>,
     /// The immune blocks and look of the enchantment explosion in progress
@@ -576,6 +580,8 @@ impl Level {
             output: LevelOutput::default(),
             pending_blast: None,
             explosion_scratch: explosion::Scratch::default(),
+            explosion_budget_tick: -1,
+            explosion_spent: std::time::Duration::ZERO,
             path_batch: None,
             custom_explosion: None,
             menu_requests: Vec::new(),

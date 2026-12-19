@@ -352,7 +352,7 @@ rules! {
         /// spawning chunks in the tile, in lots of 4 mobs) and the cap can be exceeded by one
         /// pack per tile with a share instead of one pack; thunder and inhabited time of a
         /// tile's chunks run after its spawn attempts. While all ticking chunks lie in one
-        /// tile or are fewer than 512, or a tick phase has one thread (one core,
+        /// tile or are fewer than 64, or a tick phase has one thread (one core,
         /// `performance.threads.tick-phases = 1`), the world ticks in Vanilla's exact order.
         region_threading: RegionThreadingRules = "performance.region-threading" {
             /// Turns the tile region mode on: natural mob spawning and random ticks of a world
@@ -371,7 +371,8 @@ rules! {
             enabled: bool = "enabled", Performance, vanilla = false, balanced = true;
             /// Edge of a tile in chunks. Smaller tiles balance better over the cores, larger
             /// ones cost less bookkeeping.
-            tile_size: u8 = "tile-size", Performance, range = [8, 32], vanilla = 16;
+            tile_size: u8 = "tile-size", Performance, range = [8, 32], vanilla = 16,
+                balanced = 8, spigot = 16;
         }
         /// World simulation: scheduled ticks, neighbour updates and light after block changes.
         /// Work over a budget waits for the next tick.
@@ -656,12 +657,33 @@ rules! {
         }
         /// Explosions.
         explosions: ExplosionRules = "performance.explosions" {
-            /// Primed TNT entities ticked per world tick; the rest wait (their fuse pauses)
-            /// until a later tick. Keeps huge TNT chains from stalling the server. Deviation:
-            /// above the limit, TNT explodes later than in Vanilla.
+            /// Primed TNT entities ticked per world tick; the rest wait for a later tick, their
+            /// fuse keeps ticking and they may still detonate while they wait, within the
+            /// explosion budget. Keeps huge TNT chains from stalling the server. Deviation:
+            /// above the limit, the waiting TNT moves and reacts to blocks later than in
+            /// Vanilla.
             max_tnt_per_tick: DisabledOr<u32> = "max-tnt-per-tick", Limit, range = [1, 100_000],
                 vanilla = DisabledOr::Disabled, balanced = DisabledOr::Value(100),
                 spigot = DisabledOr::Value(100), performance = DisabledOr::Value(100);
+            /// Per-tick budget for the work of an explosion (raycast, block removal, damage).
+            /// An explosion past its fuse waits for the budget of a later tick; the fuse itself
+            /// never pauses. `disabled` = no budget, every explosion runs in the tick its fuse
+            /// reaches zero, like Vanilla. Deviation when set: under load the blast runs up to
+            /// a few ticks after the fuse reaches zero.
+            tick_budget_ms: DisabledOr<u32> = "tick-budget-ms", Limit, range = [1, 50],
+                vanilla = DisabledOr::Disabled, balanced = DisabledOr::Value(3),
+                performance = DisabledOr::Value(3);
+            /// Primed TNT at rest (no speed, on the ground, no impulse, nothing stuck on it,
+            /// no fluid tracked at its place and a support under it) ticks its fuse and its
+            /// synched data without re-checking its collision and its way; the block
+            /// reactions of its place stay (`stepOn`, `entityInside` of the blocks around: a
+            /// pressure plate under it stays pressed) and the fluids at its place still push.
+            /// Deviation: a fluid or bubble column that starts touching the TNT where it
+            /// rests pushes it one tick late, and a boat, shulker or happy ghast pressing
+            /// against it does not push it. `false` re-checks the collision and the way of
+            /// every tick like Vanilla.
+            resting_fast_path: bool = "resting-fast-path", Performance, vanilla = false,
+                balanced = true, performance = true;
             /// Retired, no effect: the explosions of one tick always share the exposure of the
             /// entities they hit (the share of rays from an entity's box to the centre that no
             /// block stops) for the same centre and box, as long as no block changed between

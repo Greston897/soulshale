@@ -204,11 +204,15 @@ fn release_performance_config_is_valid_and_inherits_balanced() {
         ServerProperties::default(),
         text.parse().unwrap(),
         &EnvOverrides::from_vars([]),
-    ).unwrap();
+    )
+    .unwrap();
     let rules = config.world_rules("minecraft:overworld");
     assert_eq!(rules.distances.simulation_distance, VanillaOr::Value(6));
     assert!(rules.mobs.parallel_pathfinding);
     assert!(rules.spawning.skip_out_of_reach);
     assert!(rules.hoppers.sleep);
-    assert_eq!(rules.exploits, WorldRules::for_profile(Profile::Balanced).exploits);
+    assert_eq!(
+        rules.exploits,
+        WorldRules::for_profile(Profile::Balanced).exploits
+    );
 }

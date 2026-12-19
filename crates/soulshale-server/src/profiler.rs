@@ -129,11 +129,18 @@ impl Phase {
     }
 }
 
-/// The time of the ticked entities by type and chunk.
-#[derive(Debug, Default)]
+/// The time of the ticked entities by type and chunk. One entity tick in
+/// [`EntityProfile::sample_every`] is timed and stands for that many: the report keeps
+/// its rows while the profile costs a fraction of every entity tick.
+#[derive(Debug)]
 pub(crate) struct EntityProfile {
     pub(crate) by: FxHashMap<(EntityTypeId, ChunkPos), (Duration, u64)>,
     current: Option<(EntityTypeId, ChunkPos, Instant)>,
+    /// The entities seen this profile, to sample one in [`EntityProfile::sample_every`].
+    seen: u32,
+    /// How many entity ticks one timed one stands for ([`soulshale_game::mob::profile::SAMPLE_RATE`]
+    /// in the server; `1` times every entity exactly).
+    sample_every: u32,
     /// Mob tick decisions by type: full, throttled, inactive, selectors only.
     pub(crate) decisions: FxHashMap<EntityTypeId, [u64; 4]>,
     /// Wall time and number of deferred path requests, outside the individual mob timers.
@@ -142,12 +149,35 @@ pub(crate) struct EntityProfile {
     pub(crate) parts: soulshale_game::mob::profile::MobParts,
 }
 
+impl Default for EntityProfile {
+    fn default() -> Self {
+        Self {
+            by: FxHashMap::default(),
+            current: None,
+            seen: 0,
+            sample_every: soulshale_game::mob::profile::SAMPLE_RATE,
+            decisions: FxHashMap::default(),
+            paths: (Duration::ZERO, 0),
+            parts: soulshale_game::mob::profile::MobParts::default(),
+        }
+    }
+}
+
 impl EntityProfile {
-    /// The next entity's tick starts; the one before ends.
+    /// The next entity's tick starts; the one before ends. One entity in
+    /// [`EntityProfile::sample_every`] is timed and stands for that many; the others cost
+    /// no clock when no span is open.
     pub(crate) fn next(&mut self, kind: EntityTypeId, chunk: ChunkPos) {
+        self.seen = self.seen.wrapping_add(1);
+        let sample = self.seen.is_multiple_of(self.sample_every);
+        if self.current.is_none() && !sample {
+            return;
+        }
         let now = soulshale_platform::time::now();
         self.close(now);
-        self.current = Some((kind, chunk, now));
+        if sample {
+            self.current = Some((kind, chunk, now));
+        }
     }
 
     /// The last entity's tick ended.
@@ -161,8 +191,8 @@ impl EntityProfile {
         if let Some((kind, chunk, start)) = self.current.take() {
             let spent = now.saturating_duration_since(start);
             let slot = self.by.entry((kind, chunk)).or_default();
-            slot.0 += spent;
-            slot.1 += 1;
+            slot.0 += spent.saturating_mul(self.sample_every);
+            slot.1 += u64::from(self.sample_every);
         }
     }
 }
@@ -188,7 +218,8 @@ pub(crate) struct WorldProfile {
     pub(crate) waste_at_start: ChunkWaste,
     pub(crate) waste: ChunkWaste,
     /// Owner-thread operations inside chunk ticks (not between-tick pump or worker CPU).
-    pub(crate) chunk_runtime: [(Duration, u64); soulshale_world::chunks::CHUNK_PROFILE_LABELS.len()],
+    pub(crate) chunk_runtime:
+        [(Duration, u64); soulshale_world::chunks::CHUNK_PROFILE_LABELS.len()],
 }
 
 impl WorldProfile {
@@ -205,7 +236,8 @@ impl WorldProfile {
             blocks: BlockTimings::default(),
             waste_at_start: ChunkWaste::default(),
             waste: ChunkWaste::default(),
-            chunk_runtime: [(Duration::ZERO, 0); soulshale_world::chunks::CHUNK_PROFILE_LABELS.len()],
+            chunk_runtime: [(Duration::ZERO, 0);
+                soulshale_world::chunks::CHUNK_PROFILE_LABELS.len()],
         }
     }
 
@@ -464,6 +496,10 @@ const TOP: usize = 10;
 
 /// Builds the report of a profile from the server's part and each world's
 /// (dimension name, profile).
+#[allow(
+    clippy::too_many_lines,
+    reason = "the tables of the report are one straight walk over the measured parts"
+)]
 pub(crate) fn report<S>(finished: &Finished<S>, worlds: &[(String, WorldProfile)]) -> Report {
     let ticks = finished.ticks.max(1);
     let per_tick = |d: Duration| d.as_secs_f64() * 1000.0 / ticks as f64;
@@ -547,25 +583,35 @@ pub(crate) fn report<S>(finished: &Finished<S>, worlds: &[(String, WorldProfile)
             for (&(site_index, file, line), &(spent, calls)) in &world.blocks.phase_sites {
                 if site_index == index && calls > 0 {
                     found_site = true;
-                    phase_details.push(row(format!("{short}: {label} [timer end: {file}:{line}]"), spent, calls));
+                    phase_details.push(row(
+                        format!("{short}: {label} [timer end: {file}:{line}]"),
+                        spent,
+                        calls,
+                    ));
                 }
             }
             if !found_site && count > 0 {
-                phase_details.push(row(format!("{short}: {label} [source unavailable]"), time, count));
+                phase_details.push(row(
+                    format!("{short}: {label} [source unavailable]"),
+                    time,
+                    count,
+                ));
             }
         }
         for (pos, (time, count)) in &world.blocks.random_chunks {
-            random_chunk_work.push(row(
-                format!("{short} {} {}", pos.x, pos.z),
-                *time,
-                *count,
-            ));
+            random_chunk_work.push(row(format!("{short} {} {}", pos.x, pos.z), *time, *count));
         }
-        for ((kind, part, site), (time, count)) in &world.entities.parts.by {
+        for (kind, part, site, time, count) in world.entities.parts.rows() {
             mob_parts.push(row(
-                format!("{short}: {} / {} [timer call: {}:{}]", short_name(kind.name()), part.label(), site.file, site.line),
-                *time,
-                *count,
+                format!(
+                    "{short}: {} / {} [timer call: {}:{}]",
+                    short_name(kind.name()),
+                    part.label(),
+                    site.file,
+                    site.line
+                ),
+                time,
+                count,
             ));
         }
         for (kind, counts) in &world.entities.decisions {
@@ -604,20 +650,67 @@ pub(crate) fn report<S>(finished: &Finished<S>, worlds: &[(String, WorldProfile)
         }
         for ((cost, pos), (time, count)) in &world.blocks.costs {
             let kind = match cost {
-                BlockCost::BlockEntity(id) => format!("block entity {}", soulshale_data::registry::BLOCK_ENTITY_TYPE.name(*id).map_or("unknown", short_name)),
-                BlockCost::BlockTick(id) => format!("scheduled block {}", soulshale_data::registry::BLOCK.name(*id).map_or("unknown", short_name)),
-                BlockCost::FluidTick(id) => format!("scheduled fluid {}", soulshale_data::registry::FLUID.name(*id).map_or("unknown", short_name)),
-                BlockCost::BlockEvent(id) => format!("block event {}", soulshale_data::registry::BLOCK.name(*id).map_or("unknown", short_name)),
-                BlockCost::RandomTick(id) => format!("random block {}", soulshale_data::registry::BLOCK.name(*id).map_or("unknown", short_name)),
+                BlockCost::BlockEntity(id) => format!(
+                    "block entity {}",
+                    soulshale_data::registry::BLOCK_ENTITY_TYPE
+                        .name(*id)
+                        .map_or("unknown", short_name)
+                ),
+                BlockCost::BlockTick(id) => format!(
+                    "scheduled block {}",
+                    soulshale_data::registry::BLOCK
+                        .name(*id)
+                        .map_or("unknown", short_name)
+                ),
+                BlockCost::FluidTick(id) => format!(
+                    "scheduled fluid {}",
+                    soulshale_data::registry::FLUID
+                        .name(*id)
+                        .map_or("unknown", short_name)
+                ),
+                BlockCost::BlockEvent(id) => format!(
+                    "block event {}",
+                    soulshale_data::registry::BLOCK
+                        .name(*id)
+                        .map_or("unknown", short_name)
+                ),
+                BlockCost::RandomTick(id) => format!(
+                    "random block {}",
+                    soulshale_data::registry::BLOCK
+                        .name(*id)
+                        .map_or("unknown", short_name)
+                ),
                 BlockCost::Precipitation => "precipitation".to_owned(),
             };
-            block_locations.push(row(format!("{short} {} {}: {kind}", pos.x, pos.z), *time, *count));
-            let block_name = |id| soulshale_data::registry::BLOCK.name(id).map_or("unknown", short_name);
+            block_locations.push(row(
+                format!("{short} {} {}: {kind}", pos.x, pos.z),
+                *time,
+                *count,
+            ));
+            let block_name = |id| {
+                soulshale_data::registry::BLOCK
+                    .name(id)
+                    .map_or("unknown", short_name)
+            };
             let work = match cost {
-                BlockCost::BlockEntity(id) => Some(format!("{short}: block entity {}", soulshale_data::registry::BLOCK_ENTITY_TYPE.name(*id).map_or("unknown", short_name))),
-                BlockCost::BlockTick(id) => Some(format!("{short}: scheduled block {}", block_name(*id))),
-                BlockCost::FluidTick(id) => Some(format!("{short}: scheduled fluid {}", soulshale_data::registry::FLUID.name(*id).map_or("unknown", short_name))),
-                BlockCost::BlockEvent(id) => Some(format!("{short}: block event {}", block_name(*id))),
+                BlockCost::BlockEntity(id) => Some(format!(
+                    "{short}: block entity {}",
+                    soulshale_data::registry::BLOCK_ENTITY_TYPE
+                        .name(*id)
+                        .map_or("unknown", short_name)
+                )),
+                BlockCost::BlockTick(id) => {
+                    Some(format!("{short}: scheduled block {}", block_name(*id)))
+                }
+                BlockCost::FluidTick(id) => Some(format!(
+                    "{short}: scheduled fluid {}",
+                    soulshale_data::registry::FLUID
+                        .name(*id)
+                        .map_or("unknown", short_name)
+                )),
+                BlockCost::BlockEvent(id) => {
+                    Some(format!("{short}: block event {}", block_name(*id)))
+                }
                 _ => None,
             };
             if let Some(name) = work {
@@ -657,8 +750,10 @@ pub(crate) fn report<S>(finished: &Finished<S>, worlds: &[(String, WorldProfile)
     block_locations.sort_by(by_time);
     block_locations.truncate(40);
     entity_locations.truncate(30);
-    let mut block_work: Vec<Row> = block_work.into_iter()
-        .map(|(name, (time, count))| row(name, time, count)).collect();
+    let mut block_work: Vec<Row> = block_work
+        .into_iter()
+        .map(|(name, (time, count))| row(name, time, count))
+        .collect();
     block_work.sort_by(by_time);
     let mut entity_types: Vec<Row> = types
         .into_iter()
@@ -730,6 +825,10 @@ fn short_name(name: &str) -> &str {
 }
 
 /// The report as text (the file under `profiles/`).
+#[allow(
+    clippy::too_many_lines,
+    reason = "the text of the report is one straight render of its tables"
+)]
 pub(crate) fn report_text(report: &Report, version: &str) -> String {
     let mut out = String::new();
     let _ = writeln!(out, "Soulshale profile ({version})");
@@ -768,9 +867,18 @@ pub(crate) fn report_text(report: &Report, version: &str) -> String {
             );
         }
     }
-    let _ = writeln!(out, "How to read: ms/tick is total measured time divided by server ticks, not wall duration. Percent is relative to average server tick. Count is measured calls or samples, never unique entities. World phases can run in parallel; spawn category times may sum worker threads. Do not add parallel or nested rows. Timed sub-operations cover only named calls; the remainder is not attributed. File:line is the timer call or end of the measured scope in this build, not the exact costly instruction; time includes everything called below that scope. Per-type entity time excludes deferred paths. Profiling itself adds overhead, especially for very short calls; compare normal MSPT separately.");
-    let _ = writeln!(out, "Mob decisions: full = normal tick; throttled = movement with reduced AI; inactive = ageing/despawn work; selectors-only = limited goal work. These are tick decisions, not mob counts. Activation is checked only for eligible mobs in block-ticking chunks.");
-    let _ = writeln!(out, "Chunk counters cover the measurement window, not necessarily the same chunks: full/unloaded/reloaded values are not a ratio. Unsent chunks can be needed as dependencies. Chunk runtime detail measures owner-thread Chunks::tick only; between-tick pump and background CPU have separate or incomplete coverage.");
+    let _ = writeln!(
+        out,
+        "How to read: ms/tick is total measured time divided by server ticks, not wall duration. Percent is relative to average server tick. Count is measured calls or samples, never unique entities. World phases can run in parallel; spawn category times may sum worker threads. Do not add parallel or nested rows. Timed sub-operations cover only named calls; the remainder is not attributed. File:line is the timer call or end of the measured scope in this build, not the exact costly instruction; time includes everything called below that scope. Per-type entity time excludes deferred paths. Profiling itself adds overhead, especially for very short calls; compare normal MSPT separately."
+    );
+    let _ = writeln!(
+        out,
+        "Mob decisions: full = normal tick; throttled = movement with reduced AI; inactive = ageing/despawn work; selectors-only = limited goal work. These are tick decisions, not mob counts. Activation is checked only for eligible mobs in block-ticking chunks."
+    );
+    let _ = writeln!(
+        out,
+        "Chunk counters cover the measurement window, not necessarily the same chunks: full/unloaded/reloaded values are not a ratio. Unsent chunks can be needed as dependencies. Chunk runtime detail measures owner-thread Chunks::tick only; between-tick pump and background CPU have separate or incomplete coverage."
+    );
     let _ = writeln!(
         out,
         "Synchronous chunk loads that blocked the tick: {} ({} ms)",
@@ -797,7 +905,10 @@ pub(crate) fn report_text(report: &Report, version: &str) -> String {
         w.reloaded,
         soulshale_world::chunks::RELOAD_WINDOW_TICKS / 20,
     );
-    let _ = writeln!(out, "\nMob activation decisions by world and type (total decisions, not unique mobs; only mobs reaching the activation check):");
+    let _ = writeln!(
+        out,
+        "\nMob activation decisions by world and type (total decisions, not unique mobs; only mobs reaching the activation check):"
+    );
     for (world, kind, counts) in &report.mob_decisions {
         let _ = writeln!(
             out,
@@ -805,19 +916,40 @@ pub(crate) fn report_text(report: &Report, version: &str) -> String {
             counts[0], counts[1], counts[2], counts[3]
         );
     }
-    let _ = writeln!(out, "\nDeferred pathfinding (wall time in entity phase, includes dispatch and delivery; not worker CPU time or synchronous searches):");
+    let _ = writeln!(
+        out,
+        "\nDeferred pathfinding (wall time in entity phase, includes dispatch and delivery; not worker CPU time or synchronous searches):"
+    );
     for (world, ms, count) in &report.path_phases {
         let _ = writeln!(out, "  {world}: {ms:.3} ms/tick, {count} queued searches");
     }
     for (title, rows) in [
         ("Tick phases", &report.phases),
-        ("Phase details (selected inclusive wall times; chunk tick details exclude pump and worker CPU)", &report.phase_details),
+        (
+            "Phase details (selected inclusive wall times; chunk tick details exclude pump and worker CPU)",
+            &report.phase_details,
+        ),
         ("Entities by type", &report.entity_types),
-        ("Mob operations by world and type (selected wall-clock calls; base/travel/brain subparts are nested, and outside-range despawn is outside entity totals; do not add rows)", &report.mob_parts),
-        ("Entity hotspots by world, chunk and type (top 30)", &report.entity_locations),
-        ("Block entities, scheduled ticks and events by world and kind (included in their phases)", &report.block_work),
-        ("Serial random tick hotspots by world and chunk (inclusive, top 30; not available in tiled mode)", &report.random_chunk_work),
-        ("Block, fluid and precipitation hotspots by world and chunk (handler time only, top 40)", &report.block_locations),
+        (
+            "Mob operations by world and type (selected wall-clock calls; base/travel/brain subparts are nested, and outside-range despawn is outside entity totals; do not add rows)",
+            &report.mob_parts,
+        ),
+        (
+            "Entity hotspots by world, chunk and type (top 30)",
+            &report.entity_locations,
+        ),
+        (
+            "Block entities, scheduled ticks and events by world and kind (included in their phases)",
+            &report.block_work,
+        ),
+        (
+            "Serial random tick hotspots by world and chunk (inclusive, top 30; not available in tiled mode)",
+            &report.random_chunk_work,
+        ),
+        (
+            "Block, fluid and precipitation hotspots by world and chunk (handler time only, top 40)",
+            &report.block_locations,
+        ),
         ("Chunks by entity time", &report.chunks),
         ("Plugins (own time, calls)", &report.plugins),
         (
@@ -863,7 +995,10 @@ mod tests {
             ticks,
             server: [Duration::from_millis(ticks), Duration::ZERO, Duration::ZERO],
             tick_time: Duration::from_millis(ticks * tick_ms),
-            tick_samples: vec![Duration::from_millis(tick_ms); ticks as usize],
+            tick_samples: vec![
+                Duration::from_millis(tick_ms);
+                usize::try_from(ticks).expect("a test's sample count fits usize")
+            ],
             plugins: Vec::new(),
         }
     }
@@ -878,7 +1013,11 @@ mod tests {
         let cow = EntityTypeId::by_name("minecraft:cow").unwrap();
         world.entities.decisions.insert(zombie, [10, 20, 30, 40]);
         for _ in 0..5 {
-            world.entities.parts.record(zombie, soulshale_game::mob::profile::MobPart::Goals, Duration::from_millis(2));
+            world.entities.parts.record(
+                zombie,
+                soulshale_game::mob::profile::MobPart::Goals,
+                Duration::from_millis(2),
+            );
         }
         world.entities.paths = (Duration::from_millis(20), 12);
         world.entities.by.insert(
@@ -902,9 +1041,15 @@ mod tests {
         );
         world.blocks.spawning[Category::Ambient.index()] = (Duration::from_millis(2), 50);
         world.blocks.phase_details[0] = (Duration::from_millis(4), 20);
-        world.blocks.phase_sites.insert((0, "crates/example.rs", 42), (Duration::from_millis(4), 20));
+        world
+            .blocks
+            .phase_sites
+            .insert((0, "crates/example.rs", 42), (Duration::from_millis(4), 20));
         world.chunk_runtime[1] = (Duration::from_millis(6), 20);
-        world.blocks.random_chunks.insert(ChunkPos::new(0, 0), (Duration::from_millis(10), 20));
+        world
+            .blocks
+            .random_chunks
+            .insert(ChunkPos::new(0, 0), (Duration::from_millis(10), 20));
         let report = report(
             &finished(20, 5),
             &[("minecraft:overworld".to_owned(), world)],
@@ -939,22 +1084,45 @@ mod tests {
         let text = report_text(&report, "Soulshale test");
         assert!(text.contains("20 ticks"), "{text}");
         assert!(text.contains("zombie"), "{text}");
-        assert!(text.contains("overworld: zombie / goal selector [timer call:"), "{text}");
+        assert!(
+            text.contains("overworld: zombie / goal selector [timer call:"),
+            "{text}"
+        );
         assert!(text.contains("profiler.rs:"), "{text}");
-        assert!(text.contains("serial spawn: build mob counts and caps [timer end: crates/example.rs:42]"), "{text}");
+        assert!(
+            text.contains(
+                "serial spawn: build mob counts and caps [timer end: crates/example.rs:42]"
+            ),
+            "{text}"
+        );
         assert!(text.contains("not the exact costly instruction"), "{text}");
-        assert!(text.contains("chunk tick / apply completed chunk jobs"), "{text}");
+        assert!(
+            text.contains("chunk tick / apply completed chunk jobs"),
+            "{text}"
+        );
         assert!(text.contains("overworld 1 2: zombie"), "{text}");
-        assert!(text.contains("overworld 0 0: random block grass_block"), "{text}");
+        assert!(
+            text.contains("overworld 0 0: random block grass_block"),
+            "{text}"
+        );
         assert_eq!(report.random_chunk_work.len(), 1);
         assert!(text.contains("p95 5.000 ms"), "{text}");
-        assert!(text.contains("full 10  throttled 20  inactive 30  selectors-only 40"), "{text}");
-        assert!(text.contains("overworld: 1.000 ms/tick, 12 queued searches"), "{text}");
+        assert!(
+            text.contains("full 10  throttled 20  inactive 30  selectors-only 40"),
+            "{text}"
+        );
+        assert!(
+            text.contains("overworld: 1.000 ms/tick, 12 queued searches"),
+            "{text}"
+        );
     }
 
     #[test]
     fn entity_laps_go_to_the_entity_before() {
-        let mut p = EntityProfile::default();
+        let mut p = EntityProfile {
+            sample_every: 1,
+            ..Default::default()
+        };
         let pig = EntityTypeId::by_name("minecraft:pig").unwrap();
         p.next(pig, ChunkPos::new(0, 0));
         p.next(pig, ChunkPos::new(0, 1));

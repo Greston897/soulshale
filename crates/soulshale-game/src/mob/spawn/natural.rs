@@ -23,19 +23,13 @@ use std::sync::Arc;
 
 /// `ServerChunkCache.tickChunks`' spawning chunks: counts, caps, and per shuffled chunk near
 /// players the thunder (`tickThunder`) and one attempt per category.
-pub fn tick(
-    level: &mut Level,
-    table: &SpawnTable,
-    spawner: &mut Spawner,
-    input: &SpawnInput<'_>,
-    phases: &Phases<'_>,
-) {
+pub fn tick(level: &mut Level, table: &SpawnTable, spawner: &mut Spawner, input: &SpawnInput<'_>) {
     if input.players.is_empty() {
         return;
     }
     spawner.nearby.update(input.players);
     player_spawn_ranges(level, &mut spawner.nearby, input);
-    tick_world(level, table, spawner, input, phases);
+    tick_world(level, table, spawner, input);
 }
 
 /// Paper's `PlayerNaturallySpawnCreaturesEvent` of every player while mobs spawn: the chunk
@@ -85,14 +79,9 @@ fn any_category_due(input: &SpawnInput<'_>) -> bool {
 }
 
 /// Runs the spawning chunk tick (inhabited time and thunder) when no category spawns.
-fn tick_world_chunks_only(
-    level: &mut Level,
-    spawner: &mut Spawner,
-    input: &SpawnInput<'_>,
-    phases: &Phases<'_>,
-) {
+fn tick_world_chunks_only(level: &mut Level, spawner: &mut Spawner, input: &SpawnInput<'_>) {
     let mark = crate::level::timings::BlockTimings::mark(&level.timings);
-    collect_spawning_chunks(level, spawner, phases, &input.limits, false);
+    collect_spawning_chunks(level, spawner, &input.limits, false);
     crate::level::timings::BlockTimings::record_phase(&mut level.timings, 1, mark);
     let chunks = std::mem::take(&mut spawner.chunks);
     for &chunk in &chunks {
@@ -107,26 +96,25 @@ fn tick_world(
     table: &SpawnTable,
     spawner: &mut Spawner,
     input: &SpawnInput<'_>,
-    phases: &Phases<'_>,
 ) {
     spawner.close.clear();
     if !any_category_due(input) {
-        tick_world_chunks_only(level, spawner, input, phases);
+        tick_world_chunks_only(level, spawner, input);
         return;
     }
     let mark = crate::level::timings::BlockTimings::mark(&level.timings);
-    let mut state = create_state(level, table, spawner, input, phases);
+    let mut state = create_state(level, table, spawner, input);
     crate::level::timings::BlockTimings::record_phase(&mut level.timings, 0, mark);
     let categories = spawn_categories(&state, input);
     if categories.is_empty() {
-        tick_world_chunks_only(level, spawner, input, phases);
+        tick_world_chunks_only(level, spawner, input);
         return;
     }
     let mark = crate::level::timings::BlockTimings::mark(&level.timings);
     update_reach(spawner, table, input);
     crate::level::timings::BlockTimings::record_phase(&mut level.timings, 28, mark);
     let mark = crate::level::timings::BlockTimings::mark(&level.timings);
-    collect_spawning_chunks(level, spawner, phases, &input.limits, true);
+    collect_spawning_chunks(level, spawner, &input.limits, true);
     crate::level::timings::BlockTimings::record_phase(&mut level.timings, 1, mark);
     let chunks = std::mem::take(&mut spawner.chunks);
     let out_of_reach = std::mem::take(&mut spawner.out_of_reach);
@@ -293,12 +281,13 @@ fn prefetch_starts(
     }
 }
 
-fn count_mob(
+/// The category a mob counts for and where, if it counts at all (`count_mob` without the
+/// spawn cost, which the caps early exit does not need).
+fn counts_toward(
     level: &Level,
-    table: &SpawnTable,
     id: soulshale_world::entity::EntityId,
     m: &MobData,
-) -> Option<(Category, BlockPos, Option<f64>)> {
+) -> Option<(Category, BlockPos)> {
     if !counts_for_caps(level, id, m) {
         return None;
     }
@@ -309,7 +298,18 @@ fn count_mob(
     if !level.chunks.is_loaded_full(block.chunk()) {
         return None;
     }
-    let charge = spawn_cost(level, table, e.kind(), block).map(|(charge, _)| charge);
+    Some((c, block))
+}
+
+fn count_mob(
+    level: &Level,
+    table: &SpawnTable,
+    id: soulshale_world::entity::EntityId,
+    m: &MobData,
+) -> Option<(Category, BlockPos, Option<f64>)> {
+    let (c, block) = counts_toward(level, id, m)?;
+    let kind = level.entities.store.get(id)?.kind();
+    let charge = spawn_cost(level, table, kind, block).map(|(charge, _)| charge);
     Some((c, block, charge))
 }
 
@@ -320,7 +320,6 @@ fn create_state(
     table: &SpawnTable,
     spawner: &mut Spawner,
     input: &SpawnInput<'_>,
-    phases: &Phases<'_>,
 ) -> SpawnState {
     let mut state = SpawnState {
         // `getNaturalSpawnChunkCount` ([`NearbyPlayers::spawn_chunk_count`]).
@@ -330,10 +329,37 @@ fn create_state(
     };
     spawner.potential.charges.clear();
     spawner.mob_chunks.clear();
-    // `createState`: the non-persistent mobs per category, globally and per player, and the
-    // charges of the mobs with a spawn cost. The checks only read and run as a parallel
-    // phase when enough mobs exist; the counts and charges are added in the mobs' order.
+    // The caps early exit: `createState` counts every mob of the world, but the round only
+    // asks `can_spawn_global`, and counts at or above a category's cap answer it the same
+    // however far above they went. Once every category that may spawn this tick fills its
+    // cap, the walk stops — a few dozen mobs in a world at its caps, not all of them — and
+    // `spawn_categories` takes none, exactly as the full counts would.
+    let needed: [(usize, i32); 7] = std::array::from_fn(|i| {
+        let c = Category::ALL[i];
+        let due = (input.spawn_enemies || c.is_friendly()) && input.due[i];
+        let max = input.limits.cap(c) * state.spawnable_chunks / 289;
+        (i, if due { max } else { i32::MAX })
+    });
+    let at_cap = |counts: [i32; 7]| needed.iter().all(|&(i, max)| counts[i] >= max);
     let level: &Level = level;
+    for (early, (id, m)) in level.entities.all_mobs().enumerate() {
+        if early >= PHASE_PART || at_cap(state.counts) {
+            break;
+        }
+        if let Some((c, _)) = counts_toward(level, id, m) {
+            state.counts[c.index()] += 1;
+        }
+    }
+    if at_cap(state.counts) {
+        return state;
+    }
+    state.counts = [0; 7];
+    // `createState`: the non-persistent mobs per category, globally and per player, and the
+    // charges of the mobs with a spawn cost. The count runs inline in the mobs' order: the
+    // parallel phase it replaces joined worker threads inside the tick, where a worker
+    // descheduled on a shared host stalled every tick (the plan's bounded wait). This is the
+    // path the parity tests always ran (`Phases::INLINE`); a heavy mob world pays the honest
+    // serial work instead of a straggler's stall.
     let mut record = |c: Category, block: BlockPos, charge: Option<f64>| {
         if let Some(charge) = charge {
             spawner.potential.add(block, charge);
@@ -341,23 +367,8 @@ fn create_state(
         state.counts[c.index()] += 1;
         spawner.mob_chunks.entry(block.chunk()).or_insert([0; 7])[c.index()] += 1;
     };
-    if phases.threads <= 1 || level.entities.kinds.mobs.len() <= PHASE_PART {
-        for (id, m) in level.entities.all_mobs() {
-            if let Some((c, block, charge)) = count_mob(level, table, id, m) {
-                record(c, block, charge);
-            }
-        }
-    } else {
-        let mobs: Vec<(soulshale_world::entity::EntityId, &MobData)> =
-            level.entities.all_mobs().collect();
-        let counted = phases.map(&mobs, PHASE_PART, |part, out| {
-            for &(id, m) in part {
-                if let Some(item) = count_mob(level, table, id, m) {
-                    out.push(item);
-                }
-            }
-        });
-        for (c, block, charge) in counted {
+    for (id, m) in level.entities.all_mobs() {
+        if let Some((c, block, charge)) = count_mob(level, table, id, m) {
             record(c, block, charge);
         }
     }
@@ -403,7 +414,7 @@ pub fn tick_tiled(
     // collecting the chunks around them first.
     if input.players.len().saturating_mul(NEARBY_CHUNKS) < run.min_chunks {
         spawner.tiles.clear();
-        tick_world(level, table, spawner, input, phases);
+        tick_world(level, table, spawner, input);
         return;
     }
     let mut chunks = std::mem::take(&mut spawner.chunks);
@@ -413,13 +424,13 @@ pub fn tick_tiled(
     if !run.applies(&chunks) {
         spawner.chunks = chunks;
         spawner.tiles.clear();
-        tick_world(level, table, spawner, input, phases);
+        tick_world(level, table, spawner, input);
         return;
     }
     let prepare_mark = crate::level::timings::BlockTimings::mark(&level.timings);
     // Without categories only the chunks tick (their thunder).
     let (state, categories) = if any_category_due(input) {
-        let state = create_state(level, table, spawner, input, phases);
+        let state = create_state(level, table, spawner, input);
         let categories = spawn_categories(&state, input);
         (state, categories)
     } else {
@@ -783,7 +794,6 @@ fn shuffle<T>(chunks: &mut [T], random: &mut LegacyRandom) {
 fn collect_spawning_chunks(
     level: &mut Level,
     spawner: &mut Spawner,
-    phases: &Phases<'_>,
     limits: &SpawnLimits,
     need_spawn: bool,
 ) {
@@ -802,25 +812,11 @@ fn collect_spawning_chunks(
         candidates.extend(spawner.nearby.chunks());
     }
     crate::level::timings::BlockTimings::record_phase(&mut level.timings, 24, mark);
-    let parallel = phases.threads > 1 && candidates.len() > PHASE_PART;
     if !need_spawn {
         let mark = crate::level::timings::BlockTimings::mark(&level.timings);
-        if parallel {
-            let shared: &Level = level;
-            let nearby = &spawner.nearby;
-            let chosen = phases.map(&candidates, PHASE_PART, |part, out| {
-                for &c in part {
-                    if nearby.any_close_for_spawning(c) && shared.chunks.is_ticking_chunk(c) {
-                        out.push(c);
-                    }
-                }
-            });
-            spawner.chunks.extend(chosen);
-        } else {
-            for &c in &candidates {
-                if spawner.nearby.any_close_for_spawning(c) && level.chunks.is_ticking_chunk(c) {
-                    spawner.chunks.push(c);
-                }
+        for &c in &candidates {
+            if spawner.nearby.any_close_for_spawning(c) && level.chunks.is_ticking_chunk(c) {
+                spawner.chunks.push(c);
             }
         }
         crate::level::timings::BlockTimings::record_phase(&mut level.timings, 29, mark);
@@ -866,23 +862,11 @@ fn collect_spawning_chunks(
             };
             (if can_spawn { CAN_SPAWN } else { 0 }) | CLOSE | u16::from(out_of_reach) << 8
         };
-        if parallel {
-            let flags = phases.map(&candidates, PHASE_PART, |part, out| {
-                out.extend(part.iter().map(|&c| eval(c)));
-            });
-            for (&c, f) in candidates.iter().zip(flags) {
-                if f & CLOSE != 0 {
-                    spawner.flags.set(c, f & CAN_SPAWN != 0);
-                    spawning.push((c, (f >> 8) as u8));
-                }
-            }
-        } else {
-            for &c in &candidates {
-                let f = eval(c);
-                if f & CLOSE != 0 {
-                    spawner.flags.set(c, f & CAN_SPAWN != 0);
-                    spawning.push((c, (f >> 8) as u8));
-                }
+        for &c in &candidates {
+            let f = eval(c);
+            if f & CLOSE != 0 {
+                spawner.flags.set(c, f & CAN_SPAWN != 0);
+                spawning.push((c, (f >> 8) as u8));
             }
         }
     }

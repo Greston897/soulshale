@@ -59,12 +59,18 @@ pub struct NearbyPlayers {
 /// Visits the square around `center` excluding the square around `other`, in the same
 /// x-then-z order as filtering the whole square. Adjacent moves visit only the entering or
 /// leaving strips instead of scanning both complete squares.
-fn square_difference(center: ChunkPos, other: Option<ChunkPos>, radius: i32, mut visit: impl FnMut(ChunkPos)) {
+fn square_difference(
+    center: ChunkPos,
+    other: Option<ChunkPos>,
+    radius: i32,
+    mut visit: impl FnMut(ChunkPos),
+) {
     let (x0, x1) = (center.x - radius, center.x + radius);
     let (z0, z1) = (center.z - radius, center.z + radius);
     for x in x0..=x1 {
         if let Some(o) = other
-            && x >= o.x - radius && x <= o.x + radius
+            && x >= o.x - radius
+            && x <= o.x + radius
         {
             let overlap_start = (o.z - radius).max(z0);
             let overlap_end = (o.z + radius).min(z1);
@@ -343,7 +349,8 @@ impl NearbyPlayers {
     /// (`anyPlayerCloseEnoughForSpawning`).
     pub fn any_close_for_spawning(&self, chunk: ChunkPos) -> bool {
         if self.single.is_some() {
-            return self.sole_near(chunk)
+            return self
+                .sole_near(chunk)
                 .is_some_and(|p| chunk_center_distance_sqr(chunk, p.pos) < p.range);
         }
         self.around(chunk)
@@ -576,12 +583,27 @@ mod single_player_tests {
                         let p = index.players[s as usize].pos;
                         (p.x - pos.x).abs() <= range && (p.z - pos.z).abs() <= range
                     });
-                    assert_eq!(index.any_within_xz(pos, range), expected, "at {pos:?}, range {range}");
+                    assert_eq!(
+                        index.any_within_xz(pos, range),
+                        expected,
+                        "at {pos:?}, range {range}"
+                    );
                 }
-                let expected = index.around(chunk).iter().any(|&s| index.is_close_for_spawning(s, chunk));
-                assert_eq!(index.any_close_for_spawning(chunk), expected, "chunk {chunk:?}");
+                let expected = index
+                    .around(chunk)
+                    .iter()
+                    .any(|&s| index.is_close_for_spawning(s, chunk));
+                assert_eq!(
+                    index.any_close_for_spawning(chunk),
+                    expected,
+                    "chunk {chunk:?}"
+                );
                 let expected = index.nearest_distance_sqr_around(pos, 576.0, index.around(chunk));
-                assert_eq!(index.nearest_distance_sqr(pos, 576.0), expected, "at {pos:?}");
+                assert_eq!(
+                    index.nearest_distance_sqr(pos, 576.0),
+                    expected,
+                    "at {pos:?}"
+                );
             }
         }
     }
@@ -621,7 +643,10 @@ mod single_player_tests {
         index.set_spawn_range(a, None);
         check(&index);
         index.reset_spawn_ranges();
-        index.update(&[(a, Vec3::new(-16.25, 80.0, 15.99)), (b, Vec3::new(8.0, 64.0, -1.0))]);
+        index.update(&[
+            (a, Vec3::new(-16.25, 80.0, 15.99)),
+            (b, Vec3::new(8.0, 64.0, -1.0)),
+        ]);
         check(&index);
         index.update(&[(b, Vec3::new(8.0, 64.0, -1.0))]);
         check(&index);

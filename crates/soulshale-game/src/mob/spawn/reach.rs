@@ -106,9 +106,11 @@ impl ReachMemo {
         // One player is common on small servers. Looking up every surrounding cell for each
         // candidate cell is unnecessary; keep the exact same cell and distance predicates.
         let single = if index.cells.len() == 1 {
-            index.cells.iter().next().and_then(|(&cell, players)| {
-                (players.len() == 1).then(|| (cell, players[0]))
-            })
+            index
+                .cells
+                .iter()
+                .next()
+                .and_then(|(&cell, players)| (players.len() == 1).then(|| (cell, players[0])))
         } else {
             None
         };
@@ -203,16 +205,28 @@ mod tests {
     #[test]
     fn one_player_memo_matches_original_cell_scan() {
         for range in [0.0_f64, 16.0, 128.0, 148.0, 256.0] {
-            for p in [Vec3::new(-128.0, 64.0, 127.99), Vec3::new(0.0, 200.0, -0.01)] {
+            for p in [
+                Vec3::new(-128.0, 64.0, 127.99),
+                Vec3::new(0.0, 200.0, -0.01),
+            ] {
                 let player_cell = ((p.x.floor() as i32) >> 7, (p.z.floor() as i32) >> 7);
-                let mut index = ReachIndex { range, on: true, ..ReachIndex::default() };
+                let mut index = ReachIndex {
+                    range,
+                    on: true,
+                    ..ReachIndex::default()
+                };
                 index.cells.insert(player_cell, vec![p]);
-                let chunks: Vec<_> = (-40..=40).flat_map(|x| (-40..=40).map(move |z| ChunkPos::new(x, z))).collect();
+                let chunks: Vec<_> = (-40..=40)
+                    .flat_map(|x| (-40..=40).map(move |z| ChunkPos::new(x, z)))
+                    .collect();
                 let mut memo = ReachMemo::default();
                 memo.prepare(&index, &chunks);
                 let r = (range / CELL_BLOCKS).ceil() as i32;
                 for (cell, actual) in &memo.near {
-                    let (x0, z0) = (f64::from(cell.0) * CELL_BLOCKS, f64::from(cell.1) * CELL_BLOCKS);
+                    let (x0, z0) = (
+                        f64::from(cell.0) * CELL_BLOCKS,
+                        f64::from(cell.1) * CELL_BLOCKS,
+                    );
                     let mut expected = Vec::new();
                     for dx in -r..=r {
                         for dz in -r..=r {

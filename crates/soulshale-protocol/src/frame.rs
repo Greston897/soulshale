@@ -626,7 +626,9 @@ fn check_frame(len: usize) -> Result<()> {
 
 /// Encodes a typed packet as `id` + body.
 pub fn encode_body<P: Packet>(packet: &P) -> Vec<u8> {
-    let mut body = Vec::new();
+    // Most packets (moves, spawns, small data) fit 24 bytes: one allocation instead of the
+    // two or three `Vec::new()` grows through on the way there.
+    let mut body = Vec::with_capacity(24);
     write_varint(&mut body, P::ID);
     packet.encode(&mut body);
     body
