@@ -98,18 +98,6 @@ impl Out {
     }
 }
 
-/// Takes the frames of a batch slot (the world fan-out's encode job filled them before the
-/// tick's one write): a slot the job never filled drops.
-fn resolve_slot(msg: Out) -> Option<Out> {
-    match msg {
-        Out::BatchSlot(slot, threshold, mark) => slot
-            .get()
-            .cloned()
-            .map(|frames| Out::Batch(frames, threshold, mark)),
-        other => Some(other),
-    }
-}
-
 /// The heap bytes of one connection's receive and send buffers, kept up to date by its reader
 /// and its writer (`/soulshale memory`).
 #[derive(Debug, Default)]
@@ -467,7 +455,7 @@ impl OutReceiver {
                 self.queued.fetch_sub(msg.queued(), Ordering::Relaxed);
                 None
             }
-            Queued::Msg(_, msg) => Some(resolve_slot(msg)),
+            Queued::Msg(_, msg) => Some(msg),
         }
     }
 
