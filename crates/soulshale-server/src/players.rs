@@ -21,9 +21,10 @@ use soulshale_game::player::encode::encode_update_with;
 use soulshale_game::player::join::{self, LevelInfo};
 use soulshale_game::player::play::Actor;
 
+use soulshale_game::player::sink::BatchSlot;
 use soulshale_game::player::{Body, ChunkSource, ClientInformation, GameProfile, PacketSink};
 use soulshale_game::survival::player::Survival;
-use soulshale_protocol::tap::{PacketTap, Stage};
+use soulshale_protocol::tap::{BatchMark, PacketTap, Stage};
 use soulshale_protocol::text::Component;
 use soulshale_protocol::{Direction, SharedPacket};
 use soulshale_storage::player_data::{self, PlayerDataStore};
@@ -68,13 +69,8 @@ pub(crate) fn works_ahead(compute: &Compute, players: usize) -> bool {
     compute.phase_threads() > 1 && players >= AHEAD_MIN_PLAYERS
 }
 
-/// Viewers per fan-out job at least: fewer are sent on the world thread.
-const FAN_OUT_VIEWERS_PER_JOB: usize = 64;
 /// Pairs (message, viewer) per fan-out job at least: fewer are copied on the world thread.
 const FAN_OUT_PAIRS_PER_JOB: usize = 64 * 1024;
-
-/// One job's batches and their sizes for a range of viewer slots.
-type BatchPart<'a> = (&'a mut [Vec<u8>], &'a mut [usize]);
 
 /// Encode once, one batch per viewer: the tracker's messages are encoded once into frames in
 /// an arena (adjacent messages with the same viewers merged into one run), then jobs over
@@ -95,22 +91,18 @@ pub(crate) struct FanOut {
     pending: Option<PendingEncode>,
 }
 
-/// While the encode job runs: its result and what [`FanOut::deliver`] queues it to.
+/// While the encode job runs: its result and the batch slots to open if it does not finish.
 struct PendingEncode {
     /// The job's delivery ([`JobResult`]).
     result: std::sync::mpsc::Receiver<JobResult>,
-    /// The connections of the viewers, by viewer slot ([`FanOut::run`]).
-    sinks: Vec<Arc<dyn PacketSink>>,
-    /// The viewers' compression threshold ([`FanOut::run`]).
-    threshold: Option<usize>,
-    /// The number of viewer slots ([`FanOut::run`]).
-    viewers_n: usize,
+    /// The batch slots the sinks queue ([`FanOut::run`]): opened when the job does not finish.
+    slots: Vec<BatchSlot>,
 }
 
 impl std::fmt::Debug for PendingEncode {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("PendingEncode")
-            .field("viewers_n", &self.viewers_n)
+            .field("slots", &self.slots.len())
             .finish_non_exhaustive()
     }
 }
@@ -158,16 +150,29 @@ impl FanOut {
         let mut prepared = self.prepare(entities, updates, tracker);
 
         // The job owns everything it reads: the world thread keeps working while it encodes
-        // the messages and fills the batches, which `finish_encode` queues before the tick's
-        // one write.
+        // the messages and fills the batches. Each viewer's batch goes into a slot that takes
+        // its place in the stream now and its frames with the job, so the packets reach the
+        // connections in the tick's one write, in the order they were always queued.
         let mut state = std::mem::take(&mut self.encode);
         let job_updates = updates.copy();
         let tapped = tap.active(Direction::Clientbound);
         let receivers = tapped && tap.listens(Stage::Receiver);
         let mark = tap.batch_mark();
+        let slots: Vec<BatchSlot> = (0..viewers_n).map(|_| Arc::default()).collect();
+        let job_slots = slots.clone();
         let (tx, rx) = std::sync::mpsc::channel();
         let tap = Arc::clone(tap);
         let job = move || {
+            /// Opens what the fill leaves (a panicking job): the writer drops an open slot.
+            struct OpenSlots(Vec<BatchSlot>);
+            impl Drop for OpenSlots {
+                fn drop(&mut self) {
+                    for slot in &self.0 {
+                        slot.get_or_init(Vec::new);
+                    }
+                }
+            }
+            let _open = OpenSlots(job_slots.clone());
             let mut enc = riders::Encoding {
                 tap: tap.as_ref(),
                 tapped,
@@ -177,21 +182,22 @@ impl FanOut {
             };
             let pairs = state.encode_runs(&mut prepared, &job_updates, &mut enc);
             let jobs = state.fill_batches(&job_updates, 1, viewers_n, pairs);
-            tx.send(JobResult {
-                state,
-                pairs,
-                jobs,
-                mark: enc.mark,
-            })
-            .ok();
+            for row in state.batches.iter_mut().take(jobs) {
+                for (slot, batch) in job_slots.iter().zip(row.iter_mut()).take(viewers_n) {
+                    slot.set(std::mem::take(batch)).ok();
+                }
+            }
+            tx.send(JobResult { state }).ok();
         };
         compute.scheduler().spawn_urgent(Box::new(job));
-        self.pending = Some(PendingEncode {
-            result: rx,
-            sinks,
-            threshold,
-            viewers_n,
-        });
+        // The batch takes its place in the stream here (the frames arrive with the job): a
+        // tapped batch may have been rebuilt, whose mark the job knows only later, so those
+        // go as UNKNOWN (always right, the writer then looks into them).
+        let send_mark = if tapped { BatchMark::UNKNOWN } else { mark };
+        for (i, sink) in sinks.iter().enumerate() {
+            sink.send_batch_slot(Arc::clone(&slots[i]), threshold, send_mark);
+        }
+        self.pending = Some(PendingEncode { result: rx, slots });
     }
 
     /// The world thread's part of the encode ([`FanOut::run`]): the packets that read the
@@ -242,8 +248,8 @@ impl FanOut {
         prepared
     }
 
-    /// Waits for the encode job of this tick and queues its batches ([`FanOut::run`]): the
-    /// packets reach the connections before the tick's one write. The wait helps the urgent
+    /// Waits for the encode job of this tick ([`FanOut::run`]): the batches reached their
+    /// slots at the run, and the tick's one write takes them with the job's frames. The wait helps the urgent
     /// queue ([`Compute::scheduler`]) like a fork-join scope does: a pool whose helpers idle
     /// runs the job there, a pool without helpers runs it here — never a wait without work.
     pub(crate) fn finish_encode(&mut self, compute: &Compute) {
@@ -260,83 +266,16 @@ impl FanOut {
                     }
                 }
                 Err(std::sync::mpsc::TryRecvError::Disconnected) => {
-                    // The job panicked: fresh frames and batches for the next tick.
+                    // The job panicked: fresh frames and batches for the next tick, and the
+                    // slots the sinks queue open (the writer drops an unfilled one).
+                    for slot in &pending.slots {
+                        slot.get_or_init(Vec::new);
+                    }
                     self.encode = EncodeState::default();
                     return;
                 }
             }
         };
-        self.deliver(compute, &pending, result);
-    }
-
-    /// Queues the finished batches of the encode job to their viewers, in job order
-    /// ([`FanOut::finish_encode`]).
-    fn deliver(&mut self, compute: &Compute, pending: &PendingEncode, mut result: JobResult) {
-        let viewers_n = pending.viewers_n;
-        if result.pairs == 0 || viewers_n == 0 {
-            self.encode = result.state;
-            return;
-        }
-        let (jobs, mark) = (result.jobs, result.mark);
-        let state = &mut result.state;
-        let sinks = pending.sinks.as_slice();
-        let threshold = pending.threshold;
-        let workers = compute.phase_threads();
-
-        // Queue each viewer's batches in job order, in parallel over ranges of viewers.
-        let send_jobs = workers
-            .min(viewers_n.div_ceil(FAN_OUT_VIEWERS_PER_JOB))
-            .max(1);
-        let per_range = viewers_n.div_ceil(send_jobs);
-        let mut parts: Vec<Vec<BatchPart<'_>>> =
-            (0..send_jobs).map(|_| Vec::with_capacity(jobs)).collect();
-        for (batches, sizes) in state
-            .batches
-            .iter_mut()
-            .zip(state.last_sizes.iter_mut())
-            .take(jobs)
-        {
-            let chunks = batches[..viewers_n]
-                .chunks_mut(per_range)
-                .zip(sizes[..viewers_n].chunks_mut(per_range));
-            for (part, chunk) in parts.iter_mut().zip(chunks) {
-                part.push(chunk);
-            }
-        }
-        let send = |first: usize, mut part: Vec<BatchPart<'_>>| {
-            let len = part.first().map_or(0, |(batches, _)| batches.len());
-            for i in 0..len {
-                let Some(sink) = sinks.get(first + i) else {
-                    continue;
-                };
-                for (batches, sizes) in &mut part {
-                    let batch = std::mem::take(&mut batches[i]);
-                    sizes[i] = batch.len();
-                    if !batch.is_empty() {
-                        sink.send_batch(batch, threshold, mark);
-                    }
-                }
-            }
-        };
-        if send_jobs == 1 {
-            for part in parts {
-                send(0, part);
-            }
-            self.encode = result.state;
-            return;
-        }
-        let mut parts = parts.into_iter().enumerate();
-        let Some((_, first)) = parts.next() else {
-            self.encode = result.state;
-            return;
-        };
-        compute.scope(|scope| {
-            let send = &send;
-            for (index, part) in parts {
-                scope.spawn(move || send(index * per_range, part));
-            }
-            send(0, first);
-        });
         self.encode = result.state;
     }
 }

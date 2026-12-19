@@ -8,7 +8,6 @@ use soulshale_game::entities::Entities;
 use soulshale_game::player::encode::encode_update_pure;
 use soulshale_protocol::SharedPacket;
 use soulshale_protocol::compress::Codec;
-use soulshale_protocol::tap::BatchMark;
 use soulshale_world::entity::EntityId;
 use soulshale_world::tracking::{Message, TrackerOutput};
 
@@ -60,13 +59,8 @@ pub(super) enum PrepPackets {
 /// What the encode job delivers to its join ([`super::FanOut::finish_encode`]).
 #[derive(Debug)]
 pub(super) struct JobResult {
+    /// The frames and batches of this tick, back for the next run's state.
     pub(super) state: EncodeState,
-    /// The number of (run, viewer) pairs: 0 sends nothing.
-    pub(super) pairs: usize,
-    /// The number of jobs of the batches ([`EncodeState::fill_batches`]).
-    pub(super) jobs: usize,
-    /// The batch mark of the packet listeners.
-    pub(super) mark: BatchMark,
 }
 
 impl EncodeState {

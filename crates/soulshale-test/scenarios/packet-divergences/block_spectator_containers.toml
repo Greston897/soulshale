@@ -1,3 +1,0 @@
-# Ticks whose packet stream differs from Vanilla's (soulshale-test packet_stream.rs).
-cause = "entity batch timing (the tracker's batches queue at the tick's joins for the world fan-out's encode job, after the tick's chunk batches and level-broadcast sends)"
-ticks = "1"

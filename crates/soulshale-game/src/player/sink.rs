@@ -1,12 +1,17 @@
 //! The game's side of a player connection: a sink for clientbound packets.
 
 use std::sync::Arc;
+use std::sync::OnceLock;
 
 use soulshale_protocol::frame::{encode_body, for_each_body};
 use soulshale_protocol::packets::play::clientbound::Disconnect;
 use soulshale_protocol::tap::BatchMark;
 use soulshale_protocol::text::Component;
 use soulshale_protocol::{Packet, SharedPacket};
+
+/// A batch whose frames arrive after its place in the stream is taken: the world fan-out's
+/// encode job fills it before the tick's one write ([`super::FanOut`]).
+pub type BatchSlot = Arc<OnceLock<Vec<u8>>>;
 
 /// Where a player's clientbound packets go. The network layer implements it for its connections
 /// (the game never depends on the network crate); tests implement it in memory. Sends never
@@ -37,6 +42,20 @@ pub trait PacketSink: Send + Sync {
             Ok(open)
         });
         open
+    }
+
+    /// Like [`PacketSink::send_batch`] for a batch whose frames the world fan-out's encode job
+    /// fills in (`slot`) before the tick's one write: the entry sits at this call's place in
+    /// the stream now, and the frames arrive with the job. The default waits for the frames
+    /// and queues them: sinks of tests run with the world's jobs inline and see them here.
+    fn send_batch_slot(&self, slot: BatchSlot, threshold: Option<usize>, mark: BatchMark) -> bool {
+        let frames = loop {
+            if let Some(frames) = slot.get() {
+                break frames;
+            }
+            std::thread::yield_now();
+        };
+        self.send_batch(frames.clone(), threshold, mark)
     }
 
     /// Queues an encoded packet body past the packet listeners of plugins (a packet a plugin

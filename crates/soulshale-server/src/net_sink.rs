@@ -112,6 +112,20 @@ impl PacketSink for NetSink {
         self.out.send_batch(frames, threshold, mark)
     }
 
+    /// Queues the slot where the batch's place in the stream is now: the encode job of the
+    /// world fan-out fills it before the tick's one write, and the writer takes it then.
+    fn send_batch_slot(
+        &self,
+        slot: soulshale_game::player::BatchSlot,
+        threshold: Option<usize>,
+        mark: BatchMark,
+    ) -> bool {
+        if !self.playing.load(AtomicOrdering::Acquire) {
+            return !self.out.is_closed();
+        }
+        self.out.send_slot(slot, threshold, mark)
+    }
+
     fn is_congested(&self) -> bool {
         self.out.is_congested()
     }

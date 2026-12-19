@@ -37,6 +37,10 @@ pub(crate) enum Out {
     /// Frames built with [`encode_frame`] for a compression threshold, and what their
     /// encoder knows about their packet types (for the packet tap).
     Batch(Vec<u8>, Option<usize>, BatchMark),
+    /// A batch whose frames arrive after its place in the queue is taken ([`Outbound::send_slot`]):
+    /// the writer takes them once the tick's one write starts, after the world fan-out's
+    /// encode job filled them.
+    BatchSlot(Arc<OnceLock<Vec<u8>>>, Option<usize>, BatchMark),
     /// An encoded packet body the listeners of the packet tap do not see.
     Untapped(Vec<u8>),
     /// Compression on from here (after `login_acknowledged`).
@@ -87,6 +91,7 @@ impl Out {
             Out::Body(body) | Out::Untapped(body) => charge(body.len()),
             Out::Shared(packet) => charge(packet.len()),
             Out::Batch(frames, ..) => frames.len(),
+            Out::BatchSlot(slot, ..) => slot.get().map_or(0, Vec::len),
             _ => 0,
         }
     }
@@ -235,7 +240,7 @@ impl Outbound {
             return false;
         }
         let bytes = match msg {
-            Out::Batch(..) => bytes,
+            Out::Batch(..) | Out::BatchSlot(..) => bytes,
             _ => charge(bytes),
         };
         let total = self
@@ -336,6 +341,18 @@ impl Outbound {
     pub fn send_batch(&self, frames: Vec<u8>, threshold: Option<usize>, mark: BatchMark) -> bool {
         let n = frames.len();
         self.push(Out::Batch(frames, threshold, mark), n)
+    }
+
+    /// Queues many packets as one entry whose frames arrive later (the world fan-out's encode
+    /// job fills `slot` before the tick's one write): the entry sits where this call is in the
+    /// queue now. Like [`Outbound::send_batch`] otherwise.
+    pub fn send_slot(
+        &self,
+        slot: Arc<OnceLock<Vec<u8>>>,
+        threshold: Option<usize>,
+        mark: BatchMark,
+    ) -> bool {
+        self.push(Out::BatchSlot(slot, threshold, mark), 0)
     }
 
     /// The compression threshold the connection's writer uses once everything queued so far
@@ -595,6 +612,13 @@ impl OutTap {
                 }
             }
             Out::Batch(frames, threshold, mark) => self.batch(frames, threshold, mark, codec),
+            Out::BatchSlot(slot, threshold, mark) => {
+                let Some(frames) = slot.get().cloned() else {
+                    // The encode job never filled it (it panicked): drop the entry.
+                    return None;
+                };
+                self.batch(frames, threshold, mark, codec)
+            }
             other => Some(other),
         }
     }
