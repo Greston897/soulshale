@@ -874,8 +874,6 @@ impl ServerWorld {
         // Joins whose spawn chunks became full this tick are placed now (Vanilla: between ticks).
         self.expire_prepared_spawns(ctx.tick);
         self.place_ready_spawns(ctx.global, ctx.frame);
-        // The fan-out's encode job queues its batches before the tick's one write.
-        self.fan_out.finish_encode(ctx.compute);
         // One write per connection and tick.
         for (_, player) in self.level.entities.all_players() {
             player.connection.sink.flush();

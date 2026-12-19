@@ -37,10 +37,6 @@ pub(crate) enum Out {
     /// Frames built with [`encode_frame`] for a compression threshold, and what their
     /// encoder knows about their packet types (for the packet tap).
     Batch(Vec<u8>, Option<usize>, BatchMark),
-    /// A batch whose frames arrive after its place in the queue is taken ([`Outbound::send_slot`]):
-    /// the writer takes them once the tick's one write starts, after the world fan-out's
-    /// encode job filled them.
-    BatchSlot(Arc<OnceLock<Vec<u8>>>, Option<usize>, BatchMark),
     /// An encoded packet body the listeners of the packet tap do not see.
     Untapped(Vec<u8>),
     /// Compression on from here (after `login_acknowledged`).
@@ -91,9 +87,6 @@ impl Out {
             Out::Body(body) | Out::Untapped(body) => charge(body.len()),
             Out::Shared(packet) => charge(packet.len()),
             Out::Batch(frames, ..) => frames.len(),
-            // A slot's frames arrive later: it counts one byte, so the flush wake sees it
-            // (its push adds the same one).
-            Out::BatchSlot(..) => 1,
             _ => 0,
         }
     }
@@ -242,7 +235,7 @@ impl Outbound {
             return false;
         }
         let bytes = match msg {
-            Out::Batch(..) | Out::BatchSlot(..) => bytes,
+            Out::Batch(..) => bytes,
             _ => charge(bytes),
         };
         let total = self
@@ -343,18 +336,6 @@ impl Outbound {
     pub fn send_batch(&self, frames: Vec<u8>, threshold: Option<usize>, mark: BatchMark) -> bool {
         let n = frames.len();
         self.push(Out::Batch(frames, threshold, mark), n)
-    }
-
-    /// Queues many packets as one entry whose frames arrive later (the world fan-out's encode
-    /// job fills `slot` before the tick's one write): the entry sits where this call is in the
-    /// queue now. Like [`Outbound::send_batch`] otherwise.
-    pub fn send_slot(
-        &self,
-        slot: Arc<OnceLock<Vec<u8>>>,
-        threshold: Option<usize>,
-        mark: BatchMark,
-    ) -> bool {
-        self.push(Out::BatchSlot(slot, threshold, mark), 1)
     }
 
     /// The compression threshold the connection's writer uses once everything queued so far
@@ -563,9 +544,6 @@ impl OutTap {
                 self.peer.address = Some(address);
                 None
             }
-            // A batch slot resolves whether or not anything listens: its frames arrive with
-            // the encode job, and the write stage only knows `Out::Batch`.
-            Out::BatchSlot(..) => self.apply(msg, codec),
             msg if self.tap.active(Direction::Clientbound) => self.apply(msg, codec),
             msg => Some(msg),
         }
@@ -617,18 +595,6 @@ impl OutTap {
                 }
             }
             Out::Batch(frames, threshold, mark) => self.batch(frames, threshold, mark, codec),
-            Out::BatchSlot(slot, threshold, mark) => {
-                // The frames arrive with the world's encode job, before the tick's one write
-                // starts. A writer that took the entry before that (a connection whose first
-                // flush is this one) waits here; the job opens every slot it does not fill.
-                let frames = loop {
-                    if let Some(frames) = slot.get() {
-                        break frames.clone();
-                    }
-                    std::thread::yield_now();
-                };
-                self.batch(frames, threshold, mark, codec)
-            }
             other => Some(other),
         }
     }
@@ -905,8 +871,6 @@ impl Wire {
                 .is_ok(),
                 None => encoder.batch_owned(frames, threshold, buf).is_ok(),
             },
-            // `OutReceiver::admit` resolved it (the frames arrive with the encode job).
-            Out::BatchSlot(..) => true,
             Out::Compression(t) => {
                 encoder.set_compression(t);
                 true
@@ -1275,8 +1239,6 @@ pub(crate) async fn virtual_writer(
                     }
                     None => Some(b),
                 },
-                // `OutReceiver::admit` resolved it (the frames arrive with the encode job).
-                Out::BatchSlot(..) => None,
                 Out::Shared(p) => match adapter.as_mut() {
                     Some(a) => {
                         let t = a.translate_shared(&p).map(<[u8]>::to_vec);

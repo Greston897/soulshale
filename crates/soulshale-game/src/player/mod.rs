@@ -40,7 +40,7 @@ pub use connection::{
     client_options_event, effective_view_distance,
 };
 pub use movement::{Body, Kick, MoveContext, MoveRequest, Movement};
-pub use sink::{BatchSlot, PacketSink};
+pub use sink::PacketSink;
 
 use soulshale_base::ChunkPos;
 use soulshale_config::GameMode;
