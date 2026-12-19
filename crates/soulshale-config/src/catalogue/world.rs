@@ -352,7 +352,7 @@ rules! {
         /// spawning chunks in the tile, in lots of 4 mobs) and the cap can be exceeded by one
         /// pack per tile with a share instead of one pack; thunder and inhabited time of a
         /// tile's chunks run after its spawn attempts. While all ticking chunks lie in one
-        /// tile or are fewer than 512, or a tick phase has one thread (one core,
+        /// tile or are fewer than 64, or a tick phase has one thread (one core,
         /// `performance.threads.tick-phases = 1`), the world ticks in Vanilla's exact order.
         region_threading: RegionThreadingRules = "performance.region-threading" {
             /// Turns the tile region mode on: natural mob spawning and random ticks of a world
@@ -371,7 +371,8 @@ rules! {
             enabled: bool = "enabled", Performance, vanilla = false, balanced = true;
             /// Edge of a tile in chunks. Smaller tiles balance better over the cores, larger
             /// ones cost less bookkeeping.
-            tile_size: u8 = "tile-size", Performance, range = [8, 32], vanilla = 16;
+            tile_size: u8 = "tile-size", Performance, range = [8, 32], vanilla = 16,
+                balanced = 8, spigot = 16;
         }
         /// World simulation: scheduled ticks, neighbour updates and light after block changes.
         /// Work over a budget waits for the next tick.

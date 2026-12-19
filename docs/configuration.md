@@ -487,7 +487,7 @@ view-distance = 8
 | Key | Kind | Restart | `vanilla` | `balanced` | `spigot` | `performance` | `crowd` | Description |
 |---|---|---|---|---|---|---|---|---|
 | `enabled` | performance |  | `false` | `true` | `false` | `true` | `true` | Turns the tile region mode on: natural mob spawning and random ticks of a world are worked out per tile (a fixed square of chunks) on several cores. Faster when players are spread out; no gain for a crowd in one place or on one core, where the world ticks in Vanilla's exact order. Deviation: these phases draw their random numbers per tile, so a seeded world gets other spawn and random tick positions than Vanilla (same rates); each tile fills only its share of a player's room below the mob cap (by the player's spawning chunks in the tile, in lots of 4 mobs), so the cap can be exceeded by one pack per tile with a share instead of one pack, and what a tile's share finds no place for this tick spawns in the next ticks. On in the balanced, performance and crowd profiles; `false` (vanilla, spigot) keeps Vanilla's exact serial order at no cost. A `soulshale.toml` that sets the key keeps its value. Environment: `SOULSHALE_PERFORMANCE__REGION_THREADING__ENABLED`. |
-| `tile-size` | performance |  | `16` | `16` | `16` | `16` | `16` | Edge of a tile in chunks. Smaller tiles balance better over the cores, larger ones cost less bookkeeping. Integer from 8 to 32. Environment: `SOULSHALE_PERFORMANCE__REGION_THREADING__TILE_SIZE`. |
+| `tile-size` | performance |  | `16` | `8` | `16` | `8` | `8` | Edge of a tile in chunks. Smaller tiles balance better over the cores, larger ones cost less bookkeeping. Integer from 8 to 32. Environment: `SOULSHALE_PERFORMANCE__REGION_THREADING__TILE_SIZE`. |
 
 #### `[performance.simulation]`
 

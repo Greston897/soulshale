@@ -55,9 +55,10 @@ use super::Level;
 /// done. The server passes its compute pool; tests run inline.
 pub type Fork<'a> = dyn Fn(usize, &(dyn Fn(usize) + Sync)) + Sync + 'a;
 
-/// Chunks of one player's simulation distance 10 are 441: below this, a phase is not worth
-/// the fork and stays in Vanilla's exact serial order.
-pub const MIN_CHUNKS: usize = 512;
+/// Below this a phase is not worth the fork and stays in Vanilla's exact serial order. One
+/// fork is one job pair per busy tile; 64 chunks of work (a quarter of one player's
+/// simulation distance 10) already pay it back on two cores.
+pub const MIN_CHUNKS: usize = 64;
 
 /// The tile region mode of one tick.
 #[derive(Clone, Copy)]

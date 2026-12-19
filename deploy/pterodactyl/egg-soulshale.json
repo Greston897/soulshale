@@ -1125,7 +1125,7 @@
     },
     {
       "name": "Performance: Region Threading › Tile Size",
-      "description": "Edge of a tile in chunks. Smaller tiles balance better over the cores, larger ones cost less bookkeeping. Applies to every world. Range: 8 to 32. Empty: soulshale.toml decides, else the profile (balanced profile: 16). soulshale.toml: performance.region-threading.tile-size.",
+      "description": "Edge of a tile in chunks. Smaller tiles balance better over the cores, larger ones cost less bookkeeping. Applies to every world. Range: 8 to 32. Empty: soulshale.toml decides, else the profile (balanced profile: 8). soulshale.toml: performance.region-threading.tile-size.",
       "env_variable": "SOULSHALE_PERFORMANCE__REGION_THREADING__TILE_SIZE",
       "default_value": "",
       "user_viewable": true,

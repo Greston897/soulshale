@@ -14,7 +14,7 @@ whatever the profile says.
 ```toml
 [performance.region-threading]
 enabled = true   # on in balanced, performance and crowd; off in vanilla, spigot
-tile-size = 16   # edge of a tile in chunks, 8 to 32
+tile-size = 8    # edge of a tile in chunks, 8 to 32
 ```
 
 Both keys can be set per world and are applied on `soulshale reload config`. Off, the world
@@ -41,14 +41,14 @@ ticks in Vanilla's serial order with the code path it always had.
   state: one thread or sixteen give the same world (tests
   `tiled_random_ticks_do_not_depend_on_threads`, `tiled_spawns_do_not_depend_on_threads`).
 - **Serial fallback.** A phase runs in Vanilla's exact serial order, with the level's own
-  random, in a tick where its chunks lie in one tile or are fewer than 512 (one player's
-  simulation distance 10 is 441 chunks). A single player or one crowd therefore plays exactly
-  as without the rule. With one thread for the tick phases (one core, or
-  `performance.threads.tick-phases = 1`) tiles cannot run in parallel: the world then ticks
-  serially in every tick, as if the rule were off (`world.rs`). A spawn round with fewer
-  players than 512 chunks need (one player's spawning area is at most 17 × 17 chunks) does not
-  collect its chunks before falling back, and the random tick fallback filters the candidates
-  it already has, so the fallback costs nothing over the serial phases.
+  random, in a tick where its chunks lie in one tile or are fewer than 64 (below that the
+  fork cannot pay). A lone player's simulation distance 6 world is 13 × 13 chunks and tiles;
+  a crowd or a lone player in one tile plays exactly as without the rule. With one thread for
+  the tick phases (one core, or `performance.threads.tick-phases = 1`) tiles cannot run in
+  parallel: the world then ticks serially in every tick, as if the rule were off (`world.rs`).
+  A spawn round with fewer chunks than 64 does not collect its chunks before falling back, and
+  the random tick fallback filters the candidates it already has, so the fallback costs
+  nothing over the serial phases.
 
 ## What runs per tile
 
