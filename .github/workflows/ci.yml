@@ -254,6 +254,24 @@ jobs:
         run: bash scripts/ci-tools.sh cargo-nextest sccache
       - name: Tests
         run: cargo nextest run --workspace --exclude soulshale-worldgen --exclude soulshale-game --exclude soulshale-world --exclude soulshale-test --all-features --locked --profile ci --no-tests=warn
+      # The failing tests as workflow annotations (see the parity job).
+      - name: Failing tests as annotations
+        if: failure()
+        run: |
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+          try:
+              root = ET.parse('target/nextest/ci/junit.xml').getroot()
+          except (OSError, ET.ParseError) as e:
+              print(f'::notice::no junit to annotate ({e})')
+              raise SystemExit(0)
+          for case in root.iter('testcase'):
+              for fail in list(case.iter('failure')) + list(case.iter('error')):
+                  message = ((fail.get('message') or '') + '\n' + (fail.text or '?')).strip()
+                  message = ' | '.join(message.splitlines())[:4000]
+                  name = case.get('name', '?')
+                  print(f'::error title={name}::{message}')
+          PY
       # The micro benchmarks (`[[bench]]` targets on tools/microbench) run every routine once, so
       # they keep compiling and working; the same flags as the tests, so nothing builds twice.
       - name: Micro benchmarks (smoke run)
