@@ -91,9 +91,22 @@ impl Out {
             Out::Body(body) | Out::Untapped(body) => charge(body.len()),
             Out::Shared(packet) => charge(packet.len()),
             Out::Batch(frames, ..) => frames.len(),
-            Out::BatchSlot(slot, ..) => slot.get().map_or(0, Vec::len),
+            // A slot's frames arrive later and count nothing at their push either.
+            Out::BatchSlot(..) => 0,
             _ => 0,
         }
+    }
+}
+
+/// Takes the frames of a batch slot (the world fan-out's encode job filled them before the
+/// tick's one write): a slot the job never filled drops.
+fn resolve_slot(msg: Out) -> Option<Out> {
+    match msg {
+        Out::BatchSlot(slot, threshold, mark) => slot
+            .get()
+            .cloned()
+            .map(|frames| Out::Batch(frames, threshold, mark)),
+        other => Some(other),
     }
 }
 
@@ -454,7 +467,7 @@ impl OutReceiver {
                 self.queued.fetch_sub(msg.queued(), Ordering::Relaxed);
                 None
             }
-            Queued::Msg(_, msg) => Some(msg),
+            Queued::Msg(_, msg) => Some(resolve_slot(msg)),
         }
     }
 
@@ -895,6 +908,8 @@ impl Wire {
                 .is_ok(),
                 None => encoder.batch_owned(frames, threshold, buf).is_ok(),
             },
+            // `OutReceiver::admit` resolved it (the frames arrive with the encode job).
+            Out::BatchSlot(..) => true,
             Out::Compression(t) => {
                 encoder.set_compression(t);
                 true
@@ -1263,6 +1278,8 @@ pub(crate) async fn virtual_writer(
                     }
                     None => Some(b),
                 },
+                // `OutReceiver::admit` resolved it (the frames arrive with the encode job).
+                Out::BatchSlot(..) => None,
                 Out::Shared(p) => match adapter.as_mut() {
                     Some(a) => {
                         let t = a.translate_shared(&p).map(<[u8]>::to_vec);
