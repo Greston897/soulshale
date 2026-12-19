@@ -91,8 +91,9 @@ impl Out {
             Out::Body(body) | Out::Untapped(body) => charge(body.len()),
             Out::Shared(packet) => charge(packet.len()),
             Out::Batch(frames, ..) => frames.len(),
-            // A slot's frames arrive later and count nothing at their push either.
-            Out::BatchSlot(..) => 0,
+            // A slot's frames arrive later: it counts one byte, so the flush wake sees it
+            // (its push adds the same one).
+            Out::BatchSlot(..) => 1,
             _ => 0,
         }
     }
@@ -353,7 +354,7 @@ impl Outbound {
         threshold: Option<usize>,
         mark: BatchMark,
     ) -> bool {
-        self.push(Out::BatchSlot(slot, threshold, mark), 0)
+        self.push(Out::BatchSlot(slot, threshold, mark), 1)
     }
 
     /// The compression threshold the connection's writer uses once everything queued so far
@@ -614,9 +615,14 @@ impl OutTap {
             }
             Out::Batch(frames, threshold, mark) => self.batch(frames, threshold, mark, codec),
             Out::BatchSlot(slot, threshold, mark) => {
-                let Some(frames) = slot.get().cloned() else {
-                    // The encode job never filled it (it panicked): drop the entry.
-                    return None;
+                // The frames arrive with the world's encode job, before the tick's one write
+                // starts. A writer that took the entry before that (a connection whose first
+                // flush is this one) waits here; the job opens every slot it does not fill.
+                let frames = loop {
+                    if let Some(frames) = slot.get() {
+                        break frames.clone();
+                    }
+                    std::thread::yield_now();
                 };
                 self.batch(frames, threshold, mark, codec)
             }
