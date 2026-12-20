@@ -9,6 +9,21 @@ on:
     branches: [dev, main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      microbench_filter:
+        description: >-
+          A/B micro benchmark run (the job microbench): the benchmark name filter, e.g. tick/
+          or random_ticks. Empty: no benchmark run.
+        required: false
+        default: ""
+      microbench_base:
+        description: Base revision (A) of the benchmark run.
+        required: false
+        default: origin/main
+      microbench_rounds:
+        description: Rounds per side of the benchmark run.
+        required: false
+        default: "4"
 
 permissions:
   contents: read
@@ -862,3 +877,51 @@ jobs:
                   # A concurrent run may have deleted it already.
                   gh cache delete "$id" || echo "::warning::could not delete $key"
               done
+
+  # A/B timing of the tick benchmarks (crates/soulshale-test/benches/tick.rs) on this runner, base
+  # (microbench_base) and head (this commit) built and run interleaved with `cargo xtask
+  # microbench ab`. Only by hand (workflow_dispatch with microbench_filter). Shared runners are
+  # noisy: the summary shows each side's noise, and base = head (an A/A run) shows the floor.
+  microbench:
+    name: A/B micro benchmarks
+    if: github.event_name == 'workflow_dispatch' && inputs.microbench_filter != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    env:
+      BASE: ${{ inputs.microbench_base }}
+      FILTER: ${{ inputs.microbench_filter }}
+      ROUNDS: ${{ inputs.microbench_rounds }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.rustup/toolchains/1.*
+            ~/.rustup/update-hashes/1.*
+          key: rustup-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml') }}
+      - run: rustup toolchain install --profile minimal
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: false
+      - name: Revisions
+        run: |
+          git rev-parse --verify "$BASE^{commit}"
+          git rev-parse --verify "HEAD^{commit}"
+      - name: A/B micro benchmarks
+        run: cargo xtask microbench ab "$BASE" HEAD "$FILTER" -p soulshale-test --rounds "$ROUNDS"
+      - name: Summary
+        if: always()
+        run: |
+          latest=$(ls -1t target/microbench/runs 2>/dev/null | head -n 1 || true)
+          if [ -n "$latest" ]; then
+            cat "target/microbench/runs/$latest/summary.md" >> "$GITHUB_STEP_SUMMARY" || true
+            cp -r "target/microbench/runs/$latest" "$RUNNER_TEMP/ab-summary"
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: microbench-ab
+          path: ${{ runner.temp }}/ab-summary
+          if-no-files-found: ignore
