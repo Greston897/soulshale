@@ -228,6 +228,26 @@ with `cargo xtask ab`. An optional second machine, `SOULSHALE_NIGHTLY_HOST`, par
 outside its reserved window. Set `SOULSHALE_AB_NOISE` and `SOULSHALE_NIGHTLY_NOISE` to
 describe the measured spread of repeated runs of the same binary on each machine.
 
+### Performance A/B workflow
+
+`.github/workflows/performance.yml` is a same-runner A/B check for optimization work. It runs
+automatically on pushes and pull requests; manual dispatch can also select a base commit. The
+base is the PR's target commit or the previous pushed commit, and the candidate is the checked-out
+commit. By default it compares every `tick/` benchmark in
+`soulshale-test`: mixed mobs, items, animals with/without watchers, busy/idle hoppers, redstone,
+repeaters and a random-tick farm. Six rounds are interleaved by `cargo xtask microbench ab`
+with a fixed workload and release-fast build. The workflow uploads the Markdown comparison and
+command log, and fails when the benchmark's rank test reports a statistically significant
+slowdown. An inconclusive result is not evidence of a speedup; rerun on an idle runner or use
+the reserved `--host` benchmark machine for small changes.
+
+This deterministic tick microbenchmark complements the live server's
+`/soulshale profile [seconds]`; it does not replace it. The live profile reports phase wall time,
+sampled entity and block costs by type/chunk, spawning attempts by category, synchronous chunk
+waits and chunk work-for-nothing counters. Use the profile to find hotspots in the target server
+load and A/B runs to check whether a change helps fixed scenes. Never infer that unattributed
+phase time is wasted, or that a microbenchmark win proves a whole-server MSPT win.
+
 ## Benchmarks
 
 Remote benchmarks require an SSH host set by `SOULSHALE_BENCH_HOST` with the

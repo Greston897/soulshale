@@ -1,0 +1,96 @@
+name: Performance A/B
+
+# Same-runner comparison on every push and pull request, with manual dispatch for reruns.
+# The xtask builds both revisions and interleaves six measured rounds per benchmark.
+on:
+  pull_request:
+  push:
+    branches: [main, dev]
+  workflow_dispatch:
+    inputs:
+      base:
+        description: Optional Git ref/commit for manual runs (automated runs use PR base or previous commit)
+        required: false
+        default: ''
+        type: string
+      filter:
+        description: Benchmark name filter (tick/ covers the fixed server-tick scenarios)
+        required: true
+        default: tick/
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: performance-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_NET_RETRY: "10"
+  RUSTUP_MAX_RETRIES: "10"
+
+jobs:
+  compare:
+    name: Same-machine tick benchmarks
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - run: rustup toolchain install --profile minimal
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: Restore extracted Vanilla data
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/soulshale/vanilla-data
+          key: vanilla-data-v2-${{ hashFiles('data/**/version.toml', 'tools/extractor/src/**/*.java', '!tools/extractor/src/**/golden/**', 'crates/soulshale-datagen/src/cache.rs', 'crates/soulshale-datagen/src/vanilla.rs', 'crates/soulshale-datagen/src/normalize.rs', 'crates/soulshale-datagen/src/keep.rs') }}
+          restore-keys: vanilla-data-v2-
+      - name: Compare base against candidate
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          MANUAL_BASE: ${{ inputs.base }}
+          FILTER: ${{ inputs.filter || 'tick/' }}
+        run: |
+          set -euo pipefail
+          if [[ -n "$MANUAL_BASE" ]]; then
+            BASE="$MANUAL_BASE"
+          elif [[ "$EVENT" == pull_request ]]; then
+            BASE="$PR_BASE"
+          else
+            BASE="$BEFORE"
+          fi
+          if [[ -z "$BASE" || "$BASE" =~ ^0+$ ]]; then
+            echo 'No previous commit is available; rerun manually with a base commit.' >&2
+            exit 1
+          fi
+          git rev-parse --verify "${BASE}^{commit}"
+          cargo xtask microbench ab "$BASE" . "$FILTER" -p soulshale-test --rounds 6 --measure-ms 1000 2>&1 | tee performance-ab.log
+      - name: Enforce no statistically significant tick regression
+        if: always()
+        run: |
+          set -euo pipefail
+          report=$(find target/microbench/runs -name summary.md -type f -print -quit 2>/dev/null || true)
+          if [[ -z "$report" ]]; then
+            echo 'A/B summary was not produced; benchmark step likely failed.'
+            exit 1
+          fi
+          cat "$report"
+          if grep -Eq '\*\*SLOWER\*\*' "$report"; then
+            echo 'At least one benchmark is significantly slower than the base.'
+            exit 1
+          fi
+      - name: Upload benchmark report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: performance-ab-${{ github.run_id }}
+          path: |
+            target/microbench/runs/**/summary.md
+            performance-ab.log
+          if-no-files-found: warn
+          retention-days: 30
