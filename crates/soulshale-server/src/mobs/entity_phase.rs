@@ -159,11 +159,14 @@ impl WorldMobs {
             return;
         }
         let is_mob = is_mob_kind(kind);
-        let is_special = is_special_kind(kind);
-        let is_boat = BoatKind::of(kind).is_some();
-        let is_minecart = MinecartKind::of(kind).is_some();
-        let is_missile = soulshale_game::mob::is_missile_kind(kind);
-        let is_decor = soulshale_game::decoration::ticks(kind);
+        // Entity kinds are disjoint: mobs cannot be special entities, vehicles, missiles or
+        // ticking decorations. Keep those classifiers off the common mob hot path; in
+        // particular, BoatKind::of otherwise inspects the entity's name on every mob tick.
+        let is_special = !is_mob && is_special_kind(kind);
+        let is_boat = !is_mob && BoatKind::of(kind).is_some();
+        let is_minecart = !is_mob && MinecartKind::of(kind).is_some();
+        let is_missile = !is_mob && soulshale_game::mob::is_missile_kind(kind);
+        let is_decor = !is_mob && soulshale_game::decoration::ticks(kind);
         if !is_mob
             && !is_special
             && !is_boat
