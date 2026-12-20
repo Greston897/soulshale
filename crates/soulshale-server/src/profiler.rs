@@ -167,9 +167,7 @@ impl EntityProfile {
             let slot = self.by.entry((kind, chunk)).or_default();
             // Scale the sampled observations to the full population. Counts and times in
             // entity rows are estimates; the phase clock above them is not sampled.
-            slot.0 += now
-                .saturating_duration_since(start)
-                * (ENTITY_PROFILE_SAMPLE_EVERY as u32);
+            slot.0 += now.saturating_duration_since(start) * (ENTITY_PROFILE_SAMPLE_EVERY as u32);
             slot.1 += ENTITY_PROFILE_SAMPLE_EVERY;
         }
     }
@@ -538,16 +536,12 @@ pub(crate) fn report<S>(finished: &Finished<S>, worlds: &[(String, WorldProfile)
                     *id,
                     "scheduled fluid tick",
                 ),
-                BlockCost::BlockEvent(id) => (
-                    Some(&soulshale_data::registry::BLOCK),
-                    *id,
-                    "block event",
-                ),
-                BlockCost::RandomTick(id) => (
-                    Some(&soulshale_data::registry::BLOCK),
-                    *id,
-                    "random tick",
-                ),
+                BlockCost::BlockEvent(id) => {
+                    (Some(&soulshale_data::registry::BLOCK), *id, "block event")
+                }
+                BlockCost::RandomTick(id) => {
+                    (Some(&soulshale_data::registry::BLOCK), *id, "random tick")
+                }
                 BlockCost::Precipitation => (None, 0, "precipitation (snow, ice)"),
             };
             let name = registry.and_then(|r| r.name(id)).map_or_else(
@@ -708,7 +702,10 @@ pub(crate) fn report_text(report: &Report, version: &str) -> String {
     );
     for (title, rows) in [
         ("Tick phases (direct wall-clock totals)", &report.phases),
-        ("Unattributed phase time (not proven wasted)", &report.unattributed),
+        (
+            "Unattributed phase time (not proven wasted)",
+            &report.unattributed,
+        ),
         ("Entities by type (sampled estimates)", &report.entity_types),
         ("Chunks by entity time", &report.chunks),
         ("Plugins (own time, calls)", &report.plugins),
