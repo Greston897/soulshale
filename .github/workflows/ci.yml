@@ -624,11 +624,10 @@ jobs:
           name: junit-worldgen-${{ matrix.part }}
           path: target/nextest/ci/junit.xml
 
-  # The size of the server binary (#677): `cargo xtask size` builds it with the release-fast
-  # profile (the release profile without fat LTO, which takes too long for every run) and fails
-  # when it is more than 5 % above its entry in size-baseline.toml. The idle-CPU guard runs
-  # here because it needs that same release-fast build. The job's critical path is that one
-  # server build: everything else it builds runs beside it (step "Side builds").
+  # The size of the server binary (#677): `cargo xtask size` builds it with release-fast and
+  # fails when it is more than 5 % above its entry in size-baseline.toml. Also compile the actual
+  # release profile here so CI catches LTO/codegen-only failures before a release tag is made.
+  # The idle-CPU guard uses the release-fast build; side builds run beside it.
   size:
     name: Binary size
     needs: vanilla-data
@@ -698,6 +697,8 @@ jobs:
             echo $? > "$side/status"
           ) > "$side/log" 2>&1 < /dev/null &
       - run: cargo xtask size
+      - name: Compile release server
+        run: cargo build --locked --release -p soulshale
       - name: Side builds
         run: |
           side="$RUNNER_TEMP/side"
