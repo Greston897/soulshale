@@ -148,7 +148,9 @@ impl EntityProfile {
         if self.current.is_some() {
             self.close(soulshale_platform::time::now());
         }
-        let sample = self.visited.is_multiple_of(u64::from(ENTITY_PROFILE_SAMPLE_EVERY));
+        let sample = self
+            .visited
+            .is_multiple_of(u64::from(ENTITY_PROFILE_SAMPLE_EVERY));
         self.visited = self.visited.wrapping_add(1);
         if sample {
             self.current = Some((kind, chunk, soulshale_platform::time::now()));

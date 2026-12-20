@@ -71,7 +71,8 @@ impl Timer for BlockTimings {
     fn start(&mut self) -> Self::Mark {
         let sample = self.sample_counter;
         self.sample_counter = self.sample_counter.wrapping_add(1);
-        sample.is_multiple_of(u64::from(BLOCK_TIMING_SAMPLE_EVERY))
+        sample
+            .is_multiple_of(u64::from(BLOCK_TIMING_SAMPLE_EVERY))
             .then(soulshale_platform::time::now)
     }
 

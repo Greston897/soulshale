@@ -126,7 +126,10 @@ fn soulshale_commands_answer() {
         .collect();
     assert_eq!(reports.len(), 1);
     let text = fs::read_to_string(reports[0].path()).unwrap();
-    assert!(text.contains("Tick phases:"), "{text}");
+    assert!(
+        text.contains("Tick phases (direct wall-clock totals):"),
+        "{text}"
+    );
     // The chat shows only the top phases; the report lists all of them.
     assert!(text.contains("overworld: "), "{text}");
     assert!(!server.global.diagnostics.stats.profiler.is_active());
