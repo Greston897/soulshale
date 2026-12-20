@@ -837,6 +837,63 @@ jobs:
       # fails when a dependency of the server has no readable or no allowed licence.
       - run: python3 scripts/release/third-party-licenses.py --output "$RUNNER_TEMP/THIRD-PARTY-LICENSES"
 
+  # Same-runner A/B tick benchmarks for every PR. Unlike a single noisy timing, microbench
+  # interleaves six rounds of the same scenarios and reports robust statistical regressions.
+  performance:
+    name: Performance A/B (fixed tick scenes)
+    needs: changes
+    if: github.event_name == 'pull_request' && needs.changes.outputs.check == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.rustup/toolchains/1.*
+            ~/.rustup/update-hashes/1.*
+          key: rustup-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml') }}
+      - run: rustup toolchain install --profile minimal
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/soulshale/vanilla-data
+          key: vanilla-data-v2-${{ hashFiles('data/**/version.toml', 'tools/extractor/src/**/*.java', '!tools/extractor/src/**/golden/**', 'crates/soulshale-datagen/src/cache.rs', 'crates/soulshale-datagen/src/vanilla.rs', 'crates/soulshale-datagen/src/normalize.rs', 'crates/soulshale-datagen/src/keep.rs') }}
+          restore-keys: vanilla-data-v2-
+      - name: Compare PR base with candidate
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          git rev-parse --verify "${BASE}^{commit}"
+          cargo xtask microbench ab "$BASE" . tick/ -p soulshale-test --rounds 6 --measure-ms 1000 2>&1 | tee performance-ab.log
+      - name: Enforce no statistically significant slowdown
+        if: always()
+        run: |
+          set -euo pipefail
+          report=$(find target/microbench/runs -name summary.md -type f -print -quit 2>/dev/null || true)
+          if [[ -z "$report" ]]; then
+            echo 'A/B summary was not produced; benchmark step likely failed.'
+            exit 1
+          fi
+          cat "$report"
+          if grep -Eq '\*\*SLOWER\*\*' "$report"; then
+            echo 'At least one benchmark is significantly slower than the PR base.'
+            exit 1
+          fi
+      - name: Upload benchmark report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: performance-ab-${{ github.run_id }}
+          path: |
+            target/microbench/runs/**/summary.md
+            performance-ab.log
+          if-no-files-found: warn
+          retention-days: 30
+
   # The repository's Actions cache holds 10 GB; beyond that GitHub evicts the entries read least
   # recently, first the release dry runs' (read only by those runs), which then compiled every
   # dependency again. rust-cache restores only the newest entry of a key prefix (all but the

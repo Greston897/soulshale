@@ -230,10 +230,10 @@ describe the measured spread of repeated runs of the same binary on each machine
 
 ### Performance A/B workflow
 
-`.github/workflows/performance.yml` is a same-runner A/B check for optimization work. It runs
-automatically on pushes and pull requests; manual dispatch can also select a base commit. The
-base is the PR's target commit or the previous pushed commit, and the candidate is the checked-out
-commit. By default it compares every `tick/` benchmark in
+The performance job in `.github/workflows/ci.yml` runs automatically on pull requests alongside
+the normal tests; it compares the PR base to the candidate commit. `.github/workflows/performance.yml`
+provides a manually dispatched rerun against a chosen base commit. By default both compare every
+`tick/` benchmark in
 `soulshale-test`: mixed mobs, items, animals with/without watchers, busy/idle hoppers, redstone,
 repeaters and a random-tick farm. Six rounds are interleaved by `cargo xtask microbench ab`
 with a fixed workload and release-fast build. The workflow uploads the Markdown comparison and
