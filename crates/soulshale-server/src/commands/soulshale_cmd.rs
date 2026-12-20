@@ -1329,6 +1329,8 @@ mod tests {
             }],
             plugins: Vec::new(),
             random_ticks: Vec::new(),
+            block_work: Vec::new(),
+            unattributed: Vec::new(),
             spawning: vec![Row {
                 name: "ambient".into(),
                 millis_per_tick: 0.25,
