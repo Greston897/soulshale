@@ -343,9 +343,7 @@ impl Level {
         block_ticks: bool,
         fluid: FluidState,
     ) {
-        if block_ticks
-            && let Some(random_tick) = self.behaviours.get(state.block()).random_tick
-        {
+        if block_ticks && let Some(random_tick) = self.behaviours.get(state.block()).random_tick {
             random_tick(self, state, pos);
         }
         if fluid.info().random_ticks {
