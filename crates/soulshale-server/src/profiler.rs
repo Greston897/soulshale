@@ -148,7 +148,7 @@ impl EntityProfile {
         if self.current.is_some() {
             self.close(soulshale_platform::time::now());
         }
-        let sample = self.visited % ENTITY_PROFILE_SAMPLE_EVERY == 0;
+        let sample = self.visited.is_multiple_of(ENTITY_PROFILE_SAMPLE_EVERY);
         self.visited = self.visited.wrapping_add(1);
         if sample {
             self.current = Some((kind, chunk, soulshale_platform::time::now()));
@@ -167,7 +167,8 @@ impl EntityProfile {
             let slot = self.by.entry((kind, chunk)).or_default();
             // Scale the sampled observations to the full population. Counts and times in
             // entity rows are estimates; the phase clock above them is not sampled.
-            slot.0 += now.saturating_duration_since(start) * (ENTITY_PROFILE_SAMPLE_EVERY as u32);
+            slot.0 += now.saturating_duration_since(start)
+                * u32::try_from(ENTITY_PROFILE_SAMPLE_EVERY).expect("sample interval fits u32");
             slot.1 += ENTITY_PROFILE_SAMPLE_EVERY;
         }
     }
@@ -442,6 +443,7 @@ const TOP: usize = 10;
 
 /// Builds the report of a profile from the server's part and each world's
 /// (dimension name, profile).
+#[allow(clippy::too_many_lines, reason = "keeps the profiler report aggregation together")]
 pub(crate) fn report<S>(finished: &Finished<S>, worlds: &[(String, WorldProfile)]) -> Report {
     let ticks = finished.ticks.max(1);
     let per_tick = |d: Duration| d.as_secs_f64() * 1000.0 / ticks as f64;
@@ -819,7 +821,7 @@ mod tests {
         let mut p = EntityProfile::default();
         let pig = EntityTypeId::by_name("minecraft:pig").unwrap();
         for i in 0..32 {
-            let chunk = if i < 16 { 0 } else { 1 };
+            let chunk = usize::from(i >= 16);
             p.next(pig, ChunkPos::new(0, chunk));
         }
         p.finish();

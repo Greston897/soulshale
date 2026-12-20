@@ -71,14 +71,16 @@ impl Timer for BlockTimings {
     fn start(&mut self) -> Self::Mark {
         let sample = self.sample_counter;
         self.sample_counter = self.sample_counter.wrapping_add(1);
-        (sample % BLOCK_TIMING_SAMPLE_EVERY == 0).then(soulshale_platform::time::now)
+        sample
+            .is_multiple_of(BLOCK_TIMING_SAMPLE_EVERY)
+            .then(soulshale_platform::time::now)
     }
 
     fn record(&mut self, pos: BlockPos, mark: Self::Mark, cost: impl FnOnce() -> BlockCost) {
         let Some(mark) = mark else {
             return;
         };
-        let spent = mark.elapsed() * (BLOCK_TIMING_SAMPLE_EVERY as u32);
+        let spent = mark.elapsed() * u32::try_from(BLOCK_TIMING_SAMPLE_EVERY).expect("sample interval fits u32");
         let slot = self.costs.entry((cost(), pos.chunk())).or_default();
         slot.0 += spent;
         slot.1 += BLOCK_TIMING_SAMPLE_EVERY;
