@@ -28,7 +28,7 @@ pub enum BlockCost {
 }
 
 /// Detailed block timing samples one operation in sixteen to reduce instrumentation cost.
-const BLOCK_TIMING_SAMPLE_EVERY: u64 = 16;
+const BLOCK_TIMING_SAMPLE_EVERY: u32 = 16;
 
 /// Sampled estimates of block costs: time and count by kind and chunk.
 #[derive(Debug, Default)]
@@ -71,8 +71,7 @@ impl Timer for BlockTimings {
     fn start(&mut self) -> Self::Mark {
         let sample = self.sample_counter;
         self.sample_counter = self.sample_counter.wrapping_add(1);
-        sample
-            .is_multiple_of(BLOCK_TIMING_SAMPLE_EVERY)
+        sample.is_multiple_of(u64::from(BLOCK_TIMING_SAMPLE_EVERY))
             .then(soulshale_platform::time::now)
     }
 
@@ -80,10 +79,10 @@ impl Timer for BlockTimings {
         let Some(mark) = mark else {
             return;
         };
-        let spent = mark.elapsed() * u32::try_from(BLOCK_TIMING_SAMPLE_EVERY).expect("sample interval fits u32");
+        let spent = mark.elapsed() * BLOCK_TIMING_SAMPLE_EVERY;
         let slot = self.costs.entry((cost(), pos.chunk())).or_default();
         slot.0 += spent;
-        slot.1 += BLOCK_TIMING_SAMPLE_EVERY;
+        slot.1 += u64::from(BLOCK_TIMING_SAMPLE_EVERY);
     }
 }
 
@@ -105,7 +104,7 @@ mod tests {
                 .get(&(BlockCost::Precipitation, pos.chunk()))
                 .unwrap()
                 .1,
-            BLOCK_TIMING_SAMPLE_EVERY
+            u64::from(BLOCK_TIMING_SAMPLE_EVERY)
         );
     }
 }
