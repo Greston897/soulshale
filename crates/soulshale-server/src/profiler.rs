@@ -550,9 +550,10 @@ pub(crate) fn report<S>(finished: &Finished<S>, worlds: &[(String, WorldProfile)
                 ),
                 BlockCost::Precipitation => (None, 0, "precipitation (snow, ice)"),
             };
-            let name = registry
-                .and_then(|r| r.name(id))
-                .map_or_else(|| label.to_owned(), |n| format!("{} ({label})", short_name(n)));
+            let name = registry.and_then(|r| r.name(id)).map_or_else(
+                || label.to_owned(),
+                |n| format!("{} ({label})", short_name(n)),
+            );
             let slot = block_work.entry(name).or_default();
             slot.0 += *time;
             slot.1 += *count;
@@ -624,8 +625,16 @@ pub(crate) fn report<S>(finished: &Finished<S>, worlds: &[(String, WorldProfile)
     block_work.sort_by(by_time);
     let mut unattributed = Vec::new();
     for (name, phase, accounted) in [
-        ("Entities: phase time not attributed to entity rows", phase_entities, detailed_entities),
-        ("Random ticks: phase time not attributed to handlers", phase_random, detailed_random),
+        (
+            "Entities: phase time not attributed to entity rows",
+            phase_entities,
+            detailed_entities,
+        ),
+        (
+            "Random ticks: phase time not attributed to handlers",
+            phase_random,
+            detailed_random,
+        ),
     ] {
         unattributed.push(row(name.to_owned(), phase.saturating_sub(accounted), 0));
     }

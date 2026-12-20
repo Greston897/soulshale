@@ -5,8 +5,6 @@
 //! The tick loops are generic over a [`Timer`]: without a measurement they run with
 //! [`Untimed`], whose calls compile to nothing, so the loops cost the same as without timing.
 
-use std::sync::atomic::{AtomicU64, Ordering};
-
 use soulshale_base::hash::FxHashMap;
 use soulshale_base::{BlockPos, ChunkPos};
 use soulshale_platform::time::{Duration, Instant};
@@ -41,7 +39,7 @@ pub struct BlockTimings {
     /// [`Category::ALL`](crate::mob::spawn::Category::ALL) order. In tile mode the attempts
     /// run in parallel: their times are summed over the threads.
     pub spawning: [(Duration, u64); 7],
-    sample_counter: AtomicU64,
+    sample_counter: u64,
 }
 
 /// Times the blocks of a tick loop.
@@ -49,7 +47,7 @@ pub(crate) trait Timer {
     /// What a start leaves for [`Timer::record`].
     type Mark: Copy;
     /// A timed block starts.
-    fn start(&self) -> Self::Mark;
+    fn start(&mut self) -> Self::Mark;
     /// The block at `pos` that started at `mark` ended; `cost` names it (only asked when timed).
     fn record(&mut self, pos: BlockPos, mark: Self::Mark, cost: impl FnOnce() -> BlockCost);
 }
@@ -61,7 +59,7 @@ impl Timer for Untimed {
     type Mark = ();
 
     #[inline]
-    fn start(&self) {}
+    fn start(&mut self) {}
 
     #[inline]
     fn record(&mut self, _: BlockPos, (): (), _: impl FnOnce() -> BlockCost) {}
@@ -70,8 +68,9 @@ impl Timer for Untimed {
 impl Timer for BlockTimings {
     type Mark = Option<Instant>;
 
-    fn start(&self) -> Self::Mark {
-        let sample = self.sample_counter.fetch_add(1, Ordering::Relaxed);
+    fn start(&mut self) -> Self::Mark {
+        let sample = self.sample_counter;
+        self.sample_counter = self.sample_counter.wrapping_add(1);
         (sample % BLOCK_TIMING_SAMPLE_EVERY == 0).then(soulshale_platform::time::now)
     }
 
@@ -99,7 +98,11 @@ mod tests {
             timings.record(pos, mark, || BlockCost::Precipitation);
         }
         assert_eq!(
-            timings.costs.get(&(BlockCost::Precipitation, pos.chunk())).unwrap().1,
+            timings
+                .costs
+                .get(&(BlockCost::Precipitation, pos.chunk()))
+                .unwrap()
+                .1,
             BLOCK_TIMING_SAMPLE_EVERY
         );
     }
