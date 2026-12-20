@@ -3,6 +3,13 @@
 The changes of each Soulshale release for players and server owners; the GitHub release of a
 version shows its section.
 
+## 0.1.0-beta.35
+
+### Server and diagnostics
+
+- `/soulshale profile` now reports every measured block-work category and all entity and random-tick rows, with sampled estimates and phase time not attributed to detailed work.
+- Detailed entity and block profiling samples one event in sixteen to reduce profiler overhead; CI compiles the actual release profile.
+
 ## 0.1.0-beta.34
 
 ### Downloads
