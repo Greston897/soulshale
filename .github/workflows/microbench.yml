@@ -1,0 +1,88 @@
+name: Micro benchmarks (A/B)
+
+# A/B timing of the server's tick benchmarks (crates/soulshale-test/benches/tick.rs) on a GitHub
+# runner: the base revision and the head revision are built and run interleaved (A B, B A, ...)
+# with `cargo xtask microbench ab`, so both sides see the same machine. Run by hand on the branch
+# to measure a change (the summary is in the log and in the artifact). Timings on a shared runner
+# are noisy: the summary prints the noise of each side, and an A/A run (base = head) shows it.
+on:
+  workflow_dispatch:
+    inputs:
+      base:
+        description: Base revision (A), e.g. origin/main
+        required: true
+        default: origin/main
+      head:
+        description: Head revision (B), e.g. HEAD
+        required: true
+        default: HEAD
+      filter:
+        description: Benchmark name filter (substring), e.g. tick/ or random_ticks
+        required: true
+        default: tick/
+      rounds:
+        description: Rounds per side
+        required: true
+        default: "4"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: microbench-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+  CARGO_PROFILE_DEV_DEBUG: "0"
+  CARGO_NET_RETRY: "10"
+  RUSTUP_MAX_RETRIES: "10"
+
+jobs:
+  ab:
+    name: A/B ${{ inputs.filter }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.rustup/toolchains/1.*
+            ~/.rustup/update-hashes/1.*
+          key: rustup-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml') }}
+      - run: rustup toolchain install --profile minimal
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: false
+      - name: Revisions
+        env:
+          BASE: ${{ inputs.base }}
+          HEAD_REV: ${{ inputs.head }}
+        run: |
+          git rev-parse --verify "$BASE^{commit}"
+          git rev-parse --verify "$HEAD_REV^{commit}"
+      - name: A/B micro benchmarks
+        env:
+          BASE: ${{ inputs.base }}
+          HEAD_REV: ${{ inputs.head }}
+          FILTER: ${{ inputs.filter }}
+          ROUNDS: ${{ inputs.rounds }}
+        run: cargo xtask microbench ab "$BASE" "$HEAD_REV" "$FILTER" -p soulshale-test --rounds "$ROUNDS"
+      - name: Summary
+        if: always()
+        run: |
+          if [ -d target/microbench/runs ]; then
+            latest=$(ls -1t target/microbench/runs | head -n 1)
+            cat "target/microbench/runs/$latest/summary.md" >> "$GITHUB_STEP_SUMMARY" || true
+            cp -r "target/microbench/runs/$latest" "$RUNNER_TEMP/ab-summary"
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: microbench-ab
+          path: ${{ runner.temp }}/ab-summary
+          if-no-files-found: ignore
