@@ -296,10 +296,10 @@ impl Level {
     #[cold]
     #[inline(never)]
     fn random_tick_timed(&mut self, pos: BlockPos, state: BlockState) {
-        let start = soulshale_platform::time::now();
+        let mark = self.timings.as_mut().map(|timings| timings.start());
         self.random_tick_untimed(pos, state);
-        if let Some(timings) = self.timings.as_mut() {
-            timings.record(pos, start, || BlockCost::RandomTick(state.block().0));
+        if let (Some(timings), Some(mark)) = (self.timings.as_mut(), mark) {
+            timings.record(pos, mark, || BlockCost::RandomTick(state.block().0));
         }
     }
 
@@ -310,10 +310,10 @@ impl Level {
             block::weather::tick_precipitation(self, pos);
             return;
         }
-        let start = soulshale_platform::time::now();
+        let mark = self.timings.as_mut().map(|timings| timings.start());
         block::weather::tick_precipitation(self, pos);
-        if let Some(timings) = self.timings.as_mut() {
-            timings.record(pos, start, || BlockCost::Precipitation);
+        if let (Some(timings), Some(mark)) = (self.timings.as_mut(), mark) {
+            timings.record(pos, mark, || BlockCost::Precipitation);
         }
     }
 
