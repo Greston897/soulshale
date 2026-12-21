@@ -62,6 +62,7 @@ jobs:
             exit 1
           fi
           cat "$report"
+          cat "$report" >> "$GITHUB_STEP_SUMMARY"
           if grep -Eq '\*\*SLOWER\*\*' "$report"; then
             echo 'At least one benchmark is significantly slower than the base.'
             exit 1
