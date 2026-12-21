@@ -881,7 +881,9 @@ jobs:
           cat "$report"
           cat "$report" >> "$GITHUB_STEP_SUMMARY"
           if grep -Eq '\*\*SLOWER\*\*' "$report"; then
-            echo 'At least one benchmark is significantly slower than the PR base.'
+            while IFS= read -r row; do
+              echo "::error title=Performance regression::$row"
+            done < <(grep -E '\*\*SLOWER\*\*' "$report")
             exit 1
           fi
       - name: Upload benchmark report
