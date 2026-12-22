@@ -26,11 +26,16 @@ def tail_findings(path: Path, limit: int = 120) -> list[str]:
 def parity_failures(path: Path) -> list[str]:
     if not path.is_file():
         return []
-    return [
-        line
-        for line in path.read_text(errors="replace").splitlines()
-        if re.search(r"FAIL|differs from the golden|panicked at", line)
-    ][:80]
+    text = re.sub(r"\x1b\[[0-9;]*m", "", path.read_text(errors="replace"))
+    lines = text.splitlines()
+    out = []
+    for i, line in enumerate(lines):
+        if "panicked at" in line:
+            out.append(line)
+            # The assert body below the panic line lists the failing scenarios.
+            out.extend(lines[i + 1 : i + 250])
+            break
+    return out[:250]
 
 
 def junit_failures(path: Path) -> list[str]:

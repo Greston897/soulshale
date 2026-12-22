@@ -227,14 +227,14 @@ pub fn tick(level: &mut Level, pos: BlockPos, _: BlockState) {
             1.0,
         );
     }
-    if let Some(BlockEntity::Bell(bell)) = level.block_entities.get_mut_unchanged(pos) {
-        if bell.resonating {
-            if bell.resonation_ticks < 40 {
-                bell.resonation_ticks += 1;
-            } else {
-                bell.resonating = false;
-                make_raiders_glow(level, pos, &nearby);
-            }
+    if let Some(BlockEntity::Bell(bell)) = level.block_entities.get_mut_unchanged(pos)
+        && bell.resonating
+    {
+        if bell.resonation_ticks < 40 {
+            bell.resonation_ticks += 1;
+        } else {
+            bell.resonating = false;
+            make_raiders_glow(level, pos, &nearby);
         }
     }
 }
