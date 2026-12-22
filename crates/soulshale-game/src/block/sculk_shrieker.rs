@@ -429,12 +429,19 @@ pub fn tick_block_entity(level: &mut Level, pos: BlockPos, _: BlockState) {
             return;
         };
         let data = &mut s.vibration;
-        if data.current.is_none() && data.candidate.is_none() && !data.reload {
+        // Asleep while neither a vibration travels nor a candidate waits: one read, no
+        // change. The `reload` flag of a loaded travelling vibration outlives idle ticks
+        // (Vanilla's ticker returns before `tryReloadVibrationParticle` can clear it).
+        if data.current.is_none() && data.candidate.is_none() {
             return;
         }
         let selected = data.try_select(time);
+        // A candidate of a later tick is not travelling yet: nothing else happens this tick.
+        let Some(vibration) = data.current else {
+            return;
+        };
         let selection = if selected {
-            data.current.map(|v| (v.pos, data.travel_time))
+            Some((vibration.pos, data.travel_time))
         } else {
             None
         };
@@ -442,7 +449,7 @@ pub fn tick_block_entity(level: &mut Level, pos: BlockPos, _: BlockState) {
         let reload = data.reload_particle(Some(centre));
         data.travel_time = (data.travel_time - 1).max(0);
         let arrival = if data.travel_time == 0 {
-            data.current
+            Some(vibration)
         } else {
             None
         };
