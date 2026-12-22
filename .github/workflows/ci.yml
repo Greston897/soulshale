@@ -670,9 +670,8 @@ jobs:
       # keep one core busy; these builds use the idle cores at the lowest CPU priority (through
       # their own sccache server, whose compilers inherit it) instead of running after it. Own
       # target folder (target/side), so neither cargo waits for the other's lock; rust-cache
-      # keeps its third-party crates (with their C builds) like those of target/release-fast,
-      # and unchanged workspace crates come from sccache. The step "Side builds" below waits for
-      # them and shows their log.
+      # keeps its third-party crates (with their C builds) like those of target/release-fast.
+      # The step "Side builds" below waits for them and shows their log.
       - name: Side builds (start)
         env:
           DEV_BINARIES: ${{ github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/dev') }}
@@ -680,8 +679,11 @@ jobs:
           side="$RUNNER_TEMP/side"
           mkdir -p "$side"
           echo "SIDE_TARGET=$GITHUB_WORKSPACE/target/side" >> "$GITHUB_ENV"
-          export CARGO_TARGET_DIR="$GITHUB_WORKSPACE/target/side" SCCACHE_SERVER_PORT=4227
-          nice -n 19 sccache --start-server
+          export CARGO_TARGET_DIR="$GITHUB_WORKSPACE/target/side"
+          # No sccache for the side builds: the S3-backed cache errors poison the build
+          # (exit 101) more often than it saves, and these binaries are small. An empty
+          # RUSTC_WRAPPER turns the wrapper off.
+          export RUSTC_WRAPPER=
           (
             set +e
             (
