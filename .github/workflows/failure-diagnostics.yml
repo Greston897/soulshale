@@ -1,0 +1,90 @@
+name: Failure diagnostics
+
+# Collects what a plain CI run cannot show in the UI's first glance: the clippy findings of
+# `cargo xtask lints` and the failing parity scenarios of the soulshale-test suite, posted as
+# a pull request comment (and the step summary). Debug aid for the MSPT branches; not a check.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "crates/**"
+      - "tools/**"
+      - "xtask/**"
+      - "scripts/failure-report.py"
+      - ".github/workflows/failure-diagnostics.yml"
+
+permissions:
+  contents: read
+  issues: write
+  pull-requests: write
+
+concurrency:
+  group: failure-diagnostics-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+  CARGO_PROFILE_DEV_DEBUG: "0"
+  CARGO_PROFILE_TEST_DEBUG: "0"
+  RUST_BACKTRACE: "1"
+  CARGO_NET_RETRY: "10"
+  RUSTUP_MAX_RETRIES: "10"
+
+jobs:
+  collect:
+    name: Clippy findings and failing parity scenarios
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.rustup/toolchains/1.*
+            ~/.rustup/update-hashes/1.*
+          key: rustup-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml') }}
+      - run: rustup toolchain install --profile minimal
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/soulshale/vanilla-data
+          key: vanilla-data-v2-${{ hashFiles('data/**/version.toml', 'tools/extractor/src/**/*.java', '!tools/extractor/src/**/golden/**', 'crates/soulshale-datagen/src/cache.rs', 'crates/soulshale-datagen/src/vanilla.rs', 'crates/soulshale-datagen/src/normalize.rs', 'crates/soulshale-datagen/src/keep.rs') }}
+          restore-keys: vanilla-data-v2-
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
+        with:
+          version: v0.19.0
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: target/vanilla-cache
+          key: vanilla-pack-${{ hashFiles('data/vanilla/version.toml') }}
+      - uses: taiki-e/install-action@9f78f439ff4ba5688fff80825994fe9316579347 # v2.90.17
+        with:
+          tool: cargo-nextest
+      - name: Tools present
+        run: bash scripts/ci-tools.sh cargo-nextest cargo-clippy sccache
+      - name: Clippy findings
+        run: |
+          set +e
+          cargo xtask lints > clippy.log 2>&1
+          echo "CLIPPY_EXIT=$?" >> "$GITHUB_ENV"
+          tail -n 200 clippy.log
+      - name: Parity scenarios
+        run: |
+          set +e
+          cargo nextest run -p soulshale-test --all-features --locked --profile ci --no-tests=warn \
+            --config 'profile.dev.package.soulshale-world.opt-level=1' > parity.log 2>&1
+          echo "PARITY_EXIT=$?" >> "$GITHUB_ENV"
+          tail -n 120 parity.log
+      - name: Post the findings
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          python3 scripts/failure-report.py "${CLIPPY_EXIT:-?}" "${PARITY_EXIT:-?}" > /dev/null
+          cat comment.md >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
+          if [ -n "${PR:-}" ]; then
+            gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" -f body="$(cat comment.md)" > /dev/null
+          fi

@@ -1,0 +1,70 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
+# Usage: scripts/failure-report.py <clippy-exit> <parity-exit> [<workdir>]
+#
+# Builds comment.md for the Failure diagnostics workflow: the clippy findings of
+# `cargo xtask lints` and the failing parity scenarios of the soulshale-test suite from the
+# logs and the nextest junit report the workflow captured into <workdir> (default .).
+import re
+import sys
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+
+def tail_findings(path: Path, limit: int = 120) -> list[str]:
+    if not path.is_file():
+        return [f"{path}: missing"]
+    lines = path.read_text(errors="replace").splitlines()
+    out = []
+    for i, line in enumerate(lines):
+        if re.match(r"^(error|warning)(\[|:)", line):
+            out.extend(lines[i : i + 60])
+            break
+    return out[:limit] or [f"{path}: no error/warning lines"]
+
+
+def parity_failures(path: Path) -> list[str]:
+    if not path.is_file():
+        return []
+    return [
+        line
+        for line in path.read_text(errors="replace").splitlines()
+        if re.search(r"FAIL|differs from the golden|panicked at", line)
+    ][:80]
+
+
+def junit_failures(path: Path) -> list[str]:
+    if not path.is_file():
+        return []
+    out = []
+    try:
+        tree = ET.parse(path)
+    except ET.ParseError as err:
+        return [f"{path}: {err}"]
+    for case in tree.iter("testcase"):
+        bad = [c for c in case if c.tag in ("failure", "error")]
+        if bad:
+            msg = (bad[0].get("message") or "").splitlines()[:4]
+            out.append(f"{case.get('name')}: {' | '.join(msg)}")
+    return out
+
+
+def block(title: str, rows: list[str]) -> list[str]:
+    return [f"### {title}", "```", *rows, "```", ""]
+
+
+def main() -> int:
+    clippy_exit, parity_exit = sys.argv[1], sys.argv[2]
+    work = Path(sys.argv[3] if len(sys.argv) > 3 else ".")
+    rows = ["## Failure diagnostics", ""]
+    rows += block(f"Clippy (cargo xtask lints), exit {clippy_exit}", tail_findings(work / "clippy.log"))
+    fails = parity_failures(work / "parity.log")
+    fails += [f"junit: {r}" for r in junit_failures(work / "target/nextest/ci/junit.xml")]
+    rows += block(f"Parity scenarios, exit {parity_exit}", fails or ["(none found)"])
+    (work / "comment.md").write_text("\n".join(rows))
+    print("\n".join(rows))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
