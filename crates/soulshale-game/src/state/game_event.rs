@@ -42,4 +42,6 @@ pub enum EntityListener {
 pub struct GameEventListeners {
     pub(crate) sections: FxHashMap<SectionPos, Vec<Listener>>,
     pub(crate) scratch: Vec<Listener>,
+    /// Reused across dispatches for the rare stale-listener sweep.
+    pub(crate) stale_scratch: Vec<Listener>,
 }
