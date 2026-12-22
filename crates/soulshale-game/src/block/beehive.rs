@@ -293,11 +293,18 @@ fn set_changed(level: &mut Level, pos: BlockPos, state: BlockState) {
 
 /// `BeehiveBlockEntity.serverTick`: the bees' time inside, then the working sound.
 pub fn tick(level: &mut Level, pos: BlockPos, state: BlockState) {
-    let Some(BlockEntity::Beehive(h)) = level.block_entity_mut(pos) else {
-        return;
+    // An empty hive sleeps through the walk: one read, no change.
+    let (flower, has_stored) = match level.block_entity(pos) {
+        Some(BlockEntity::Beehive(h)) => (h.flower_pos, !h.stored.is_empty()),
+        _ => return,
     };
-    let flower = h.flower_pos;
-    let mut stored = std::mem::take(&mut h.stored);
+    if !has_stored {
+        return;
+    }
+    let mut stored = match level.block_entities.get_mut_unchanged(pos) {
+        Some(BlockEntity::Beehive(h)) => std::mem::take(&mut h.stored),
+        _ => return,
+    };
     // `tickOccupants`.
     let mut changed = false;
     let mut i = 0;
@@ -323,7 +330,7 @@ pub fn tick(level: &mut Level, pos: BlockPos, state: BlockState) {
         i += 1;
     }
     let empty = stored.is_empty();
-    if let Some(BlockEntity::Beehive(h)) = level.block_entity_mut(pos) {
+    if let Some(BlockEntity::Beehive(h)) = level.block_entities.get_mut_unchanged(pos) {
         h.stored = stored;
     }
     if changed {

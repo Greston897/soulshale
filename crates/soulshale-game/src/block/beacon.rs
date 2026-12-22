@@ -261,7 +261,9 @@ pub fn tick(level: &mut Level, pos: BlockPos, _state: BlockState) {
             play(level, pos, "minecraft:block.beacon.deactivate");
         }
     }
-    if let Some(BlockEntity::Beacon(slot)) = level.block_entity_mut(pos) {
+    // The beam walk only moves the beacon's own scan state: no hopper watches a beacon, so
+    // the walk's take does not count as a change.
+    if let Some(BlockEntity::Beacon(slot)) = level.block_entities.get_mut_unchanged(pos) {
         **slot = b;
     }
 }
@@ -509,7 +511,8 @@ pub fn conduit_tick(level: &mut Level, pos: BlockPos, _state: BlockState) {
             play(level, pos, "minecraft:block.conduit.ambient.short");
         }
     }
-    if let Some(BlockEntity::Conduit(slot)) = level.block_entity_mut(pos) {
+    // The conduit's own counters only (`get_mut_unchanged`): nothing watches it.
+    if let Some(BlockEntity::Conduit(slot)) = level.block_entities.get_mut_unchanged(pos) {
         **slot = c;
     }
 }

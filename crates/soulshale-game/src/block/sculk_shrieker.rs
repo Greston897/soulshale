@@ -416,34 +416,50 @@ pub(crate) fn handle_game_event(
 /// The block entity ticker (`VibrationSystem.Ticker.tick`, needing the chunks around ticking).
 pub fn tick_block_entity(level: &mut Level, pos: BlockPos, _: BlockState) {
     let time = level.game_time();
-    let Some(BlockEntity::SculkShrieker(s)) = level.block_entity_mut(pos) else {
-        return;
-    };
-    let selected = s.vibration.try_select(time);
-    let Some(vibration) = s.vibration.current else {
-        return;
-    };
-    if selected {
-        // `trySelectAndScheduleVibration`: the particle from the origin to the listener.
-        let ticks = s.vibration.travel_time;
-        level.send_particles(
-            crate::particles::vibration_to_block(pos, ticks),
-            vibration.pos,
-            1,
-            soulshale_base::Vec3::ZERO,
-            0.0,
-        );
-    }
-    let Some(BlockEntity::SculkShrieker(s)) = level.block_entity_mut(pos) else {
-        return;
-    };
-    // `tryReloadVibrationParticle` towards the block's centre.
     let centre = soulshale_base::Vec3::new(
         f64::from(pos.x) + 0.5,
         f64::from(pos.y) + 0.5,
         f64::from(pos.z) + 0.5,
     );
-    if let Some((at, ticks)) = s.vibration.reload_particle(Some(centre)) {
+    // The state step in one take: a shrieker without a scheduled vibration sleeps through
+    // the walk (one read, no change); the timers inside are its own (`get_mut_unchanged`).
+    let step = {
+        let Some(BlockEntity::SculkShrieker(s)) = level.block_entities.get_mut_unchanged(pos)
+        else {
+            return;
+        };
+        let data = &mut s.vibration;
+        if data.current.is_none() && data.candidate.is_none() && !data.reload {
+            return;
+        }
+        let selected = data.try_select(time);
+        let selection = if selected {
+            data.current.map(|v| (v.pos, data.travel_time))
+        } else {
+            None
+        };
+        // `tryReloadVibrationParticle` towards the block's centre.
+        let reload = data.reload_particle(Some(centre));
+        data.travel_time = (data.travel_time - 1).max(0);
+        let arrival = if data.travel_time == 0 {
+            data.current
+        } else {
+            None
+        };
+        (selection, reload, arrival)
+    };
+    let (selection, reload, arrival) = step;
+    if let Some((at, ticks)) = selection {
+        // `trySelectAndScheduleVibration`: the particle from the origin to the listener.
+        level.send_particles(
+            crate::particles::vibration_to_block(pos, ticks),
+            at,
+            1,
+            soulshale_base::Vec3::ZERO,
+            0.0,
+        );
+    }
+    if let Some((at, ticks)) = reload {
         level.send_particles(
             crate::particles::vibration_to_block(pos, ticks),
             at,
@@ -452,18 +468,14 @@ pub fn tick_block_entity(level: &mut Level, pos: BlockPos, _: BlockState) {
             0.0,
         );
         if crate::particles::reaches_a_player(&level.entities, at)
-            && let Some(BlockEntity::SculkShrieker(s)) = level.block_entity_mut(pos)
+            && let Some(BlockEntity::SculkShrieker(s)) = level.block_entities.get_mut_unchanged(pos)
         {
             s.vibration.reload = false;
         }
     }
-    let Some(BlockEntity::SculkShrieker(s)) = level.block_entity_mut(pos) else {
+    let Some(vibration) = arrival else {
         return;
     };
-    s.vibration.travel_time = (s.vibration.travel_time - 1).max(0);
-    if s.vibration.travel_time > 0 {
-        return;
-    }
     if !sculk_vibration::adjacent_chunks_ticking(level, pos) {
         return;
     }
@@ -476,7 +488,7 @@ pub fn tick_block_entity(level: &mut Level, pos: BlockPos, _: BlockState) {
     let (source, owner) = sculk_vibration::vibration_entities(level, loaded, &vibration);
     let player = try_get_player(level, owner.or(source));
     try_shriek(level, pos, player);
-    if let Some(BlockEntity::SculkShrieker(s)) = level.block_entity_mut(pos) {
+    if let Some(BlockEntity::SculkShrieker(s)) = level.block_entities.get_mut_unchanged(pos) {
         s.vibration.current = None;
     }
 }

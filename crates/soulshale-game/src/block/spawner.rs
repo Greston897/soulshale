@@ -445,11 +445,22 @@ enum Holder {
 
 fn spawner_mut(level: &mut Level, holder: Holder) -> Option<&mut MobSpawner> {
     match holder {
-        Holder::Block(pos) => match level.block_entity_mut(pos) {
+        Holder::Block(pos) => match level.block_entities.get_mut_unchanged(pos) {
             Some(BlockEntity::Spawner(s)) => Some(s),
             _ => None,
         },
         Holder::Minecart(id) => level.entities.minecart_mut(id)?.spawner.as_deref_mut(),
+    }
+}
+
+/// The spawner of `holder`, read-only.
+fn spawner_ref(level: &Level, holder: Holder) -> Option<&MobSpawner> {
+    match holder {
+        Holder::Block(pos) => match level.block_entity(pos) {
+            Some(BlockEntity::Spawner(s)) => Some(s),
+            _ => None,
+        },
+        Holder::Minecart(id) => level.entities.minecart(id)?.spawner.as_deref(),
     }
 }
 
@@ -534,13 +545,15 @@ pub fn tick_minecart(level: &mut Level, id: EntityId) {
 
 /// `BaseSpawner.serverTick(level, pos)`.
 fn server_tick(level: &mut Level, holder: Holder, pos: BlockPos) {
-    let Some(s) = spawner_mut(level, holder) else {
+    // The near-player test on a read-only peek: a spawner out of reach of every player —
+    // the usual state away from farms — leaves its block entity alone.
+    let Some(s) = spawner_ref(level, holder) else {
         return;
     };
-    let s = s.clone();
     if !s.is_near_player(level, pos) || !level.spawner_env.spawner_blocks_work {
         return;
     }
+    let s = s.clone();
     if s.spawn_delay == -1 {
         delay(level, holder);
     }

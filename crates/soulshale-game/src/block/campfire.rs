@@ -113,28 +113,36 @@ pub fn tick(level: &mut Level, pos: BlockPos, state: BlockState) {
 fn cook_tick(level: &mut Level, pos: BlockPos, state: BlockState) {
     let hooks = level.hooks_for(EventKind::CampfireCook);
     let mut changed = false;
-    for slot in 0..4 {
-        let Some(BlockEntity::Campfire(c)) = level.block_entity_mut(pos) else {
+    let mut finished = Vec::new();
+    // The timers advance in one unchanged take (hoppers watch containers only, and the
+    // walk's save mark is the `touch` below), one lookup per campfire instead of one per
+    // slot; the slots that finish keep their recipe work outside the borrow.
+    {
+        let Some(BlockEntity::Campfire(c)) = level.block_entities.get_mut_unchanged(pos) else {
             return;
         };
-        let stopped = c.stopped.get(slot).copied().unwrap_or(false);
-        let (Some(stack), Some(progress), Some(time)) = (
-            c.items.get(slot),
-            c.progress.get_mut(slot),
-            c.time.get(slot).copied(),
-        ) else {
-            continue;
-        };
-        // Paper's `stopCooking`: the slot keeps its progress.
-        if stack.is_empty() || stopped {
-            continue;
+        for slot in 0..4 {
+            let stopped = c.stopped.get(slot).copied().unwrap_or(false);
+            let (Some(stack), Some(progress), Some(time)) = (
+                c.items.get(slot),
+                c.progress.get_mut(slot),
+                c.time.get(slot).copied(),
+            ) else {
+                continue;
+            };
+            // Paper's `stopCooking`: the slot keeps its progress.
+            if stack.is_empty() || stopped {
+                continue;
+            }
+            changed = true;
+            *progress += 1;
+            if *progress < time {
+                continue;
+            }
+            finished.push((slot, stack.clone()));
         }
-        changed = true;
-        *progress += 1;
-        if *progress < time {
-            continue;
-        }
-        let input = stack.clone();
+    }
+    for (slot, input) in finished {
         let result = recipes(level.game_data())
             .and_then(|r| {
                 r.recipes
@@ -154,7 +162,7 @@ fn cook_tick(level: &mut Level, pos: BlockPos, state: BlockState) {
                 }
             }
         };
-        if let Some(BlockEntity::Campfire(c)) = level.block_entity_mut(pos)
+        if let Some(BlockEntity::Campfire(c)) = level.block_entities.get_mut_unchanged(pos)
             && let Some(target) = c.items.get_mut(slot)
         {
             *target = ItemStack::EMPTY;
@@ -176,7 +184,16 @@ fn cook_tick(level: &mut Level, pos: BlockPos, state: BlockState) {
 
 /// `cooldownTick`.
 fn cooldown_tick(level: &mut Level, pos: BlockPos) {
-    let Some(BlockEntity::Campfire(c)) = level.block_entity_mut(pos) else {
+    // The cooldown only exists while a slot keeps progress: an idle campfire leaves its
+    // block entity alone.
+    let has_progress = match level.block_entity(pos) {
+        Some(BlockEntity::Campfire(c)) => c.progress.iter().any(|p| *p > 0),
+        _ => return,
+    };
+    if !has_progress {
+        return;
+    }
+    let Some(BlockEntity::Campfire(c)) = level.block_entities.get_mut_unchanged(pos) else {
         return;
     };
     let mut changed = false;

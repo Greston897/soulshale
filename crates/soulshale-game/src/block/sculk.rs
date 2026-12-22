@@ -320,35 +320,53 @@ fn can_receive_vibration(level: &Level, listener: BlockPos, pos: BlockPos, event
 /// tick, let it travel, and receive it on arrival.
 pub fn tick_block_entity(level: &mut Level, pos: BlockPos, _: BlockState) {
     let time = level.game_time();
-    let Some(BlockEntity::SculkSensor(sensor)) = level.block_entity_mut(pos) else {
-        return;
-    };
-    // `trySelectAndScheduleVibration`.
-    let selected = sensor.vibration.try_select(time);
-    let Some(vibration) = sensor.vibration.current else {
-        return;
-    };
-    if selected {
-        // `trySelectAndScheduleVibration`: the particle from the origin to the listener.
-        let ticks = sensor.vibration.travel_time;
-        level.send_particles(
-            crate::particles::vibration_to_block(pos, ticks),
-            vibration.pos,
-            1,
-            soulshale_base::Vec3::ZERO,
-            0.0,
-        );
-    }
-    let Some(BlockEntity::SculkSensor(sensor)) = level.block_entity_mut(pos) else {
-        return;
-    };
-    // `tryReloadVibrationParticle` towards the block's centre.
     let centre = soulshale_base::Vec3::new(
         f64::from(pos.x) + 0.5,
         f64::from(pos.y) + 0.5,
         f64::from(pos.z) + 0.5,
     );
-    if let Some((at, ticks)) = sensor.vibration.reload_particle(Some(centre)) {
+    // The state step in one take: the walk's sensors are asleep while no vibration is
+    // scheduled, so an idle sensor costs one read and no change. The timers inside are
+    // only this block entity's own, so the step keeps `get_mut_unchanged`; the wake-up of
+    // watching hoppers and the save marks stay on the paths that already had them.
+    let step = {
+        let Some(BlockEntity::SculkSensor(sensor)) = level.block_entities.get_mut_unchanged(pos)
+        else {
+            return;
+        };
+        let data = &mut sensor.vibration;
+        if data.current.is_none() && data.candidate.is_none() && !data.reload {
+            return;
+        }
+        // `trySelectAndScheduleVibration`.
+        let selected = data.try_select(time);
+        let selection = if selected {
+            data.current.map(|v| (v.pos, data.travel_time))
+        } else {
+            None
+        };
+        // `tryReloadVibrationParticle` towards the block's centre.
+        let reload = data.reload_particle(Some(centre));
+        data.travel_time = (data.travel_time - 1).max(0);
+        let arrival = if data.travel_time == 0 {
+            data.current
+        } else {
+            None
+        };
+        (selection, reload, arrival)
+    };
+    let (selection, reload, arrival) = step;
+    if let Some((at, ticks)) = selection {
+        // `trySelectAndScheduleVibration`: the particle from the origin to the listener.
+        level.send_particles(
+            crate::particles::vibration_to_block(pos, ticks),
+            at,
+            1,
+            soulshale_base::Vec3::ZERO,
+            0.0,
+        );
+    }
+    if let Some((at, ticks)) = reload {
         level.send_particles(
             crate::particles::vibration_to_block(pos, ticks),
             at,
@@ -357,18 +375,15 @@ pub fn tick_block_entity(level: &mut Level, pos: BlockPos, _: BlockState) {
             0.0,
         );
         if crate::particles::reaches_a_player(&level.entities, at)
-            && let Some(BlockEntity::SculkSensor(sensor)) = level.block_entity_mut(pos)
+            && let Some(BlockEntity::SculkSensor(sensor)) =
+                level.block_entities.get_mut_unchanged(pos)
         {
             sensor.vibration.reload = false;
         }
     }
-    let Some(BlockEntity::SculkSensor(sensor)) = level.block_entity_mut(pos) else {
+    let Some(vibration) = arrival else {
         return;
     };
-    sensor.vibration.travel_time = (sensor.vibration.travel_time - 1).max(0);
-    if sensor.vibration.travel_time > 0 {
-        return;
-    }
     // `receiveVibration`: only with the chunks around the listener ticking.
     let origin = containing(vibration.pos);
     if !super::sculk_vibration::adjacent_chunks_ticking(level, pos) {
@@ -386,7 +401,7 @@ pub fn tick_block_entity(level: &mut Level, pos: BlockPos, _: BlockState) {
         owner,
     };
     on_receive_vibration(level, pos, vibration.event, source, distance);
-    if let Some(BlockEntity::SculkSensor(sensor)) = level.block_entity_mut(pos) {
+    if let Some(BlockEntity::SculkSensor(sensor)) = level.block_entities.get_mut_unchanged(pos) {
         sensor.vibration.current = None;
     }
 }
