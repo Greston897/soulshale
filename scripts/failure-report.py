@@ -66,6 +66,11 @@ def main() -> int:
     fails = parity_failures(work / "parity.log")
     fails += [f"junit: {r}" for r in junit_failures(work / "target/nextest/ci/junit.xml")]
     rows += block(f"Parity scenarios, exit {parity_exit}", fails or ["(none found)"])
+    if (work / "microbench.log").is_file():
+        rows += block(
+            "Microbench A/B",
+            (work / "microbench.log").read_text(errors="replace").splitlines()[-80:],
+        )
     (work / "comment.md").write_text("\n".join(rows))
     print("\n".join(rows))
     return 0

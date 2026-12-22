@@ -70,12 +70,24 @@ jobs:
           echo "CLIPPY_EXIT=$?" >> "$GITHUB_ENV"
           tail -n 200 clippy.log
       - name: Parity scenarios
+        env:
+          SOULSHALE_SCENARIO_SHARD: 1/3
         run: |
           set +e
           cargo nextest run -p soulshale-test --all-features --locked --profile ci --no-tests=warn \
             --config 'profile.dev.package.soulshale-world.opt-level=1' > parity.log 2>&1
           echo "PARITY_EXIT=$?" >> "$GITHUB_ENV"
           tail -n 120 parity.log
+      - name: Microbench A/B startup
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set +e
+          git rev-parse --verify "${BASE}^{commit}" > microbench.log 2>&1
+          echo "rev-parse exit $?" >> microbench.log
+          cargo xtask microbench ab "$BASE" . tick/ -p soulshale-test --rounds 2 --measure-ms 500 >> microbench.log 2>&1
+          echo "MICROBENCH_EXIT=$?" >> "$GITHUB_ENV"
+          tail -n 60 microbench.log
       - name: Post the findings
         if: always()
         env:

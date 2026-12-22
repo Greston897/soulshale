@@ -43,6 +43,8 @@ env:
   RUST_BACKTRACE: "1"
   CARGO_NET_RETRY: "10"
   RUSTUP_MAX_RETRIES: "10"
+  SCCACHE_GHA_ENABLED: "true"
+  RUSTC_WRAPPER: sccache
 
 jobs:
   profile:
@@ -60,6 +62,10 @@ jobs:
             ~/.rustup/update-hashes/1.*
           key: rustup-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml') }}
       - run: rustup toolchain install --profile minimal
+      # The workspace builds through sccache (the CI jobs cache the same crates).
+      - uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
+        with:
+          version: v0.19.0
       # The Vanilla data the build extracts from Mojang's server jars (#213); restored from
       # the cache ci.yml fills, else extracted here on the first build.
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
