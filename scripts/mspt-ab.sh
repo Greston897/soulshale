@@ -47,6 +47,15 @@ run_profile() {
   mkdir -p "$dir"
   mkfifo "$console" "$bot"
 
+  fail() {
+    say "$*"
+    say "--- $label run.log tail ---"
+    tail -n 40 "$dir/run.log" 2>/dev/null || true
+    say "--- $label bot.log tail ---"
+    tail -n 20 "$dir/bot.log" 2>/dev/null || true
+    exit 1
+  }
+
   say "==> profiling $label (port $port, $bots bots, $seconds s)"
   (
     cd "$dir"
@@ -66,6 +75,16 @@ run_profile() {
   local server_pid=$!
   exec 9>"$console"
 
+  # Wait until the world is up ("Done (") before any player joins: loadbot starts
+  # each bot exactly once, so a login during startup is lost for good.
+  local ready=
+  for i in $(seq 1 120); do
+    if grep -q "Done (" "$dir/run.log" 2>/dev/null; then ready=1; break; fi
+    kill -0 "$server_pid" 2>/dev/null || fail "server died during startup"
+    sleep 1
+  done
+  [ -n "$ready" ] || fail "server not ready (no \"Done (\") within 120 s"
+
   (
     cd "$dir"
     exec ../loadbot --host 127.0.0.1 --port "$port" --join-rate 2 \
@@ -80,10 +99,10 @@ run_profile() {
   for i in $(seq 1 180); do
     n=$(grep -c "logged in with entity id" "$dir/run.log" 2>/dev/null || true)
     [ "${n:-0}" -ge "$bots" ] && break
-    kill -0 "$server_pid" 2>/dev/null || { say "server died before the bots joined"; exit 1; }
+    kill -0 "$server_pid" 2>/dev/null || fail "server died before the bots joined"
     sleep 1
   done
-  [ "${n:-0}" -ge "$bots" ] || { say "only ${n:-0}/$bots bots logged in within 180 s"; exit 1; }
+  [ "${n:-0}" -ge "$bots" ] || fail "only ${n:-0}/$bots bots logged in within 180 s"
   echo "gamerule player_movement_check false" >&9
   sleep 15
 
@@ -92,10 +111,10 @@ run_profile() {
   for i in $(seq 1 $((seconds + 90))); do
     report=$(find "$dir" -name 'profile-*.txt' -print -quit 2>/dev/null || true)
     [ -n "$report" ] && break
-    kill -0 "$server_pid" 2>/dev/null || { say "server died during the profile"; exit 1; }
+    kill -0 "$server_pid" 2>/dev/null || fail "server died during the profile"
     sleep 1
   done
-  [ -n "$report" ] || { say "no profile report appeared within $((seconds + 90)) s"; exit 1; }
+  [ -n "$report" ] || fail "no profile report appeared within $((seconds + 90)) s"
 
   echo "quit" >&8 2>/dev/null || true
   # The report is complete; take it first and then kill outright. SIGTERM starts a
