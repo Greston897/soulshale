@@ -97,10 +97,12 @@ run_profile() {
   [ -n "$report" ] || { say "no profile report appeared within $((seconds + 90)) s"; exit 1; }
 
   echo "quit" >&8 2>/dev/null || true
-  kill "$bot_pid" "$server_pid" 2>/dev/null || true
+  # The report is complete; take it first and then kill outright. SIGTERM starts a
+  # graceful shutdown that can wait on connected bots, and `wait` then never returns.
+  cp "$report" "$out/$label-report.txt"
+  kill -9 "$bot_pid" "$server_pid" 2>/dev/null || true
   wait "$bot_pid" "$server_pid" 2>/dev/null || true
   exec 8>&- 9>&-
-  cp "$report" "$out/$label-report.txt"
   say "==> $label: $(grep -m1 'ms per tick on average' "$out/$label-report.txt")"
 }
 
