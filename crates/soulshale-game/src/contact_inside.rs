@@ -136,6 +136,34 @@ impl std::fmt::Debug for Walker<'_> {
 /// `deflate(1.0E-5F)`.
 const DEFLATE: f64 = 1.0e-5_f32 as f64;
 
+/// Whether the block of `state` has an `entityInside` of its own that
+/// [`inside_blocks`](crate::contact_blocks::inside_blocks) works out rather than a `Level`
+/// behaviour: fire, cactus, cobwebs, sweet berry bushes, powder snow, honey, bubble columns,
+/// wither roses, campfires, eyeblossoms and crops. Paper's `EntityInsideBlockEvent` of these
+/// fires in [`inside_blocks_vetoed`](crate::contact_blocks::inside_blocks_vetoed), of the
+/// others in `Level::entity_inside`.
+pub fn acts_inside(state: BlockState) -> bool {
+    use soulshale_block::{Class, class_of_block};
+    use soulshale_data::block::BlockKind as K;
+    matches!(
+        state.block().info().kind,
+        K::FireBlock
+            | K::SoulFireBlock
+            | K::CactusBlock
+            | K::WebBlock
+            | K::SweetBerryBushBlock
+            | K::PowderSnowBlock
+            | K::HoneyBlock
+            | K::BubbleColumnBlock
+            | K::WitherRoseBlock
+            | K::CampfireBlock
+            | K::EyeblossomBlock
+    ) || matches!(
+        class_of_block(state.block()),
+        Class::Crop | Class::PitcherCrop
+    )
+}
+
 impl Walker<'_> {
     /// `checkInsideBlocks(movements, collector)`: `visit` for every block the entity is inside
     /// on its way, once each, leaving out the blocks that cannot act on the entity or its way
@@ -289,13 +317,13 @@ impl Walker<'_> {
     }
 
     /// Whether the block of `state` can act on an entity inside it: its own `entityInside`
-    /// (the blocks [`acts_inside`](crate::contact_blocks::acts_inside), the cauldrons
-    /// [`crate::contact_blocks::inside_blocks`] works out, fire and soul fire) or a
-    /// behaviour of its own (`entity_inside`: pressure plates, tripwire, buttons, detector
-    /// rails, big dripleaves, lily pads, hoppers, frogspawn, cauldrons; plugins may add
-    /// more). Only asked for a cell the box is inside on a walk that skips the others.
+    /// (the blocks [`acts_inside`], the cauldrons [`crate::contact_blocks::inside_blocks`]
+    /// works out, fire and soul fire) or a behaviour of its own (`entity_inside`: pressure
+    /// plates, tripwire, buttons, detector rails, big dripleaves, lily pads, hoppers,
+    /// frogspawn, cauldrons; plugins may add more). Only asked for a cell the box is inside
+    /// on a walk that skips the others.
     fn may_act(&self, state: BlockState, entity_inside: &dyn Fn(BlockState) -> bool) -> bool {
-        if crate::contact_blocks::acts_inside(state) {
+        if acts_inside(state) {
             return true;
         }
         if matches!(

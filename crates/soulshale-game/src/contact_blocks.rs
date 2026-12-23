@@ -485,30 +485,8 @@ pub fn inside_blocks(
 
 /// Whether the block of `state` has an `entityInside` of its own that [`inside_blocks`] works
 /// out rather than a `Level` behaviour: fire, cactus, cobwebs, sweet berry bushes, powder
-/// snow, honey, bubble columns, wither roses, campfires, eyeblossoms and crops. Paper's
-/// `EntityInsideBlockEvent` of these fires in [`inside_blocks_vetoed`], of the others in
-/// `Level::entity_inside`.
-pub fn acts_inside(state: BlockState) -> bool {
-    use soulshale_block::{Class, class_of_block};
-    use soulshale_data::block::BlockKind as K;
-    matches!(
-        state.block().info().kind,
-        K::FireBlock
-            | K::SoulFireBlock
-            | K::CactusBlock
-            | K::WebBlock
-            | K::SweetBerryBushBlock
-            | K::PowderSnowBlock
-            | K::HoneyBlock
-            | K::BubbleColumnBlock
-            | K::WitherRoseBlock
-            | K::CampfireBlock
-            | K::EyeblossomBlock
-    ) || matches!(
-        class_of_block(state.block()),
-        Class::Crop | Class::PitcherCrop
-    )
-}
+/// snow, honey, bubble columns, wither roses, campfires, eyeblossoms and crops ([`acts_inside`]).
+pub use crate::contact_inside::acts_inside;
 
 /// [`inside_blocks`] behind Paper's `EntityInsideBlockEvent`: the way is walked first, then
 /// `veto` decides, in the order the entity meets them, about every block of [`acts_inside`]
