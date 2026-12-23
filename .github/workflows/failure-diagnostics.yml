@@ -11,7 +11,9 @@ on:
       - "tools/**"
       - "xtask/**"
       - "scripts/failure-report.py"
+      - "scripts/mspt-ab.sh"
       - ".github/workflows/failure-diagnostics.yml"
+      - ".github/workflows/mspt-ab.yml"
 
 permissions:
   contents: read
@@ -65,6 +67,12 @@ jobs:
           tool: cargo-nextest
       - name: Tools present
         run: bash scripts/ci-tools.sh cargo-nextest cargo-clippy sccache
+      - name: CI lint (actionlint and custom checks)
+        run: |
+          set +e
+          python3 scripts/ci-lint.py > cilint.log 2>&1
+          echo "CILINT_EXIT=$?" >> "$GITHUB_ENV"
+          tail -n 60 cilint.log
       - name: Clippy findings
         run: |
           set +e
@@ -97,7 +105,7 @@ jobs:
           PR: ${{ github.event.pull_request.number }}
         run: |
           set -euo pipefail
-          python3 scripts/failure-report.py "${CLIPPY_EXIT:-?}" "${PARITY_EXIT:-?}" > /dev/null
+          python3 scripts/failure-report.py "${CLIPPY_EXIT:-?}" "${PARITY_EXIT:-?}" "${CILINT_EXIT:-?}" > /dev/null
           cat comment.md >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
           if [ -n "${PR:-}" ]; then
             gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" -f body="$(cat comment.md)" > /dev/null

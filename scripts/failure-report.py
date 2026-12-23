@@ -63,6 +63,11 @@ def main() -> int:
     work = Path(sys.argv[3] if len(sys.argv) > 3 else ".")
     rows = ["## Failure diagnostics", ""]
     rows += block(f"Clippy (cargo xtask lints), exit {clippy_exit}", tail_findings(work / "clippy.log"))
+    if (work / "cilint.log").is_file():
+        rows += block(
+            f"CI lint (actionlint), exit {sys.argv[3] if len(sys.argv) > 3 else '?'}",
+            (work / "cilint.log").read_text(errors="replace").splitlines()[-60:],
+        )
     fails = parity_failures(work / "parity.log")
     fails += [f"junit: {r}" for r in junit_failures(work / "target/nextest/ci/junit.xml")]
     rows += block(f"Parity scenarios, exit {parity_exit}", fails or ["(none found)"])

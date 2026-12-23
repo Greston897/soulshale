@@ -81,7 +81,7 @@ jobs:
           code=$?
           set -e
           tail -n 40 mspt-build.log || true
-          exit $code
+          exit "$code"
       - name: Profile both servers and compare
         timeout-minutes: 45
         env:
@@ -93,7 +93,7 @@ jobs:
           code=$?
           set -e
           tail -n 60 mspt-run.log || true
-          exit $code
+          exit "$code"
       - name: Post the outcome to the pull request
         if: always() && github.event.pull_request.number
         env:
@@ -104,7 +104,9 @@ jobs:
             echo "## MSPT profile A/B (run ${{ github.run_id }})"
             echo
             echo '```'
-            ls -la . target 2>&1 | head -30
+            pwd
+            find . -maxdepth 1 | sort
+            find target -maxdepth 1 2>&1 | sort
             echo '```'
             for f in mspt-run.log mspt-build.log; do
               if [ -f "$f" ]; then
