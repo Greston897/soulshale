@@ -15,6 +15,10 @@ use soulshale_item::effect::{EffectInstance, MobEffect};
 /// `applyEffectsFromBlocks` / `checkInsideBlocks`: `stepOn` of the block below, the contact
 /// blocks (cactus, berry bushes, campfires, wither roses, powder snow, honey, crops under
 /// ravagers), fire, lava, cobwebs and bubble columns.
+#[allow(
+    clippy::too_many_lines,
+    reason = "one walk with one closure per block family, in Vanilla's order"
+)]
 pub(super) fn apply_effects_from_blocks(t: &mut Tick<'_, '_>) {
     use soulshale_data::block::ids;
     // `getOnPosLegacy` before anything acts: also where the fall lands.
