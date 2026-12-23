@@ -84,16 +84,19 @@ fn marks(level: &Level) -> (u64, (u64, u64)) {
     )
 }
 
-/// Whether the hopper at `pos` (with `state`) still sleeps: its attempt would move nothing.
-/// A hopper that wakes forgets its sleep.
-pub(super) fn asleep(level: &mut Level, pos: BlockPos, state: BlockState) -> bool {
-    let Some(BlockEntity::Hopper(h)) = level.block_entity(pos) else {
-        return false;
-    };
-    let Some(since) = h.sleep.since else {
-        return false;
-    };
-    if allowed(level) && h.sleep.holds(level, pos, state, since) {
+/// Whether the hopper at `pos` (with `state`, whose entry was read as `changed` with the
+/// sleep state `sleep`) still sleeps: its attempt would move nothing. A hopper that wakes
+/// forgets its sleep. The caller already looked the hopper up, so this asks for its entry
+/// again only to wake it.
+pub(super) fn asleep_known(
+    level: &mut Level,
+    pos: BlockPos,
+    state: BlockState,
+    sleep: &Sleep,
+    since: u64,
+    own_changed: u64,
+) -> bool {
+    if allowed(level) && sleep.holds(level, pos, state, since, own_changed) {
         return true;
     }
     if let Some(BlockEntity::Hopper(h)) = level.block_entities.get_mut_unchanged(pos) {
@@ -143,10 +146,19 @@ impl Sleep {
         }
     }
 
-    /// Whether nothing the attempt read changed since `since`.
-    fn holds(&self, level: &Level, pos: BlockPos, state: BlockState, since: u64) -> bool {
+    /// Whether nothing the attempt read changed since `since`. `own_changed` is the change
+    /// mark of the hopper's own entry (`BlockEntities::changed(pos)`), read with the sleep
+    /// state.
+    fn holds(
+        &self,
+        level: &Level,
+        pos: BlockPos,
+        state: BlockState,
+        since: u64,
+        own_changed: u64,
+    ) -> bool {
         let store = &level.block_entities;
-        if self.state != Some(state) || store.changed(pos).is_none_or(|c| c > since) {
+        if self.state != Some(state) || own_changed > since {
             return false;
         }
         let watched = self.watched.get(..usize::from(self.len)).unwrap_or(&[]);
