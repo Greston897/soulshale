@@ -298,26 +298,139 @@ fn has_tag(tags: &[String], tag: &str) -> bool {
 }
 
 /// Reject tag misses before building names and display data. Never skip a preceding
-/// predicate, which may consume randomness.
+/// predicate, which may consume randomness. The checks that read the entity alone come before
+/// the target is built, in the order [`matches`] makes them.
 fn matching_local(
     selector: &EntitySelector,
     ctx: &Ctx<'_>,
     world: WorldId,
     id: EntityId,
 ) -> Option<Target> {
+    if !tags_pass(selector, ctx, id) || !cheap_matches(selector, ctx, id) {
+        return None;
+    }
+    let target = local_target(ctx.entities, world, id, ctx.filter_name)?;
+    filters_match(ctx.level.game_data(), selector, &target, ctx).then_some(target)
+}
+
+/// Whether the tag filters before the first predicate hold (`matching_local`'s pre-check):
+/// they reject misses before anything is built. Never skip a preceding predicate, which may
+/// consume randomness.
+fn tags_pass(selector: &EntitySelector, ctx: &Ctx<'_>, id: EntityId) -> bool {
     for filter in &selector.filters {
         match filter {
             Filter::Tag { tag, inverted }
                 if has_tag(ctx.entities.tags_of(id), tag) == *inverted =>
             {
-                return None;
+                return false;
             }
             Filter::Predicate { .. } => break,
             _ => {}
         }
     }
-    let target = local_target(ctx.entities, world, id, ctx.filter_name)?;
-    matches(ctx.level.game_data(), selector, &target, ctx).then_some(target)
+    true
+}
+
+/// The checks of [`matches`] that read the entity alone, in the same order and with the same
+/// maths: distance, box, level and rotations. Nothing here rolls randomness, so rejecting
+/// before a [`Target`] is built keeps Vanilla's draws in place.
+fn cheap_matches(selector: &EntitySelector, ctx: &Ctx<'_>, id: EntityId) -> bool {
+    let Some(e) = ctx.entities.store.get(id) else {
+        return false;
+    };
+    if let Some(range) = &selector.distance {
+        let d = e.pos() - ctx.origin;
+        let squared = d.x * d.x + d.y * d.y + d.z * d.z;
+        if range.min.is_some_and(|min| squared < min * min)
+            || range.max.is_some_and(|max| squared > max * max)
+        {
+            return false;
+        }
+    }
+    if let Some(aabb) = &ctx.aabb
+        && !e.aabb().intersects(aabb)
+    {
+        return false;
+    }
+    if let Some(range) = &selector.level {
+        let level = ctx.entities.player(id).map(|p| p.survival.xp.level);
+        if e.kind() != ids::PLAYER || !range.matches(level.unwrap_or(0)) {
+            return false;
+        }
+    }
+    if let Some(range) = &selector.x_rotation
+        && !rotation_matches(range, e.rot().x_rot)
+    {
+        return false;
+    }
+    if let Some(range) = &selector.y_rotation
+        && !rotation_matches(range, e.rot().y_rot)
+    {
+        return false;
+    }
+    true
+}
+
+/// Whether an entity of this world passes a selector without building a [`Target`]: numeric
+/// entity conditions (`if entity`) need neither display names nor a list of the matches. The
+/// same checks in the same order as [`matching_local`] and [`matches`]; a filter that reads
+/// more than the entity itself, or a predicate (whose random draws stay in Vanilla's order),
+/// takes the full path.
+fn matching_count(selector: &EntitySelector, ctx: &Ctx<'_>, world: WorldId, id: EntityId) -> bool {
+    if !tags_pass(selector, ctx, id) || !cheap_matches(selector, ctx, id) {
+        return false;
+    }
+    // The tag filters before the first predicate passed just now. Without a predicate every
+    // filter reads the entity alone, so the rest can be checked here in any order.
+    if !selector
+        .filters
+        .iter()
+        .any(|f| matches!(f, Filter::Predicate { .. }))
+    {
+        let systems = &ctx.global.systems;
+        for filter in &selector.filters {
+            let passes = match filter {
+                // Checked before anything else, above.
+                Filter::Tag { .. } => true,
+                Filter::Type { id: want, inverted } => ctx
+                    .entities
+                    .store
+                    .get(id)
+                    .is_some_and(|e| (e.kind().name() == want) != *inverted),
+                Filter::TypeTag { tag, inverted } => ctx.entities.store.get(id).is_some_and(|e| {
+                    systems
+                        .game
+                        .in_tag("minecraft:entity_type", tag, e.kind().name())
+                        != *inverted
+                }),
+                Filter::Alive => match ctx.entities.player(id) {
+                    Some(p) => !p.survival.is_dead_or_dying(),
+                    None => true,
+                },
+                Filter::GameMode { mode, inverted } => {
+                    let player = ctx.entities.player(id);
+                    let is_player =
+                        ctx.entities.store.get(id).map(|e| e.kind()) == Some(ids::PLAYER);
+                    let game_mode =
+                        player.map_or(soulshale_config::GameMode::Survival, |p| p.game_mode);
+                    is_player && ((super::exec::config_game_mode(*mode) == game_mode) != *inverted)
+                }
+                // A name, a team, a score holder, NBT or advancements need the full target.
+                _ => return matching_target(selector, ctx, world, id),
+            };
+            if !passes {
+                return false;
+            }
+        }
+        return true;
+    }
+    matching_target(selector, ctx, world, id)
+}
+
+/// The rest of [`matching_local`] when the filters need the full [`Target`].
+fn matching_target(selector: &EntitySelector, ctx: &Ctx<'_>, world: WorldId, id: EntityId) -> bool {
+    local_target(ctx.entities, world, id, ctx.filter_name)
+        .is_some_and(|target| filters_match(ctx.level.game_data(), selector, &target, ctx))
 }
 
 /// Whether a target passes the selector's predicates (`EntitySelector.getPredicate`).
@@ -375,6 +488,17 @@ fn matches(
     {
         return false;
     }
+    filters_match(data, selector, target, ctx)
+}
+
+/// Whether a target passes the selector's filter chain (`EntitySelector.getPredicate`'s
+/// filters), in order: a predicate may consume randomness.
+fn filters_match(
+    data: Option<&soulshale_gamedata::GameData>,
+    selector: &EntitySelector,
+    target: &Target,
+    ctx: &Ctx<'_>,
+) -> bool {
     selector
         .filters
         .iter()
@@ -723,10 +847,8 @@ fn select_entities(
     if let Some(bounds) = &ctx.aabb {
         // Section order also determines which entities survive an arbitrary limit.
         let visit = |id| {
-            if found.len() < limit
-                && let Some(t) = matching_local(selector, ctx, here, id)
-            {
-                found.push(|| named(t, ctx, id));
+            if found.len() < limit {
+                keep(found, selector, ctx, here, id, false);
             }
         };
         if let Some(kind) = type_id {
@@ -742,10 +864,8 @@ fn select_entities(
         if found.len() >= limit {
             break;
         }
-        if type_id.is_none_or(|t| entities.store.loc(id).is_some_and(|l| l.kind == t))
-            && let Some(t) = matching_local(selector, ctx, here, id)
-        {
-            found.push(|| named(t, ctx, id));
+        if type_id.is_none_or(|t| entities.store.loc(id).is_some_and(|l| l.kind == t)) {
+            keep(found, selector, ctx, here, id, false);
         }
     }
     if !selector.world_limited {
@@ -767,15 +887,8 @@ fn select_entities(
                 if type_id.is_some_and(|t| kind != Some(t)) {
                     continue;
                 }
-                if kind != Some(ids::PLAYER)
-                    && let Some(t) = matching_local(selector, &ctx, world, id)
-                {
-                    found.push(|| {
-                        let mut t = named(t, &ctx, id);
-                        t.entity = None;
-                        t.place = None;
-                        t
-                    });
+                if kind != Some(ids::PLAYER) {
+                    keep(found, selector, &ctx, world, id, true);
                 }
             }
         }
@@ -787,6 +900,35 @@ fn select_entities(
             }
             if p.world != here && matches(env.level.game_data(), selector, &p, ctx) {
                 found.push(|| p);
+            }
+        }
+    }
+}
+
+/// One entity of a world through a selector: counted for [`count`], or kept as a target.
+#[inline]
+fn keep(
+    found: &mut Hits<'_>,
+    selector: &EntitySelector,
+    ctx: &Ctx<'_>,
+    world: WorldId,
+    id: EntityId,
+    foreign: bool,
+) {
+    match found {
+        Hits::Count(n) => {
+            if matching_count(selector, ctx, world, id) {
+                *n += 1;
+            }
+        }
+        Hits::Targets(targets) => {
+            if let Some(t) = matching_local(selector, ctx, world, id) {
+                let mut t = named(t, ctx, id);
+                if foreign {
+                    t.entity = None;
+                    t.place = None;
+                }
+                targets.push(t);
             }
         }
     }
