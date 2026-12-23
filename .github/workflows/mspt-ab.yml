@@ -73,13 +73,37 @@ jobs:
       - name: Build the base revision and this checkout
         env:
           BASE: ${{ inputs.base || github.event.pull_request.base.sha }}
-        run: MSPT_PHASE=build bash scripts/mspt-ab.sh "$BASE" 30 4
+        run: |
+          set -o pipefail
+          MSPT_PHASE=build bash scripts/mspt-ab.sh "$BASE" 30 4 2>&1 | tee target/mspt-ab-build.log
       - name: Profile both servers and compare
         timeout-minutes: 45
         env:
           BASE: ${{ inputs.base || github.event.pull_request.base.sha }}
           PROFILE_SECONDS: ${{ inputs.seconds || '30' }}
-        run: MSPT_PHASE=run bash scripts/mspt-ab.sh "$BASE" "$PROFILE_SECONDS" 4
+        run: |
+          set -o pipefail
+          MSPT_PHASE=run bash scripts/mspt-ab.sh "$BASE" "$PROFILE_SECONDS" 4 2>&1 | tee target/mspt-ab-run.log
+      - name: Post the outcome to the pull request
+        if: always() && github.event.pull_request.number
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          {
+            echo "## MSPT profile A/B (run ${{ github.run_id }})"
+            echo
+            for f in target/mspt-ab-run.log target/mspt-ab-build.log; do
+              if [ -f "$f" ]; then
+                echo "### ${f##*/}"
+                echo '```'
+                tail -n 80 "$f"
+                echo '```'
+                echo
+              fi
+            done
+          } > mspt-comment.md
+          gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" -f body="$(cat mspt-comment.md)" > /dev/null
       - name: Upload profile reports
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
