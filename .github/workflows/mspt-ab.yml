@@ -30,6 +30,8 @@ on:
 
 permissions:
   contents: read
+  issues: write
+  pull-requests: write
 
 concurrency:
   # Unique per run: a hung run (its old script) must not queue the next one forever.
