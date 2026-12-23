@@ -101,6 +101,9 @@ impl PlayerAhead {
             &self.way,
             way.map_or(pos, |w| w.to),
             &mut self.inside,
+            // Every block: `onInsideBlock` (`enter_block`) takes the block of every cell
+            // the player is inside.
+            None,
         );
         self.stamp = blocks.stamp();
         if self.stamp.is_none() {

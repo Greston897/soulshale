@@ -301,6 +301,9 @@ fn inside_blocks_fire(
                 reacting += 1;
             }
         },
+        // The blocks the closure above acts on: the ones [`FireWorld::reacts`] names and
+        // the few of their own kinds; the walk leaves out the rest.
+        Some(world.reacts),
     );
     // `CactusBlock.entityInside`: one point of damage per cactus touched.
     for _ in 0..cacti {

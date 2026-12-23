@@ -483,7 +483,7 @@ pub fn tick_boat(
             dims,
             fast_fall: false,
         }
-        .walk(&way, |cell| {
+        .walk_may_act(&way, Some(&|s| level.has_entity_inside(s)), |cell| {
             // `visitedFluidDuringMovement`.
             if cell.in_fluid && facts.is_water(cell.state.fluid_state()) {
                 water_visited = true;
@@ -608,7 +608,7 @@ fn bubble_columns(level: &Level, ents: &mut Entities, env: &mut Env<'_>, id: Ent
         fast_fall: false,
     };
     let mut columns: Vec<(BlockPos, bool)> = Vec::new();
-    walker.walk(&way, |cell| {
+    walker.walk_may_act(&way, Some(&|s| level.has_entity_inside(s)), |cell| {
         if cell.in_block
             && cell.precise
             && cell.state.block() == soulshale_data::block::ids::BUBBLE_COLUMN

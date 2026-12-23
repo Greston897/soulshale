@@ -434,6 +434,10 @@ impl Inside {
 
 /// [`inside_blocks`] of `movements` finished at `pos` ([`crate::contact_inside::finish`]) into `out`,
 /// read-only and on any thread; [`crate::contact_inside::WalkAhead::get`] hands it to the tick.
+#[allow(
+    clippy::too_many_arguments,
+    reason = "the walk's blocks, facts, size and way, plus the worked-out-ahead state and the acting-only filter"
+)]
 pub fn inside_blocks_ahead(
     blocks: &dyn BlockAccess,
     facts: &BlockFacts,
@@ -442,16 +446,20 @@ pub fn inside_blocks_ahead(
     movements: &[crate::contact_inside::Movement],
     pos: soulshale_base::Vec3,
     out: &mut InsideAhead,
+    entity_inside: Option<&dyn Fn(soulshale_data::block::BlockState) -> bool>,
 ) {
     if let Some((path, (inside, cells))) = out.start(blocks, dims, fast_fall, movements, pos) {
         cells.clear();
-        walk_cells(blocks, facts, dims, fast_fall, path, cells);
+        walk_cells(blocks, facts, dims, fast_fall, path, cells, entity_inside);
         *inside = inside_of_cells(facts, cells, None, |_| {});
     }
 }
 
 /// The blocks an entity of the size `dims` is inside on the movements of a tick
 /// ([`crate::contact_inside`]), each block once; `each` sees every block whose `entityInside` runs.
+/// With `entity_inside` (which blocks have an `entityInside` behaviour of their own), blocks
+/// that cannot act are left out ([`crate::contact_inside::Walker::walk_may_act`]); `None`
+/// visits every block, as Vanilla does.
 pub fn inside_blocks(
     blocks: &dyn BlockAccess,
     facts: &BlockFacts,
@@ -459,6 +467,7 @@ pub fn inside_blocks(
     fast_fall: bool,
     movements: &[crate::contact_inside::Movement],
     mut each: impl FnMut(&crate::contact_inside::Cell),
+    entity_inside: Option<&dyn Fn(soulshale_data::block::BlockState) -> bool>,
 ) -> Inside {
     let walker = crate::contact_inside::Walker {
         blocks,
@@ -467,7 +476,7 @@ pub fn inside_blocks(
         fast_fall,
     };
     let mut fold = Fold::default();
-    walker.walk(movements, |cell| {
+    walker.walk_may_act(movements, entity_inside, |cell| {
         fold.cell(facts, cell, true, &mut each);
         true
     });
@@ -507,6 +516,10 @@ pub fn acts_inside(state: BlockState) -> bool {
 /// effect and is not passed to `each`; its fluid still acts. Blocks `veto` changes count from
 /// the next walk on. Unlike Vanilla, where some blocks act at once, every decision of the
 /// way comes before its effects.
+#[allow(
+    clippy::too_many_arguments,
+    reason = "the walk's blocks, facts, size and way, plus the Paper veto and the acting-only filter"
+)]
 pub fn inside_blocks_vetoed(
     blocks: &dyn BlockAccess,
     facts: &BlockFacts,
@@ -515,15 +528,28 @@ pub fn inside_blocks_vetoed(
     movements: &[crate::contact_inside::Movement],
     veto: &mut dyn FnMut(&crate::contact_inside::Cell) -> bool,
     each: impl FnMut(&crate::contact_inside::Cell),
+    entity_inside: Option<&dyn Fn(soulshale_data::block::BlockState) -> bool>,
 ) -> Inside {
     let mut cells = Vec::new();
-    walk_cells(blocks, facts, dims, fast_fall, movements, &mut cells);
+    walk_cells(
+        blocks,
+        facts,
+        dims,
+        fast_fall,
+        movements,
+        &mut cells,
+        entity_inside,
+    );
     inside_of_cells(facts, &cells, Some(veto), each)
 }
 
 /// The walk of a tick for an entity of the size `dims` and its fall (`fast_fall`): the one
 /// worked out `ahead` where it stands for this walk ([`crate::contact_inside::WalkAhead::get`]), else
 /// walked now; behind `veto` where it is set ([`inside_blocks_vetoed`]).
+#[allow(
+    clippy::too_many_arguments,
+    reason = "the walk's blocks, facts, size and way, plus the worked-out-ahead state, veto, visitor and acting-only filter"
+)]
 pub fn inside_walk(
     blocks: &dyn BlockAccess,
     facts: &BlockFacts,
@@ -532,6 +558,7 @@ pub fn inside_walk(
     ahead: Option<&(Inside, Vec<crate::contact_inside::Cell>)>,
     mut veto: Option<impl FnMut(&crate::contact_inside::Cell) -> bool>,
     mut each: impl FnMut(&crate::contact_inside::Cell),
+    entity_inside: Option<&dyn Fn(soulshale_data::block::BlockState) -> bool>,
 ) -> Inside {
     let veto = veto
         .as_mut()
@@ -542,14 +569,29 @@ pub fn inside_walk(
             *inside
         }
         (Some((_, cells)), veto) => inside_of_cells(facts, cells, veto, each),
-        (None, Some(veto)) => {
-            inside_blocks_vetoed(blocks, facts, dims, fast_fall, movements, veto, each)
-        }
-        (None, None) => inside_blocks(blocks, facts, dims, fast_fall, movements, each),
+        (None, Some(veto)) => inside_blocks_vetoed(
+            blocks,
+            facts,
+            dims,
+            fast_fall,
+            movements,
+            veto,
+            each,
+            entity_inside,
+        ),
+        (None, None) => inside_blocks(
+            blocks,
+            facts,
+            dims,
+            fast_fall,
+            movements,
+            each,
+            entity_inside,
+        ),
     }
 }
 
-/// Every cell of the walk of `movements` ([`crate::contact_inside::Walker::walk`]) into `out`.
+/// Every cell of the walk of `movements` ([`crate::contact_inside::Walker::walk_may_act`]) into `out`.
 fn walk_cells(
     blocks: &dyn BlockAccess,
     facts: &BlockFacts,
@@ -557,6 +599,7 @@ fn walk_cells(
     fast_fall: bool,
     movements: &[crate::contact_inside::Movement],
     out: &mut Vec<crate::contact_inside::Cell>,
+    entity_inside: Option<&dyn Fn(soulshale_data::block::BlockState) -> bool>,
 ) {
     let walker = crate::contact_inside::Walker {
         blocks,
@@ -564,7 +607,7 @@ fn walk_cells(
         dims,
         fast_fall,
     };
-    walker.walk(movements, |cell| {
+    walker.walk_may_act(movements, entity_inside, |cell| {
         out.push(*cell);
         true
     });
