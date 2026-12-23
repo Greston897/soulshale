@@ -62,6 +62,7 @@ def main() -> int:
     clippy_exit, parity_exit = sys.argv[1], sys.argv[2]
     cilint_exit = sys.argv[3] if len(sys.argv) > 3 else "?"
     work = Path(sys.argv[4] if len(sys.argv) > 4 else ".")
+    game_exit = sys.argv[5] if len(sys.argv) > 5 else None
     rows = ["## Failure diagnostics", ""]
     rows += block(f"Clippy (cargo xtask lints), exit {clippy_exit}", tail_findings(work / "clippy.log"))
     if (work / "cilint.log").is_file():
@@ -72,6 +73,17 @@ def main() -> int:
     fails = parity_failures(work / "parity.log")
     fails += [f"junit: {r}" for r in junit_failures(work / "target/nextest/ci/junit.xml")]
     rows += block(f"Parity scenarios, exit {parity_exit}", fails or ["(none found)"])
+    if (work / "game.log").is_file() or game_exit is not None:
+        game_fails = [
+            f"junit: {r}" for r in junit_failures(work / "target/nextest/ci/junit-game.xml")
+        ]
+        if not game_fails:
+            game_fails = [
+                l
+                for l in (work / "game.log").read_text(errors="replace").splitlines()
+                if "FAIL" in l or "panicked" in l or "Summary" in l
+            ][-80:]
+        rows += block(f"Game and world tests, exit {game_exit}", game_fails or ["(none found)"])
     if (work / "microbench.log").is_file():
         rows += block(
             "Microbench A/B",

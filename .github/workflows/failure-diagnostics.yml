@@ -88,6 +88,13 @@ jobs:
             --config 'profile.dev.package.soulshale-world.opt-level=1' > parity.log 2>&1
           echo "PARITY_EXIT=$?" >> "$GITHUB_ENV"
           tail -n 120 parity.log
+      - name: Game and world tests
+        run: |
+          set +e
+          cargo nextest run -p soulshale-game -p soulshale-world --all-features --locked --profile ci \
+            --no-tests=warn --junit-path target/nextest/ci/junit-game.xml > game.log 2>&1
+          echo "GAME_EXIT=$?" >> "$GITHUB_ENV"
+          tail -n 120 game.log
       - name: Microbench A/B startup
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
@@ -105,7 +112,7 @@ jobs:
           PR: ${{ github.event.pull_request.number }}
         run: |
           set -euo pipefail
-          python3 scripts/failure-report.py "${CLIPPY_EXIT:-?}" "${PARITY_EXIT:-?}" "${CILINT_EXIT:-?}" > /dev/null
+          python3 scripts/failure-report.py "${CLIPPY_EXIT:-?}" "${PARITY_EXIT:-?}" "${CILINT_EXIT:-?}" . "${GAME_EXIT:-?}" > /dev/null
           cat comment.md >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
           if [ -n "${PR:-}" ]; then
             gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" -f body="$(cat comment.md)" > /dev/null
