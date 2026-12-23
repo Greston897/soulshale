@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-# Usage: scripts/failure-report.py <clippy-exit> <parity-exit> [<workdir>]
+# Usage: scripts/failure-report.py <clippy-exit> <parity-exit> <cilint-exit> [<workdir>]
 #
 # Builds comment.md for the Failure diagnostics workflow: the clippy findings of
 # `cargo xtask lints` and the failing parity scenarios of the soulshale-test suite from the
@@ -60,12 +60,13 @@ def block(title: str, rows: list[str]) -> list[str]:
 
 def main() -> int:
     clippy_exit, parity_exit = sys.argv[1], sys.argv[2]
-    work = Path(sys.argv[3] if len(sys.argv) > 3 else ".")
+    cilint_exit = sys.argv[3] if len(sys.argv) > 3 else "?"
+    work = Path(sys.argv[4] if len(sys.argv) > 4 else ".")
     rows = ["## Failure diagnostics", ""]
     rows += block(f"Clippy (cargo xtask lints), exit {clippy_exit}", tail_findings(work / "clippy.log"))
     if (work / "cilint.log").is_file():
         rows += block(
-            f"CI lint (actionlint), exit {sys.argv[3] if len(sys.argv) > 3 else '?'}",
+            f"CI lint (actionlint), exit {cilint_exit}",
             (work / "cilint.log").read_text(errors="replace").splitlines()[-60:],
         )
     fails = parity_failures(work / "parity.log")
