@@ -76,16 +76,24 @@ jobs:
         env:
           BASE: ${{ inputs.base || github.event.pull_request.base.sha }}
         run: |
-          set -o pipefail
-          MSPT_PHASE=build bash scripts/mspt-ab.sh "$BASE" 30 4 2>&1 | tee target/mspt-ab-build.log
+          set +e
+          MSPT_PHASE=build bash scripts/mspt-ab.sh "$BASE" 30 4 > mspt-build.log 2>&1
+          code=$?
+          set -e
+          tail -n 40 mspt-build.log || true
+          exit $code
       - name: Profile both servers and compare
         timeout-minutes: 45
         env:
           BASE: ${{ inputs.base || github.event.pull_request.base.sha }}
           PROFILE_SECONDS: ${{ inputs.seconds || '30' }}
         run: |
-          set -o pipefail
-          MSPT_PHASE=run bash scripts/mspt-ab.sh "$BASE" "$PROFILE_SECONDS" 4 2>&1 | tee target/mspt-ab-run.log
+          set +e
+          MSPT_PHASE=run bash scripts/mspt-ab.sh "$BASE" "$PROFILE_SECONDS" 4 > mspt-run.log 2>&1
+          code=$?
+          set -e
+          tail -n 60 mspt-run.log || true
+          exit $code
       - name: Post the outcome to the pull request
         if: always() && github.event.pull_request.number
         env:
@@ -95,13 +103,18 @@ jobs:
           {
             echo "## MSPT profile A/B (run ${{ github.run_id }})"
             echo
-            for f in target/mspt-ab-run.log target/mspt-ab-build.log; do
+            echo '```'
+            ls -la . target 2>&1 | head -30
+            echo '```'
+            for f in mspt-run.log mspt-build.log; do
               if [ -f "$f" ]; then
-                echo "### ${f##*/}"
+                echo "### $f"
                 echo '```'
-                tail -n 80 "$f"
+                tail -n 100 "$f"
                 echo '```'
                 echo
+              else
+                echo "### $f is missing"
               fi
             done
           } > mspt-comment.md
