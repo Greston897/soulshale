@@ -20,7 +20,8 @@ port=${MSPT_AB_PORT:-30961}
 root=$(git rev-parse --show-toplevel)
 cd "$root"
 head_ref=$(git rev-parse HEAD)
-out=target/mspt-ab
+# Absolute: the server and the bot run in $out/<label>/run and reopen the FIFOs there.
+out=$root/target/mspt-ab
 # `run` reuses the built binaries and the reports of a previous `build` phase in $out.
 if [ "${MSPT_PHASE:-}" != "run" ]; then rm -rf "$out"; fi
 mkdir -p "$out"
