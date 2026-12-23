@@ -89,6 +89,11 @@ def main() -> int:
             "Microbench A/B",
             (work / "microbench.log").read_text(errors="replace").splitlines()[-80:],
         )
+    if (work / "bisect.log").is_file():
+        rows += block(
+            "Redstone bisect",
+            (work / "bisect.log").read_text(errors="replace").splitlines()[-200:],
+        )
     (work / "comment.md").write_text("\n".join(rows))
     print("\n".join(rows))
     return 0

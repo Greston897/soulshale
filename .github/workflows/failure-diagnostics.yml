@@ -105,6 +105,22 @@ jobs:
           cargo xtask microbench ab "$BASE" . tick/ -p soulshale-test --rounds 2 --measure-ms 500 >> microbench.log 2>&1
           echo "MICROBENCH_EXIT=$?" >> "$GITHUB_ENV"
           tail -n 60 microbench.log
+      - name: Redstone bisect
+        run: |
+          set +e
+          for PAIR in \
+            "6b388a6d797fa00479dd44797417c86757dcf082 d9ff1e80642e8ee3d2d0c545b53a78bd8a5b6156" \
+            "d9ff1e80642e8ee3d2d0c545b53a78bd8a5b6156 9c88d6a9bd6596200fff17ba1c4ce08c5d596bda" \
+            "9c88d6a9bd6596200fff17ba1c4ce08c5d596bda 1f5b8d638be4b7b32f3ddf74b6fbc9f440ed36f2" \
+            "1f5b8d638be4b7b32f3ddf74b6fbc9f440ed36f2 d68243aee6ab35e709f4aff7ccaaccb8b6cd92de" \
+            "d68243aee6ab35e709f4aff7ccaaccb8b6cd92de 8491ba4215cf14ff58f8024abc932ff3ace12e0e" \
+            "8491ba4215cf14ff58f8024abc932ff3ace12e0e 8aed8bfb9ed28e297945de095eea732fb1e81a6a" \
+            "6b388a6d797fa00479dd44797417c86757dcf082 8aed8bfb9ed28e297945de095eea732fb1e81a6a"; do
+            set -- $PAIR
+            echo "===== $1 -> $2 =====" >> bisect.log
+            cargo xtask microbench ab "$1" "$2" tick/redstone_dust_toggle -p soulshale-test --rounds 3 --measure-ms 400 >> bisect.log 2>&1
+          done
+          tail -n 80 bisect.log
       - name: Post the findings
         if: always()
         env:
