@@ -732,7 +732,7 @@ mod tests {
             fast_fall: false,
         };
         let mut out = Vec::new();
-        walker.walk(movements, |cell| {
+        walker.walk_may_act(movements, None, |cell| {
             out.push((cell.pos, cell.step));
             true
         });
