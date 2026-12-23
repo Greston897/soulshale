@@ -98,9 +98,11 @@ fn tick_world(
         spawner.chunks = chunks;
         return;
     }
-    let mut state = create_state(level, table, spawner, input, phases);
+    // The spawn chunks are collected first: their list is also `getNaturalSpawnChunkCount`,
+    // which `create_state` needs — the spawn counter is then iterated once per tick.
+    let spawnable = collect_spawning_chunks(level, spawner, phases, &input.limits);
+    let mut state = create_state(level, table, spawner, input, phases, Some(spawnable));
     let categories = spawn_categories(&state, input);
-    collect_spawning_chunks(level, spawner, phases, &input.limits);
     let chunks = std::mem::take(&mut spawner.chunks);
     let out_of_reach = std::mem::take(&mut spawner.out_of_reach);
     let flags = &spawner.flags;
@@ -266,10 +268,14 @@ fn create_state(
     spawner: &mut Spawner,
     input: &SpawnInput<'_>,
     phases: &Phases<'_>,
+    spawnable: Option<i32>,
 ) -> SpawnState {
     let mut state = SpawnState {
-        // `getNaturalSpawnChunkCount` ([`NearbyPlayers::spawn_chunk_count`]).
-        spawnable_chunks: spawner.nearby.spawn_chunk_count(level),
+        // `getNaturalSpawnChunkCount` ([`NearbyPlayers::spawn_chunk_count`]): the spawn
+        // chunks [`collect_spawning_chunks`] just collected, where it ran, else the counter's
+        // own count. Both are the same number — the spawn counter's list, or the chunks
+        // around the players without it.
+        spawnable_chunks: spawnable.unwrap_or_else(|| spawner.nearby.spawn_chunk_count(level)),
         counts: [0; 7],
         local: LocalCaps::default(),
     };
@@ -366,7 +372,7 @@ pub fn tick_tiled(
     }
     // Without categories only the chunks tick (their thunder).
     let (state, categories) = if input.thunder.spawn_mobs && input.due.contains(&true) {
-        let state = create_state(level, table, spawner, input, phases);
+        let state = create_state(level, table, spawner, input, phases, None);
         let categories = spawn_categories(&state, input);
         (state, categories)
     } else {
@@ -718,13 +724,15 @@ fn shuffle<T>(chunks: &mut [T], random: &mut LegacyRandom) {
 /// out to 128 blocks when the simulation distance is smaller. The checks of the chunks around the players run as a
 /// parallel phase; their `canSpawnEntitiesInChunk` is kept for the tick ([`SpawnFlags`]), and
 /// the categories out of every player's reach ([`reach`]) for each spawning chunk
-/// (`Spawner::out_of_reach`, in the order of the chunks).
+/// (`Spawner::out_of_reach`, in the order of the chunks). Returns `getNaturalSpawnChunkCount`:
+/// the length of the list it collected (the spawn counter's, or the chunks around the
+/// players without one), which is what [`NearbyPlayers::spawn_chunk_count`] answers.
 fn collect_spawning_chunks(
     level: &mut Level,
     spawner: &mut Spawner,
     phases: &Phases<'_>,
     limits: &SpawnLimits,
-) {
+) -> i32 {
     const TICKING: u16 = 1;
     const CAN_SPAWN: u16 = 2;
     const CLOSE: u16 = 4;
@@ -739,6 +747,7 @@ fn collect_spawning_chunks(
     if !ordered {
         candidates.extend(spawner.nearby.chunks());
     }
+    let spawnable = i32::try_from(candidates.len()).unwrap_or(i32::MAX);
     spawner.reach_memo.prepare(&spawner.reach, &candidates);
     let mut spawning = Vec::new();
     {
@@ -786,6 +795,7 @@ fn collect_spawning_chunks(
         chunks.push(c);
         out_of_reach.push(mask);
     }
+    spawnable
 }
 
 /// `ServerLevel.canSpawnEntitiesInChunk`: the chunk's entities tick (`canPositionTick`, its
