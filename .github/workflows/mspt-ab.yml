@@ -32,7 +32,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: mspt-ab-${{ github.ref }}
+  # Unique per run: a hung run (its old script) must not queue the next one forever.
+  group: mspt-ab-${{ github.ref }}-${{ github.run_id }}
   cancel-in-progress: false
 
 env:
