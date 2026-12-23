@@ -2,7 +2,8 @@
 //!
 //! `cargo bench` passes `--bench`: every benchmark warms up, calibrates its iterations per
 //! sample and prints min, median and max time per iteration. Without `--bench` (`cargo test
-//! --benches`) every routine runs once as a smoke test. A free argument filters by substring.
+//! --benches`) every routine runs once as a smoke test. A free argument filters by substring;
+//! with a leading `=` it is the exact name.
 //!
 //! Environment: `MICROBENCH_MEASURE_MS` sets the measuring time per benchmark (default 3000;
 //! `cargo xtask microbench ab` measures shorter runs more often), `MICROBENCH_SMOKE_ITERS` the
@@ -44,6 +45,15 @@ fn env<T: std::str::FromStr>(name: &str) -> Option<T> {
     std::env::var(name).ok()?.parse().ok()
 }
 
+/// Whether a benchmark name passes the filter: a substring of the name, or — with a leading
+/// `=` — the exact name (`=tick/animals_200` without `tick/animals_200_players_8`).
+fn matches_filter(name: &str, filter: &str) -> bool {
+    match filter.strip_prefix('=') {
+        Some(exact) => name == exact,
+        None => name.contains(filter),
+    }
+}
+
 impl Default for Bench {
     fn default() -> Self {
         let mut bench = Self {
@@ -74,7 +84,7 @@ impl Bench {
         if self
             .filter
             .as_ref()
-            .is_some_and(|filter| !name.contains(filter.as_str()))
+            .is_some_and(|filter| !matches_filter(name, filter))
         {
             return self;
         }

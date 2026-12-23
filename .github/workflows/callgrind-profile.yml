@@ -76,13 +76,13 @@ jobs:
         run: |
           set -uo pipefail
           mkdir -p callgrind
-          SCENES="mobs_mixed_1000 animals_200 items_500 hoppers_idle random_ticks_farm redstone_dust_toggle marker_selectors datapack_nearby"
+          SCENES="mobs_mixed_1000 animals_200 animals_200_players_8 spawning_8_players items_500 hoppers_idle random_ticks_farm redstone_dust_toggle marker_selectors datapack_nearby"
           for scene in $SCENES; do
             echo "== $scene"
             for iters in 20 40; do
               MICROBENCH_SMOKE_ITERS=$iters SOULSHALE_CACHE="$GITHUB_WORKSPACE/target/vanilla-cache" \
                 valgrind --tool=callgrind --callgrind-out-file="callgrind/$scene.n$iters.bin" \
-                "$BIN" "$scene" > "callgrind/$scene.n$iters.log" 2>&1
+                "$BIN" "=tick/$scene" > "callgrind/$scene.n$iters.log" 2>&1
               echo "  n$iters exit $?"
               callgrind_annotate --inclusive=no --threshold=100 "callgrind/$scene.n$iters.bin" \
                 > "callgrind/$scene.n$iters.txt" 2>/dev/null || true
@@ -94,7 +94,7 @@ jobs:
         run: |
           set -uo pipefail
           PAIRS=""
-          for scene in mobs_mixed_1000 animals_200 items_500 hoppers_idle random_ticks_farm redstone_dust_toggle marker_selectors datapack_nearby; do
+          for scene in mobs_mixed_1000 animals_200 animals_200_players_8 spawning_8_players items_500 hoppers_idle random_ticks_farm redstone_dust_toggle marker_selectors datapack_nearby; do
             if [ -s "callgrind/$scene.n20.txt" ] && [ -s "callgrind/$scene.n40.txt" ]; then
               PAIRS="$PAIRS $scene=callgrind/$scene.n20.txt,callgrind/$scene.n40.txt"
             fi
