@@ -297,47 +297,53 @@ fn has_tag(tags: &[String], tag: &str) -> bool {
     }
 }
 
-/// Reject tag misses before building names and display data. Never skip a preceding
-/// predicate, which may consume randomness. The checks that read the entity alone come before
-/// the target is built, in the order [`matches`] makes them.
+/// Reject tag misses before building names and display data, and check what reads the
+/// entity alone before the target is built — the order [`matches`] makes those checks in.
+/// Nothing here rolls randomness, so rejecting before a [`Target`] is built keeps Vanilla's
+/// draws in place.
 fn matching_local(
     selector: &EntitySelector,
     ctx: &Ctx<'_>,
     world: WorldId,
     id: EntityId,
 ) -> Option<Target> {
-    if !tags_pass(selector, ctx, id) || !cheap_matches(selector, ctx, id) {
-        return None;
-    }
+    entity_checks(selector, ctx, id)?;
     let target = local_target(ctx.entities, world, id, ctx.filter_name)?;
     filters_match(ctx.level.game_data(), selector, &target, ctx).then_some(target)
 }
 
-/// Whether the tag filters before the first predicate hold (`matching_local`'s pre-check):
-/// they reject misses before anything is built. Never skip a preceding predicate, which may
-/// consume randomness.
-fn tags_pass(selector: &EntitySelector, ctx: &Ctx<'_>, id: EntityId) -> bool {
+/// The checks that need only the entity: the tag filters before the first predicate (reject
+/// misses before anything is built; never skip a preceding predicate, which may consume
+/// randomness) and distance, box, level and rotations ([`matches`] makes the same checks in
+/// the same order and with the same maths). One lookup of the entity for all of them; the
+/// entity itself, `None` when it or a check fails.
+fn entity_checks<'a>(
+    selector: &EntitySelector,
+    ctx: &Ctx<'a>,
+    id: EntityId,
+) -> Option<soulshale_world::entity::EntityRef<'a>> {
+    let e = ctx.entities.store.get(id)?;
     for filter in &selector.filters {
         match filter {
             Filter::Tag { tag, inverted }
-                if has_tag(ctx.entities.tags_of(id), tag) == *inverted =>
+                if has_tag(ctx.entities.tags_of_live(id), tag) == *inverted =>
             {
-                return false;
+                return None;
             }
             Filter::Predicate { .. } => break,
             _ => {}
         }
     }
-    true
+    cheap_matches_ref(selector, ctx, id, &e).then_some(e)
 }
 
-/// The checks of [`matches`] that read the entity alone, in the same order and with the same
-/// maths: distance, box, level and rotations. Nothing here rolls randomness, so rejecting
-/// before a [`Target`] is built keeps Vanilla's draws in place.
-fn cheap_matches(selector: &EntitySelector, ctx: &Ctx<'_>, id: EntityId) -> bool {
-    let Some(e) = ctx.entities.store.get(id) else {
-        return false;
-    };
+/// The distance, box, level and rotation checks of [`matches`], with the entity in hand.
+fn cheap_matches_ref(
+    selector: &EntitySelector,
+    ctx: &Ctx<'_>,
+    id: EntityId,
+    e: &soulshale_world::entity::EntityRef<'_>,
+) -> bool {
     if let Some(range) = &selector.distance {
         let d = e.pos() - ctx.origin;
         let squared = d.x * d.x + d.y * d.y + d.z * d.z;
@@ -377,9 +383,9 @@ fn cheap_matches(selector: &EntitySelector, ctx: &Ctx<'_>, id: EntityId) -> bool
 /// more than the entity itself, or a predicate (whose random draws stay in Vanilla's order),
 /// takes the full path.
 fn matching_count(selector: &EntitySelector, ctx: &Ctx<'_>, world: WorldId, id: EntityId) -> bool {
-    if !tags_pass(selector, ctx, id) || !cheap_matches(selector, ctx, id) {
+    let Some(e) = entity_checks(selector, ctx, id) else {
         return false;
-    }
+    };
     // The tag filters before the first predicate passed just now. Without a predicate every
     // filter reads the entity alone, so the rest can be checked here in any order.
     if !selector
@@ -392,25 +398,20 @@ fn matching_count(selector: &EntitySelector, ctx: &Ctx<'_>, world: WorldId, id: 
             let passes = match filter {
                 // Checked before anything else, above.
                 Filter::Tag { .. } => true,
-                Filter::Type { id: want, inverted } => ctx
-                    .entities
-                    .store
-                    .get(id)
-                    .is_some_and(|e| (e.kind().name() == want) != *inverted),
-                Filter::TypeTag { tag, inverted } => ctx.entities.store.get(id).is_some_and(|e| {
+                Filter::Type { id: want, inverted } => (e.kind().name() == want) != *inverted,
+                Filter::TypeTag { tag, inverted } => {
                     systems
                         .game
                         .in_tag("minecraft:entity_type", tag, e.kind().name())
                         != *inverted
-                }),
+                }
                 Filter::Alive => match ctx.entities.player(id) {
                     Some(p) => !p.survival.is_dead_or_dying(),
                     None => true,
                 },
                 Filter::GameMode { mode, inverted } => {
                     let player = ctx.entities.player(id);
-                    let is_player =
-                        ctx.entities.store.get(id).map(|e| e.kind()) == Some(ids::PLAYER);
+                    let is_player = e.kind() == ids::PLAYER;
                     let game_mode =
                         player.map_or(soulshale_config::GameMode::Survival, |p| p.game_mode);
                     is_player && ((super::exec::config_game_mode(*mode) == game_mode) != *inverted)

@@ -640,6 +640,14 @@ impl Entities {
             .map_or(&[], Vec::as_slice)
     }
 
+    /// The tags of an entity the caller has just read from the store ([`Self::store.get`]
+    /// gave it): [`Self::tags_of`] without the repeated presence check. Tags go with the
+    /// entity, so the two answer the same for every id.
+    #[inline]
+    pub fn tags_of_live(&self, id: EntityId) -> &[String] {
+        self.kinds.tags.get(&id).map_or(&[], Vec::as_slice)
+    }
+
     /// The `Tags` list of an entity's data (`List.copyOf(tags)` of Vanilla's `HashSet`):
     /// `None` without tags.
     pub fn tags_nbt(&self, id: EntityId) -> Option<soulshale_nbt::Tag> {
