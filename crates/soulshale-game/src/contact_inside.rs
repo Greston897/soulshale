@@ -138,16 +138,12 @@ const DEFLATE: f64 = 1.0e-5_f32 as f64;
 
 impl Walker<'_> {
     /// `checkInsideBlocks(movements, collector)`: `visit` for every block the entity is inside
-    /// on its way, once each; it returns whether the entity is still alive.
-    pub fn walk(&self, movements: &[Movement], visit: impl FnMut(&Cell) -> bool) {
-        self.walk_with(movements, None, visit);
-    }
-
-    /// [`Self::walk`], leaving out the blocks that cannot act on the entity or its way
+    /// on its way, once each, leaving out the blocks that cannot act on the entity or its way
     /// ([`Self::may_act`]) when `entity_inside` says which blocks have an `entityInside`
     /// behaviour of their own: the visitors of the walks that pass one act on no other
     /// block. `None` visits every block, as Vanilla does and as a visitor that needs every
-    /// block requires. The block reads of the walk are the same either way.
+    /// block requires. The block reads of the walk are the same either way; `visit` returns
+    /// whether the entity is still alive.
     pub fn walk_may_act(
         &self,
         movements: &[Movement],
@@ -888,7 +884,10 @@ mod tests {
         let no = |_: BlockState| false;
         // Plain stone: skipped when the walk knows the rest, visited when it visits every.
         let stone = Blocks(vec![(at, ids::STONE.default_state())]);
-        assert!(visited_may_act(&stone, &way, Some(&no)).is_empty());
+        assert_eq!(
+            visited_may_act(&stone, &way, Some(&no)),
+            [] as [(soulshale_base::BlockPos, i32); 0]
+        );
         assert_eq!(visited_may_act(&stone, &way, None).len(), 1);
         // A berry bush acts (`acts_inside`) whoever else has an `entityInside` or not.
         let bush = Blocks(vec![(at, ids::SWEET_BERRY_BUSH.default_state())]);
@@ -896,6 +895,9 @@ mod tests {
         // A pressure plate acts only when told it has an `entityInside` of its own.
         let plate = Blocks(vec![(at, ids::STONE_PRESSURE_PLATE.default_state())]);
         assert_eq!(visited_may_act(&plate, &way, Some(&has)).len(), 1);
-        assert!(visited_may_act(&plate, &way, Some(&no)).is_empty());
+        assert_eq!(
+            visited_may_act(&plate, &way, Some(&no)),
+            [] as [(soulshale_base::BlockPos, i32); 0]
+        );
     }
 }
