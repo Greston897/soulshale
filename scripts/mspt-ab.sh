@@ -21,7 +21,8 @@ root=$(git rev-parse --show-toplevel)
 cd "$root"
 head_ref=$(git rev-parse HEAD)
 out=target/mspt-ab
-rm -rf "$out"
+# `run` reuses the built binaries and the reports of a previous `build` phase in $out.
+if [ "${MSPT_PHASE:-}" != "run" ]; then rm -rf "$out"; fi
 mkdir -p "$out"
 
 restore() { git checkout -q --detach "$head_ref" 2>/dev/null || true; }
@@ -123,35 +124,39 @@ compare() {
     }' "$1" "$2"
 }
 
-build candidate
-git checkout -q --detach "$base"
-build base
-restore
+if [ "${MSPT_PHASE:-}" != "run" ]; then
+  build candidate
+  git checkout -q --detach "$base"
+  build base
+  restore
+fi
 
-run_profile base
-run_profile candidate
+if [ "${MSPT_PHASE:-}" != "build" ]; then
+  run_profile base
+  run_profile candidate
 
-base_line=$(grep -m1 'ms per tick on average' "$out/base-report.txt")
-cand_line=$(grep -m1 'ms per tick on average' "$out/candidate-report.txt")
-say ""
-say "base:      $base_line"
-say "candidate: $cand_line"
+  base_line=$(grep -m1 'ms per tick on average' "$out/base-report.txt")
+  cand_line=$(grep -m1 'ms per tick on average' "$out/candidate-report.txt")
+  say ""
+  say "base:      $base_line"
+  say "candidate: $cand_line"
 
-table=$(compare "$out/base-report.txt" "$out/candidate-report.txt")
-say ""
-say "$table"
+  table=$(compare "$out/base-report.txt" "$out/candidate-report.txt")
+  say ""
+  say "$table"
 
-if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
-  {
-    echo "## MSPT profile A/B ($(git rev-parse --short "$base") vs $(git rev-parse --short "$head_ref"))"
-    echo
-    echo "| | run |"
-    echo "|---|---|"
-    echo "| base | $base_line |"
-    echo "| candidate | $cand_line |"
-    echo
-    echo "$table"
-    echo
-    echo "Full reports: \`base-report.txt\` and \`candidate-report.txt\` in the uploaded artifact."
-  } >>"$GITHUB_STEP_SUMMARY"
+  if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+    {
+      echo "## MSPT profile A/B ($(git rev-parse --short "$base") vs $(git rev-parse --short "$head_ref"))"
+      echo
+      echo "| | run |"
+      echo "|---|---|"
+      echo "| base | $base_line |"
+      echo "| candidate | $cand_line |"
+      echo
+      echo "$table"
+      echo
+      echo "Full reports: \`base-report.txt\` and \`candidate-report.txt\` in the uploaded artifact."
+    } >>"$GITHUB_STEP_SUMMARY"
+  fi
 fi

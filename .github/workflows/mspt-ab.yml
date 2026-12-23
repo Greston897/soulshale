@@ -50,7 +50,7 @@ jobs:
   profile:
     name: Live server tick profile (base vs candidate)
     runs-on: ubuntu-latest
-    timeout-minutes: 150
+    timeout-minutes: 240
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -74,11 +74,15 @@ jobs:
           key: vanilla-data-v2-${{ hashFiles('data/**/version.toml', 'tools/extractor/src/**/*.java', '!tools/extractor/src/**/golden/**', 'crates/soulshale-datagen/src/cache.rs', 'crates/soulshale-datagen/src/vanilla.rs', 'crates/soulshale-datagen/src/normalize.rs', 'crates/soulshale-datagen/src/keep.rs') }}
           restore-keys: vanilla-data-v2-
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-      - name: Compare the base revision with this checkout
+      - name: Build the base revision and this checkout
+        env:
+          BASE: ${{ inputs.base || github.event.pull_request.base.sha }}
+        run: MSPT_PHASE=build bash scripts/mspt-ab.sh "$BASE" 30 4
+      - name: Profile both servers and compare
         env:
           BASE: ${{ inputs.base || github.event.pull_request.base.sha }}
           PROFILE_SECONDS: ${{ inputs.seconds || '30' }}
-        run: bash scripts/mspt-ab.sh "$BASE" "$PROFILE_SECONDS" 4
+        run: MSPT_PHASE=run bash scripts/mspt-ab.sh "$BASE" "$PROFILE_SECONDS" 4
       - name: Upload profile reports
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
