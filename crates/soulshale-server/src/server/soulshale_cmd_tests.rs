@@ -44,10 +44,10 @@ fn run(server: &mut Server, line: &str, until: &str) -> String {
     let deadline = Instant::now() + Duration::from_secs(20);
     while Instant::now() < deadline {
         let answered = out.lock().unwrap().clone();
-        if let Some(text) = answered {
-            if text.contains(until) {
-                return text;
-            }
+        if let Some(text) = answered
+            && text.contains(until)
+        {
+            return text;
         }
         step(server);
     }
