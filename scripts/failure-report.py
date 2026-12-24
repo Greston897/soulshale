@@ -63,6 +63,7 @@ def main() -> int:
     cilint_exit = sys.argv[3] if len(sys.argv) > 3 else "?"
     work = Path(sys.argv[4] if len(sys.argv) > 4 else ".")
     game_exit = sys.argv[5] if len(sys.argv) > 5 else None
+    others_exit = sys.argv[6] if len(sys.argv) > 6 else None
     rows = ["## Failure diagnostics", ""]
     rows += block(f"Clippy (cargo xtask lints), exit {clippy_exit}", tail_findings(work / "clippy.log"))
     if (work / "cilint.log").is_file():
@@ -84,6 +85,17 @@ def main() -> int:
                 if "FAIL" in l or "panicked" in l or "Summary" in l
             ][-80:]
         rows += block(f"Game and world tests, exit {game_exit}", game_fails or ["(none found)"])
+    if (work / "others.log").is_file() or others_exit is not None:
+        others_fails = [
+            f"junit: {r}" for r in junit_failures(work / "target/nextest/ci/junit-others.xml")
+        ]
+        if not others_fails:
+            others_fails = [
+                l
+                for l in (work / "others.log").read_text(errors="replace").splitlines()
+                if "FAIL" in l or "panicked" in l or "Summary" in l or "error" in l
+            ][-120:]
+        rows += block(f"All other crates tests, exit {others_exit}", others_fails or ["(none found)"])
     if (work / "microbench.log").is_file():
         rows += block(
             "Microbench A/B",
