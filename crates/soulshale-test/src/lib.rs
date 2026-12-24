@@ -55,7 +55,7 @@ mod watchdog;
 pub mod world;
 
 /// Why `profile` cannot run parity, if it cannot: parity runs on the `vanilla` profile only
-/// (#319; the default is `balanced`).
+/// (#319; the default is `performance`).
 pub fn check_vanilla_profile(profile: soulshale_config::Profile) -> Result<(), String> {
     if profile == soulshale_config::Profile::Vanilla {
         return Ok(());

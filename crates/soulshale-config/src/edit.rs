@@ -424,7 +424,16 @@ pub fn set_in_text(text: &str, path: &KeyPath, value: &toml::Value) -> Result<St
     let parts = path.toml_path();
     let old: toml::Table = text.parse().map_err(|e: toml::de::Error| e.to_string())?;
     let want = expected(old, &parts, Some(value));
-    let repr = value.to_string();
+    // The old default `balanced` keeps its `# keep` comment when chosen explicitly: the server
+    // moves a bare `profile = "balanced"` line (the generated default of earlier versions) to
+    // the hard-wired `performance` mode on start, and the comment marks a deliberate choice.
+    let repr = if path.entry == Entry::Profile
+        && value.as_str() == Some(crate::Profile::Balanced.name())
+    {
+        format!("\"{}\" # keep", crate::Profile::Balanced.name())
+    } else {
+        value.to_string()
+    };
     let candidates = [
         replace_value(text, &parts, &repr),
         uncomment(text, &parts, &repr),

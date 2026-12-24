@@ -83,11 +83,11 @@ async function start() {
 // The modes of soulshale.toml with what each one does (the summaries of /soulshale mode).
 const MODE_NOTES = {
   vanilla: "Vanilla, tick for tick: the most exact Vanilla behaviour.",
-  balanced: "Faster than Vanilla without changing anything players notice (the default).",
+  balanced: "Faster than Vanilla without changing anything players notice.",
   spigot: "Spigot's defaults, including its world folder layout.",
   performance:
     "Balanced plus Soulshale's strongest optimisations: activation ranges, merge radii, " +
-    "spawn and despawn tuning. Deviates a little from Vanilla.",
+    "spawn and despawn tuning. Deviates a little from Vanilla (the default).",
   crowd: "Performance plus crowd mode, for thousands of players in one place.",
 };
 

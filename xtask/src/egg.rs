@@ -97,7 +97,7 @@ const ESSENTIALS: &[Essential] = &[
                       behaviour as exactly as possible: choose it for exact Vanilla), spigot \
                       (its defaults), performance (faster, deviates a little from Vanilla) or \
                       crowd (performance plus crowd mode). default: the profile in \
-                      soulshale.toml (balanced on a new server).",
+                      soulshale.toml (performance on a new server).",
     },
     Essential {
         key: "motd",
@@ -174,7 +174,7 @@ const SIMPLE: &[Essential] = &[
     Essential {
         key: "profile",
         name: "Server Type (Profile)",
-        description: "How the server plays. default: the type saved on the server (balanced \
+        description: "How the server plays. default: the type saved on the server (performance \
                       on a new server). balanced: faster than Vanilla without changing anything \
                       players notice. vanilla: as close to the official Minecraft server as \
                       possible; choose it for exact Vanilla behaviour. performance: faster with \

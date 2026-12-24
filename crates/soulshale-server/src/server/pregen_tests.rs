@@ -105,7 +105,7 @@ fn pregenerated_chunks_match_normal_generation() {
         .flat_map(|dx| (-1..=1).map(move |dz| ChunkPos::new(40 + dx, -40 + dz)))
         .collect();
 
-    let (dir, mut server) = test_server("same", "");
+    let (dir, mut server) = test_server("same", "profile = \"vanilla\"\n");
     let job = pregen::start(&mut server, Spec::new(WorldId(0), area), None).expect("starts");
     server.pregen_test_finish();
     assert_eq!(job.done.load(Ordering::Relaxed), 25);
@@ -113,7 +113,7 @@ fn pregenerated_chunks_match_normal_generation() {
     server.shutdown();
     let _ = fs::remove_dir_all(&dir);
 
-    let (dir, mut server) = test_server("normal", "");
+    let (dir, mut server) = test_server("normal", "profile = \"vanilla\"\n");
     let generated = server.pregen_test_fingerprints(&positions);
     server.shutdown();
     let _ = fs::remove_dir_all(&dir);
@@ -127,7 +127,10 @@ fn pregeneration_resumes_after_a_restart() {
         radius: 5,
         shape: Shape::Circle,
     };
-    let (dir, mut server) = test_server("resume", "[pregen]\nmax-chunks-in-flight = 2\n");
+    let (dir, mut server) = test_server(
+        "resume",
+        "profile = \"vanilla\"\n[pregen]\nmax-chunks-in-flight = 2\n",
+    );
     let job = pregen::start(&mut server, Spec::new(WorldId(0), area), None).expect("starts");
     let deadline = Instant::now() + Duration::from_secs(300);
     while job.done.load(Ordering::Relaxed) < 20 {

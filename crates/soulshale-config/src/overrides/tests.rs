@@ -95,9 +95,9 @@ fn profile_of_the_file_wins_over_keep_and_is_reported() {
 
     let (config, report) = build(
         "profile = \"vanilla\"\n",
-        &[("SOULSHALE_PROFILE", "balanced")],
+        &[("SOULSHALE_PROFILE", "performance")],
     );
-    assert_eq!(config.profile, Profile::Balanced);
+    assert_eq!(config.profile, Profile::Performance);
     assert_eq!(report.len(), 1);
     assert_eq!(
         (

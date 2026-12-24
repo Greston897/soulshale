@@ -85,9 +85,11 @@ pub fn render() -> String {
          colours off, `FORCE_COLOR` or `CLICOLOR_FORCE` on (a panel that reads a pipe).\n\n\
          ## Profiles\n\n\
          `profile` in `soulshale.toml` presets every rule; single keys override it. The \
-         default is `balanced`; set `profile = \"vanilla\"` for the most exact Vanilla behaviour. \
-         A `soulshale.toml` without `profile` (written before a non-Vanilla default existed) \
-         gets `profile = \"vanilla\"` written into it once, so the server keeps its behaviour. \
+         default is `performance`, hard-wired into the server: a new server and a file without \
+         `profile` run it and get `profile = \"performance\"` written into the file once, and \
+         the bare `profile = \"balanced\"` line earlier versions generated is moved to it once \
+         (write `profile = \"balanced\" # keep` to stay with balanced). Set \
+         `profile = \"vanilla\"` for the most exact Vanilla behaviour. \
          Retired profile names are rewritten once on start: `paper` to `balanced` (renamed, \
          same values), `technical` to `vanilla` (it had Vanilla's values); \
          `SOULSHALE_PROFILE` still accepts them with a warning.\n\n\
@@ -100,13 +102,13 @@ pub fn render() -> String {
                  to close security holes."
             }
             Profile::Balanced => {
-                "The default: faster than Vanilla without changing anything players notice. \
+                "Faster than Vanilla without changing anything players notice. \
                  Redstone, farms and plugins keep working; known exploits (TNT, rail and carpet \
                  duplication, ...) are off."
             }
             Profile::Spigot => "Spigot's defaults, including Spigot's world folder layout.",
             Profile::Performance => {
-                "`balanced` plus Soulshale's strongest optimisations that change Vanilla behaviour \
+                "The default: `balanced` plus Soulshale's strongest optimisations that change Vanilla behaviour \
                  only a little (activation range, merge radii, spawn intervals and despawn \
                  tuning, simulation distance 8, overload protection, only the chunks of the \
                  client's view circle loaded fully: farms and redstone in the corners of the \

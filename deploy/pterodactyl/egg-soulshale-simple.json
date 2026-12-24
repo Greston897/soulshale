@@ -44,7 +44,7 @@
     },
     {
       "name": "Server Type (Profile)",
-      "description": "How the server plays. default: the type saved on the server (balanced on a new server). balanced: faster than Vanilla without changing anything players notice. vanilla: as close to the official Minecraft server as possible; choose it for exact Vanilla behaviour. performance: faster with many players, a few small differences to Vanilla. spigot: behaves like a Spigot server.",
+      "description": "How the server plays. default: the type saved on the server (performance on a new server). balanced: faster than Vanilla without changing anything players notice. vanilla: as close to the official Minecraft server as possible; choose it for exact Vanilla behaviour. performance: faster with many players, a few small differences to Vanilla. spigot: behaves like a Spigot server.",
       "env_variable": "SOULSHALE_PROFILE",
       "default_value": "default",
       "user_viewable": true,

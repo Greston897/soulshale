@@ -143,7 +143,7 @@ fn soulshale_commands_answer() {
 fn balanced_profile_has_plain_tps_and_mspt() {
     let (dir, mut server) = start(
         "balanced",
-        "profile = \"balanced\"\n[performance.tick]\nparallel-dimensions = false\n",
+        "profile = \"balanced\" # keep\n[performance.tick]\nparallel-dimensions = false\n",
     );
     step(&mut server);
     let tps = run(&mut server, "tps", "TPS");

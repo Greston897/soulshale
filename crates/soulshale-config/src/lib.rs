@@ -362,6 +362,55 @@ fn migrate_retired_profile(path: &Path, text: String) -> String {
     }
 }
 
+/// Moves the old generated default `profile = "balanced"` - the bare line earlier versions wrote
+/// into every file, and the one this server completed with every setting - to the hard-wired
+/// default `performance`, so the server runs the performance mode without any change by the
+/// operator. An explicit choice keeps its `# keep` comment (`profile = "balanced" # keep`, what
+/// the commands write) and any other profile stays as it is. Returns the text and table after
+/// the migration.
+fn migrate_default_profile(path: &Path, text: String, table: toml::Table) -> (String, toml::Table) {
+    let says_balanced =
+        table.get("profile").and_then(toml::Value::as_str) == Some(Profile::Balanced.name());
+    let bare = text.lines().any(|line| {
+        let t = line.trim();
+        t == "profile = \"balanced\"" || t == "profile=\"balanced\""
+    });
+    if !says_balanced || !bare {
+        return (text, table);
+    }
+    let default = Profile::default();
+    let edited = edit::KeyPath::parse("profile").and_then(|key| {
+        edit::set_in_text(&text, &key, &toml::Value::String(default.name().to_owned()))
+    });
+    let edited = match edited.map(|edited| write_private(path, &edited).map(|()| edited)) {
+        Ok(Ok(edited)) => {
+            log::info!(
+                "{SOULSHALE_FILE}: profile = \"balanced\" was the old default, the \"{}\" mode \
+                 is hard-wired now and the server runs it; write profile = \"balanced\" # keep \
+                 to stay with balanced",
+                default.name()
+            );
+            edited
+        }
+        Ok(Err(e)) => {
+            log::warn!(
+                "{SOULSHALE_FILE} cannot be written ({e}): profile = \"balanced\" is read as \
+                 \"{}\" for this run",
+                default.name()
+            );
+            return (text, table);
+        }
+        Err(e) => {
+            log::warn!("{SOULSHALE_FILE}: cannot move the old default profile ({e})");
+            return (text, table);
+        }
+    };
+    match edited.parse::<toml::Table>() {
+        Ok(table) => (edited, table),
+        Err(_) => (edited, toml::Table::new()),
+    }
+}
+
 impl Config {
     /// Loads both files from `dir`, writing `server.properties` back with all keys and creating
     /// a commented `soulshale.toml` if it is missing.
@@ -394,6 +443,14 @@ impl Config {
             Err(e) => return Err(ConfigError::io(read_path, &e)),
         };
         let was_there = existing.is_some();
+        // The file as it was on disk said the old generated default: that bare line (not a
+        // choice with its `# keep` comment) is moved to the hard-wired default below.
+        let bare_balanced = existing.as_deref().is_some_and(|text| {
+            text.lines().any(|line| {
+                let t = line.trim();
+                t == "profile = \"balanced\"" || t == "profile=\"balanced\""
+            })
+        });
         let migrating = existing.is_none() && migrate::is_bukkit_folder(dir);
         if migrating && write {
             backup_properties(dir)?;
@@ -429,7 +486,10 @@ impl Config {
             path: toml_path.clone(),
             message: e.to_string(),
         })?;
-        if write && was_there {
+        if write && was_there && bare_balanced {
+            let (migrated, migrated_table) = migrate_default_profile(&toml_path, text, table);
+            text = migrated;
+            table = migrated_table;
             // A file written before a rule existed (or a hand-made one) is completed with the
             // settings it does not show yet, commented out, and the example sections; the
             // file's own keys and comments stay as they are. A file written just now (the
@@ -438,7 +498,7 @@ impl Config {
                 .get("profile")
                 .and_then(toml::Value::as_str)
                 .and_then(Profile::parse)
-                .unwrap_or(Profile::Vanilla);
+                .unwrap_or(Profile::default());
             if let Some(updated) = update_soulshale_toml(&text, &table, shown) {
                 text = updated;
                 table = text.parse().map_err(|e: toml::de::Error| ConfigError {
@@ -453,13 +513,14 @@ impl Config {
             }
         }
         if !table.contains_key("profile") {
-            // Written before a non-Vanilla default existed (#319): the server keeps Vanilla.
+            // No mode chosen: the hard-wired default profile runs, and the file gets it written
+            // once, so every setting - the mode too - is visible in soulshale.toml.
             table.insert(
                 "profile".to_owned(),
-                toml::Value::String("vanilla".to_owned()),
+                toml::Value::String(Profile::default().name().to_owned()),
             );
             if write {
-                Self::pin_vanilla(&toml_path, &text);
+                Self::pin_profile(&toml_path, &text);
             }
         }
         if write {
@@ -493,16 +554,18 @@ impl Config {
         })
     }
 
-    /// Writes `profile = "vanilla"` into a `soulshale.toml` that sets no profile.
-    fn pin_vanilla(path: &Path, text: &str) {
-        match fs::write(path, with_vanilla_profile(text)) {
+    /// Writes `profile = "<default>"` into a `soulshale.toml` that sets no profile.
+    fn pin_profile(path: &Path, text: &str) {
+        let default = Profile::default().name();
+        match fs::write(path, with_profile(text, default)) {
             Ok(()) => log::info!(
-                "{SOULSHALE_FILE} sets no profile: wrote profile = \"vanilla\" into it, so \
-                     this server keeps its Vanilla behaviour (new servers default to \"balanced\")"
+                "{SOULSHALE_FILE} sets no profile: using the default \"{default}\" mode and \
+                 writing it into the file once (set profile = \"vanilla\" for exact Vanilla \
+                 behaviour)"
             ),
             Err(e) => log::warn!(
                 "{SOULSHALE_FILE} sets no profile and cannot be written ({e}): using \
-                     \"vanilla\" for this run (new servers default to \"balanced\")"
+                 \"{default}\" for this run"
             ),
         }
     }
@@ -1060,7 +1123,7 @@ pub fn warn_if_world_readable(path: &Path, secrets: &str) {
 }
 
 /// The comment above `profile` in `soulshale.toml`.
-const PROFILE_HINT: &str = "# One of vanilla, balanced (default), spigot, performance or crowd: the mode of\n\
+const PROFILE_HINT: &str = "# One of vanilla, balanced, spigot, performance (default) or crowd: the mode of\n\
                             # every rule below. Change it here, with /soulshale mode in game or\n\
                             # with SOULSHALE_PROFILE.\n";
 
@@ -1121,9 +1184,9 @@ fn kind_name(kind: Kind) -> &'static str {
     }
 }
 
-/// `text` with `profile = "vanilla"` after its leading comments (top-level keys must come
+/// `text` with `profile = "<name>"` after its leading comments (top-level keys must come
 /// before the first table).
-fn with_vanilla_profile(text: &str) -> String {
+fn with_profile(text: &str, name: &str) -> String {
     let mut head = 0;
     for line in text.split_inclusive('\n') {
         let trimmed = line.trim();
@@ -1138,7 +1201,7 @@ fn with_vanilla_profile(text: &str) -> String {
     } else {
         "\n"
     };
-    format!("{comments}{newline}{PROFILE_HINT}profile = \"vanilla\"\n{rest}")
+    format!("{comments}{newline}{PROFILE_HINT}profile = \"{name}\"\n{rest}")
 }
 
 /// Keeps the original `server.properties` of a Bukkit, Spigot or Paper server in
@@ -1202,7 +1265,12 @@ pub(crate) fn soulshale_toml(
          # Modes, from closest to Vanilla to fastest (docs/configuration.md lists every rule):\n",
     );
     for p in Profile::ALL {
-        let _ = writeln!(out, "#   {:<11} {}", p.name(), p.summary());
+        let mark = if p == Profile::default() {
+            " (default)"
+        } else {
+            ""
+        };
+        let _ = writeln!(out, "#   {:<11} {}{mark}", p.name(), p.summary());
     }
     out.push_str(
         "#\n\
@@ -1415,7 +1483,7 @@ mod update_tests {
     #[test]
     fn the_generated_file_lists_every_setting_and_the_examples() {
         let text = default_soulshale_toml();
-        assert!(text.contains("profile = \"balanced\""), "{text}");
+        assert!(text.contains("profile = \"performance\""), "{text}");
         assert!(text.contains(EXAMPLE_MARKER), "{text}");
         assert!(text.contains("#[schedule]"), "{text}");
         assert!(
@@ -1503,5 +1571,43 @@ mod update_tests {
             "an example key was uncommented"
         );
         edit::validate(&set).unwrap_or_else(|e| panic!("{e}"));
+    }
+
+    /// The performance mode is the hard-wired default: a fresh file says it, and the bare
+    /// `profile = "balanced"` line earlier versions generated is moved to it once - while an
+    /// explicit `profile = "balanced" # keep` and every other choice stay as they are.
+    #[test]
+    fn the_performance_mode_is_the_default() {
+        assert_eq!(Profile::default(), Profile::Performance);
+        let text = default_soulshale_toml();
+        assert!(text.contains("profile = \"performance\""), "{text}");
+        assert!(text.contains("performance (default)"), "{text}");
+        // The old generated default line is moved to the hard-wired mode.
+        let dir =
+            std::env::temp_dir().join(format!("soulshale-default-profile-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join(crate::SOULSHALE_FILE);
+        std::fs::write(&file, "# mine\nprofile = \"balanced\"\n").unwrap();
+        let config = Config::load(&dir).unwrap();
+        assert_eq!(config.profile, Profile::Performance);
+        let text = std::fs::read_to_string(&file).unwrap();
+        assert!(text.contains("profile = \"performance\""), "{text}");
+        assert!(text.contains("# mine"), "{text}");
+        // An explicit choice stays as it is, and so does every other profile.
+        std::fs::write(&file, "profile = \"balanced\" # keep\n").unwrap();
+        let config = Config::load(&dir).unwrap();
+        assert_eq!(config.profile, Profile::Balanced);
+        std::fs::write(&file, "profile = \"vanilla\"\n").unwrap();
+        let config = Config::load(&dir).unwrap();
+        assert_eq!(config.profile, Profile::Vanilla);
+        // A file without a profile runs the default and gets it written once.
+        std::fs::write(&file, "# mine\n").unwrap();
+        let config = Config::load(&dir).unwrap();
+        assert_eq!(config.profile, Profile::Performance);
+        let text = std::fs::read_to_string(&file).unwrap();
+        assert!(text.contains("profile = \"performance\""), "{text}");
+        assert!(text.contains("# mine"), "{text}");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
