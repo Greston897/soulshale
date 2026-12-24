@@ -500,7 +500,7 @@ impl Config {
                 .get("profile")
                 .and_then(toml::Value::as_str)
                 .and_then(Profile::parse)
-                .unwrap_or(Profile::default());
+                .unwrap_or_default();
             if let Some(updated) = update_soulshale_toml(&text, &table, shown) {
                 text = updated;
                 table = text.parse().map_err(|e: toml::de::Error| ConfigError {
