@@ -535,6 +535,54 @@ fn table_body(text: &str, header: &[String]) -> Option<std::ops::Range<usize>> {
     Some(start..end)
 }
 
+/// Appends `block` (whole lines) to the body of the table `[group]` in `text` - at the end of
+/// its body, before the next header - or, when the file has no such table, adds `[group]` with
+/// the block at the end of the file. Keeps every comment and the order of the rest.
+pub(crate) fn append_into_group(text: &str, group: &str, block: &str) -> String {
+    let header: Vec<String> = group.split('.').map(str::to_owned).collect();
+    if let Some(body) = table_body(text, &header) {
+        let mut out =
+            String::with_capacity(text.len().saturating_add(block.len()).saturating_add(1));
+        out.push_str(&text[..body.end]);
+        if !out.ends_with('\n') {
+            out.push('\n');
+        }
+        out.push_str(block);
+        if !block.ends_with('\n') {
+            out.push('\n');
+        }
+        out.push_str(&text[body.end..]);
+        out
+    } else {
+        let mut out = text.to_owned();
+        if !out.is_empty() && !out.ends_with('\n') {
+            out.push('\n');
+        }
+        let _ = write!(out, "\n[{group}]\n{block}");
+        if !block.ends_with('\n') {
+            out.push('\n');
+        }
+        out
+    }
+}
+
+/// Whether `text` shows the key `name` of the table `[group]` commented out (`#name = ...`
+/// inside the table's body): the file has that setting already, so it is not added again.
+pub(crate) fn shows_commented_in(text: &str, group: &str, name: &str) -> bool {
+    let header: Vec<String> = group.split('.').map(str::to_owned).collect();
+    let Some(body) = table_body(text, &header) else {
+        return false;
+    };
+    text[body].lines().any(|line| {
+        let trimmed = line.trim_start();
+        trimmed
+            .strip_prefix('#')
+            .map(str::trim_start)
+            .and_then(|rest| rest.strip_prefix(name))
+            .is_some_and(|rest| rest.trim_start().starts_with('='))
+    })
+}
+
 fn uncomment(text: &str, parts: &[String], repr: &str) -> Option<String> {
     let (name, header) = parts.split_last()?;
     let body = table_body(text, header)?;

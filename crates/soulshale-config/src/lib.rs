@@ -393,6 +393,7 @@ impl Config {
             Err(e) if e.kind() == io::ErrorKind::NotFound => None,
             Err(e) => return Err(ConfigError::io(read_path, &e)),
         };
+        let was_there = existing.is_some();
         let migrating = existing.is_none() && migrate::is_bukkit_folder(dir);
         if migrating && write {
             backup_properties(dir)?;
@@ -428,6 +429,29 @@ impl Config {
             path: toml_path.clone(),
             message: e.to_string(),
         })?;
+        if write && was_there {
+            // A file written before a rule existed (or a hand-made one) is completed with the
+            // settings it does not show yet, commented out, and the example sections; the
+            // file's own keys and comments stay as they are. A file written just now (the
+            // default, or a migration) already has every key and stays as it is.
+            let shown = table
+                .get("profile")
+                .and_then(toml::Value::as_str)
+                .and_then(Profile::parse)
+                .unwrap_or(Profile::Vanilla);
+            if let Some(updated) = update_soulshale_toml(&text, &table, shown) {
+                text = updated;
+                table = text.parse().map_err(|e: toml::de::Error| ConfigError {
+                    path: toml_path.clone(),
+                    message: e.to_string(),
+                })?;
+                if let Err(e) = write_private(&toml_path, &text) {
+                    log::warn!(
+                        "{SOULSHALE_FILE} cannot be written ({e}): it keeps its missing settings"
+                    );
+                }
+            }
+        }
         if !table.contains_key("profile") {
             // Written before a non-Vanilla default existed (#319): the server keeps Vanilla.
             table.insert(
@@ -1036,9 +1060,66 @@ pub fn warn_if_world_readable(path: &Path, secrets: &str) {
 }
 
 /// The comment above `profile` in `soulshale.toml`.
-const PROFILE_HINT: &str = "# \"vanilla\" reproduces Vanilla behaviour as exactly as possible; \
-                            \"balanced\" (default) is faster than Vanilla without changing \
-                            anything players notice.\n";
+const PROFILE_HINT: &str = "# One of vanilla, balanced (default), spigot, performance or crowd: the mode of\n\
+                            # every rule below. Change it here, with /soulshale mode in game or\n\
+                            # with SOULSHALE_PROFILE.\n";
+
+/// The first line of the example sections of a generated `soulshale.toml`; its presence in a
+/// file shows that the file has them.
+const EXAMPLE_MARKER: &str = "# --- Sections you can add ---";
+
+/// Commented examples at the end of a generated `soulshale.toml`, and added to older files by
+/// [`update_soulshale_toml`]: scheduled tasks, per-world overrides and extra worlds. The example
+/// keys are written `##key = value`, which [`edit::set_in_text`] never uncomments, so they can
+/// never take over a rule's key.
+const EXAMPLE_SECTIONS: &str = "\n\
+# --- Sections you can add ---\n\
+#\n\
+# Scheduled tasks at fixed times, without cron or plugins (docs/schedule.md).\n\
+# Remove both # to use a line and adapt it:\n\
+#[schedule]\n\
+##timezone = \"Europe/Berlin\"   # empty: the system's time zone\n\
+##countdown = [\"10m\", \"5m\", \"1m\", \"30s\", \"10s\", \"5s\", \"4s\", \"3s\", \"2s\", \"1s\"]\n\
+#\n\
+#[schedule.tasks.nightly-backup]\n\
+##type = \"backup\"              # backup | restart | announce | command\n\
+##when = \"daily 04:00\"\n\
+#\n\
+#[schedule.tasks.nightly-restart]\n\
+##type = \"restart\"\n\
+##when = \"daily 05:00\"\n\
+##reason = \"Nightly restart\"\n\
+#\n\
+#[schedule.tasks.reminder]\n\
+##type = \"announce\"\n\
+##when = \"hourly\"\n\
+##text = \"Restart in 10 minutes\"\n\
+#\n\
+# Per-world overrides: the same keys as above, for one dimension only.\n\
+#[worlds.\"minecraft:the_nether\"]\n\
+##performance.spawning.monster-interval = 4\n\
+#\n\
+# Extra worlds with their own folder, level.dat, seed and generator.\n\
+#[extra-worlds.lobby]\n\
+##environment = \"normal\"      # normal | nether | the_end\n\
+##generator = \"flat\"          # normal | flat | void | amplified | large_biomes,\n\
+                            # a data pack dimension key, plugin:<name>[:<id>],\n\
+                            # bukkit:<Plugin>[:<id>]\n\
+##seed = \"\"                  # empty: random\n\
+##generate-structures = true\n";
+
+/// The name of a [`Kind`] as in `docs/configuration.md`.
+fn kind_name(kind: Kind) -> &'static str {
+    match kind {
+        Kind::Security => "security",
+        Kind::Exploit => "exploit",
+        Kind::Fix => "fix",
+        Kind::Gameplay => "gameplay",
+        Kind::Performance => "performance",
+        Kind::Limit => "limit",
+        Kind::Setting => "setting",
+    }
+}
 
 /// `text` with `profile = "vanilla"` after its leading comments (top-level keys must come
 /// before the first table).
@@ -1111,24 +1192,33 @@ pub(crate) fn soulshale_toml(
     let mut out = String::from(
         "# Soulshale configuration. Vanilla's options are in server.properties.\n\
          #\n\
-         # A profile presets every rule: vanilla, balanced, spigot,\n\
-         # performance (balanced plus Soulshale's optimizations that deviate a little from\n\
-         # Vanilla) or crowd (performance plus crowd mode, for thousands of players in\n\
-         # one place).\n\
-         # Uncomment a key to override the profile. Per-world overrides go into\n\
-         # [worlds.\"minecraft:the_nether\"] sections with the same keys.\n\
-         # Extra worlds besides level-name (own folder, seed and generator) go into\n\
-         # [extra-worlds.<name>] sections: environment = \"normal\" | \"nether\" |\n\
-         # \"the_end\", generator = \"normal\" | \"flat\" | \"void\" | \"amplified\" |\n\
-         # \"large_biomes\" | a data pack dimension key | \"plugin:<name>[:<id>]\" |\n\
-         # \"bukkit:<Plugin>[:<id>]\", seed = \"\", generate-structures.\n\
-         # Environment variables SOULSHALE_<KEY> override the file, e.g.\n\
-         # SOULSHALE_PERFORMANCE__TICK__PARALLEL_DIMENSIONS=false.\n",
+         # Quick start:\n\
+         #   1. Pick a mode below (the line with profile = ...), or run /soulshale mode in\n\
+         #      game, or set SOULSHALE_PROFILE.\n\
+         #   2. Uncomment a key to override the mode's value for that key.\n\
+         #   3. Keys marked \"Needs a restart.\" take effect after a restart, the others at\n\
+         #      once or with /soulshale reload.\n\
+         #\n\
+         # Modes, from closest to Vanilla to fastest (docs/configuration.md lists every rule):\n",
+    );
+    for p in Profile::ALL {
+        let _ = writeln!(out, "#   {:<11} {}", p.name(), p.summary());
+    }
+    out.push_str(
+        "#\n\
+         # Every key below is commented out with its value in the chosen mode. The file stays\n\
+         # complete: settings of newer Soulshale versions are added here at the start,\n\
+         # commented out. Per-world overrides go into [worlds.\"minecraft:the_nether\"]\n\
+         # sections with the same keys, extra worlds (own folder, seed and generator) into\n\
+         # [extra-worlds.<name>] sections, scheduled tasks into [schedule]: examples of all\n\
+         # three are at the end of this file. Environment variables SOULSHALE_<KEY> override\n\
+         # the file, e.g. SOULSHALE_PERFORMANCE__TICK__PARALLEL_DIMENSIONS=false.\n",
     );
     let _ = writeln!(out, "{intro}");
     let _ = writeln!(out, "{PROFILE_HINT}profile = \"{profile}\"");
     render_rules(&mut out, &ServerRules::for_profile(profile), set);
     render_rules(&mut out, &WorldRules::for_profile(profile), set);
+    out.push_str(EXAMPLE_SECTIONS);
     out
 }
 
@@ -1146,6 +1236,7 @@ fn render_rules<R: RuleSet>(
         for line in info.doc.lines() {
             let _ = writeln!(out, "#{line}");
         }
+        let _ = writeln!(out, "# Kind: {}.", kind_name(info.kind));
         if let Some((min, max)) = info.range {
             let _ = writeln!(out, "# Range: {min}..={max}.");
         }
@@ -1157,6 +1248,94 @@ fn render_rules<R: RuleSet>(
             let _ = writeln!(out, "{} = {value}", info.name);
         } else if let Some(value) = rules.get(info.key) {
             let _ = writeln!(out, "#{} = {value}", info.name);
+        }
+    }
+}
+
+/// Adds the settings of `profile` that the `soulshale.toml` at `path` does not show yet, and
+/// the example sections when the file has none: a file written before a rule existed (or a
+/// hand-made one) gets every key of the catalogue, commented out with its documentation and its
+/// value in `profile`, in its own table (or a new one at the end), and the operator's own keys
+/// and comments stay as they are. Returns the new text when the file changed, else `None`.
+fn update_soulshale_toml(text: &str, table: &toml::Table, profile: Profile) -> Option<String> {
+    let mut text = text.to_owned();
+    let mut added = Vec::new();
+    add_missing_rules(
+        &mut text,
+        table,
+        &ServerRules::for_profile(profile),
+        &mut added,
+    );
+    add_missing_rules(
+        &mut text,
+        table,
+        &WorldRules::for_profile(profile),
+        &mut added,
+    );
+    let mut changed = !added.is_empty();
+    if !text.contains(EXAMPLE_MARKER) {
+        if !text.ends_with('\n') && !text.is_empty() {
+            text.push('\n');
+        }
+        text.push_str(EXAMPLE_SECTIONS);
+        changed = true;
+    }
+    changed.then(|| {
+        log::info!(
+            "{SOULSHALE_FILE}: added {} settings the file did not have{}",
+            added.len(),
+            if added.is_empty() {
+                String::new()
+            } else {
+                format!(" ({})", added.join(", "))
+            }
+        );
+        text
+    })
+}
+
+/// Appends every rule of `rules` that `table` does not set and `text` does not show (as a
+/// commented `#name = value` line anywhere) to the rule's table in `text`, with its
+/// documentation and its value in `rules`, and notes its key in `added`.
+fn add_missing_rules<R: RuleSet>(
+    text: &mut String,
+    table: &toml::Table,
+    rules: &R,
+    added: &mut Vec<&'static str>,
+) {
+    for info in R::RULES {
+        let set = info
+            .key
+            .split('.')
+            .try_fold(table, |t, part| match t.get(part) {
+                Some(toml::Value::Table(t)) => Some(t),
+                _ => None,
+            })
+            .is_some_and(|t| t.contains_key(info.name));
+        if set || edit::shows_commented_in(text, info.group, info.name) {
+            continue;
+        }
+        let mut block = String::new();
+        for line in info.doc.lines() {
+            let _ = writeln!(block, "#{line}");
+        }
+        let _ = writeln!(block, "# Kind: {}.", kind_name(info.kind));
+        if let Some((min, max)) = info.range {
+            let _ = writeln!(block, "# Range: {min}..={max}.");
+        }
+        if info.restart {
+            let _ = writeln!(block, "# Needs a restart.");
+        }
+        if let Some(value) = rules.get(info.key) {
+            let _ = writeln!(block, "#{} = {value}", info.name);
+        } else {
+            continue;
+        }
+        let new_text = edit::append_into_group(text, info.group, &block);
+        let grew = new_text.len() != text.len();
+        *text = new_text;
+        if grew {
+            added.push(info.key);
         }
     }
 }
@@ -1215,4 +1394,114 @@ fn variable(name: &str) -> Option<String> {
         return values.get(name).cloned();
     }
     soulshale_platform::env::var(name).ok()
+}
+
+#[cfg(test)]
+mod update_tests {
+    use super::*;
+
+    /// The value at a dotted key of a parsed file.
+    fn lookup<'a>(table: &'a toml::Table, parts: &[&str]) -> Option<&'a toml::Value> {
+        let (last, parents) = parts.split_last()?;
+        let mut table = table;
+        for part in parents {
+            table = table.get(*part)?.as_table()?;
+        }
+        table.get(*last)
+    }
+
+    /// The generated file shows the mode, every rule of the catalogue commented out with its
+    /// value in that mode, and the example sections at the end.
+    #[test]
+    fn the_generated_file_lists_every_setting_and_the_examples() {
+        let text = default_soulshale_toml();
+        assert!(text.contains("profile = \"balanced\""), "{text}");
+        assert!(text.contains(EXAMPLE_MARKER), "{text}");
+        assert!(text.contains("#[schedule]"), "{text}");
+        assert!(
+            text.contains("#[worlds.\"minecraft:the_nether\"]"),
+            "{text}"
+        );
+        assert!(text.contains("#[extra-worlds.lobby]"), "{text}");
+        let all: Vec<&RuleInfo> = ServerRules::RULES
+            .iter()
+            .chain(WorldRules::RULES.iter())
+            .collect();
+        for info in &all {
+            // Rule names repeat between tables (`enabled`, `interval`): every rule needs its
+            // own commented line.
+            let same_name = all.iter().filter(|r| r.name == info.name).count();
+            let commented = text.matches(&format!("#{} = ", info.name)).count();
+            let active = text.matches(&format!("\n{} = ", info.name)).count();
+            assert!(
+                commented + active >= same_name,
+                "{} ({}) is missing from the generated file ({commented} commented, {active} active, {same_name} rules)",
+                info.key,
+                info.name
+            );
+        }
+        edit::validate(&text).unwrap_or_else(|e| panic!("{e}"));
+    }
+
+    /// A file written before the rules existed gets every missing setting, commented out in its
+    /// own table, and the example sections; its own keys and comments stay, and a second run
+    /// changes nothing.
+    #[test]
+    fn an_old_file_gets_the_missing_settings_and_keeps_its_own() {
+        let text = "# my server\nprofile = \"performance\"\n[performance.tick]\nparallel-dimensions = false\n";
+        let table: toml::Table = text.parse().unwrap();
+        let updated = update_soulshale_toml(text, &table, Profile::Performance)
+            .expect("it adds the missing settings");
+        assert!(updated.starts_with(text), "the operator's text stays first");
+        assert!(updated.contains(EXAMPLE_MARKER), "{updated}");
+        assert!(updated.contains("#hide-durability = "), "{updated}");
+        assert!(updated.contains("#generator = "), "{updated}");
+        assert!(updated.contains("##generator = \"flat\""), "{updated}");
+        // The operator's own key stays set and active.
+        let reparsed: toml::Table = updated.parse().unwrap();
+        assert_eq!(
+            lookup(&reparsed, &["performance", "tick", "parallel-dimensions"])
+                .and_then(toml::Value::as_bool),
+            Some(false)
+        );
+        edit::validate(&updated).unwrap_or_else(|e| panic!("{e}"));
+        // A second run changes nothing.
+        assert_eq!(
+            update_soulshale_toml(&updated, &reparsed, Profile::Performance),
+            None
+        );
+    }
+
+    /// Setting a key of the last rule table leaves the example keys alone: they are written
+    /// `##key = value` and can never be uncommented by a rule's key.
+    #[test]
+    fn setting_the_last_groups_key_leaves_the_examples_alone() {
+        let text = default_soulshale_toml();
+        let path = edit::KeyPath::parse("anticheat.obfuscation.items.hide-durability")
+            .unwrap_or_else(|e| panic!("{e}"));
+        let set = edit::set_in_text(&text, &path, &toml::Value::Boolean(true))
+            .unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(set.lines().count(), text.lines().count());
+        let table: toml::Table = set.parse().unwrap();
+        assert_eq!(
+            lookup(
+                &table,
+                &["anticheat", "obfuscation", "items", "hide-durability"]
+            )
+            .and_then(toml::Value::as_bool),
+            Some(true)
+        );
+        // No example key became active anywhere.
+        assert!(set.contains("##generator = \"flat\""), "{set}");
+        assert!(set.contains("##countdown = "), "{set}");
+        assert!(
+            lookup(&table, &["generation", "generator"]).is_none(),
+            "an example key was uncommented"
+        );
+        assert!(
+            lookup(&table, &["restart", "countdown"]).is_none(),
+            "an example key was uncommented"
+        );
+        edit::validate(&set).unwrap_or_else(|e| panic!("{e}"));
+    }
 }
