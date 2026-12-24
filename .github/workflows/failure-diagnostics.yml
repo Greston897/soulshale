@@ -21,7 +21,9 @@ permissions:
   pull-requests: write
 
 concurrency:
-  group: failure-diagnostics-${{ github.ref }}
+  # Unique per run: a hung run must not queue the next one forever (as callgrind-profile
+  # and mspt-ab do).
+  group: failure-diagnostics-${{ github.ref }}-${{ github.run_id }}
   cancel-in-progress: false
 
 env:
@@ -121,8 +123,10 @@ jobs:
             cargo xtask microbench ab d68243aee6ab35e709f4aff7ccaaccb8b6cd92de 8491ba4215cf14ff58f8024abc932ff3ace12e0e tick/redstone_dust_toggle -p soulshale-test --rounds 3 --measure-ms 400
             echo "===== 8491ba4 -> 8aed8bf ====="
             cargo xtask microbench ab 8491ba4215cf14ff58f8024abc932ff3ace12e0e 8aed8bfb9ed28e297945de095eea732fb1e81a6a tick/redstone_dust_toggle -p soulshale-test --rounds 3 --measure-ms 400
-            echo "===== 6b388a6 -> 8aed8bf ====="
-            cargo xtask microbench ab 6b388a6d797fa00479dd44797417c86757dcf082 8aed8bfb9ed28e297945de095eea732fb1e81a6a tick/redstone_dust_toggle -p soulshale-test --rounds 3 --measure-ms 400
+            echo "===== 8aed8bf -> b2a400f ====="
+            cargo xtask microbench ab 8aed8bfb9ed28e297945de095eea732fb1e81a6a b2a400fc25725ac545635356fc869d0ea6566a14 tick/redstone_dust_toggle -p soulshale-test --rounds 3 --measure-ms 400
+            echo "===== b2a400f -> HEAD ====="
+            cargo xtask microbench ab b2a400fc25725ac545635356fc869d0ea6566a14 HEAD tick/redstone_dust_toggle -p soulshale-test --rounds 3 --measure-ms 400
           } >> bisect.log 2>&1
           tail -n 80 bisect.log
       - name: Post the findings
