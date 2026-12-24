@@ -34,7 +34,7 @@ fn new_world(profile: &str, name: &str) -> PathBuf {
     .unwrap();
     std::fs::write(
         dir.join("soulshale.toml"),
-        format!("profile = \"{profile}\"\n"),
+        format!("profile = \"{profile}\" # keep\n"),
     )
     .unwrap();
     let cache = std::env::var_os("SOULSHALE_CACHE").map_or_else(

@@ -1285,7 +1285,15 @@ pub(crate) fn soulshale_toml(
          # the file, e.g. SOULSHALE_PERFORMANCE__TICK__PARALLEL_DIMENSIONS=false.\n",
     );
     let _ = writeln!(out, "{intro}");
-    let _ = writeln!(out, "{PROFILE_HINT}profile = \"{profile}\"");
+    // `balanced` keeps the `# keep` comment an explicit choice gets: without it the line would
+    // be the bare `profile = "balanced"` of earlier versions and the next start would move it to
+    // the hard-wired `performance` mode (a migrated Paper folder must stay on its mode).
+    let line = if profile == Profile::Balanced {
+        format!("{PROFILE_HINT}profile = \"{profile}\" # keep")
+    } else {
+        format!("{PROFILE_HINT}profile = \"{profile}\"")
+    };
+    let _ = writeln!(out, "{line}");
     render_rules(&mut out, &ServerRules::for_profile(profile), set);
     render_rules(&mut out, &WorldRules::for_profile(profile), set);
     out.push_str(EXAMPLE_SECTIONS);
