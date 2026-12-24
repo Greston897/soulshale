@@ -30,20 +30,28 @@ fn step(server: &mut Server) {
 }
 
 /// Runs `line` as an RCON-like source on the overworld and steps until the feedback holds
-/// `until` (answers that need every world come between the ticks), at most 20 s.
+/// `until` (answers that need every world come between the ticks), at most 20 s. The server's
+/// own RCON path, so it works with sequential and parallel worlds alike - the performance mode
+/// runs parallel dimensions.
 fn run(server: &mut Server, line: &str, until: &str) -> String {
-    let buffer = Arc::new(crate::commands::RconOutput::default());
-    let global = Arc::clone(&server.global);
-    let world = match &mut server.worlds {
-        Worlds::Sequential(worlds) => worlds[0].as_mut().unwrap(),
-        Worlds::Parallel(_) => panic!("sequential worlds"),
-    };
-    crate::commands::run_collected(world, &global.parts(), line, &buffer);
+    let out = Arc::new(std::sync::Mutex::new(None::<String>));
+    let sink = Arc::clone(&out);
+    server.run_rcon_command(
+        line.to_owned(),
+        "127.0.0.1:25575".to_owned(),
+        Box::new(move |text| *sink.lock().unwrap() = Some(text)),
+    );
     let deadline = Instant::now() + Duration::from_secs(20);
-    while !buffer.text().contains(until) && Instant::now() < deadline {
+    while Instant::now() < deadline {
+        let answered = out.lock().unwrap().clone();
+        if let Some(text) = answered {
+            if text.contains(until) {
+                return text;
+            }
+        }
         step(server);
     }
-    buffer.text()
+    out.lock().unwrap().take().unwrap_or_default()
 }
 
 #[test]
@@ -335,10 +343,11 @@ fn mode_command_lists_and_switches() {
     });
     step(&mut server);
     let (_, names) = rx.recv_timeout(Duration::from_secs(5)).expect("an answer");
-    assert_eq!(
-        names,
-        ["vanilla", "balanced", "spigot", "performance", "crowd"]
-    );
+    // The dispatcher sorts its suggestions; the five modes are what the client completes.
+    assert_eq!(names.len(), 5, "{names:?}");
+    for want in ["vanilla", "balanced", "spigot", "performance", "crowd"] {
+        assert!(names.iter().any(|n| n == want), "{names:?}");
+    }
     server.stop();
     drop(server);
     let _ = fs::remove_dir_all(&dir);

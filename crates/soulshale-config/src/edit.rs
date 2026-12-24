@@ -426,9 +426,12 @@ pub fn set_in_text(text: &str, path: &KeyPath, value: &toml::Value) -> Result<St
     let want = expected(old, &parts, Some(value));
     // The old default `balanced` keeps its `# keep` comment when chosen explicitly: the server
     // moves a bare `profile = "balanced"` line (the generated default of earlier versions) to
-    // the hard-wired `performance` mode on start, and the comment marks a deliberate choice.
+    // the hard-wired `performance` mode on start, and the comment marks a deliberate choice. A
+    // line that already has a comment keeps it - that is just as deliberate, and the operator's
+    // own words stay.
     let repr = if path.entry == Entry::Profile
         && value.as_str() == Some(crate::Profile::Balanced.name())
+        && !has_inline_comment(text, &parts)
     {
         format!("\"{}\" # keep", crate::Profile::Balanced.name())
     } else {
@@ -514,6 +517,20 @@ fn replace_value(text: &str, parts: &[String], repr: &str) -> Option<String> {
     out.push_str(repr);
     out.push_str(text.get(span.end..)?);
     Some(out)
+}
+
+/// Whether the value at `parts` has a comment after it on its line.
+fn has_inline_comment(text: &str, parts: &[String]) -> bool {
+    let Some(span) = value_span(text, parts) else {
+        return false;
+    };
+    let line = text
+        .get(span.end..)
+        .unwrap_or_default()
+        .split('\n')
+        .next()
+        .unwrap_or_default();
+    line.contains('#')
 }
 
 /// The byte range of the body of the table `[header]` (from the line after its header to the
