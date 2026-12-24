@@ -66,7 +66,7 @@ run_mode() {
       SOULSHALE_VIEW_DISTANCE=10 \
       SOULSHALE_SIMULATION_DISTANCE=10 \
       SOULSHALE_PAUSE_WHEN_EMPTY_SECONDS=0 \
-      ../server/soulshale <"$console" >run.log 2>&1
+      ../../server/soulshale <"$console" >run.log 2>&1
   ) &
   local server_pid=$!
   exec 9>"$console"
@@ -83,7 +83,7 @@ run_mode() {
 
   (
     cd "$dir"
-    exec ../server/loadbot --host 127.0.0.1 --port "$port" --join-rate 2 \
+    exec ../../server/loadbot --host 127.0.0.1 --port "$port" --join-rate 2 \
       --movement mix --view-distance 10 <"$bot" >bot.log 2>&1
   ) &
   local bot_pid=$!
