@@ -124,9 +124,9 @@ fn set(server: &mut Server, profile: Profile, typed: &str, renamed: bool) -> Vec
         world: None,
         entry: edit::Entry::Profile,
     };
-    let value = toml::Value::String(profile.name().to_owned());
+    let chosen = toml::Value::String(profile.name().to_owned());
     let reload = match edit_file(server, |text| {
-        edit::set_in_text(text, &path, &value).map(Some)
+        edit::set_in_text(text, &path, &chosen).map(Some)
     }) {
         Ok(Some(reload)) => reload,
         Ok(None) => return Vec::new(),
@@ -179,9 +179,9 @@ fn set(server: &mut Server, profile: Profile, typed: &str, renamed: bool) -> Vec
                 "mode.changed",
                 "%s settings changed: %s now, %s after a restart",
                 vec![
-                    count(report.applied.len().saturating_add(report.restart.len())),
-                    count(report.applied.len()),
-                    count(report.restart.len()),
+                    count(report.applied.len().saturating_add(report.restart.len()) as u64),
+                    count(report.applied.len() as u64),
+                    count(report.restart.len() as u64),
                 ],
             )));
         }

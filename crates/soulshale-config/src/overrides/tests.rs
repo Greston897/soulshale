@@ -259,21 +259,15 @@ fn the_performance_mode_sets_its_values() {
     assert_eq!(world(&vanilla).activation.animals, 0);
     // Dynamic activation: off in Vanilla and balanced, on in performance.
     assert_eq!(
-        world(&performance)
-            .activation
-            .dynamic_activation
-            .start_distance,
+        world(&performance).dynamic_activation.start_distance,
         crate::DisabledOr::Value(12)
     );
     assert_eq!(
-        world(&balanced)
-            .activation
-            .dynamic_activation
-            .start_distance,
+        world(&balanced).dynamic_activation.start_distance,
         crate::DisabledOr::Disabled
     );
     assert_eq!(
-        world(&vanilla).activation.dynamic_activation.start_distance,
+        world(&vanilla).dynamic_activation.start_distance,
         crate::DisabledOr::Disabled
     );
     // Items merge wider and arrows despawn earlier, monsters spawn in slower rounds.

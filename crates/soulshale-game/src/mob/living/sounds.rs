@@ -49,7 +49,13 @@ pub(super) fn movement_emission(
         ((movement.x * movement.x + movement.z * movement.z).sqrt() * f64::from(0.6_f32)) as f32,
     );
     let supporting_pos = on_pos(t, f64::from(1.0e-5_f32));
-    let supporting = t.level.block(supporting_pos);
+    // Same position as the effect state read just before in the same call: the level cannot
+    // change between the two reads, so the state is the same and the second read is skipped.
+    let supporting = if supporting_pos == effect_pos {
+        effect_state
+    } else {
+        t.level.block(supporting_pos)
+    };
     let climbing = t.env.facts.step_climbable(supporting.block());
     {
         let m = t.mob();
