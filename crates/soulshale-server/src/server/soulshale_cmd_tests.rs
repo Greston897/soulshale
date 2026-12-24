@@ -344,6 +344,23 @@ fn mode_command_lists_and_switches() {
     let _ = fs::remove_dir_all(&dir);
 }
 
+/// A server with `profile = "performance"` starts, ticks and answers like any other: the
+/// mode really works, not only on paper.
+#[test]
+fn a_server_runs_with_the_performance_mode() {
+    let (dir, mut server) = start("performance-mode", "profile = \"performance\"\n");
+    for _ in 0..5 {
+        step(&mut server);
+    }
+    let list = run(&mut server, "soul mode", "current");
+    assert!(list.contains("performance (current)"), "{list}");
+    let tps = run(&mut server, "soulshale:tps", "TPS");
+    assert!(tps.starts_with("TPS"), "{tps}");
+    server.stop();
+    drop(server);
+    let _ = fs::remove_dir_all(&dir);
+}
+
 /// `/soulshale schedule` (#716): add, list, skip, pause, resume, run and remove, written into
 /// `soulshale.toml` with its comments, with completion of the task names.
 #[test]

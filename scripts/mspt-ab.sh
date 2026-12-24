@@ -10,7 +10,8 @@
 # phase breakdown; both reports and a per-row difference go to stdout and, when set, to
 # $GITHUB_STEP_SUMMARY. Absolute numbers depend on the machine; the difference between the
 # two sides is what they mean. The script checks out the base revision and returns to the
-# current one; run it from a clean tree. Default: 30 s (600 ticks), 4 bots.
+# current one; run it from a clean tree. Default: 30 s (600 ticks), 4 bots. MSPT_AB_PROFILE
+# picks the profile both sides run in (default balanced).
 set -euo pipefail
 
 base=${1:?usage: scripts/mspt-ab.sh <base-ref> [<seconds> [<bots>]]}
@@ -61,7 +62,7 @@ run_profile() {
     cd "$dir"
     exec env \
       SOULSHALE_EULA=true \
-      SOULSHALE_PROFILE=balanced \
+      SOULSHALE_PROFILE="${MSPT_AB_PROFILE:-balanced}" \
       SOULSHALE_SERVER_IP=127.0.0.1 \
       SOULSHALE_SERVER_PORT="$port" \
       SOULSHALE_ONLINE_MODE=false \

@@ -416,7 +416,7 @@ impl Config {
             }
             text
         };
-        let text = if write {
+        let mut text = if write {
             let text = move_voice_section(dir, &toml_path, text);
             note_voice_variables();
             let text = drop_retired_keys(&toml_path, text);
