@@ -102,6 +102,8 @@ jobs:
               if [ -f "$f" ]; then
                 echo "### $f"
                 echo '```'
+                head -n 40 "$f"
+                echo "..."
                 tail -n 100 "$f"
                 echo '```'
                 echo
