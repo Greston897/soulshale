@@ -486,10 +486,12 @@ impl Config {
             path: toml_path.clone(),
             message: e.to_string(),
         })?;
-        if write && was_there && bare_balanced {
-            let (migrated, migrated_table) = migrate_default_profile(&toml_path, text, table);
-            text = migrated;
-            table = migrated_table;
+        if write && was_there {
+            if bare_balanced {
+                let (migrated, migrated_table) = migrate_default_profile(&toml_path, text, table);
+                text = migrated;
+                table = migrated_table;
+            }
             // A file written before a rule existed (or a hand-made one) is completed with the
             // settings it does not show yet, commented out, and the example sections; the
             // file's own keys and comments stay as they are. A file written just now (the
