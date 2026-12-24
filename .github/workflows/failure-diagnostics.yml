@@ -114,6 +114,18 @@ jobs:
           cargo xtask microbench ab "$BASE" . tick/ -p soulshale-test --rounds 2 --measure-ms 500 >> microbench.log 2>&1
           echo "MICROBENCH_EXIT=$?" >> "$GITHUB_ENV"
           tail -n 60 microbench.log
+      - name: Post the findings
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          python3 scripts/failure-report.py "${CLIPPY_EXIT:-?}" "${PARITY_EXIT:-?}" "${CILINT_EXIT:-?}" . "${GAME_EXIT:-?}" "${OTHERS_EXIT:-?}" > /dev/null
+          cat comment.md >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
+          if [ -n "${PR:-}" ]; then
+            gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" -f body="$(cat comment.md)" > /dev/null
+          fi
       - name: Redstone bisect
         run: |
           set +e
@@ -136,15 +148,20 @@ jobs:
             cargo xtask microbench ab b2a400fc25725ac545635356fc869d0ea6566a14 HEAD tick/redstone_dust_toggle -p soulshale-test --rounds 3 --measure-ms 400
           } >> bisect.log 2>&1
           tail -n 80 bisect.log
-      - name: Post the findings
+      - name: Post the redstone bisect
         if: always()
         env:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ github.event.pull_request.number }}
         run: |
           set -euo pipefail
-          python3 scripts/failure-report.py "${CLIPPY_EXIT:-?}" "${PARITY_EXIT:-?}" "${CILINT_EXIT:-?}" . "${GAME_EXIT:-?}" "${OTHERS_EXIT:-?}" > /dev/null
-          cat comment.md >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
-          if [ -n "${PR:-}" ]; then
-            gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" -f body="$(cat comment.md)" > /dev/null
+          if [ -f bisect.log ] && [ -n "${PR:-}" ]; then
+            {
+              echo "## Redstone bisect (run ${{ github.run_id }})"
+              echo
+              echo '```'
+              tail -n 200 bisect.log
+              echo '```'
+            } > bisect-comment.md
+            gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" -f body="$(cat bisect-comment.md)" > /dev/null
           fi
