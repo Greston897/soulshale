@@ -30,20 +30,28 @@ fn step(server: &mut Server) {
 }
 
 /// Runs `line` as an RCON-like source on the overworld and steps until the feedback holds
-/// `until` (answers that need every world come between the ticks), at most 20 s.
+/// `until` (answers that need every world come between the ticks), at most 20 s. The server's
+/// own RCON path, so it works with sequential and parallel worlds alike - the performance mode
+/// runs parallel dimensions.
 fn run(server: &mut Server, line: &str, until: &str) -> String {
-    let buffer = Arc::new(crate::commands::RconOutput::default());
-    let global = Arc::clone(&server.global);
-    let world = match &mut server.worlds {
-        Worlds::Sequential(worlds) => worlds[0].as_mut().unwrap(),
-        Worlds::Parallel(_) => panic!("sequential worlds"),
-    };
-    crate::commands::run_collected(world, &global.parts(), line, &buffer);
+    let out = Arc::new(std::sync::Mutex::new(None::<String>));
+    let sink = Arc::clone(&out);
+    server.run_rcon_command(
+        line.to_owned(),
+        "127.0.0.1:25575".to_owned(),
+        Box::new(move |text| *sink.lock().unwrap() = Some(text)),
+    );
     let deadline = Instant::now() + Duration::from_secs(20);
-    while !buffer.text().contains(until) && Instant::now() < deadline {
+    while Instant::now() < deadline {
+        let answered = out.lock().unwrap().clone();
+        if let Some(text) = answered
+            && text.contains(until)
+        {
+            return text;
+        }
         step(server);
     }
-    buffer.text()
+    out.lock().unwrap().take().unwrap_or_default()
 }
 
 #[test]
@@ -126,7 +134,10 @@ fn soulshale_commands_answer() {
         .collect();
     assert_eq!(reports.len(), 1);
     let text = fs::read_to_string(reports[0].path()).unwrap();
-    assert!(text.contains("Tick phases:"), "{text}");
+    assert!(
+        text.contains("Tick phases (direct wall-clock totals):"),
+        "{text}"
+    );
     // The chat shows only the top phases; the report lists all of them.
     assert!(text.contains("overworld: "), "{text}");
     assert!(!server.global.diagnostics.stats.profiler.is_active());
@@ -140,7 +151,7 @@ fn soulshale_commands_answer() {
 fn balanced_profile_has_plain_tps_and_mspt() {
     let (dir, mut server) = start(
         "balanced",
-        "profile = \"balanced\"\n[performance.tick]\nparallel-dimensions = false\n",
+        "profile = \"balanced\" # keep\n[performance.tick]\nparallel-dimensions = false\n",
     );
     step(&mut server);
     let tps = run(&mut server, "tps", "TPS");
@@ -286,6 +297,76 @@ fn a_plugin_command_runs_at_once_with_its_result() {
     assert!(!unknown.known && !unknown.parsed, "{unknown:?}");
     let bad = run("scoreboard players set a t x");
     assert!(bad.known && !bad.parsed, "{bad:?}");
+    let _ = fs::remove_dir_all(&dir);
+}
+
+/// `/soulshale mode`: every mode is listed with the current one marked, another mode is chosen
+/// at once - the file keeps its comments and the new mode's values apply - and the client
+/// completes the mode names itself.
+#[test]
+fn mode_command_lists_and_switches() {
+    let toml = "# my comment\nprofile = \"vanilla\"\n";
+    let (dir, mut server) = start("mode", toml);
+    for _ in 0..3 {
+        step(&mut server);
+    }
+    let list = run(&mut server, "soul mode", "current");
+    assert!(
+        list.contains("vanilla") && list.contains("performance"),
+        "{list}"
+    );
+    assert!(list.contains("vanilla (current)"), "{list}");
+    let set = run(&mut server, "soul mode performance", "now");
+    assert!(set.contains("The mode is now performance"), "{set}");
+    let file = fs::read_to_string(dir.join(SOULSHALE_FILE)).unwrap();
+    assert!(file.contains("# my comment"), "{file}");
+    assert!(file.contains("profile = \"performance\""), "{file}");
+    let again = run(&mut server, "soul mode", "current");
+    assert!(again.contains("performance (current)"), "{again}");
+    // The old name of a mode still works and says so.
+    let old = run(&mut server, "soul mode paper", "renamed");
+    assert!(old.contains("paper was renamed: using balanced"), "{old}");
+    // An unknown mode names the allowed ones.
+    let bad = run(&mut server, "soul mode turbo", "Unknown");
+    assert!(
+        bad.contains("vanilla, balanced, spigot, performance, crowd"),
+        "{bad}"
+    );
+    // The client completes the mode names itself.
+    let (tx, rx) = mpsc::channel();
+    server.handle().run_global(move |s| {
+        let _ = tx.send(crate::commands::console_suggestions(
+            &s.global().parts(),
+            &**s.frame(),
+            "soul mode ",
+        ));
+    });
+    step(&mut server);
+    let (_, names) = rx.recv_timeout(Duration::from_secs(5)).expect("an answer");
+    // The dispatcher sorts its suggestions; the five modes are what the client completes.
+    assert_eq!(names.len(), 5, "{names:?}");
+    for want in ["vanilla", "balanced", "spigot", "performance", "crowd"] {
+        assert!(names.iter().any(|n| n == want), "{names:?}");
+    }
+    server.stop();
+    drop(server);
+    let _ = fs::remove_dir_all(&dir);
+}
+
+/// A server with `profile = "performance"` starts, ticks and answers like any other: the
+/// mode really works, not only on paper.
+#[test]
+fn a_server_runs_with_the_performance_mode() {
+    let (dir, mut server) = start("performance-mode", "profile = \"performance\"\n");
+    for _ in 0..5 {
+        step(&mut server);
+    }
+    let list = run(&mut server, "soul mode", "current");
+    assert!(list.contains("performance (current)"), "{list}");
+    let tps = run(&mut server, "soulshale:tps", "TPS");
+    assert!(tps.starts_with("TPS"), "{tps}");
+    server.stop();
+    drop(server);
     let _ = fs::remove_dir_all(&dir);
 }
 

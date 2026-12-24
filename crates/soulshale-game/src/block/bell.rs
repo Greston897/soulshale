@@ -192,20 +192,30 @@ fn trigger_event(level: &mut Level, _: BlockState, pos: BlockPos, b0: i32, b1: i
 
 /// `BellBlockEntity.serverTick`: shaking, then the resonance that makes raiders glow.
 pub fn tick(level: &mut Level, pos: BlockPos, _: BlockState) {
-    let Some(BlockEntity::Bell(bell)) = level.block_entity_mut(pos) else {
-        return;
+    // The state step in one take: an idle bell (not shaking, not resonating) leaves its
+    // block entity alone — the walk's bells are usually idle. The ticking parts are the
+    // bell's own timers, so the take keeps `get_mut_unchanged`.
+    let step = {
+        let Some(BlockEntity::Bell(bell)) = level.block_entities.get_mut_unchanged(pos) else {
+            return;
+        };
+        if !bell.shaking && bell.ticks == 0 && !bell.resonating {
+            return;
+        }
+        if bell.shaking {
+            bell.ticks += 1;
+        }
+        if bell.ticks >= 50 {
+            bell.shaking = false;
+            bell.ticks = 0;
+        }
+        let (ticks, resonation) = (bell.ticks, bell.resonation_ticks);
+        let nearby = bell.nearby.clone().unwrap_or_default();
+        (ticks, resonation, nearby)
     };
-    if bell.shaking {
-        bell.ticks += 1;
-    }
-    if bell.ticks >= 50 {
-        bell.shaking = false;
-        bell.ticks = 0;
-    }
-    let (ticks, resonation) = (bell.ticks, bell.resonation_ticks);
-    let nearby = bell.nearby.clone().unwrap_or_default();
+    let (ticks, resonation, nearby) = step;
     if ticks >= 5 && resonation == 0 && raiders_near(level, pos, &nearby, 32.0) {
-        if let Some(BlockEntity::Bell(bell)) = level.block_entity_mut(pos) {
+        if let Some(BlockEntity::Bell(bell)) = level.block_entities.get_mut_unchanged(pos) {
             bell.resonating = true;
         }
         level.play_block_sound(
@@ -217,10 +227,9 @@ pub fn tick(level: &mut Level, pos: BlockPos, _: BlockState) {
             1.0,
         );
     }
-    let Some(BlockEntity::Bell(bell)) = level.block_entity_mut(pos) else {
-        return;
-    };
-    if bell.resonating {
+    if let Some(BlockEntity::Bell(bell)) = level.block_entities.get_mut_unchanged(pos)
+        && bell.resonating
+    {
         if bell.resonation_ticks < 40 {
             bell.resonation_ticks += 1;
         } else {

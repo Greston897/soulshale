@@ -362,6 +362,55 @@ fn migrate_retired_profile(path: &Path, text: String) -> String {
     }
 }
 
+/// Moves the old generated default `profile = "balanced"` - the bare line earlier versions wrote
+/// into every file, and the one this server completed with every setting - to the hard-wired
+/// default `performance`, so the server runs the performance mode without any change by the
+/// operator. An explicit choice keeps its `# keep` comment (`profile = "balanced" # keep`, what
+/// the commands write) and any other profile stays as it is. Returns the text and table after
+/// the migration.
+fn migrate_default_profile(path: &Path, text: String, table: toml::Table) -> (String, toml::Table) {
+    let says_balanced =
+        table.get("profile").and_then(toml::Value::as_str) == Some(Profile::Balanced.name());
+    let bare = text.lines().any(|line| {
+        let t = line.trim();
+        t == "profile = \"balanced\"" || t == "profile=\"balanced\""
+    });
+    if !says_balanced || !bare {
+        return (text, table);
+    }
+    let default = Profile::default();
+    let edited = edit::KeyPath::parse("profile").and_then(|key| {
+        edit::set_in_text(&text, &key, &toml::Value::String(default.name().to_owned()))
+    });
+    let edited = match edited.map(|edited| write_private(path, &edited).map(|()| edited)) {
+        Ok(Ok(edited)) => {
+            log::info!(
+                "{SOULSHALE_FILE}: profile = \"balanced\" was the old default, the \"{}\" mode \
+                 is hard-wired now and the server runs it; write profile = \"balanced\" # keep \
+                 to stay with balanced",
+                default.name()
+            );
+            edited
+        }
+        Ok(Err(e)) => {
+            log::warn!(
+                "{SOULSHALE_FILE} cannot be written ({e}): profile = \"balanced\" is read as \
+                 \"{}\" for this run",
+                default.name()
+            );
+            return (text, table);
+        }
+        Err(e) => {
+            log::warn!("{SOULSHALE_FILE}: cannot move the old default profile ({e})");
+            return (text, table);
+        }
+    };
+    match edited.parse::<toml::Table>() {
+        Ok(table) => (edited, table),
+        Err(_) => (edited, toml::Table::new()),
+    }
+}
+
 impl Config {
     /// Loads both files from `dir`, writing `server.properties` back with all keys and creating
     /// a commented `soulshale.toml` if it is missing.
@@ -393,6 +442,15 @@ impl Config {
             Err(e) if e.kind() == io::ErrorKind::NotFound => None,
             Err(e) => return Err(ConfigError::io(read_path, &e)),
         };
+        let was_there = existing.is_some();
+        // The file as it was on disk said the old generated default: that bare line (not a
+        // choice with its `# keep` comment) is moved to the hard-wired default below.
+        let bare_balanced = existing.as_deref().is_some_and(|text| {
+            text.lines().any(|line| {
+                let t = line.trim();
+                t == "profile = \"balanced\"" || t == "profile=\"balanced\""
+            })
+        });
         let migrating = existing.is_none() && migrate::is_bukkit_folder(dir);
         if migrating && write {
             backup_properties(dir)?;
@@ -415,7 +473,7 @@ impl Config {
             }
             text
         };
-        let text = if write {
+        let mut text = if write {
             let text = move_voice_section(dir, &toml_path, text);
             note_voice_variables();
             let text = drop_retired_keys(&toml_path, text);
@@ -428,14 +486,43 @@ impl Config {
             path: toml_path.clone(),
             message: e.to_string(),
         })?;
+        if write && was_there {
+            if bare_balanced {
+                let (migrated, migrated_table) = migrate_default_profile(&toml_path, text, table);
+                text = migrated;
+                table = migrated_table;
+            }
+            // A file written before a rule existed (or a hand-made one) is completed with the
+            // settings it does not show yet, commented out, and the example sections; the
+            // file's own keys and comments stay as they are. A file written just now (the
+            // default, or a migration) already has every key and stays as it is.
+            let shown = table
+                .get("profile")
+                .and_then(toml::Value::as_str)
+                .and_then(Profile::parse)
+                .unwrap_or_default();
+            if let Some(updated) = update_soulshale_toml(&text, &table, shown) {
+                text = updated;
+                table = text.parse().map_err(|e: toml::de::Error| ConfigError {
+                    path: toml_path.clone(),
+                    message: e.to_string(),
+                })?;
+                if let Err(e) = write_private(&toml_path, &text) {
+                    log::warn!(
+                        "{SOULSHALE_FILE} cannot be written ({e}): it keeps its missing settings"
+                    );
+                }
+            }
+        }
         if !table.contains_key("profile") {
-            // Written before a non-Vanilla default existed (#319): the server keeps Vanilla.
+            // No mode chosen: the hard-wired default profile runs, and the file gets it written
+            // once, so every setting - the mode too - is visible in soulshale.toml.
             table.insert(
                 "profile".to_owned(),
-                toml::Value::String("vanilla".to_owned()),
+                toml::Value::String(Profile::default().name().to_owned()),
             );
             if write {
-                Self::pin_vanilla(&toml_path, &text);
+                Self::pin_profile(&toml_path, &text);
             }
         }
         if write {
@@ -469,16 +556,18 @@ impl Config {
         })
     }
 
-    /// Writes `profile = "vanilla"` into a `soulshale.toml` that sets no profile.
-    fn pin_vanilla(path: &Path, text: &str) {
-        match fs::write(path, with_vanilla_profile(text)) {
+    /// Writes `profile = "<default>"` into a `soulshale.toml` that sets no profile.
+    fn pin_profile(path: &Path, text: &str) {
+        let default = Profile::default().name();
+        match fs::write(path, with_profile(text, default)) {
             Ok(()) => log::info!(
-                "{SOULSHALE_FILE} sets no profile: wrote profile = \"vanilla\" into it, so \
-                     this server keeps its Vanilla behaviour (new servers default to \"balanced\")"
+                "{SOULSHALE_FILE} sets no profile: using the default \"{default}\" mode and \
+                 writing it into the file once (set profile = \"vanilla\" for exact Vanilla \
+                 behaviour)"
             ),
             Err(e) => log::warn!(
                 "{SOULSHALE_FILE} sets no profile and cannot be written ({e}): using \
-                     \"vanilla\" for this run (new servers default to \"balanced\")"
+                 \"{default}\" for this run"
             ),
         }
     }
@@ -1036,13 +1125,70 @@ pub fn warn_if_world_readable(path: &Path, secrets: &str) {
 }
 
 /// The comment above `profile` in `soulshale.toml`.
-const PROFILE_HINT: &str = "# \"vanilla\" reproduces Vanilla behaviour as exactly as possible; \
-                            \"balanced\" (default) is faster than Vanilla without changing \
-                            anything players notice.\n";
+const PROFILE_HINT: &str = "# One of vanilla, balanced, spigot, performance (default) or crowd: the mode of\n\
+                            # every rule below. Change it here, with /soulshale mode in game or\n\
+                            # with SOULSHALE_PROFILE.\n";
 
-/// `text` with `profile = "vanilla"` after its leading comments (top-level keys must come
+/// The first line of the example sections of a generated `soulshale.toml`; its presence in a
+/// file shows that the file has them.
+const EXAMPLE_MARKER: &str = "# --- Sections you can add ---";
+
+/// Commented examples at the end of a generated `soulshale.toml`, and added to older files by
+/// [`update_soulshale_toml`]: scheduled tasks, per-world overrides and extra worlds. The example
+/// keys are written `##key = value`, which [`edit::set_in_text`] never uncomments, so they can
+/// never take over a rule's key.
+const EXAMPLE_SECTIONS: &str = "\n\
+# --- Sections you can add ---\n\
+#\n\
+# Scheduled tasks at fixed times, without cron or plugins (docs/schedule.md).\n\
+# Remove both # to use a line and adapt it:\n\
+#[schedule]\n\
+##timezone = \"Europe/Berlin\"   # empty: the system's time zone\n\
+##countdown = [\"10m\", \"5m\", \"1m\", \"30s\", \"10s\", \"5s\", \"4s\", \"3s\", \"2s\", \"1s\"]\n\
+#\n\
+#[schedule.tasks.nightly-backup]\n\
+##type = \"backup\"              # backup | restart | announce | command\n\
+##when = \"daily 04:00\"\n\
+#\n\
+#[schedule.tasks.nightly-restart]\n\
+##type = \"restart\"\n\
+##when = \"daily 05:00\"\n\
+##reason = \"Nightly restart\"\n\
+#\n\
+#[schedule.tasks.reminder]\n\
+##type = \"announce\"\n\
+##when = \"hourly\"\n\
+##text = \"Restart in 10 minutes\"\n\
+#\n\
+# Per-world overrides: the same keys as above, for one dimension only.\n\
+#[worlds.\"minecraft:the_nether\"]\n\
+##performance.spawning.monster-interval = 4\n\
+#\n\
+# Extra worlds with their own folder, level.dat, seed and generator.\n\
+#[extra-worlds.lobby]\n\
+##environment = \"normal\"      # normal | nether | the_end\n\
+##generator = \"flat\"          # normal | flat | void | amplified | large_biomes,\n\
+                            # a data pack dimension key, plugin:<name>[:<id>],\n\
+                            # bukkit:<Plugin>[:<id>]\n\
+##seed = \"\"                  # empty: random\n\
+##generate-structures = true\n";
+
+/// The name of a [`Kind`] as in `docs/configuration.md`.
+fn kind_name(kind: Kind) -> &'static str {
+    match kind {
+        Kind::Security => "security",
+        Kind::Exploit => "exploit",
+        Kind::Fix => "fix",
+        Kind::Gameplay => "gameplay",
+        Kind::Performance => "performance",
+        Kind::Limit => "limit",
+        Kind::Setting => "setting",
+    }
+}
+
+/// `text` with `profile = "<name>"` after its leading comments (top-level keys must come
 /// before the first table).
-fn with_vanilla_profile(text: &str) -> String {
+fn with_profile(text: &str, name: &str) -> String {
     let mut head = 0;
     for line in text.split_inclusive('\n') {
         let trimmed = line.trim();
@@ -1057,7 +1203,7 @@ fn with_vanilla_profile(text: &str) -> String {
     } else {
         "\n"
     };
-    format!("{comments}{newline}{PROFILE_HINT}profile = \"vanilla\"\n{rest}")
+    format!("{comments}{newline}{PROFILE_HINT}profile = \"{name}\"\n{rest}")
 }
 
 /// Keeps the original `server.properties` of a Bukkit, Spigot or Paper server in
@@ -1111,24 +1257,46 @@ pub(crate) fn soulshale_toml(
     let mut out = String::from(
         "# Soulshale configuration. Vanilla's options are in server.properties.\n\
          #\n\
-         # A profile presets every rule: vanilla, balanced, spigot,\n\
-         # performance (balanced plus Soulshale's optimizations that deviate a little from\n\
-         # Vanilla) or crowd (performance plus crowd mode, for thousands of players in\n\
-         # one place).\n\
-         # Uncomment a key to override the profile. Per-world overrides go into\n\
-         # [worlds.\"minecraft:the_nether\"] sections with the same keys.\n\
-         # Extra worlds besides level-name (own folder, seed and generator) go into\n\
-         # [extra-worlds.<name>] sections: environment = \"normal\" | \"nether\" |\n\
-         # \"the_end\", generator = \"normal\" | \"flat\" | \"void\" | \"amplified\" |\n\
-         # \"large_biomes\" | a data pack dimension key | \"plugin:<name>[:<id>]\" |\n\
-         # \"bukkit:<Plugin>[:<id>]\", seed = \"\", generate-structures.\n\
-         # Environment variables SOULSHALE_<KEY> override the file, e.g.\n\
-         # SOULSHALE_PERFORMANCE__TICK__PARALLEL_DIMENSIONS=false.\n",
+         # Quick start:\n\
+         #   1. Pick a mode below (the line with profile = ...), or run /soulshale mode in\n\
+         #      game, or set SOULSHALE_PROFILE.\n\
+         #   2. Uncomment a key to override the mode's value for that key.\n\
+         #   3. Keys marked \"Needs a restart.\" take effect after a restart, the others at\n\
+         #      once or with /soulshale reload.\n\
+         #\n\
+         # Modes, from closest to Vanilla to fastest (docs/configuration.md lists every rule):\n",
+    );
+    for p in Profile::ALL {
+        let mark = if p == Profile::default() {
+            " (default)"
+        } else {
+            ""
+        };
+        let _ = writeln!(out, "#   {:<11} {}{mark}", p.name(), p.summary());
+    }
+    out.push_str(
+        "#\n\
+         # Every key below is commented out with its value in the chosen mode. The file stays\n\
+         # complete: settings of newer Soulshale versions are added here at the start,\n\
+         # commented out. Per-world overrides go into [worlds.\"minecraft:the_nether\"]\n\
+         # sections with the same keys, extra worlds (own folder, seed and generator) into\n\
+         # [extra-worlds.<name>] sections, scheduled tasks into [schedule]: examples of all\n\
+         # three are at the end of this file. Environment variables SOULSHALE_<KEY> override\n\
+         # the file, e.g. SOULSHALE_PERFORMANCE__TICK__PARALLEL_DIMENSIONS=false.\n",
     );
     let _ = writeln!(out, "{intro}");
-    let _ = writeln!(out, "{PROFILE_HINT}profile = \"{profile}\"");
+    // `balanced` keeps the `# keep` comment an explicit choice gets: without it the line would
+    // be the bare `profile = "balanced"` of earlier versions and the next start would move it to
+    // the hard-wired `performance` mode (a migrated Paper folder must stay on its mode).
+    let line = if profile == Profile::Balanced {
+        format!("{PROFILE_HINT}profile = \"{profile}\" # keep")
+    } else {
+        format!("{PROFILE_HINT}profile = \"{profile}\"")
+    };
+    let _ = writeln!(out, "{line}");
     render_rules(&mut out, &ServerRules::for_profile(profile), set);
     render_rules(&mut out, &WorldRules::for_profile(profile), set);
+    out.push_str(EXAMPLE_SECTIONS);
     out
 }
 
@@ -1146,6 +1314,7 @@ fn render_rules<R: RuleSet>(
         for line in info.doc.lines() {
             let _ = writeln!(out, "#{line}");
         }
+        let _ = writeln!(out, "# Kind: {}.", kind_name(info.kind));
         if let Some((min, max)) = info.range {
             let _ = writeln!(out, "# Range: {min}..={max}.");
         }
@@ -1157,6 +1326,94 @@ fn render_rules<R: RuleSet>(
             let _ = writeln!(out, "{} = {value}", info.name);
         } else if let Some(value) = rules.get(info.key) {
             let _ = writeln!(out, "#{} = {value}", info.name);
+        }
+    }
+}
+
+/// Adds the settings of `profile` that the `soulshale.toml` at `path` does not show yet, and
+/// the example sections when the file has none: a file written before a rule existed (or a
+/// hand-made one) gets every key of the catalogue, commented out with its documentation and its
+/// value in `profile`, in its own table (or a new one at the end), and the operator's own keys
+/// and comments stay as they are. Returns the new text when the file changed, else `None`.
+fn update_soulshale_toml(text: &str, table: &toml::Table, profile: Profile) -> Option<String> {
+    let mut text = text.to_owned();
+    let mut added = Vec::new();
+    add_missing_rules(
+        &mut text,
+        table,
+        &ServerRules::for_profile(profile),
+        &mut added,
+    );
+    add_missing_rules(
+        &mut text,
+        table,
+        &WorldRules::for_profile(profile),
+        &mut added,
+    );
+    let mut changed = !added.is_empty();
+    if !text.contains(EXAMPLE_MARKER) {
+        if !text.ends_with('\n') && !text.is_empty() {
+            text.push('\n');
+        }
+        text.push_str(EXAMPLE_SECTIONS);
+        changed = true;
+    }
+    changed.then(|| {
+        log::info!(
+            "{SOULSHALE_FILE}: added {} settings the file did not have{}",
+            added.len(),
+            if added.is_empty() {
+                String::new()
+            } else {
+                format!(" ({})", added.join(", "))
+            }
+        );
+        text
+    })
+}
+
+/// Appends every rule of `rules` that `table` does not set and `text` does not show (as a
+/// commented `#name = value` line anywhere) to the rule's table in `text`, with its
+/// documentation and its value in `rules`, and notes its key in `added`.
+fn add_missing_rules<R: RuleSet>(
+    text: &mut String,
+    table: &toml::Table,
+    rules: &R,
+    added: &mut Vec<&'static str>,
+) {
+    for info in R::RULES {
+        let set = info
+            .key
+            .split('.')
+            .try_fold(table, |t, part| match t.get(part) {
+                Some(toml::Value::Table(t)) => Some(t),
+                _ => None,
+            })
+            .is_some_and(|t| t.contains_key(info.name));
+        if set || edit::shows_commented_in(text, info.group, info.name) {
+            continue;
+        }
+        let mut block = String::new();
+        for line in info.doc.lines() {
+            let _ = writeln!(block, "#{line}");
+        }
+        let _ = writeln!(block, "# Kind: {}.", kind_name(info.kind));
+        if let Some((min, max)) = info.range {
+            let _ = writeln!(block, "# Range: {min}..={max}.");
+        }
+        if info.restart {
+            let _ = writeln!(block, "# Needs a restart.");
+        }
+        if let Some(value) = rules.get(info.key) {
+            let _ = writeln!(block, "#{} = {value}", info.name);
+        } else {
+            continue;
+        }
+        let new_text = edit::append_into_group(text, info.group, &block);
+        let grew = new_text.len() != text.len();
+        *text = new_text;
+        if grew {
+            added.push(info.key);
         }
     }
 }
@@ -1216,3 +1473,6 @@ fn variable(name: &str) -> Option<String> {
     }
     soulshale_platform::env::var(name).ok()
 }
+
+#[cfg(test)]
+mod update_tests;

@@ -237,6 +237,23 @@ fn mob_scenes(c: &mut Bench) {
             world("animals", size, &extra, &[])
         });
     }
+    // Natural spawning with eight players and no mobs yet: the spawn round (its state, the
+    // chunks around the players and the attempts of the due categories) runs every tick.
+    ticks(c, "tick/spawning_8_players", || {
+        let size = 45;
+        let entities: Vec<serde_json::Value> = (0..8)
+            .map(|i| {
+                let at = f64::from(size) * (f64::from(u32::try_from(i).unwrap()) + 0.5) / 8.0;
+                serde_json::json!({
+                    "name": format!("p{i}"),
+                    "type": "minecraft:player",
+                    "pos": [at, f64::from(Y), at],
+                })
+            })
+            .collect();
+        let extra = serde_json::json!({"time": 6000, "entities": entities});
+        world("spawning", size, &extra, &[])
+    });
     ticks(c, "tick/items_500", || {
         let commands: Vec<String> = (0..500)
             .map(|i| {

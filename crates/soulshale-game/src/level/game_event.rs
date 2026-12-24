@@ -155,7 +155,8 @@ impl Level {
         );
         let mut found = std::mem::take(&mut self.block_entities.listeners.scratch);
         found.clear();
-        let mut stale = Vec::new();
+        let mut stale = std::mem::take(&mut self.block_entities.listeners.stale_scratch);
+        stale.clear();
         for x in min_x..=max_x {
             for z in min_z..=max_z {
                 if self.chunks.chunk(ChunkPos::new(x, z)).is_none() {
@@ -185,12 +186,14 @@ impl Level {
                 }
             }
         }
-        for listener in stale {
+        for &listener in &stale {
             self.block_entities.listeners.unregister(listener);
         }
         for &listener in &found {
             self.handle_game_event(listener, event, context, position);
         }
+        stale.clear();
+        self.block_entities.listeners.stale_scratch = stale;
         found.clear();
         self.block_entities.listeners.scratch = found;
     }

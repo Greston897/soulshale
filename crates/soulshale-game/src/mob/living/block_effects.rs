@@ -15,6 +15,10 @@ use soulshale_item::effect::{EffectInstance, MobEffect};
 /// `applyEffectsFromBlocks` / `checkInsideBlocks`: `stepOn` of the block below, the contact
 /// blocks (cactus, berry bushes, campfires, wither roses, powder snow, honey, crops under
 /// ravagers), fire, lava, cobwebs and bubble columns.
+#[allow(
+    clippy::too_many_lines,
+    reason = "one walk with one closure per block family, in Vanilla's order"
+)]
 pub(super) fn apply_effects_from_blocks(t: &mut Tick<'_, '_>) {
     use soulshale_data::block::ids;
     // `getOnPosLegacy` before anything acts: also where the fall lands.
@@ -70,55 +74,66 @@ pub(super) fn apply_effects_from_blocks(t: &mut Tick<'_, '_>) {
     let veto = crate::gameplay_actions::inside_veto_of(level, t.ents, id);
     let way = (dims, fast_fall);
     let walk = if alive { path.as_slice() } else { &[] };
-    let inside = inside_walk(t.env.blocks, t.env.facts, way, walk, None, veto, |cell| {
-        // `entityInside` of the blocks that slow, carry or react to the mob, in the
-        // order it meets them.
-        let (pos, block) = (cell.pos, cell.state.block());
-        if level.has_entity_inside(cell.state) {
-            // The blocks with a behaviour of their own: pressure plates, tripwire, buttons,
-            // detector rails, big dripleaves, lily pads.
-            actions.push(super::super::WorldAction::EntityInside(pos, id));
-        }
-        if block == ids::COBWEB {
-            if !spider {
-                stuck = Some(web);
+    let inside = inside_walk(
+        t.env.blocks,
+        t.env.facts,
+        way,
+        walk,
+        None,
+        veto,
+        |cell| {
+            // `entityInside` of the blocks that slow, carry or react to the mob, in the
+            // order it meets them.
+            let (pos, block) = (cell.pos, cell.state.block());
+            if level.has_entity_inside(cell.state) {
+                // The blocks with a behaviour of their own: pressure plates, tripwire, buttons,
+                // detector rails, big dripleaves, lily pads.
+                actions.push(super::super::WorldAction::EntityInside(pos, id));
             }
-        } else if block == ids::SWEET_BERRY_BUSH {
-            if !matches!(kind, super::super::Kind::Fox | super::super::Kind::Bee) {
-                stuck = Some(Vec3::new(f64::from(0.8_f32), 0.75, f64::from(0.8_f32)));
-            }
-        } else if block == ids::POWDER_SNOW {
-            snow_ys.push(pos.y);
-            // `Frostbite.makeStuckInBlock` ignores powder snow.
-            if feet_in_snow && kind != super::super::Kind::Frostbite {
-                stuck = Some(Vec3::new(f64::from(0.9_f32), 1.5, f64::from(0.9_f32)));
-            }
-        } else if block == ids::HONEY_BLOCK {
-            if let Some(slot) = honey.get_mut(honey_count) {
-                *slot = pos;
-                honey_count += 1;
-            }
-        } else if block == ids::OPEN_EYEBLOSSOM {
-            // `EyeblossomBlock.entityInside` (in `#bee_attractive`).
-            eyeblossom |= kind == super::super::Kind::Bee;
-        } else if block == ids::BUBBLE_COLUMN {
-            // `BubbleColumnBlock.entityInside`: only where the mob ends up.
-            if cell.precise
-                && let Some(slot) = bubbles.get_mut(bubble_count)
+            if block == ids::COBWEB {
+                if !spider {
+                    stuck = Some(web);
+                }
+            } else if block == ids::SWEET_BERRY_BUSH {
+                if !matches!(kind, super::super::Kind::Fox | super::super::Kind::Bee) {
+                    stuck = Some(Vec3::new(f64::from(0.8_f32), 0.75, f64::from(0.8_f32)));
+                }
+            } else if block == ids::POWDER_SNOW {
+                snow_ys.push(pos.y);
+                // `Frostbite.makeStuckInBlock` ignores powder snow.
+                if feet_in_snow && kind != super::super::Kind::Frostbite {
+                    stuck = Some(Vec3::new(f64::from(0.9_f32), 1.5, f64::from(0.9_f32)));
+                }
+            } else if block == ids::HONEY_BLOCK {
+                if let Some(slot) = honey.get_mut(honey_count) {
+                    *slot = pos;
+                    honey_count += 1;
+                }
+            } else if block == ids::OPEN_EYEBLOSSOM {
+                // `EyeblossomBlock.entityInside` (in `#bee_attractive`).
+                eyeblossom |= kind == super::super::Kind::Bee;
+            } else if block == ids::BUBBLE_COLUMN {
+                // `BubbleColumnBlock.entityInside`: only where the mob ends up.
+                if cell.precise
+                    && let Some(slot) = bubbles.get_mut(bubble_count)
+                {
+                    *slot = (pos, cell.state.get(DRAG) == Some(true));
+                    bubble_count += 1;
+                }
+            } else if ravager_griefs
+                && matches!(
+                    soulshale_block::class_of_block(block),
+                    soulshale_block::Class::Crop | soulshale_block::Class::PitcherCrop
+                )
             {
-                *slot = (pos, cell.state.get(DRAG) == Some(true));
-                bubble_count += 1;
+                // `CropBlock.entityInside` / `PitcherCropBlock.entityInside`.
+                actions.push(super::super::WorldAction::DestroyBlockBy(pos, true, id));
             }
-        } else if ravager_griefs
-            && matches!(
-                soulshale_block::class_of_block(block),
-                soulshale_block::Class::Crop | soulshale_block::Class::PitcherCrop
-            )
-        {
-            // `CropBlock.entityInside` / `PitcherCropBlock.entityInside`.
-            actions.push(super::super::WorldAction::DestroyBlockBy(pos, true, id));
-        }
-    });
+        },
+        // The walk leaves out blocks that cannot act on the mob: the closure above acts
+        // on no other block.
+        Some(&|s| level.has_entity_inside(s)),
+    );
     // 26.4: the fall of this tick's moves; `onInsideBlock` of a `#fall_damage_resetting`
     // block the centre passes through ends the fall before it.
     let fall_y: f64 = path.iter().map(|m| m.to.y - m.from.y).sum();

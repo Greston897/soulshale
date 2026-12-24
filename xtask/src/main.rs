@@ -752,7 +752,7 @@ fn main() -> ExitCode {
 }
 
 /// The guard of the comparisons against Vanilla (golden regen and bless, parity, sweeps): they
-/// run on the `vanilla` profile only (#319; the default is `balanced`), so a `SOULSHALE_PROFILE`
+/// run on the `vanilla` profile only (#319; the default is `performance`), so a `SOULSHALE_PROFILE`
 /// with another profile fails them. An empty variable is ignored, like the server does.
 fn require_vanilla_profile(value: Option<&str>) -> Result<()> {
     match value.map(str::trim).filter(|v| !v.is_empty()) {

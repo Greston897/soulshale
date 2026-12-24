@@ -80,6 +80,57 @@ async function start() {
   });
 }
 
+// The modes of soulshale.toml with what each one does (the summaries of /soulshale mode).
+const MODE_NOTES = {
+  vanilla: "Vanilla, tick for tick: the most exact Vanilla behaviour.",
+  balanced: "Faster than Vanilla without changing anything players notice.",
+  spigot: "Spigot's defaults, including its world folder layout.",
+  performance:
+    "Balanced plus Soulshale's strongest optimisations: activation ranges, merge radii, " +
+    "spawn and despawn tuning. Deviates a little from Vanilla (the default).",
+  crowd: "Performance plus crowd mode, for thousands of players in one place.",
+};
+
+// The settings dialog: the mode (profile) and Vanilla's properties of a stopped server.
+async function openSettings() {
+  const current = await rt.settings.get(selected());
+  $('set-profile').value = current.profile ?? 'balanced';
+  $('set-mode-note').textContent = MODE_NOTES[$('set-profile').value] ?? '';
+  $('set-level-name').value = current['level-name'] ?? '';
+  $('set-level-seed').value = current['level-seed'] ?? '';
+  $('set-level-seed').disabled = Boolean(current['world-exists']);
+  $('set-seed-note').hidden = !current['world-exists'];
+  $('set-gamemode').value = current.gamemode ?? 'survival';
+  $('set-difficulty').value = current.difficulty ?? 'easy';
+  $('set-view-distance').value = current['view-distance'] ?? 10;
+  $('set-simulation-distance').value = current['simulation-distance'] ?? 10;
+  $('set-max-players').value = current['max-players'] ?? 20;
+  $('set-white-list').checked = Boolean(current['white-list']);
+  $('set-enforce-whitelist').checked = Boolean(current['enforce-whitelist']);
+  $('set-motd').value = current.motd ?? '';
+  $('settings-dialog').showModal();
+}
+
+async function saveSettings(event) {
+  event.preventDefault();
+  const values = {
+    profile: $('set-profile').value,
+    'level-name': $('set-level-name').value.trim() || 'world',
+    gamemode: $('set-gamemode').value,
+    difficulty: $('set-difficulty').value,
+    'view-distance': Math.round(Number($('set-view-distance').value)),
+    'simulation-distance': Math.round(Number($('set-simulation-distance').value)),
+    'max-players': Math.round(Number($('set-max-players').value)),
+    'white-list': $('set-white-list').checked,
+    'enforce-whitelist': $('set-enforce-whitelist').checked,
+    motd: $('set-motd').value,
+  };
+  if (!$('set-level-seed').disabled) values['level-seed'] = $('set-level-seed').value;
+  await rt.settings.set(selected(), values);
+  $('settings-dialog').close();
+  print('Settings saved.\n');
+}
+
 async function exportServer(what) {
   const id = selected();
   if (globalThis.showSaveFilePicker) {
@@ -124,11 +175,12 @@ async function init() {
   $('remove').addEventListener('click', act(async () => {
     if (confirm('Remove this server and all its files from the browser?')) await rt.servers.remove(selected());
   }));
-  $('settings').addEventListener('click', act(async () => {
-    const current = await rt.settings.get(selected());
-    const changed = prompt('Settings (JSON)', JSON.stringify(current));
-    if (changed) await rt.settings.set(selected(), JSON.parse(changed));
-  }));
+  $('settings').addEventListener('click', act(openSettings));
+  $('settings-form').addEventListener('submit', act(saveSettings));
+  $('settings-cancel').addEventListener('click', () => $('settings-dialog').close());
+  $('set-profile').addEventListener('change', () => {
+    $('set-mode-note').textContent = MODE_NOTES[$('set-profile').value] ?? '';
+  });
   $('start').addEventListener('click', act(start));
   $('stop').addEventListener('click', () => session && session.stop());
   $('export-server').addEventListener('click', act(() => exportServer('server')));

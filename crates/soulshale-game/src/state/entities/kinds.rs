@@ -44,14 +44,14 @@ pub struct KindData {
     /// displays (see [`crate::decoration`]).
     pub decor: Dense<crate::state::decoration::Decor>,
     /// Entity tags (`Entity.tags`) of the entities that have any.
-    pub(crate) tags: std::collections::HashMap<EntityId, Vec<String>>,
+    pub(crate) tags: FxHashMap<EntityId, Vec<String>>,
     /// Plugins' persistent data (`BukkitValues`, as Paper saves it) of the entities that have
     /// any.
-    pub(crate) persistent: std::collections::HashMap<EntityId, soulshale_nbt::Compound>,
+    pub(crate) persistent: FxHashMap<EntityId, soulshale_nbt::Compound>,
     /// The keys Paper, Spigot and Bukkit add to saved entities
     /// ([`super::foreign_entity_key`]) of the entities loaded with any: kept as they are and
     /// saved again.
-    pub(crate) foreign: std::collections::HashMap<EntityId, soulshale_nbt::Compound>,
+    pub(crate) foreign: FxHashMap<EntityId, soulshale_nbt::Compound>,
     /// The Paper state of the entities a plugin changed ([`super::Entities::paper`]); empty
     /// in a world without any.
     pub(crate) paper: FxHashMap<EntityId, crate::state::plugin_state::entity::PaperState>,
@@ -68,7 +68,7 @@ pub struct KindData {
     /// survival state; `recheckStatus` runs when one is recorded to or read).
     pub combat: FxHashMap<EntityId, crate::state::survival::combat::CombatTracker>,
     /// Rare `Entity` and `Mob` NBT state of the entities that have any.
-    pub(crate) extras: std::collections::HashMap<EntityId, EntityExtra>,
+    pub(crate) extras: FxHashMap<EntityId, EntityExtra>,
     /// `LeashData.angularMomentum` of the leashed entities.
     pub leash_momentum: FxHashMap<EntityId, f64>,
     /// The portal state (`portalProcess`, `portalCooldown`) of the entities besides players

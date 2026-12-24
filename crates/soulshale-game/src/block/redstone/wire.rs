@@ -182,11 +182,12 @@ fn update_power_strength_with(
         Some(n) => n.target_strength(level, pos),
         None => calculate_target_strength(level, pos),
     };
-    if wire_power(state) == target {
+    let old = wire_power(state);
+    if old == target {
         return;
     }
-    let target = super::super::hook_events::redstone(level, pos, state, wire_power(state), target);
-    if wire_power(state) == target {
+    let target = super::super::hook_events::redstone(level, pos, state, old, target);
+    if old == target {
         return;
     }
     if level.block(pos) == state {
@@ -355,6 +356,10 @@ impl Neighbourhood {
         }
         let mut wire = 0;
         let mut wires = self.wires;
+        // The cascade only reads here, so the read key and the wire properties hold for
+        // every wire of the mask.
+        let key = level.chunks.view().read_key();
+        let props = shared::wire_properties();
         while wires != 0 {
             let bit = wires.trailing_zeros() as usize;
             wires &= wires - 1;
@@ -368,7 +373,6 @@ impl Neighbourhood {
                     pos.relative(HORIZONTAL[bit / 3]).below()
                 ][bit % 3]
             );
-            let key = level.chunks.view().read_key();
             let state = match level.redstone_memo.wire_state(key, p) {
                 Some(state) => {
                     debug_assert_eq!(BlockState(state), level.block(p), "{p:?}");
@@ -377,7 +381,7 @@ impl Neighbourhood {
                 None => level.block(p),
             };
             debug_assert!(state.is(ids::REDSTONE_WIRE), "{p:?}");
-            wire = wire.max(i32::from(shared::wire_properties().power.index(state)));
+            wire = wire.max(i32::from(props.power.index(state)));
         }
         block_signal.max((wire - 1).max(0))
     }

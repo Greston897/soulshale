@@ -988,7 +988,7 @@ dependencies = [
 
 [[package]]
 name = "loadbot"
-version = "0.1.0-beta.34"
+version = "0.1.0-beta.35"
 dependencies = [
  "flate2",
  "serde_json",
@@ -1046,7 +1046,7 @@ dependencies = [
 
 [[package]]
 name = "microbench"
-version = "0.1.0-beta.34"
+version = "0.1.0-beta.35"
 
 [[package]]
 name = "mimalloc"
@@ -1707,7 +1707,7 @@ dependencies = [
 
 [[package]]
 name = "soulshale"
-version = "0.1.0-beta.34"
+version = "0.1.0-beta.35"
 dependencies = [
  "ctrlc",
  "flate2",
@@ -1733,11 +1733,11 @@ dependencies = [
 
 [[package]]
 name = "soulshale-abi"
-version = "0.1.0-beta.34"
+version = "0.1.0-beta.35"
 
 [[package]]
 name = "soulshale-base"
-version = "0.1.0-beta.34"
+version = "0.1.0-beta.35"
 dependencies = [
  "arc-swap",
  "bumpalo",
@@ -1751,7 +1751,7 @@ dependencies = [
 
 [[package]]
 name = "soulshale-bedrock"
-version = "0.1.0-beta.34"
+version = "0.1.0-beta.35"
 dependencies = [
  "aes 0.8.4",
  "base64 0.22.1",
@@ -1779,14 +1779,14 @@ dependencies = [
 
 [[package]]
 name = "soulshale-bench-plugin"
-version = "0.1.0-beta.34"
+version = "0.1.0-beta.35"
 dependencies = [
  "soulshale-plugin",
 ]
 
 [[package]]
 name = "soulshale-block"
-version = "0.1.0-beta.34"
+version = "0.1.0-beta.35"
 dependencies = [
  "soulshale-base",
  "soulshale-data",
@@ -1796,7 +1796,7 @@ dependencies = [
 
 [[package]]
 name = "soulshale-chunk"
-version = "0.1.0-beta.34"
+version = "0.1.0-beta.35"
 dependencies = [
  "lz4_flex",
  "microbench",
@@ -1807,7 +1807,7 @@ dependencies = [
 
 [[package]]
 name = "soulshale-command"
-version = "0.1.0-beta.34"
+version = "0.1.0-beta.35"
 dependencies = [
  "soulshale-data",
  "soulshale-nbt",
@@ -1816,7 +1816,7 @@ dependencies = [
 
 [[package]]
 name = "soulshale-command-exec"
-version = "0.1.0-beta.34"
+version = "0.1.0-beta.35"
 dependencies = [
  "jiff",
  "log",
@@ -1845,7 +1845,7 @@ dependencies = [
 
 [[package]]
 name = "soulshale-config"
-version = "0.1.0-beta.34"
+version = "0.1.0-beta.35"
 dependencies = [
  "log",
  "soulshale-data",
@@ -1856,14 +1856,14 @@ dependencies = [
 
 [[package]]
 name = "soulshale-conformance"
-version = "0.1.0-beta.34"
+version = "0.1.0-beta.35"
 dependencies = [
  "soulshale-abi",
 ]
 
 [[package]]
 name = "soulshale-data"
-version = "0.1.0-beta.34"
+version = "0.1.0-beta.35"
 dependencies = [
  "soulshale-base",
  "soulshale-datagen",
@@ -1871,7 +1871,7 @@ dependencies = [
 
 [[package]]
 name = "soulshale-datafix"
-version = "0.1.0-beta.34"
+version = "0.1.0-beta.35"
 dependencies = [
  "serde_json",
  "soulshale-data",
@@ -1880,7 +1880,7 @@ dependencies = [
 
 [[package]]
 name = "soulshale-datagen"
-version = "0.1.0-beta.34"
+version = "0.1.0-beta.35"
 dependencies = [
  "serde_json",
  "sha1",
@@ -1891,7 +1891,7 @@ dependencies = [
 
 [[package]]
 name = "soulshale-datapack"
-version = "0.1.0-beta.34"
+version = "0.1.0-beta.35"
 dependencies = [
  "flate2",
  "log",
@@ -1906,7 +1906,7 @@ dependencies = [
 
 [[package]]
 name = "soulshale-distant"
-version = "0.1.0-beta.34"
+version = "0.1.0-beta.35"
 dependencies = [
  "microbench",
  "sha2",
@@ -1918,7 +1918,7 @@ dependencies = [
 
 [[package]]
 name = "soulshale-embed"
-version = "0.1.0-beta.34"
+version = "0.1.0-beta.35"
 dependencies = [
  "log",
  "soulshale-abi",
@@ -1931,77 +1931,77 @@ dependencies = [
 
 [[package]]
 name = "soulshale-example-anticheat"
-version = "0.1.0-beta.34"
+version = "0.1.0-beta.35"
 dependencies = [
  "soulshale-plugin",
 ]
 
 [[package]]
 name = "soulshale-example-commands"
-version = "0.1.0-beta.34"
+version = "0.1.0-beta.35"
 dependencies = [
  "soulshale-plugin",
 ]
 
 [[package]]
 name = "soulshale-example-generator"
-version = "0.1.0-beta.34"
+version = "0.1.0-beta.35"
 dependencies = [
  "soulshale-plugin",
 ]
 
 [[package]]
 name = "soulshale-example-hello"
-version = "0.1.0-beta.34"
+version = "0.1.0-beta.35"
 dependencies = [
  "soulshale-plugin",
 ]
 
 [[package]]
 name = "soulshale-example-npc"
-version = "0.1.0-beta.34"
+version = "0.1.0-beta.35"
 dependencies = [
  "soulshale-plugin",
 ]
 
 [[package]]
 name = "soulshale-example-packets"
-version = "0.1.0-beta.34"
+version = "0.1.0-beta.35"
 dependencies = [
  "soulshale-plugin",
 ]
 
 [[package]]
 name = "soulshale-example-protect"
-version = "0.1.0-beta.34"
+version = "0.1.0-beta.35"
 dependencies = [
  "soulshale-plugin",
 ]
 
 [[package]]
 name = "soulshale-example-service"
-version = "0.1.0-beta.34"
+version = "0.1.0-beta.35"
 dependencies = [
  "soulshale-plugin",
 ]
 
 [[package]]
 name = "soulshale-example-shop-menu"
-version = "0.1.0-beta.34"
+version = "0.1.0-beta.35"
 dependencies = [
  "soulshale-plugin",
 ]
 
 [[package]]
 name = "soulshale-example-world-edit"
-version = "0.1.0-beta.34"
+version = "0.1.0-beta.35"
 dependencies = [
  "soulshale-plugin",
 ]
 
 [[package]]
 name = "soulshale-game"
-version = "0.1.0-beta.34"
+version = "0.1.0-beta.35"
 dependencies = [
  "log",
  "rsa",
@@ -2026,7 +2026,7 @@ dependencies = [
 
 [[package]]
 name = "soulshale-gamedata"
-version = "0.1.0-beta.34"
+version = "0.1.0-beta.35"
 dependencies = [
  "log",
  "serde_json",
@@ -2047,7 +2047,7 @@ dependencies = [
 
 [[package]]
 name = "soulshale-item"
-version = "0.1.0-beta.34"
+version = "0.1.0-beta.35"
 dependencies = [
  "soulshale-base",
  "soulshale-data",
@@ -2057,7 +2057,7 @@ dependencies = [
 
 [[package]]
 name = "soulshale-light"
-version = "0.1.0-beta.34"
+version = "0.1.0-beta.35"
 dependencies = [
  "microbench",
  "serde_json",
@@ -2071,7 +2071,7 @@ dependencies = [
 
 [[package]]
 name = "soulshale-macros"
-version = "0.1.0-beta.34"
+version = "0.1.0-beta.35"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -2080,7 +2080,7 @@ dependencies = [
 
 [[package]]
 name = "soulshale-multiversion"
-version = "0.1.0-beta.34"
+version = "0.1.0-beta.35"
 dependencies = [
  "log",
  "serde_json",
@@ -2095,7 +2095,7 @@ dependencies = [
 
 [[package]]
 name = "soulshale-nbt"
-version = "0.1.0-beta.34"
+version = "0.1.0-beta.35"
 dependencies = [
  "microbench",
  "serde_json",
@@ -2104,7 +2104,7 @@ dependencies = [
 
 [[package]]
 name = "soulshale-net"
-version = "0.1.0-beta.34"
+version = "0.1.0-beta.35"
 dependencies = [
  "env_logger",
  "log",
@@ -2126,14 +2126,14 @@ dependencies = [
 
 [[package]]
 name = "soulshale-packet-bench"
-version = "0.1.0-beta.34"
+version = "0.1.0-beta.35"
 dependencies = [
  "soulshale-plugin",
 ]
 
 [[package]]
 name = "soulshale-platform"
-version = "0.1.0-beta.34"
+version = "0.1.0-beta.35"
 dependencies = [
  "getrandom 0.4.3",
  "libc",
@@ -2157,7 +2157,7 @@ dependencies = [
 
 [[package]]
 name = "soulshale-plugin-bridge"
-version = "0.1.0-beta.34"
+version = "0.1.0-beta.35"
 dependencies = [
  "flate2",
  "log",
@@ -2192,7 +2192,7 @@ dependencies = [
 
 [[package]]
 name = "soulshale-plugin-host"
-version = "0.1.0-beta.34"
+version = "0.1.0-beta.35"
 dependencies = [
  "arc-swap",
  "log",
@@ -2208,7 +2208,7 @@ dependencies = [
 
 [[package]]
 name = "soulshale-protocol"
-version = "0.1.0-beta.34"
+version = "0.1.0-beta.35"
 dependencies = [
  "aes 0.8.4",
  "libdeflater",
@@ -2224,7 +2224,7 @@ dependencies = [
 
 [[package]]
 name = "soulshale-proxy"
-version = "0.1.0-beta.34"
+version = "0.1.0-beta.35"
 dependencies = [
  "ctrlc",
  "env_logger",
@@ -2250,7 +2250,7 @@ dependencies = [
 
 [[package]]
 name = "soulshale-server"
-version = "0.1.0-beta.34"
+version = "0.1.0-beta.35"
 dependencies = [
  "flate2",
  "jiff",
@@ -2290,7 +2290,7 @@ dependencies = [
 
 [[package]]
 name = "soulshale-server-state"
-version = "0.1.0-beta.34"
+version = "0.1.0-beta.35"
 dependencies = [
  "log",
  "serde_json",
@@ -2311,7 +2311,7 @@ dependencies = [
 
 [[package]]
 name = "soulshale-storage"
-version = "0.1.0-beta.34"
+version = "0.1.0-beta.35"
 dependencies = [
  "flate2",
  "libdeflater",
@@ -2334,14 +2334,14 @@ dependencies = [
 
 [[package]]
 name = "soulshale-tablist"
-version = "0.1.0-beta.34"
+version = "0.1.0-beta.35"
 dependencies = [
  "soulshale-plugin",
 ]
 
 [[package]]
 name = "soulshale-test"
-version = "0.1.0-beta.34"
+version = "0.1.0-beta.35"
 dependencies = [
  "microbench",
  "mimalloc",
@@ -2372,7 +2372,7 @@ dependencies = [
 
 [[package]]
 name = "soulshale-trim"
-version = "0.1.0-beta.34"
+version = "0.1.0-beta.35"
 dependencies = [
  "serde_json",
  "soulshale-plugin",
@@ -2380,7 +2380,7 @@ dependencies = [
 
 [[package]]
 name = "soulshale-voice"
-version = "0.1.0-beta.34"
+version = "0.1.0-beta.35"
 dependencies = [
  "ring",
  "soulshale-plugin",
@@ -2388,7 +2388,7 @@ dependencies = [
 
 [[package]]
 name = "soulshale-web"
-version = "0.1.0-beta.34"
+version = "0.1.0-beta.35"
 dependencies = [
  "log",
  "serde_json",
@@ -2399,7 +2399,7 @@ dependencies = [
 
 [[package]]
 name = "soulshale-world"
-version = "0.1.0-beta.34"
+version = "0.1.0-beta.35"
 dependencies = [
  "log",
  "microbench",
@@ -2415,7 +2415,7 @@ dependencies = [
 
 [[package]]
 name = "soulshale-worldgen"
-version = "0.1.0-beta.34"
+version = "0.1.0-beta.35"
 dependencies = [
  "bytemuck",
  "libdeflater",
@@ -3051,7 +3051,7 @@ dependencies = [
 
 [[package]]
 name = "xtask"
-version = "0.1.0-beta.34"
+version = "0.1.0-beta.35"
 dependencies = [
  "flate2",
  "proc-macro2",

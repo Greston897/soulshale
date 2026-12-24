@@ -601,7 +601,7 @@ pub fn bubble_columns(
                 dims,
                 fast_fall: false,
             };
-            walker.walk(&way, |cell| {
+            walker.walk_may_act(&way, Some(&|s| level.has_entity_inside(s)), |cell| {
                 if cell.in_block && cell.precise && cell.state.block() == BUBBLE_COLUMN {
                     bubble(cell.pos, drag_down(cell.state), &mut v, random, cx);
                 } else if cell.in_block
@@ -712,6 +712,7 @@ fn fire_effects(
                 snowflakes(env.random, cx, to, v, cell.pos.y);
             }
         },
+        Some(&|s| level.has_entity_inside(s)),
     );
     if !inside.burns() && a.fire == 0 {
         return;

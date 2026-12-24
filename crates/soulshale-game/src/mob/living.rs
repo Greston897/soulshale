@@ -897,7 +897,9 @@ pub(crate) fn check_supporting_block(
     let m = t.mob_ref();
     if found.is_some() || m.ground_no_blocks {
         t.mob().supporting = found;
-    } else if let Some(mv) = movement {
+    } else if let Some(mv) = movement.filter(|mv| mv.x != 0.0 || mv.z != 0.0) {
+        // A mob that did not move horizontally: the second box is the first one again, and
+        // its pure read (the view has no side effects) would find the same nothing.
         found = find(&test.offset(-mv.x, 0.0, -mv.z));
         t.mob().supporting = found;
     }

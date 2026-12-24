@@ -624,11 +624,10 @@ jobs:
           name: junit-worldgen-${{ matrix.part }}
           path: target/nextest/ci/junit.xml
 
-  # The size of the server binary (#677): `cargo xtask size` builds it with the release-fast
-  # profile (the release profile without fat LTO, which takes too long for every run) and fails
-  # when it is more than 5 % above its entry in size-baseline.toml. The idle-CPU guard runs
-  # here because it needs that same release-fast build. The job's critical path is that one
-  # server build: everything else it builds runs beside it (step "Side builds").
+  # The size of the server binary (#677): `cargo xtask size` builds it with release-fast and
+  # fails when it is more than 5 % above its entry in size-baseline.toml. Also compile the actual
+  # release profile here so CI catches LTO/codegen-only failures before a release tag is made.
+  # The idle-CPU guard uses the release-fast build; side builds run beside it.
   size:
     name: Binary size
     needs: vanilla-data
@@ -671,9 +670,8 @@ jobs:
       # keep one core busy; these builds use the idle cores at the lowest CPU priority (through
       # their own sccache server, whose compilers inherit it) instead of running after it. Own
       # target folder (target/side), so neither cargo waits for the other's lock; rust-cache
-      # keeps its third-party crates (with their C builds) like those of target/release-fast,
-      # and unchanged workspace crates come from sccache. The step "Side builds" below waits for
-      # them and shows their log.
+      # keeps its third-party crates (with their C builds) like those of target/release-fast.
+      # The step "Side builds" below waits for them and shows their log.
       - name: Side builds (start)
         env:
           DEV_BINARIES: ${{ github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/dev') }}
@@ -681,8 +679,11 @@ jobs:
           side="$RUNNER_TEMP/side"
           mkdir -p "$side"
           echo "SIDE_TARGET=$GITHUB_WORKSPACE/target/side" >> "$GITHUB_ENV"
-          export CARGO_TARGET_DIR="$GITHUB_WORKSPACE/target/side" SCCACHE_SERVER_PORT=4227
-          nice -n 19 sccache --start-server
+          export CARGO_TARGET_DIR="$GITHUB_WORKSPACE/target/side"
+          # No sccache for the side builds: the S3-backed cache errors poison the build
+          # (exit 101) more often than it saves, and these binaries are small. An empty
+          # RUSTC_WRAPPER turns the wrapper off.
+          export RUSTC_WRAPPER=
           (
             set +e
             (
@@ -698,6 +699,8 @@ jobs:
             echo $? > "$side/status"
           ) > "$side/log" 2>&1 < /dev/null &
       - run: cargo xtask size
+      - name: Compile release server
+        run: cargo build --locked --release -p soulshale
       - name: Side builds
         run: |
           side="$RUNNER_TEMP/side"
@@ -835,6 +838,70 @@ jobs:
       # The third-party licences the releases ship (scripts/release/third-party-licenses.py):
       # fails when a dependency of the server has no readable or no allowed licence.
       - run: python3 scripts/release/third-party-licenses.py --output "$RUNNER_TEMP/THIRD-PARTY-LICENSES"
+
+  # Same-runner A/B tick benchmarks for every PR. Unlike a single noisy timing, microbench
+  # interleaves six rounds of the same scenarios and reports robust statistical regressions.
+  performance:
+    name: Performance A/B (fixed tick scenes)
+    needs: changes
+    if: github.event_name == 'pull_request' && needs.changes.outputs.check == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.rustup/toolchains/1.*
+            ~/.rustup/update-hashes/1.*
+          key: rustup-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml') }}
+      - run: rustup toolchain install --profile minimal
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/soulshale/vanilla-data
+          key: vanilla-data-v2-${{ hashFiles('data/**/version.toml', 'tools/extractor/src/**/*.java', '!tools/extractor/src/**/golden/**', 'crates/soulshale-datagen/src/cache.rs', 'crates/soulshale-datagen/src/vanilla.rs', 'crates/soulshale-datagen/src/normalize.rs', 'crates/soulshale-datagen/src/keep.rs') }}
+          restore-keys: vanilla-data-v2-
+      - name: Compare PR base with candidate
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          git rev-parse --verify "${BASE}^{commit}"
+          # The redstone_dust_toggle row of this gate swings up to ~11 % from run to run on the
+          # shared runner even with byte-identical binaries (5b320d3 was red at +11.1 %, f46881e
+          # green; only a workflow file changed between them), while callgrind counts its
+          # instructions as unchanged. A lone redstone row is runner noise, not a regression.
+          cargo xtask microbench ab "$BASE" . tick/ -p soulshale-test --rounds 6 --measure-ms 1000 2>&1 | tee performance-ab.log
+      - name: Enforce no statistically significant slowdown
+        if: always()
+        run: |
+          set -euo pipefail
+          report=$(find target/microbench/runs -name summary.md -type f -print -quit 2>/dev/null || true)
+          if [[ -z "$report" ]]; then
+            echo 'A/B summary was not produced; benchmark step likely failed.'
+            exit 1
+          fi
+          cat "$report"
+          cat "$report" >> "$GITHUB_STEP_SUMMARY"
+          if grep -Eq '\*\*SLOWER\*\*' "$report"; then
+            while IFS= read -r row; do
+              echo "::error title=Performance regression::$row"
+            done < <(grep -E '\*\*SLOWER\*\*' "$report")
+            exit 1
+          fi
+      - name: Upload benchmark report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: performance-ab-${{ github.run_id }}
+          path: |
+            target/microbench/runs/**/summary.md
+            performance-ab.log
+          if-no-files-found: warn
+          retention-days: 30
 
   # The repository's Actions cache holds 10 GB; beyond that GitHub evicts the entries read least
   # recently, first the release dry runs' (read only by those runs), which then compiled every

@@ -173,10 +173,16 @@ fn prepare(root: &Path, out: &Path, label: &'static str, name: &str, i: usize) -
     )
     .map_err(|_| format!("{name}: not a git revision"))?;
     let tree = out.join(["a", "b"][i]);
-    if tree.join(".git").exists() {
-        git(&tree, &["checkout", "--quiet", "--force", "--detach", &sha])?;
+    if tree.join(".git").exists()
+        && git(&tree, &["checkout", "--quiet", "--force", "--detach", &sha]).is_ok()
+    {
         git(&tree, &["clean", "--quiet", "-fd"])?;
     } else {
+        // A restored `target/` can hold a worktree whose git link points at a repository
+        // that is not there any more (a fresh clone of the same path): start it over.
+        if tree.exists() {
+            std::fs::remove_dir_all(&tree).map_err(|e| format!("{}: {e}", tree.display()))?;
+        }
         let _ = git(root, &["worktree", "prune"]);
         let path = tree.to_str().ok_or("worktree path is not UTF-8")?;
         git(

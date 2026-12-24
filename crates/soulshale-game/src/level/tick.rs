@@ -19,6 +19,7 @@ use super::timings::{BlockCost, Timer, Untimed};
 use super::{BlockEvent, Level, update};
 use crate::block::{self, fluid};
 use soulshale_data::block::BlockState;
+use soulshale_data::fluid::FluidState;
 
 impl Level {
     /// `tickTime`: the game time advances.
@@ -229,13 +230,15 @@ impl Level {
                     (pos.y & 15) as u32,
                     (pos.z & 15) as u32,
                 ));
-                if state.random_ticks() || state.fluid_state().info().random_ticks {
-                    hit = Some((pos, state));
+                let fluid = state.fluid_state();
+                let block_ticks = state.random_ticks();
+                if block_ticks || fluid.info().random_ticks {
+                    hit = Some((pos, state, block_ticks, fluid));
                     break;
                 }
             }
-            if let Some((pos, state)) = hit {
-                self.random_tick_state(pos, state);
+            if let Some((pos, state, block_ticks, fluid)) = hit {
+                self.random_tick_state(pos, state, block_ticks, fluid);
             }
         }
     }
@@ -279,27 +282,42 @@ impl Level {
     #[inline]
     pub(super) fn random_tick_at(&mut self, pos: BlockPos) {
         let state = self.block(pos);
-        self.random_tick_state(pos, state);
+        let fluid = state.fluid_state();
+        let block_ticks = state.random_ticks();
+        if block_ticks || fluid.info().random_ticks {
+            self.random_tick_state(pos, state, block_ticks, fluid);
+        }
     }
 
-    /// [`Level::random_tick_at`] with the block state at `pos` already read; timed by block
-    /// while the server measures.
+    /// [`Level::random_tick_at`] with its flags read once; timed by block while the server measures.
     #[inline]
-    fn random_tick_state(&mut self, pos: BlockPos, state: BlockState) {
+    fn random_tick_state(
+        &mut self,
+        pos: BlockPos,
+        state: BlockState,
+        block_ticks: bool,
+        fluid: FluidState,
+    ) {
         if self.timings.is_some() {
-            self.random_tick_timed(pos, state);
+            self.random_tick_timed(pos, state, block_ticks, fluid);
         } else {
-            self.random_tick_untimed(pos, state);
+            self.random_tick_untimed(pos, state, block_ticks, fluid);
         }
     }
 
     #[cold]
     #[inline(never)]
-    fn random_tick_timed(&mut self, pos: BlockPos, state: BlockState) {
-        let start = soulshale_platform::time::now();
-        self.random_tick_untimed(pos, state);
-        if let Some(timings) = self.timings.as_mut() {
-            timings.record(pos, start, || BlockCost::RandomTick(state.block().0));
+    fn random_tick_timed(
+        &mut self,
+        pos: BlockPos,
+        state: BlockState,
+        block_ticks: bool,
+        fluid: FluidState,
+    ) {
+        let mark = self.timings.as_mut().map(|timings| timings.start());
+        self.random_tick_untimed(pos, state, block_ticks, fluid);
+        if let (Some(timings), Some(mark)) = (self.timings.as_mut(), mark) {
+            timings.record(pos, mark, || BlockCost::RandomTick(state.block().0));
         }
     }
 
@@ -310,21 +328,24 @@ impl Level {
             block::weather::tick_precipitation(self, pos);
             return;
         }
-        let start = soulshale_platform::time::now();
+        let mark = self.timings.as_mut().map(|timings| timings.start());
         block::weather::tick_precipitation(self, pos);
-        if let Some(timings) = self.timings.as_mut() {
-            timings.record(pos, start, || BlockCost::Precipitation);
+        if let (Some(timings), Some(mark)) = (self.timings.as_mut(), mark) {
+            timings.record(pos, mark, || BlockCost::Precipitation);
         }
     }
 
     #[inline]
-    fn random_tick_untimed(&mut self, pos: BlockPos, state: BlockState) {
-        if state.random_ticks()
-            && let Some(random_tick) = self.behaviours.get(state.block()).random_tick
-        {
+    fn random_tick_untimed(
+        &mut self,
+        pos: BlockPos,
+        state: BlockState,
+        block_ticks: bool,
+        fluid: FluidState,
+    ) {
+        if block_ticks && let Some(random_tick) = self.behaviours.get(state.block()).random_tick {
             random_tick(self, state, pos);
         }
-        let fluid = state.fluid_state();
         if fluid.info().random_ticks {
             fluid::random_tick(self, pos, fluid);
         }

@@ -727,7 +727,7 @@ fn walk_inside(level: &Level, id: EntityId, pos: Vec3, new_pos: Vec3) -> InsideW
             fast_fall: false,
         };
         let mut count = 0;
-        walker.walk(&way, |cell| {
+        walker.walk_may_act(&way, Some(&|s| level.has_entity_inside(s)), |cell| {
             let block = cell.state.block();
             if cell.in_fluid {
                 let fluid = cell.state.fluid_state();

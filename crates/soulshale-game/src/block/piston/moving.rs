@@ -644,7 +644,7 @@ fn effects_along(
         dims,
         fast_fall: false,
     };
-    walker.walk(&way, |cell| {
+    walker.walk_may_act(&way, Some(&|s| level.has_entity_inside(s)), |cell| {
         if cell.in_block {
             let hook = level.has_entity_inside(cell.state);
             let stuck = crate::block::falling::stuck_multiplier(cell.state.block());

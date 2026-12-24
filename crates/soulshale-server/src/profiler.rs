@@ -128,32 +128,49 @@ impl Phase {
     }
 }
 
-/// The time of the ticked entities by type and chunk.
+/// One entity in this many gets an individual timer. Entity profiling otherwise takes two
+/// clock reads and a hash-map update per entity, which can materially distort the phase it
+/// measures. Phase timings remain exact; entity rows are explicitly estimates.
+const ENTITY_PROFILE_SAMPLE_EVERY: u32 = 16;
+
+/// The estimated time of sampled entity ticks by type and chunk.
 #[derive(Debug, Default)]
 pub(crate) struct EntityProfile {
     pub(crate) by: FxHashMap<(EntityTypeId, ChunkPos), (Duration, u64)>,
     current: Option<(EntityTypeId, ChunkPos, Instant)>,
+    visited: u64,
 }
 
 impl EntityProfile {
-    /// The next entity's tick starts; the one before ends.
+    /// Starts a sampled entity tick and closes the previous sampled tick. Unsampled entities
+    /// only increment a counter: no clock read, allocation or map access on their behalf.
     pub(crate) fn next(&mut self, kind: EntityTypeId, chunk: ChunkPos) {
-        let now = soulshale_platform::time::now();
-        self.close(now);
-        self.current = Some((kind, chunk, now));
+        if self.current.is_some() {
+            self.close(soulshale_platform::time::now());
+        }
+        let sample = self
+            .visited
+            .is_multiple_of(u64::from(ENTITY_PROFILE_SAMPLE_EVERY));
+        self.visited = self.visited.wrapping_add(1);
+        if sample {
+            self.current = Some((kind, chunk, soulshale_platform::time::now()));
+        }
     }
 
-    /// The last entity's tick ended.
+    /// The last sampled entity tick ended.
     pub(crate) fn finish(&mut self) {
-        self.close(soulshale_platform::time::now());
+        if self.current.is_some() {
+            self.close(soulshale_platform::time::now());
+        }
     }
 
     fn close(&mut self, now: Instant) {
         if let Some((kind, chunk, start)) = self.current.take() {
-            let spent = now.saturating_duration_since(start);
             let slot = self.by.entry((kind, chunk)).or_default();
-            slot.0 += spent;
-            slot.1 += 1;
+            // Scale the sampled observations to the full population. Counts and times in
+            // entity rows are estimates; the phase clock above them is not sampled.
+            slot.0 += now.saturating_duration_since(start) * ENTITY_PROFILE_SAMPLE_EVERY;
+            slot.1 += u64::from(ENTITY_PROFILE_SAMPLE_EVERY);
         }
     }
 }
@@ -409,6 +426,10 @@ pub(crate) struct Report {
     pub(crate) plugins: Vec<Row>,
     /// The random tick behaviours by block.
     pub(crate) random_ticks: Vec<Row>,
+    /// Sampled block work, aggregated by operation kind.
+    pub(crate) block_work: Vec<Row>,
+    /// Phase time not directly attributed by the detailed timers; includes loop and profiler overhead.
+    pub(crate) unattributed: Vec<Row>,
     /// The natural spawn attempts by category.
     pub(crate) spawning: Vec<Row>,
     pub(crate) sync_loads: (u64, Duration),
@@ -423,6 +444,10 @@ const TOP: usize = 10;
 
 /// Builds the report of a profile from the server's part and each world's
 /// (dimension name, profile).
+#[allow(
+    clippy::too_many_lines,
+    reason = "keeps the profiler report aggregation together"
+)]
 pub(crate) fn report<S>(finished: &Finished<S>, worlds: &[(String, WorldProfile)]) -> Report {
     let ticks = finished.ticks.max(1);
     let per_tick = |d: Duration| d.as_secs_f64() * 1000.0 / ticks as f64;
@@ -461,11 +486,21 @@ pub(crate) fn report<S>(finished: &Finished<S>, worlds: &[(String, WorldProfile)
     let mut relights = Relights::default();
     let mut waste = ChunkWaste::default();
     let mut random_ticks: FxHashMap<&str, (Duration, u64)> = FxHashMap::default();
+    let mut block_work: FxHashMap<String, (Duration, u64)> = FxHashMap::default();
+    let mut detailed_entities = Duration::ZERO;
+    let mut detailed_random = Duration::ZERO;
+    let mut phase_entities = Duration::ZERO;
+    let mut phase_random = Duration::ZERO;
     let mut spawning = [(Duration::ZERO, 0); 7];
     for (dimension, world) in worlds {
         let short = dimension.strip_prefix("minecraft:").unwrap_or(dimension);
         for phase in Phase::ALL {
             let time = world.phases.get(phase.index()).copied().unwrap_or_default();
+            match phase {
+                Phase::Entities => phase_entities += time,
+                Phase::RandomTicks => phase_random += time,
+                _ => {}
+            }
             if time > Duration::ZERO {
                 phases.push(row(
                     format!("{short}: {}", phase.label()),
@@ -476,6 +511,7 @@ pub(crate) fn report<S>(finished: &Finished<S>, worlds: &[(String, WorldProfile)
         }
         let mut by_chunk: FxHashMap<ChunkPos, (Duration, u64)> = FxHashMap::default();
         for ((kind, pos), (time, count)) in &world.entities.by {
+            detailed_entities += *time;
             for slot in [
                 types.entry(*kind).or_default(),
                 by_chunk.entry(*pos).or_default(),
@@ -490,16 +526,52 @@ pub(crate) fn report<S>(finished: &Finished<S>, worlds: &[(String, WorldProfile)
             chunks.push(r);
         }
         for ((cost, _), (time, count)) in &world.blocks.costs {
-            let name = match cost {
-                BlockCost::RandomTick(block) => soulshale_data::registry::BLOCK
-                    .name(*block)
-                    .map_or("unknown", short_name),
-                BlockCost::Precipitation => "precipitation (snow, ice)",
-                _ => continue,
+            let (registry, id, label) = match cost {
+                BlockCost::BlockEntity(id) => (
+                    Some(&soulshale_data::registry::BLOCK_ENTITY_TYPE),
+                    *id,
+                    "block entity",
+                ),
+                BlockCost::BlockTick(id) => (
+                    Some(&soulshale_data::registry::BLOCK),
+                    *id,
+                    "scheduled block tick",
+                ),
+                BlockCost::FluidTick(id) => (
+                    Some(&soulshale_data::registry::FLUID),
+                    *id,
+                    "scheduled fluid tick",
+                ),
+                BlockCost::BlockEvent(id) => {
+                    (Some(&soulshale_data::registry::BLOCK), *id, "block event")
+                }
+                BlockCost::RandomTick(id) => {
+                    (Some(&soulshale_data::registry::BLOCK), *id, "random tick")
+                }
+                BlockCost::Precipitation => (None, 0, "precipitation (snow, ice)"),
             };
-            let slot = random_ticks.entry(name).or_default();
+            let name = registry.and_then(|r| r.name(id)).map_or_else(
+                || label.to_owned(),
+                |n| format!("{} ({label})", short_name(n)),
+            );
+            let slot = block_work.entry(name).or_default();
             slot.0 += *time;
             slot.1 += *count;
+            match cost {
+                BlockCost::RandomTick(_) | BlockCost::Precipitation => {
+                    detailed_random += *time;
+                    let random_name = match cost {
+                        BlockCost::RandomTick(block) => soulshale_data::registry::BLOCK
+                            .name(*block)
+                            .map_or("unknown", short_name),
+                        _ => "precipitation (snow, ice)",
+                    };
+                    let random = random_ticks.entry(random_name).or_default();
+                    random.0 += *time;
+                    random.1 += *count;
+                }
+                _ => {}
+            }
         }
         for (slot, (time, count)) in spawning.iter_mut().zip(world.blocks.spawning) {
             slot.0 += time;
@@ -526,7 +598,6 @@ pub(crate) fn report<S>(finished: &Finished<S>, worlds: &[(String, WorldProfile)
         })
         .collect();
     entity_types.sort_by(by_time);
-    entity_types.truncate(TOP);
     chunks.sort_by(by_time);
     chunks.truncate(TOP);
     let mut plugins: Vec<Row> = finished
@@ -540,7 +611,6 @@ pub(crate) fn report<S>(finished: &Finished<S>, worlds: &[(String, WorldProfile)
         .map(|(name, (time, count))| row(name.to_owned(), time, count))
         .collect();
     random_ticks.sort_by(by_time);
-    random_ticks.truncate(TOP);
     let mut spawning: Vec<Row> = Category::ALL
         .into_iter()
         .zip(spawning)
@@ -548,6 +618,26 @@ pub(crate) fn report<S>(finished: &Finished<S>, worlds: &[(String, WorldProfile)
         .map(|(category, (time, count))| row(category.name().to_owned(), time, count))
         .collect();
     spawning.sort_by(by_time);
+    let mut block_work: Vec<Row> = block_work
+        .into_iter()
+        .map(|(name, (time, count))| row(name, time, count))
+        .collect();
+    block_work.sort_by(by_time);
+    let mut unattributed = Vec::new();
+    for (name, phase, accounted) in [
+        (
+            "Entities: phase time not attributed to entity rows",
+            phase_entities,
+            detailed_entities,
+        ),
+        (
+            "Random ticks: phase time not attributed to handlers",
+            phase_random,
+            detailed_random,
+        ),
+    ] {
+        unattributed.push(row(name.to_owned(), phase.saturating_sub(accounted), 0));
+    }
     Report {
         seconds: finished.wall.as_secs_f64(),
         ticks: finished.ticks,
@@ -557,6 +647,8 @@ pub(crate) fn report<S>(finished: &Finished<S>, worlds: &[(String, WorldProfile)
         chunks,
         plugins,
         random_ticks,
+        block_work,
+        unattributed,
         spawning,
         sync_loads,
         relights,
@@ -572,6 +664,10 @@ fn short_name(name: &str) -> &str {
 pub(crate) fn report_text(report: &Report, version: &str) -> String {
     let mut out = String::new();
     let _ = writeln!(out, "Soulshale profile ({version})");
+    let _ = writeln!(
+        out,
+        "Phase times are direct. Entity and detailed block rows sample 1-in-{ENTITY_PROFILE_SAMPLE_EVERY} (estimated time/count); spawn categories are timed per attempt. Phase remainders include uninstrumented work and profiler overhead, so are not automatically waste."
+    );
     let _ = writeln!(
         out,
         "{:.1} s, {} ticks, {:.2} ms per tick on average (TPS {:.2})",
@@ -611,12 +707,20 @@ pub(crate) fn report_text(report: &Report, version: &str) -> String {
         soulshale_world::chunks::RELOAD_WINDOW_TICKS / 20,
     );
     for (title, rows) in [
-        ("Tick phases", &report.phases),
-        ("Entities by type", &report.entity_types),
+        ("Tick phases (direct wall-clock totals)", &report.phases),
+        (
+            "Unattributed phase time (not proven wasted)",
+            &report.unattributed,
+        ),
+        ("Entities by type (sampled estimates)", &report.entity_types),
         ("Chunks by entity time", &report.chunks),
         ("Plugins (own time, calls)", &report.plugins),
         (
-            "Random ticks by block (behaviours, calls)",
+            "Block work by kind (sampled estimates, all rows)",
+            &report.block_work,
+        ),
+        (
+            "Random tick handlers by block (sampled time and estimated calls)",
             &report.random_ticks,
         ),
         (
@@ -717,13 +821,15 @@ mod tests {
     }
 
     #[test]
-    fn entity_laps_go_to_the_entity_before() {
+    fn entity_profile_samples_ticks_and_keeps_sampled_chunk() {
         let mut p = EntityProfile::default();
         let pig = EntityTypeId::by_name("minecraft:pig").unwrap();
-        p.next(pig, ChunkPos::new(0, 0));
-        p.next(pig, ChunkPos::new(0, 1));
+        for i in 0..32 {
+            let chunk = i32::from(i >= 16);
+            p.next(pig, ChunkPos::new(0, chunk));
+        }
         p.finish();
-        assert_eq!(p.by.values().map(|t| t.1).sum::<u64>(), 2);
+        assert_eq!(p.by.values().map(|t| t.1).sum::<u64>(), 32);
         assert_eq!(p.by.len(), 2);
         assert!(p.current.is_none());
     }

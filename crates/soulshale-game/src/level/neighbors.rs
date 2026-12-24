@@ -165,6 +165,10 @@ impl Level {
 
     /// `runUpdates()`.
     fn run_updates(&mut self) {
+        // The neighbour mask of the wire update on top, with the read key it was read under:
+        // a block change moves the key, so equal keys mean no block changed and the mask
+        // still holds; the update's later steps then skip the lookup.
+        let mut cached_mask: Option<(BlockPos, (u64, u64), u8)> = None;
         while !self.updater.stack.is_empty() || !self.updater.added_this_layer.is_empty() {
             // The collected updates go on the stack so that the first added runs first.
             let updater = &mut self.updater;
@@ -179,11 +183,22 @@ impl Level {
                 };
                 // A wire's multi-neighbour update goes on at its next neighbour with
                 // `neighborChanged` (the others do nothing, the reads skipped are pure); the
-                // mask is read again at every step, so blocks changed by earlier steps count.
+                // mask is read again at every step after a block changed, so blocks changed
+                // by earlier steps count.
                 let mask = match top {
                     Update::Multi {
                         source_pos, source, ..
-                    } if source == ids::REDSTONE_WIRE => self.neighbour_mask(source_pos),
+                    } if source == ids::REDSTONE_WIRE => {
+                        let key = self.chunks.view().read_key();
+                        match cached_mask {
+                            Some((pos, k, m)) if pos == source_pos && k == key => Some(m),
+                            _ => {
+                                let m = self.neighbour_mask(source_pos);
+                                cached_mask = m.map(|m| (source_pos, key, m));
+                                m
+                            }
+                        }
+                    }
                     _ => None,
                 };
                 if mask.is_none()

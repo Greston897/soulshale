@@ -1,0 +1,125 @@
+name: Mode A/B (balanced vs performance)
+
+# Does the performance mode really work on a live server? One binary of this checkout runs
+# twice with a fresh world under the standard benchmark conditions and tools/loadbot players,
+# once as SOULSHALE_PROFILE=balanced and once as SOULSHALE_PROFILE=performance; the job
+# compares the two `soulshale profile` reports row by row and posts the outcome as a pull
+# request comment. Runs for pull requests that touch the configuration and on demand.
+
+on:
+  workflow_dispatch:
+    inputs:
+      seconds:
+        description: Profile length in seconds (20 ticks per second)
+        required: true
+        default: "30"
+      bots:
+        description: loadbot players in the world
+        required: true
+        default: "4"
+  pull_request:
+    paths:
+      - "crates/soulshale-config/**"
+      - "scripts/profile-ab.sh"
+      - ".github/workflows/profile-ab.yml"
+
+permissions:
+  contents: read
+  issues: write
+  pull-requests: write
+
+concurrency:
+  # Unique per run: a hung run (its old script) must not queue the next one forever.
+  group: profile-ab-${{ github.ref }}-${{ github.run_id }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+  CARGO_PROFILE_DEV_DEBUG: "0"
+  CARGO_PROFILE_TEST_DEBUG: "0"
+  RUST_BACKTRACE: "1"
+  CARGO_NET_RETRY: "10"
+  RUSTUP_MAX_RETRIES: "10"
+
+jobs:
+  profile:
+    name: Mode A/B on a live server (balanced vs performance)
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.rustup/toolchains/1.*
+            ~/.rustup/update-hashes/1.*
+          key: rustup-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml') }}
+      - run: rustup toolchain install --profile minimal
+      # No sccache in this workflow: its S3-backed cache errors stall release builds.
+      # The Vanilla data the build extracts from Mojang's server jars (#213); restored from
+      # the cache ci.yml fills, else extracted here on the first build.
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/soulshale/vanilla-data
+          key: vanilla-data-v2-${{ hashFiles('data/**/version.toml', 'tools/extractor/src/**/*.java', '!tools/extractor/src/**/golden/**', 'crates/soulshale-datagen/src/cache.rs', 'crates/soulshale-datagen/src/vanilla.rs', 'crates/soulshale-datagen/src/normalize.rs', 'crates/soulshale-datagen/src/keep.rs') }}
+          restore-keys: vanilla-data-v2-
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: Build this checkout once
+        run: |
+          set +e
+          MSPT_PHASE=build bash scripts/profile-ab.sh 30 4 > profile-build.log 2>&1
+          code=$?
+          set -e
+          tail -n 40 profile-build.log || true
+          exit "$code"
+      - name: Run both modes and compare
+        timeout-minutes: 45
+        env:
+          PROFILE_SECONDS: ${{ inputs.seconds || '30' }}
+          PROFILE_BOTS: ${{ inputs.bots || '4' }}
+        run: |
+          set +e
+          MSPT_PHASE=run bash scripts/profile-ab.sh "$PROFILE_SECONDS" "$PROFILE_BOTS" > profile-run.log 2>&1
+          code=$?
+          set -e
+          tail -n 80 profile-run.log || true
+          exit "$code"
+      - name: Post the outcome to the pull request
+        if: always() && github.event.pull_request.number
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          {
+            echo "## Mode A/B on a live server: balanced vs performance (run ${{ github.run_id }})"
+            echo
+            echo '```'
+            pwd
+            find . -maxdepth 1 | sort
+            echo '```'
+            for f in profile-run.log profile-build.log; do
+              if [ -f "$f" ]; then
+                echo "### $f"
+                echo '```'
+                head -n 40 "$f"
+                echo "..."
+                tail -n 100 "$f"
+                echo '```'
+                echo
+              else
+                echo "### $f is missing"
+              fi
+            done
+          } > profile-comment.md
+          gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" -f body="$(cat profile-comment.md)" > /dev/null
+      - name: Upload profile reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mode-ab-${{ github.run_id }}
+          path: |
+            target/profile-ab/*-report.txt
+            target/profile-ab/*/run/run.log
+            target/profile-ab/*/run/bot.log
+          if-no-files-found: warn

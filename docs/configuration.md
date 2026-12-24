@@ -13,14 +13,14 @@ Every key of both files can also be set with an environment variable for one run
 
 ## Profiles
 
-`profile` in `soulshale.toml` presets every rule; single keys override it. The default is `balanced`; set `profile = "vanilla"` for the most exact Vanilla behaviour. A `soulshale.toml` without `profile` (written before a non-Vanilla default existed) gets `profile = "vanilla"` written into it once, so the server keeps its behaviour. Retired profile names are rewritten once on start: `paper` to `balanced` (renamed, same values), `technical` to `vanilla` (it had Vanilla's values); `SOULSHALE_PROFILE` still accepts them with a warning.
+`profile` in `soulshale.toml` presets every rule; single keys override it. The default is `performance`, hard-wired into the server: a new server and a file without `profile` run it and get `profile = "performance"` written into the file once, and the bare `profile = "balanced"` line earlier versions generated is moved to it once (write `profile = "balanced" # keep` to stay with balanced). Set `profile = "vanilla"` for the most exact Vanilla behaviour. Retired profile names are rewritten once on start: `paper` to `balanced` (renamed, same values), `technical` to `vanilla` (it had Vanilla's values); `SOULSHALE_PROFILE` still accepts them with a warning.
 
 | Profile | What |
 |---|---|
 | `vanilla` | Vanilla behaviour, tick for tick: the most exact Vanilla behaviour. Deviates only to close security holes. |
-| `balanced` | The default: faster than Vanilla without changing anything players notice. Redstone, farms and plugins keep working; known exploits (TNT, rail and carpet duplication, ...) are off. |
+| `balanced` | Faster than Vanilla without changing anything players notice. Redstone, farms and plugins keep working; known exploits (TNT, rail and carpet duplication, ...) are off. |
 | `spigot` | Spigot's defaults, including Spigot's world folder layout. |
-| `performance` | `balanced` plus Soulshale's strongest optimisations that change Vanilla behaviour only a little (activation range, merge radii, spawn intervals and despawn tuning, simulation distance 8, overload protection, only the chunks of the client's view circle loaded fully: farms and redstone in the corners of the simulation distance stop while the player is away). Rules it does not set take the `balanced` value. |
+| `performance` | The default: `balanced` plus Soulshale's strongest optimisations that change Vanilla behaviour only a little (activation range, merge radii, spawn intervals and despawn tuning, simulation distance 8, overload protection, only the chunks of the client's view circle loaded fully: farms and redstone in the corners of the simulation distance stop while the player is away). Rules it does not set take the `balanced` value. |
 | `crowd` | `performance` plus crowd mode (`performance.crowd`) for thousands of players in one place: far players move less smoothly, each player sees only the nearest players, the locator bar updates less often. |
 
 ## server.properties

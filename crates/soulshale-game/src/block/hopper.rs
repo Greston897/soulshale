@@ -126,8 +126,12 @@ pub fn push_items_tick(level: &mut Level, pos: BlockPos, state: BlockState) {
         level.settings.hopper_transfer_cooldown,
         level.settings.hopper_check_cooldown,
     );
-    // The hopper's own timing: no change other block entities read.
-    let Some(BlockEntity::Hopper(hopper)) = level.block_entities.get_mut_unchanged(pos) else {
+    // The hopper's own timing: no change other block entities read. Its sleep state and the
+    // change mark of its entry come with this one lookup.
+    let Some((changed, entity)) = level.block_entities.get_mut_unchanged_seen(pos) else {
+        return;
+    };
+    let BlockEntity::Hopper(hopper) = entity else {
         return;
     };
     hopper.cooldown_time -= 1;
@@ -136,10 +140,12 @@ pub fn push_items_tick(level: &mut Level, pos: BlockPos, state: BlockState) {
         return;
     }
     hopper.cooldown_time = 0;
-    let sleeping = hopper.sleep.is_asleep();
+    let asleep = hopper.sleep.clone();
     // `tryMoveItems`.
     if state.flag(ENABLED)
-        && !(sleeping && sleep::asleep(level, pos, state))
+        && !asleep
+            .since
+            .is_some_and(|since| sleep::asleep_known(level, pos, state, &asleep, since, changed))
         && try_move(level, pos, state)
     {
         if let Some(BlockEntity::Hopper(hopper)) = level.block_entity_mut(pos) {

@@ -13,7 +13,7 @@
 use soulshale_base::math::floor;
 use soulshale_base::{Aabb, BlockPos, Vec3};
 use soulshale_data::block::property::LEVEL;
-use soulshale_data::block::{BlockKind, BlockState};
+use soulshale_data::block::{BlockKind, BlockState, ids};
 use soulshale_world::entity::Dimensions;
 
 use crate::state::survival::blocks::{BlockAccess, BlockFacts};
@@ -136,10 +136,57 @@ impl std::fmt::Debug for Walker<'_> {
 /// `deflate(1.0E-5F)`.
 const DEFLATE: f64 = 1.0e-5_f32 as f64;
 
+/// Whether the block of `state` has an `entityInside` of its own that
+/// [`inside_blocks`](crate::contact_blocks::inside_blocks) works out rather than a `Level`
+/// behaviour: fire, cactus, cobwebs, sweet berry bushes, powder snow, honey, bubble columns,
+/// wither roses, campfires, eyeblossoms and crops. Paper's `EntityInsideBlockEvent` of these
+/// fires in [`inside_blocks_vetoed`](crate::contact_blocks::inside_blocks_vetoed), of the
+/// others in `Level::entity_inside`.
+pub fn acts_inside(state: BlockState) -> bool {
+    use soulshale_block::{Class, class_of_block};
+    use soulshale_data::block::BlockKind as K;
+    matches!(
+        state.block().info().kind,
+        K::FireBlock
+            | K::SoulFireBlock
+            | K::CactusBlock
+            | K::WebBlock
+            | K::SweetBerryBushBlock
+            | K::PowderSnowBlock
+            | K::HoneyBlock
+            | K::BubbleColumnBlock
+            | K::WitherRoseBlock
+            | K::CampfireBlock
+            | K::EyeblossomBlock
+    ) || matches!(
+        class_of_block(state.block()),
+        Class::Crop | Class::PitcherCrop
+    )
+}
+
 impl Walker<'_> {
     /// `checkInsideBlocks(movements, collector)`: `visit` for every block the entity is inside
-    /// on its way, once each; it returns whether the entity is still alive.
-    pub fn walk(&self, movements: &[Movement], mut visit: impl FnMut(&Cell) -> bool) {
+    /// on its way, once each, leaving out the blocks that cannot act on the entity or its way
+    /// ([`Self::may_act`]) when `entity_inside` says which blocks have an `entityInside`
+    /// behaviour of their own: the visitors of the walks that pass one act on no other
+    /// block. `None` visits every block, as Vanilla does and as a visitor that needs every
+    /// block requires. The block reads of the walk are the same either way; `visit` returns
+    /// whether the entity is still alive.
+    pub fn walk_may_act(
+        &self,
+        movements: &[Movement],
+        entity_inside: Option<&dyn Fn(BlockState) -> bool>,
+        visit: impl FnMut(&Cell) -> bool,
+    ) {
+        self.walk_with(movements, entity_inside, visit);
+    }
+
+    fn walk_with(
+        &self,
+        movements: &[Movement],
+        entity_inside: Option<&dyn Fn(BlockState) -> bool>,
+        mut visit: impl FnMut(&Cell) -> bool,
+    ) {
         let Some(bounds) = self.bounds(movements) else {
             return;
         };
@@ -149,6 +196,7 @@ impl Walker<'_> {
             local: Seen::new(bounds),
             alive: true,
             visit: &mut visit,
+            entity_inside,
         };
         for m in movements {
             let delta = m.to - m.from;
@@ -267,6 +315,28 @@ impl Walker<'_> {
         let part = Aabb::new(x, y, z, x + 1.0, y + height, z + 1.0);
         self.collided(from, to, part)
     }
+
+    /// Whether the block of `state` can act on an entity inside it: its own `entityInside`
+    /// (the blocks [`acts_inside`], the cauldrons [`crate::contact_blocks::inside_blocks`]
+    /// works out, fire and soul fire) or a behaviour of its own (`entity_inside`: pressure
+    /// plates, tripwire, buttons, detector rails, big dripleaves, lily pads, hoppers,
+    /// frogspawn, cauldrons; plugins may add more). Only asked for a cell the box is inside
+    /// on a walk that skips the others.
+    fn may_act(&self, state: BlockState, entity_inside: &dyn Fn(BlockState) -> bool) -> bool {
+        if acts_inside(state) {
+            return true;
+        }
+        if matches!(
+            state.block(),
+            ids::LAVA_CAULDRON | ids::WATER_CAULDRON | ids::POWDER_SNOW_CAULDRON
+        ) {
+            return true;
+        }
+        if self.facts.is_some_and(|f| f.fire_damage(state).is_some()) {
+            return true;
+        }
+        entity_inside(state)
+    }
 }
 
 /// One `checkInsideBlocks` of an entity.
@@ -278,6 +348,8 @@ struct Run<'a, 'w, F> {
     local: Seen,
     alive: bool,
     visit: &'a mut F,
+    /// The blocks the walk may leave out ([`Walker::walk_may_act`]); `None` visits every.
+    entity_inside: Option<&'a dyn Fn(BlockState) -> bool>,
 }
 
 impl<F: FnMut(&Cell) -> bool> Run<'_, '_, F> {
@@ -293,6 +365,7 @@ impl<F: FnMut(&Cell) -> bool> Run<'_, '_, F> {
         let moved_far = from.distance_to_sqr(to) > far * far;
         let mut last = 0;
         let (seen, alive, visit) = (&mut self.seen, &mut self.alive, &mut *self.visit);
+        let entity_inside = self.entity_inside;
         for_each_between(from, to, target, &mut self.local, &mut |pos, iteration| {
             if !*alive || iteration >= max_iterations {
                 return false;
@@ -306,7 +379,16 @@ impl<F: FnMut(&Cell) -> bool> Run<'_, '_, F> {
             }
             let in_block = w.in_block(state, pos, from, to);
             let in_fluid = w.in_fluid(state, pos, from, to);
-            if (in_block || in_fluid) && seen.insert(pos) {
+            // A block the box is inside can act when its fluid is in the box too, or when
+            // the block itself can act (`Walker::may_act`); a walk that must visit every
+            // block keeps the Vanilla condition (inside the box at all).
+            let acts = in_fluid
+                || (in_block
+                    && match entity_inside {
+                        None => true,
+                        Some(has) => w.may_act(state, has),
+                    });
+            if acts && seen.insert(pos) {
                 let cell = Cell {
                     pos,
                     state,
@@ -678,7 +760,7 @@ mod tests {
             fast_fall: false,
         };
         let mut out = Vec::new();
-        walker.walk(movements, |cell| {
+        walker.walk_may_act(movements, None, |cell| {
             out.push((cell.pos, cell.step));
             true
         });
@@ -753,13 +835,21 @@ mod tests {
         let (from, to) = (Vec3::new(3.5, -57.0, 8.5), Vec3::new(1.19, -59.69, 8.56));
         let path = [Movement::plain(from, to)];
         let mut ahead = InsideAhead::default();
-        inside_blocks_ahead(&blocks, &facts, dims, false, &path, to, &mut ahead);
+        inside_blocks_ahead(&blocks, &facts, dims, false, &path, to, &mut ahead, None);
         let mut way = path.to_vec();
         finish(&mut way, to, to);
         let mut cells = Vec::new();
-        let inside = inside_blocks(&blocks, &facts, dims, false, &way, |c| {
-            cells.push((c.pos, c.step));
-        });
+        let inside = inside_blocks(
+            &blocks,
+            &facts,
+            dims,
+            false,
+            &way,
+            |c| {
+                cells.push((c.pos, c.step));
+            },
+            None,
+        );
         assert!(inside.berry_bush.is_some());
         let (ahead_inside, ahead_cells) = ahead.get(&blocks, dims, false, &way).unwrap();
         assert_eq!(*ahead_inside, inside);
@@ -782,5 +872,60 @@ mod tests {
         // Changed blocks: walked anew.
         blocks.1.set(1);
         assert!(ahead.get(&blocks, dims, false, &way).is_none());
+    }
+
+    /// The blocks the box is inside on the way, skipping those that cannot act
+    /// ([`Walker::walk_may_act`]); `None` visits every.
+    fn visited_may_act(
+        blocks: &Blocks,
+        movements: &[Movement],
+        entity_inside: Option<&dyn Fn(BlockState) -> bool>,
+    ) -> Vec<(BlockPos, i32)> {
+        let walker = Walker {
+            blocks,
+            facts: None,
+            dims: Dimensions {
+                width: 0.6,
+                height: 1.8,
+            },
+            fast_fall: false,
+        };
+        let mut out = Vec::new();
+        walker.walk_may_act(movements, entity_inside, |cell| {
+            out.push((cell.pos, cell.step));
+            true
+        });
+        out
+    }
+
+    /// A block nothing can act with is left out of a walk that skips the others, and only
+    /// such a block: a berry bush still acts, a block with an `entityInside` of its own
+    /// still acts when told so, and the plain walk visits the block all the same. The way
+    /// is the one of [`a_block_on_the_way_acts_once`], whose block the box provably passes.
+    #[test]
+    fn a_block_that_cannot_act_is_skipped_when_the_walk_knows_the_rest() {
+        let from = Vec3::new(3.5, -57.0, 8.5);
+        let to = Vec3::new(1.19, -59.69, 8.56);
+        let way = [Movement::plain(from, to)];
+        let at = BlockPos::new(2, -60, 8);
+        let has = |s: BlockState| s.block() == ids::STONE_PRESSURE_PLATE;
+        let no = |_: BlockState| false;
+        // Plain stone: skipped when the walk knows the rest, visited when it visits every.
+        let stone = Blocks(vec![(at, ids::STONE.default_state())]);
+        assert_eq!(
+            visited_may_act(&stone, &way, Some(&no)),
+            [] as [(soulshale_base::BlockPos, i32); 0]
+        );
+        assert_eq!(visited_may_act(&stone, &way, None).len(), 1);
+        // A berry bush acts (`acts_inside`) whoever else has an `entityInside` or not.
+        let bush = Blocks(vec![(at, ids::SWEET_BERRY_BUSH.default_state())]);
+        assert_eq!(visited_may_act(&bush, &way, Some(&no)).len(), 1);
+        // A pressure plate acts only when told it has an `entityInside` of its own.
+        let plate = Blocks(vec![(at, ids::STONE_PRESSURE_PLATE.default_state())]);
+        assert_eq!(visited_may_act(&plate, &way, Some(&has)).len(), 1);
+        assert_eq!(
+            visited_may_act(&plate, &way, Some(&no)),
+            [] as [(soulshale_base::BlockPos, i32); 0]
+        );
     }
 }
