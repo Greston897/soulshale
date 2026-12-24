@@ -244,6 +244,7 @@ pub(super) fn register_soulshale(d: &mut Dispatcher<CommandId>, options: super::
                     literal("reload")
                         .then(literal("config").executes(run(SoulshaleOp::ReloadConfig))),
                 ))
+                .then(guarded(SoulshaleOp::Mode, mode_node()))
                 .then(guarded(
                     SoulshaleOp::Debug,
                     literal("debug").then(
@@ -549,6 +550,21 @@ fn schedule_node() -> Builder<CommandId> {
             "soulshale.command.schedule.pause",
             ScheduleOp::Resume,
         ))
+}
+
+/// The mode (profile) names, as literals so the client completes them itself.
+pub(super) const MODE_NAMES: [&str; 5] = ["vanilla", "balanced", "spigot", "performance", "crowd"];
+
+/// `soulshale mode [<profile>]`: the modes and the current one, or another mode for every
+/// setting of `soulshale.toml`. The modes are literals, so the client completes them without
+/// asking the server; `mode_cmd` reads the chosen one from the command line.
+fn mode_node() -> Builder<CommandId> {
+    let run = CommandId::Soulshale;
+    let mut node = literal("mode").executes(run(SoulshaleOp::Mode));
+    for name in MODE_NAMES {
+        node = node.then(literal(name).executes(run(SoulshaleOp::ModeSet)));
+    }
+    node
 }
 
 /// `soulshale config [list [<section>] [<page>] | get <key> | set <key> <value> | reset <key> |

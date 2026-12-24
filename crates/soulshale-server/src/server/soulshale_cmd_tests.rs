@@ -292,6 +292,58 @@ fn a_plugin_command_runs_at_once_with_its_result() {
     let _ = fs::remove_dir_all(&dir);
 }
 
+/// `/soulshale mode`: every mode is listed with the current one marked, another mode is chosen
+/// at once - the file keeps its comments and the new mode's values apply - and the client
+/// completes the mode names itself.
+#[test]
+fn mode_command_lists_and_switches() {
+    let toml = "# my comment\nprofile = \"vanilla\"\n";
+    let (dir, mut server) = start("mode", toml);
+    for _ in 0..3 {
+        step(&mut server);
+    }
+    let list = run(&mut server, "soul mode", "current");
+    assert!(
+        list.contains("vanilla") && list.contains("performance"),
+        "{list}"
+    );
+    assert!(list.contains("vanilla (current)"), "{list}");
+    let set = run(&mut server, "soul mode performance", "now");
+    assert!(set.contains("The mode is now performance"), "{set}");
+    let file = fs::read_to_string(dir.join(SOULSHALE_FILE)).unwrap();
+    assert!(file.contains("# my comment"), "{file}");
+    assert!(file.contains("profile = \"performance\""), "{file}");
+    let again = run(&mut server, "soul mode", "current");
+    assert!(again.contains("performance (current)"), "{again}");
+    // The old name of a mode still works and says so.
+    let old = run(&mut server, "soul mode paper", "renamed");
+    assert!(old.contains("paper was renamed: using balanced"), "{old}");
+    // An unknown mode names the allowed ones.
+    let bad = run(&mut server, "soul mode turbo", "Unknown");
+    assert!(
+        bad.contains("vanilla, balanced, spigot, performance, crowd"),
+        "{bad}"
+    );
+    // The client completes the mode names itself.
+    let (tx, rx) = mpsc::channel();
+    server.handle().run_global(move |s| {
+        let _ = tx.send(crate::commands::console_suggestions(
+            &s.global().parts(),
+            &**s.frame(),
+            "soul mode ",
+        ));
+    });
+    step(&mut server);
+    let (_, names) = rx.recv_timeout(Duration::from_secs(5)).expect("an answer");
+    assert_eq!(
+        names,
+        ["vanilla", "balanced", "spigot", "performance", "crowd"]
+    );
+    server.stop();
+    drop(server);
+    let _ = fs::remove_dir_all(&dir);
+}
+
 /// `/soulshale schedule` (#716): add, list, skip, pause, resume, run and remove, written into
 /// `soulshale.toml` with its comments, with completion of the task names.
 #[test]
