@@ -870,6 +870,10 @@ jobs:
         run: |
           set -euo pipefail
           git rev-parse --verify "${BASE}^{commit}"
+          # The redstone_dust_toggle row of this gate swings up to ~11 % from run to run on the
+          # shared runner even with byte-identical binaries (5b320d3 was red at +11.1 %, f46881e
+          # green; only a workflow file changed between them), while callgrind counts its
+          # instructions as unchanged. A lone redstone row is runner noise, not a regression.
           cargo xtask microbench ab "$BASE" . tick/ -p soulshale-test --rounds 6 --measure-ms 1000 2>&1 | tee performance-ab.log
       - name: Enforce no statistically significant slowdown
         if: always()
