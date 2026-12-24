@@ -94,14 +94,13 @@ jobs:
         run: |
           set +e
           cargo nextest run -p soulshale-game -p soulshale-world --all-features --locked --profile ci \
-            --no-tests=warn --junit-path target/nextest/ci/junit-game.xml > game.log 2>&1
+            --no-tests=warn > game.log 2>&1
           echo "GAME_EXIT=$?" >> "$GITHUB_ENV"
           tail -n 120 game.log
       - name: All other crates tests
         run: |
           set +e
-          cargo nextest run --workspace --exclude soulshale-worldgen --exclude soulshale-game --exclude soulshale-world --exclude soulshale-test --all-features --locked --profile ci --no-tests=warn \
-            --junit-path target/nextest/ci/junit-others.xml > others.log 2>&1
+          cargo nextest run --workspace --exclude soulshale-worldgen --exclude soulshale-game --exclude soulshale-world --exclude soulshale-test --all-features --locked --profile ci --no-tests=warn > others.log 2>&1
           echo "OTHERS_EXIT=$?" >> "$GITHUB_ENV"
           tail -n 120 others.log
       - name: Microbench A/B startup
