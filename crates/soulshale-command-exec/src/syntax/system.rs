@@ -564,6 +564,13 @@ fn mode_node() -> Builder<CommandId> {
     for name in MODE_NAMES {
         node = node.then(literal(name).executes(run(SoulshaleOp::ModeSet)));
     }
+    // Any other word is parsed too: the old names (`paper`, `technical`) are accepted with the
+    // name that replaced them, and a typo gets a clear answer instead of a syntax error. The
+    // literals stay first, so the client still completes the five modes without asking.
+    node = node.then(
+        argument("profile", ArgumentType::String(StringKind::SingleWord))
+            .executes(run(SoulshaleOp::ModeSet)),
+    );
     node
 }
 
