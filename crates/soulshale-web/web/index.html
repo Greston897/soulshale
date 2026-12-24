@@ -40,6 +40,48 @@
       <p class="hint">The server runs in this tab and keeps its files in the browser's private
         storage of this site. Keep the tab open while you play.</p>
     </section>
+    <dialog id="settings-dialog" aria-labelledby="settings-title">
+      <form id="settings-form">
+        <h2 id="settings-title">Settings</h2>
+        <label>Mode <select id="set-profile">
+          <option value="vanilla">vanilla</option>
+          <option value="balanced">balanced (default)</option>
+          <option value="spigot">spigot</option>
+          <option value="performance">performance</option>
+          <option value="crowd">crowd</option>
+        </select></label>
+        <p class="hint" id="set-mode-note"></p>
+        <p class="hint">The mode presets every setting of soulshale.toml; settings you changed in
+          the file keep their value. In game, /soulshale mode does the same while the server
+          runs.</p>
+        <label>Level name <input id="set-level-name" autocomplete="off"></label>
+        <label>Level seed <input id="set-level-seed" autocomplete="off"></label>
+        <p class="hint" id="set-seed-note" hidden>The world exists: the seed cannot change any
+          more.</p>
+        <label>Game mode <select id="set-gamemode">
+          <option value="survival">survival</option>
+          <option value="creative">creative</option>
+          <option value="adventure">adventure</option>
+          <option value="spectator">spectator</option>
+        </select></label>
+        <label>Difficulty <select id="set-difficulty">
+          <option value="peaceful">peaceful</option>
+          <option value="easy">easy</option>
+          <option value="normal">normal</option>
+          <option value="hard">hard</option>
+        </select></label>
+        <label>View distance <input id="set-view-distance" type="number" min="2" max="32"></label>
+        <label>Simulation distance <input id="set-simulation-distance" type="number" min="2" max="32"></label>
+        <label>Max players <input id="set-max-players" type="number" min="0"></label>
+        <label><input type="checkbox" id="set-white-list"> Whitelist</label>
+        <label><input type="checkbox" id="set-enforce-whitelist"> Enforce whitelist</label>
+        <label>Message of the day <input id="set-motd" autocomplete="off"></label>
+        <div class="buttons">
+          <button id="settings-save" type="submit">Save</button>
+          <button id="settings-cancel" type="button">Cancel</button>
+        </div>
+      </form>
+    </dialog>
     <pre id="console" aria-live="polite"></pre>
     <form id="command">
       <input id="line" autocomplete="off" placeholder="Console command (help, op <name>, stop)" disabled>
