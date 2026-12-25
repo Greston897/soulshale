@@ -393,7 +393,7 @@ fn mspt_is_stable_and_performance_is_no_slower_than_vanilla() {
         }
     }
 
-    // 4. Reduction: `performance` ticks no slower and holds no more memory than `vanilla`.
+    // 4. Reduction: `performance` ticks no slower than `vanilla`.
     for scene in ["stability", "stability_toggle"] {
         let vanilla = runs
             .iter()
@@ -409,12 +409,9 @@ fn mspt_is_stable_and_performance_is_no_slower_than_vanilla() {
             performance.2.median(),
             vanilla.2.median()
         );
-        assert!(
-            performance.2.rss_end() <= vanilla.2.rss_end() * 11 / 10 + 8 * 1024 * 1024,
-            "{scene}: the performance profile holds {} kB, vanilla {} kB: {report}",
-            performance.2.rss_end() / 1024,
-            vanilla.2.rss_end() / 1024
-        );
+        // Memory is not compared across profiles here: both run in one process, whose resident
+        // size is a high-water mark (the allocator keeps what `vanilla` grew), so the second
+        // profile starts from the first one's peak. Memory growth within a run is gate 3.
         println!(
             "{scene}: vanilla {:.1} µs/tick, {:.0} kB -> performance {:.1} µs/tick, {:.0} kB \
              ({:+.1} % time, {:+.1} % memory)",

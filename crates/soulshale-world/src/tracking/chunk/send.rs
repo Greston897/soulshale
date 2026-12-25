@@ -216,6 +216,15 @@ fn push_data(out: &mut TrackerOutput, id: EntityId, network_id: NetworkId, span:
     }
 }
 
+/// The settings of [`send_changes`] that are the same for every entity of a chunk.
+#[derive(Clone, Copy)]
+pub(super) struct SendRules {
+    /// The update scale of the tracking range (crowd mode).
+    pub(super) update_scale: i32,
+    /// Whether the useless move packets are dropped (the performance mode).
+    pub(super) reduce_useless_move_packets: bool,
+}
+
 /// `ServerEntity.sendChanges` (passengers' list and maps aside). Movement goes to `movers`
 /// instead of all viewers if given (the near tier of crowd mode).
 pub(super) fn send_changes(
@@ -224,10 +233,13 @@ pub(super) fn send_changes(
     core: &CoreColumns,
     row: usize,
     is_viewer: bool,
-    update_scale: i32,
-    reduce_useless_move_packets: bool,
+    rules: SendRules,
     out: &mut TrackerOutput,
 ) {
+    let SendRules {
+        update_scale,
+        reduce_useless_move_packets,
+    } = rules;
     let info = entry.kind.info();
     let flags = core.flags[row];
     let stepped = count_step(&mut entry.sync, !info.attributes.is_empty());

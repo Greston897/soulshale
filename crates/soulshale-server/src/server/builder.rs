@@ -5,7 +5,7 @@ use super::*;
 use soulshale_datapack::LoadedPacks;
 
 mod setup;
-use setup::{MemoryHooks, load_config, log_slot, start_compute};
+use setup::{MemoryHooks, executors, load_config, log_slot, start_compute, templates};
 
 /// Configures and starts a server. Slots are filled here before startup; whatever is not
 /// filled gets the built-in implementation.
@@ -282,6 +282,10 @@ impl ServerBuilder {
     }
 
     /// Loads the configuration, starts the threads and creates the worlds.
+    #[allow(
+        clippy::too_many_lines,
+        reason = "the start reads in order: each step uses what the steps before it made"
+    )]
     pub fn start(self) -> Result<Server, StartError> {
         setup::install_hook();
         let started = soulshale_platform::time::now();
@@ -727,23 +731,6 @@ fn storage(
     Ok((io, storage))
 }
 
-/// `StructureTemplateManager`: one cache for world generation, structure blocks and
-/// commands, like Vanilla's.
-fn templates(
-    env: StartEnv<'_>,
-    packs: Option<&LoadedPacks>,
-) -> Arc<soulshale_worldgen::template::StructureTemplateManager> {
-    let templates = Arc::new(
-        soulshale_worldgen::template::StructureTemplateManager::for_world(
-            packs.map(|p| p.roots().to_vec()).unwrap_or_default(),
-            env.level_dir.join("generated"),
-        ),
-    );
-    // Compact templates: 1/128 of a memory limit (8 MiB at 1 GiB), 4 to 16 MiB.
-    templates.set_cache_limit(env.budget.cache_bytes(1.0 / 128.0, 4 << 20, 16 << 20));
-    templates
-}
-
 /// Makes the built-in provider of the `chunk-generator` slot.
 fn built_in_generators(
     env: StartEnv<'_>,
@@ -825,21 +812,6 @@ type Executors = (
     Arc<crate::world_setup::ComputeExecutor>,
     Arc<crate::world_setup::ComputeExecutor>,
 );
-
-/// Makes the [`Executors`].
-fn executors(compute: &Compute, budget: &Arc<Budget>) -> Executors {
-    let executor = Arc::new(crate::world_setup::ComputeExecutor::new(
-        compute.clone(),
-        Arc::clone(budget),
-        false,
-    ));
-    let plugin_executor = Arc::new(crate::world_setup::ComputeExecutor::new(
-        compute.clone(),
-        Arc::clone(budget),
-        true,
-    ));
-    (executor, plugin_executor)
-}
 
 /// The slots of the builder that [`fill_slots`] fills.
 struct BuilderSlots {

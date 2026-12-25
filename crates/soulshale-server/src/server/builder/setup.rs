@@ -152,3 +152,35 @@ pub(super) fn log_slot(name: &str, origin: &Origin) {
     };
     log::log!(level, "Slot {name}: {origin}");
 }
+
+/// `StructureTemplateManager`: one cache for world generation, structure blocks and
+/// commands, like Vanilla's.
+pub(super) fn templates(
+    env: StartEnv<'_>,
+    packs: Option<&LoadedPacks>,
+) -> Arc<soulshale_worldgen::template::StructureTemplateManager> {
+    let templates = Arc::new(
+        soulshale_worldgen::template::StructureTemplateManager::for_world(
+            packs.map(|p| p.roots().to_vec()).unwrap_or_default(),
+            env.level_dir.join("generated"),
+        ),
+    );
+    // Compact templates: 1/128 of a memory limit (8 MiB at 1 GiB), 4 to 16 MiB.
+    templates.set_cache_limit(env.budget.cache_bytes(1.0 / 128.0, 4 << 20, 16 << 20));
+    templates
+}
+
+/// Makes the [`Executors`].
+pub(super) fn executors(compute: &Compute, budget: &Arc<Budget>) -> Executors {
+    let executor = Arc::new(crate::world_setup::ComputeExecutor::new(
+        compute.clone(),
+        Arc::clone(budget),
+        false,
+    ));
+    let plugin_executor = Arc::new(crate::world_setup::ComputeExecutor::new(
+        compute.clone(),
+        Arc::clone(budget),
+        true,
+    ));
+    (executor, plugin_executor)
+}

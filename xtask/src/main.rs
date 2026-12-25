@@ -817,6 +817,7 @@ pub fn write(path: &Path, contents: &str) -> Result<()> {
 /// The first differing lines of a generated and a committed file, so a stale check says what
 /// to fix (the message shows in CI annotations and the failure report). `None` when equal.
 pub fn first_difference(generated: &str, committed: &str) -> Option<String> {
+    use std::fmt::Write as _;
     if generated == committed {
         return None;
     }
@@ -827,12 +828,13 @@ pub fn first_difference(generated: &str, committed: &str) -> Option<String> {
         let gl = g.get(i).copied().unwrap_or("<end of file>");
         let cl = c.get(i).copied().unwrap_or("<end of file>");
         if gl != cl {
-            out.push_str(&format!(
-                "line {}:\n  generated: {}\n  committed: {}\n",
+            let _ = writeln!(
+                out,
+                "line {}:\n  generated: {}\n  committed: {}",
                 i + 1,
                 clip_line(gl),
                 clip_line(cl)
-            ));
+            );
             shown += 1;
             if shown == 4 {
                 break;
