@@ -188,7 +188,7 @@ fn a_paper_folder_becomes_a_soulshale_toml() {
             ("voidw", "normal", "bukkit:VoidWorldGenerator")
         ]
     );
-    let migration = migrate(&dir, &config.properties).unwrap();
+    let migration = migrate(&dir, &config.properties, crate::ProfileSource::FileAndEnv).unwrap();
     let log = migration.log.join("\n");
     assert!(!log.contains("s3cret"), "{log}");
     assert!(log.contains("proxy.velocity-secret = <redacted>"), "{log}");
@@ -364,6 +364,7 @@ fn broken_yaml_is_found_and_valid_files_pass() {
     let migration = migrate(
         &dir,
         &ServerProperties::from_map(&std::collections::BTreeMap::default()),
+        crate::ProfileSource::FileAndEnv,
     )
     .unwrap();
     assert!(

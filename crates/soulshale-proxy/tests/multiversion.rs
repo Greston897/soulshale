@@ -117,7 +117,10 @@ fn through_the_proxy(data: &str, release: &str, protocol: i32) {
     .unwrap();
     std::fs::write(dir.join("eula.txt"), "eula=true\n").unwrap();
     let mut builder = ServerBuilder::new(&dir);
-    builder.vanilla_pack(VanillaPack::None).network(false).harness();
+    builder
+        .vanilla_pack(VanillaPack::None)
+        .network(false)
+        .harness();
     let server = builder.start().expect("server starts");
     let backend = server.local_addr().expect("network");
     let handle = server.handle();

@@ -295,6 +295,7 @@ impl Default for GoalSelector {
         GoalSelector {
             slots: Vec::new(),
             locked: [NO_SLOT; 4],
+            locked_mask: 0,
             disabled: 0,
         }
     }
@@ -328,6 +329,7 @@ pub fn remove_all_goals(t: &mut Tick<'_, '_>) {
     let g = &mut t.mob().goals;
     g.slots.clear();
     g.locked = [NO_SLOT; 4];
+    g.locked_mask = 0;
 }
 
 /// Which selector of a mob.
@@ -505,7 +507,9 @@ pub fn tick_selector(t: &mut Tick<'_, '_>, which: Which) {
     for b in 0..4 {
         let l = selector_ref(t, which).locked[b];
         if l != NO_SLOT && !unit(t, which, n, usize::from(l)).is_some_and(|x| x.running) {
-            selector(t, which).locked[b] = NO_SLOT;
+            let s = selector(t, which);
+            s.locked[b] = NO_SLOT;
+            s.locked_mask &= !(1 << b);
         }
     }
     for i in 0..total {
@@ -521,16 +525,19 @@ pub fn tick_selector(t: &mut Tick<'_, '_>, which: Which) {
         let replaceable = {
             let view: &Tick<'_, '_> = t;
             let s = selector_ref(view, which);
-            (0..4).all(|b| {
-                if u.flags & (1 << b) == 0 {
-                    return true;
-                }
-                let l = s.locked[b];
-                // `canBeReplacedBy`: interruptable and a lower priority.
-                l == NO_SLOT
-                    || unit_in(view, s, which, n, usize::from(l))
-                        .is_none_or(|o| o.interruptable && u.priority < o.priority)
-            })
+            // Leaf 0233: `locked_mask` holds exactly the flags whose `locked[b]` is set, so a
+            // goal that locks no locked flag is replaceable without the flag loop below.
+            u.flags & s.locked_mask == 0
+                || (0..4).all(|b| {
+                    if u.flags & (1 << b) == 0 {
+                        return true;
+                    }
+                    let l = s.locked[b];
+                    // `canBeReplacedBy`: interruptable and a lower priority.
+                    l == NO_SLOT
+                        || unit_in(view, s, which, n, usize::from(l))
+                            .is_none_or(|o| o.interruptable && u.priority < o.priority)
+                })
         };
         if !replaceable {
             continue;
@@ -546,7 +553,14 @@ pub fn tick_selector(t: &mut Tick<'_, '_>, which: Which) {
             if current != NO_SLOT {
                 stop_unit(t, which, n, usize::from(current));
             }
-            selector(t, which).locked[b] = u8::try_from(i).unwrap_or(NO_SLOT);
+            let slot = u8::try_from(i).unwrap_or(NO_SLOT);
+            let s = selector(t, which);
+            s.locked[b] = slot;
+            if slot != NO_SLOT {
+                s.locked_mask |= 1 << b;
+            } else {
+                s.locked_mask &= !(1 << b);
+            }
         }
         start_unit(t, which, n, i);
     }

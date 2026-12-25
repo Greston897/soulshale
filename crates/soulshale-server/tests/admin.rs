@@ -61,7 +61,10 @@ fn rcon_and_query_answer_like_vanilla() {
     std::fs::write(dir.join("eula.txt"), "eula=true\n").unwrap();
     std::fs::write(dir.join("soulshale.toml"), "profile = \"vanilla\"\n").unwrap();
     let mut builder = ServerBuilder::new(&dir);
-    builder.vanilla_pack(VanillaPack::None).network(false).harness();
+    builder
+        .vanilla_pack(VanillaPack::None)
+        .network(false)
+        .harness();
     let server = builder.start().expect("server starts");
     let handle = server.handle();
     let thread = std::thread::spawn(move || server.run());
@@ -151,7 +154,10 @@ fn configuration_sends_links_code_of_conduct_and_required_pack() {
     std::fs::write(dir.join("eula.txt"), "eula=true\n").unwrap();
     std::fs::write(dir.join("soulshale.toml"), "profile = \"vanilla\"\n").unwrap();
     let mut builder = ServerBuilder::new(&dir);
-    builder.vanilla_pack(VanillaPack::None).network(false).harness();
+    builder
+        .vanilla_pack(VanillaPack::None)
+        .network(false)
+        .harness();
     let server = builder.start().expect("server starts");
     let addr = server.local_addr().expect("listening");
     let handle = server.handle();
@@ -243,7 +249,10 @@ fn refusal_is_a_login_disconnect() {
     std::fs::write(dir.join("eula.txt"), "eula=true\n").unwrap();
     std::fs::write(dir.join("soulshale.toml"), "profile = \"vanilla\"\n").unwrap();
     let mut builder = ServerBuilder::new(&dir);
-    builder.vanilla_pack(VanillaPack::None).network(false).harness();
+    builder
+        .vanilla_pack(VanillaPack::None)
+        .network(false)
+        .harness();
     let server = builder.start().expect("server starts");
     let addr = server.local_addr().expect("listening");
     let handle = server.handle();

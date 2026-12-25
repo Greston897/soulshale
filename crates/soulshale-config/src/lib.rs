@@ -606,7 +606,7 @@ impl Config {
         };
         let reason = "the mode is \"performance\" hard-wired into the server and cannot be \
                       changed in the configuration";
-        match edit::drop_in_text(&text, &[edit::PROFILE_KEY.to_owned()]) {
+        match edit::drop_line_in_text(&text, &[edit::PROFILE_KEY.to_owned()]) {
             Ok(Some(edited)) => match write_private(path, &edited) {
                 Ok(()) => {
                     log::warn!(
@@ -711,7 +711,8 @@ impl Config {
 
     /// [`Config::from_parts`] without logging: the configuration and the file values that
     /// variables replace. The profile comes from the file and `SOULSHALE_PROFILE`
-    /// ([`ProfileSource::FileAndEnv`], the harness's path).
+    /// ([`ProfileSource::FileAndEnv`], the harness's path). Only the tests call it.
+    #[cfg(test)]
     fn build(
         properties: ServerProperties,
         table: toml::Table,
