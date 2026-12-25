@@ -36,6 +36,7 @@ zstd.workspace = true
 
 [dev-dependencies]
 microbench.workspace = true
+soulshale-platform.workspace = true
 mimalloc = { version = "0.1", default-features = false }
 tokio.workspace = true
 

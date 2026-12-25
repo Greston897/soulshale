@@ -111,6 +111,16 @@ jobs:
             --config 'profile.dev.package.soulshale-world.opt-level=1' > parity.log 2>&1
           echo "PARITY_EXIT=$?" >> "$GITHUB_ENV"
           tail -n 120 parity.log
+      - name: Tick stability numbers
+        run: |
+          set +e
+          {
+            if [ -f target/tick-stability.txt ]; then
+              cat target/tick-stability.txt
+            fi
+            grep -h -E 'STABILITY |BASELINE NEEDED |µs/tick' parity.log || true
+          } > stability.log 2>&1
+          tail -n 40 stability.log
       - name: Game and world tests
         run: |
           set +e
@@ -184,4 +194,21 @@ jobs:
               echo '```'
             } > bisect-comment.md
             gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" -f body="$(cat bisect-comment.md)" > /dev/null
+          fi
+      - name: Post the tick stability numbers
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          if [ -f stability.log ] && [ -n "${PR:-}" ]; then
+            {
+              echo "## Tick stability (run ${{ github.run_id }})"
+              echo
+              echo '```'
+              tail -n 80 stability.log
+              echo '```'
+            } > stability-comment.md
+            gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" -f body="$(cat stability-comment.md)" > /dev/null
           fi
