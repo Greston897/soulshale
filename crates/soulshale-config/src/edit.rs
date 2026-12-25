@@ -541,15 +541,12 @@ pub(crate) fn drop_line_in_text(text: &str, parts: &[String]) -> Result<Option<S
 
 /// The start of the line holding the byte at `at`.
 fn line_start(text: &str, at: usize) -> usize {
-    text[..at].rfind('\n').map(|i| i + 1).unwrap_or(0)
+    text[..at].rfind('\n').map_or(0, |i| i + 1)
 }
 
 /// The byte after the line holding the byte at `at` (its newline included).
 fn line_end(text: &str, at: usize) -> usize {
-    text[at..]
-        .find('\n')
-        .map(|i| at + i + 1)
-        .unwrap_or(text.len())
+    text[at..].find('\n').map_or(text.len(), |i| at + i + 1)
 }
 
 /// The span of the value at `path` in the parsed document.

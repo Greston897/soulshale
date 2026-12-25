@@ -7,6 +7,8 @@ version shows its section.
 
 ### Server and diagnostics
 
+- The performance mode drops entity move packets that carry neither movement nor rotation (`performance.entity-tracking.reduce-useless-move-packets`, on in the hard-wired mode, off in `vanilla`); the position and the rotation are unchanged, so a standing entity sends less on the wire.
+
 - `/soulshale profile` now reports every measured block-work category and all entity and random-tick rows, with sampled estimates and phase time not attributed to detailed work.
 - Detailed entity and block profiling samples one event in sixteen to reduce profiler overhead; CI compiles the actual release profile.
 

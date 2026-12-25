@@ -89,6 +89,7 @@ pub(super) fn move_packet(
     row: usize,
     send_pos: bool,
     now: Now,
+    reduce_useless_move_packets: bool,
 ) -> (Option<EntityUpdate>, bool, bool) {
     let Now {
         pos,
@@ -154,6 +155,14 @@ pub(super) fn move_packet(
                         step,
                     }
                 });
+                // `ServerEntity.sendChanges` sends a position packet whose delta is zero
+                // (the periodic force position update of a standing entity); Leaf's
+                // `reduce-entity-move-packets` drops it once it is built: the client already
+                // holds that position and rotation, and the base position still counts as
+                // sent (`sent_pos`), so later moves stay relative to it.
+                if reduce_useless_move_packets && !rot_changed && dx == 0 && dy == 0 && dz == 0 {
+                    packet = None;
+                }
             }
             _ => {
                 packet = Some(sync_packet());
@@ -216,6 +225,7 @@ pub(super) fn send_changes(
     row: usize,
     is_viewer: bool,
     update_scale: i32,
+    reduce_useless_move_packets: bool,
     out: &mut TrackerOutput,
 ) {
     let info = entry.kind.info();
@@ -307,7 +317,15 @@ pub(super) fn send_changes(
                 rot_changed,
                 step,
             };
-            let (packet, sent_pos, sent_rot) = move_packet(sync, flags, core, row, send_pos, now);
+            let (packet, sent_pos, sent_rot) = move_packet(
+                sync,
+                flags,
+                core,
+                row,
+                send_pos,
+                now,
+                reduce_useless_move_packets,
+            );
             if flags.contains(EntityFlags::HAS_IMPULSE)
                 || info.track_deltas
                 || flags.contains(EntityFlags::FALL_FLYING)

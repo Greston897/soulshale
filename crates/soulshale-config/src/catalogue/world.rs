@@ -122,6 +122,15 @@ rules! {
             /// players and move, which grows with players squared in a crowd.
             move_rechecks_viewers: bool = "move-rechecks-viewers", Performance, vanilla = true,
                 balanced = false, spigot = false;
+            /// A move packet that carries no movement and no rotation is sent like Vanilla
+            /// sends it (position unchanged, yaw and pitch unchanged, the periodic force
+            /// position update). Off (`false`, the performance mode) drops it: the client
+            /// already has that position and rotation, so the packet carries nothing new, and
+            /// the wire is quieter on a world where much stands still. The stream deviates
+            /// from Vanilla (a packet less, in Vanilla's order everything else stays): the
+            /// `vanilla` profile and the other modes keep sending it.
+            reduce_useless_move_packets: bool = "reduce-useless-move-packets", Performance,
+                vanilla = false, performance = true;
         }
         /// Crowd mode: thousands of players in one place. Players far from a viewer are
         /// updated less often, each player sees only the nearest players and the locator bar

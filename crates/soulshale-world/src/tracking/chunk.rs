@@ -676,6 +676,7 @@ impl EntityTracker for ChunkTracker {
         let scale = input.update_scale;
         fill_order(&self.entity_map, &self.tracked, input, &mut self.order);
         let ChunkTracker {
+            settings,
             tracked,
             viewer_slot,
             viewers,
@@ -696,7 +697,16 @@ impl EntityTracker for ChunkTracker {
             entry.row = u32::try_from(row).unwrap_or(u32::MAX);
             let is_viewer = viewer_of(viewer_slot, viewers, id).is_some();
             match crowd.as_deref_mut().filter(|c| c.tiers(entry.kind)) {
-                None => send::send_changes(entry, None, core, row, is_viewer, scale, out),
+                None => send::send_changes(
+                    entry,
+                    None,
+                    core,
+                    row,
+                    is_viewer,
+                    scale,
+                    settings.reduce_useless_move_packets(),
+                    out,
+                ),
                 Some(crowd) => {
                     let far_due = crowd.far_due(entry.sync.tick_count, scale);
                     if far_due || sends(entry, core, row, scale) {
@@ -704,7 +714,16 @@ impl EntityTracker for ChunkTracker {
                     } else {
                         crowd.clear_tiers();
                     }
-                    send::send_changes(entry, Some(&crowd.near), core, row, is_viewer, scale, out);
+                    send::send_changes(
+                        entry,
+                        Some(&crowd.near),
+                        core,
+                        row,
+                        is_viewer,
+                        scale,
+                        settings.reduce_useless_move_packets(),
+                        out,
+                    );
                     crowd.send_far(entry, core, row, out);
                 }
             }

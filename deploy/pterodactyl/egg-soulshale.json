@@ -923,6 +923,16 @@
       "field_type": "text"
     },
     {
+      "name": "Performance: Entity Tracking › Reduce Useless Move Packets",
+      "description": "A move packet that carries no movement and no rotation is sent like Vanilla sends it (position unchanged, yaw and pitch unchanged, the periodic force position update). Off (`false`, the performance mode) drops it: the client already has that position and rotation, so the packet carries nothing new, and the wire is quieter on a world where much stands still. The stream deviates from Vanilla (a packet less, in Vanilla's order everything else stays): the `vanilla` profile and the other modes keep sending it. Applies to every world. default: soulshale.toml decides, else the profile (performance profile: true). soulshale.toml: performance.entity-tracking.reduce-useless-move-packets.",
+      "env_variable": "SOULSHALE_PERFORMANCE__ENTITY_TRACKING__REDUCE_USELESS_MOVE_PACKETS",
+      "default_value": "default",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|string|in:default,true,false",
+      "field_type": "text"
+    },
+    {
       "name": "Performance: Crowd › Near Radius",
       "description": "Players farther than this many blocks (horizontally) from a viewer are in its far tier: their movement, rotation and head reach that viewer every `far-interval` ticks instead of with every Vanilla update. Coming nearer, the viewer gets their exact position at once. Deviation: far players move less smoothly (the client interpolates between the updates). \"disabled\" sends every player's movement to everyone at Vanilla's rate. Applies to every world. Range: 8 to 512. Also accepts disabled. Empty: soulshale.toml decides, else the profile (performance profile: disabled). soulshale.toml: performance.crowd.near-radius.",
       "env_variable": "SOULSHALE_PERFORMANCE__CROWD__NEAR_RADIUS",

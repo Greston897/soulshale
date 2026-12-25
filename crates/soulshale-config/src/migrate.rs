@@ -78,6 +78,90 @@ pub struct Migration {
 
 /// The `soulshale.toml` of the Bukkit, Spigot or Paper server in `dir`; `None` if `dir` is no
 /// such folder.
+/// Whether the folder holds Paper's own settings files (`paper.yml` and the world defaults).
+fn is_paper_folder(dir: &Path) -> bool {
+    dir.join(PAPER_GLOBAL).is_file()
+        || dir.join(PAPER_WORLD_DEFAULTS).is_file()
+        || dir.join("paper.yml").is_file()
+}
+
+/// The profile the migrated settings are read in: a hard-wired server (every real one) runs
+/// the performance mode, hard-wired into the server, whatever the folder was; a folder of
+/// Paper's own starts from `balanced`, one of Bukkit or Spigot from `spigot`.
+fn migrated_profile(hard_wired: bool, paper: bool) -> Profile {
+    if hard_wired {
+        Profile::default()
+    } else if paper {
+        Profile::Balanced
+    } else {
+        Profile::Spigot
+    }
+}
+
+/// The worlds the folder has - the default world's dimensions under Bukkit's names first,
+/// then the extra worlds - and the settings each of them takes over.
+fn migrated_worlds(
+    m: &mut Migrator,
+    dir: &Path,
+    level: &str,
+    bukkit: Option<&Yaml>,
+    spigot: Option<&Yaml>,
+    paper_defaults: Option<&Yaml>,
+    read: &dyn Fn(&str) -> Option<Yaml>,
+) -> (Vec<(String, String)>, Vec<FoundWorld>) {
+    // The worlds: the default world's dimensions under Bukkit's names, then the extra worlds.
+    let mut worlds: Vec<(String, String)> = [
+        ("minecraft:overworld", level.to_owned()),
+        ("minecraft:the_nether", format!("{level}_nether")),
+        ("minecraft:the_end", format!("{level}_the_end")),
+    ]
+    .into_iter()
+    .map(|(d, n)| (d.to_owned(), n))
+    .collect();
+    let extra = find_worlds(dir, level, bukkit, &mut m.log);
+    worlds.extend(extra.iter().map(|w| {
+        (
+            soulshale_data::ident::qualify(&w.world.name.to_ascii_lowercase()).into_owned(),
+            w.world.name.clone(),
+        )
+    }));
+    for (dimension, name) in &worlds {
+        let scope = Scope::World(dimension.clone());
+        if let Some(yml) = spigot.and_then(|s| s.at(&["world-settings", name.as_str()])) {
+            let prefix = format!("world-settings.{name}.");
+            m.apply_all(&scope, SPIGOT_YML, &prefix, yml, SPIGOT_WORLD);
+        }
+        let path = dimension.strip_prefix("minecraft:").unwrap_or(dimension);
+        let files = [
+            format!("{level}/dimensions/minecraft/{path}/{PAPER_WORLD}"),
+            format!("{name}/{PAPER_WORLD}"),
+        ];
+        if let Some(file) = files.iter().find(|f| dir.join(f).is_file())
+            && let Some(yml) = read(file)
+        {
+            m.apply_all(&scope, file, "", &yml, PAPER_WORLD_MAP);
+            m.anti_xray(&scope, file, &yml, paper_defaults);
+            m.unused(file, &yml);
+        }
+        let generator = bukkit
+            .and_then(|b| b.at(&["worlds", name.as_str(), "generator"]))
+            .and_then(Yaml::text);
+        if let Some(generator) = generator
+            && !generator.is_empty()
+        {
+            m.mark(BUKKIT_YML, &format!("worlds.{name}.generator"));
+            if dimension.starts_with("minecraft:")
+                && worlds[..3].iter().any(|(d, _)| d == dimension)
+            {
+                let value = toml::Value::String(format!("bukkit:{generator}"));
+                let source = format!("{BUKKIT_YML} worlds.{name}.generator: {generator}");
+                m.set(&scope, &["generation.generator"], &value, &source);
+            }
+        }
+    }
+    (worlds, extra)
+}
+
 pub fn migrate(
     dir: &Path,
     properties: &ServerProperties,
@@ -99,19 +183,11 @@ pub fn migrate(
         }
         Some(Yaml::parse(&text))
     };
-    let paper = dir.join(PAPER_GLOBAL).is_file()
-        || dir.join(PAPER_WORLD_DEFAULTS).is_file()
-        || dir.join("paper.yml").is_file();
+    let paper = is_paper_folder(dir);
     // A hard-wired server (every real one) migrates its settings but not its mode: the
     // migrated file runs the performance mode, hard-wired into the server.
     let hard_wired = source == crate::ProfileSource::HardWired;
-    let profile = if hard_wired {
-        Profile::default()
-    } else if paper {
-        Profile::Balanced
-    } else {
-        Profile::Spigot
-    };
+    let profile = migrated_profile(hard_wired, paper);
     let level = properties.level_name.as_str();
     let mut m = Migrator::new(profile);
     let bukkit = read(BUKKIT_YML);
@@ -153,60 +229,15 @@ pub fn migrate(
         m.anti_xray(&Scope::Global, PAPER_WORLD_DEFAULTS, yml, None);
     }
 
-    // The worlds: the default world's dimensions under Bukkit's names, then the extra worlds.
-    let mut worlds: Vec<(String, String)> = [
-        ("minecraft:overworld", level.to_owned()),
-        ("minecraft:the_nether", format!("{level}_nether")),
-        ("minecraft:the_end", format!("{level}_the_end")),
-    ]
-    .into_iter()
-    .map(|(d, n)| (d.to_owned(), n))
-    .collect();
-    let extra = find_worlds(dir, level, bukkit.as_ref(), &mut m.log);
-    worlds.extend(extra.iter().map(|w| {
-        (
-            soulshale_data::ident::qualify(&w.world.name.to_ascii_lowercase()).into_owned(),
-            w.world.name.clone(),
-        )
-    }));
-    for (dimension, name) in &worlds {
-        let scope = Scope::World(dimension.clone());
-        if let Some(yml) = spigot
-            .as_ref()
-            .and_then(|s| s.at(&["world-settings", name.as_str()]))
-        {
-            let prefix = format!("world-settings.{name}.");
-            m.apply_all(&scope, SPIGOT_YML, &prefix, yml, SPIGOT_WORLD);
-        }
-        let path = dimension.strip_prefix("minecraft:").unwrap_or(dimension);
-        let files = [
-            format!("{level}/dimensions/minecraft/{path}/{PAPER_WORLD}"),
-            format!("{name}/{PAPER_WORLD}"),
-        ];
-        if let Some(file) = files.iter().find(|f| dir.join(f).is_file())
-            && let Some(yml) = read(file)
-        {
-            m.apply_all(&scope, file, "", &yml, PAPER_WORLD_MAP);
-            m.anti_xray(&scope, file, &yml, paper_defaults.as_ref());
-            m.unused(file, &yml);
-        }
-        let generator = bukkit
-            .as_ref()
-            .and_then(|b| b.at(&["worlds", name.as_str(), "generator"]))
-            .and_then(Yaml::text);
-        if let Some(generator) = generator
-            && !generator.is_empty()
-        {
-            m.mark(BUKKIT_YML, &format!("worlds.{name}.generator"));
-            if dimension.starts_with("minecraft:")
-                && worlds[..3].iter().any(|(d, _)| d == dimension)
-            {
-                let value = toml::Value::String(format!("bukkit:{generator}"));
-                let source = format!("{BUKKIT_YML} worlds.{name}.generator: {generator}");
-                m.set(&scope, &["generation.generator"], &value, &source);
-            }
-        }
-    }
+    let (_, extra) = migrated_worlds(
+        &mut m,
+        dir,
+        level,
+        bukkit.as_ref(),
+        spigot.as_ref(),
+        paper_defaults.as_ref(),
+        &read,
+    );
     for (file, yml) in [
         (BUKKIT_YML, &bukkit),
         (SPIGOT_YML, &spigot),

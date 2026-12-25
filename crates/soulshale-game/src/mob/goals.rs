@@ -556,10 +556,10 @@ pub fn tick_selector(t: &mut Tick<'_, '_>, which: Which) {
             let slot = u8::try_from(i).unwrap_or(NO_SLOT);
             let s = selector(t, which);
             s.locked[b] = slot;
-            if slot != NO_SLOT {
-                s.locked_mask |= 1 << b;
-            } else {
+            if slot == NO_SLOT {
                 s.locked_mask &= !(1 << b);
+            } else {
+                s.locked_mask |= 1 << b;
             }
         }
         start_unit(t, which, n, i);
