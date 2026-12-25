@@ -664,10 +664,17 @@ pub(crate) fn test_player(
     };
     if range > 0.0 {
         // `getVisibilityPercent`: sneaking, Invisibility with the armour cover, mob heads.
+        // Leaf 0013 (Gale/Airplane): the percent is at most [`MAX_VISIBILITY`], so the
+        // distance comes first and skips the equipment walk for far targets.
         let target_pos = e.pos();
+        let distance_sqr = t.pos().distance_to_sqr(target_pos);
+        let farthest = (range * super::brain::sensing::MAX_VISIBILITY).max(2.0);
+        if distance_sqr > farthest * farthest {
+            return false;
+        }
         let modifier = super::brain::sensing::visibility_percent(t, target);
         let visible = (range * modifier).max(2.0);
-        if t.pos().distance_to_sqr(target_pos) > visible * visible {
+        if distance_sqr > visible * visible {
             return false;
         }
     }
@@ -777,6 +784,12 @@ pub(crate) fn tempting_player(t: &mut Tick<'_, '_>, items: TemptItems) -> Option
         // `getNearestPlayer(conditions, mob)`: distances from the mob's feet, the range scaled
         // by the player's visibility (`forNonCombat` tests invisibility).
         let d = e.pos().distance_to_sqr(p);
+        // Leaf 0013 (Gale/Airplane): the visibility walk only for players in the farthest
+        // reach any percent gives.
+        let farthest = (range * super::brain::sensing::MAX_VISIBILITY).max(2.0);
+        if d > farthest * farthest {
+            continue;
+        }
         let visible = (range * super::brain::sensing::visibility_percent(t, id)).max(2.0);
         if d > visible * visible {
             continue;

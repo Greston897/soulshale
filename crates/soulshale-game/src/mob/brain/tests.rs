@@ -275,3 +275,79 @@ fn gates_run_one_child_and_behaviours_last_their_duration() {
         assert!(matches!(b.nodes[0].behavior, Behavior::Gate { .. }));
     });
 }
+
+/// A line of sight result stays cached for `line-of-sight-cache-ticks` ticks (Leaf 0075/0076):
+/// with a wall put up afterwards the old result holds until the ticks run out, and with the
+/// Vanilla value 1 the next call raycasts again.
+#[test]
+fn line_of_sight_results_stay_cached_for_their_ticks() {
+    use crate::level::update;
+    use soulshale_data::block::ids;
+    let (mut level, zombie) = level_with(Kind::Zombie, 1);
+    let cow = crate::mob::spawn::add_mob(
+        &mut level,
+        MobData::new(Kind::Cow, 2),
+        Vec3::new(4.5, -60.0, 0.5),
+        0.0,
+        crate::mob::fam::SpawnReason::Command,
+    );
+    let sight = |level: &mut Level| {
+        with_tick(level, zombie, 0, |t| {
+            t.cx.settings.line_of_sight_cache_ticks = 4;
+            crate::mob::living::has_line_of_sight(t, cow)
+        })
+    };
+    // Clear view between them.
+    assert!(sight(&mut level));
+    // A wall goes up between them: the cached result still holds this tick.
+    let stone = ids::STONE.default_state();
+    level.set_block(BlockPos::new(2, -59, 0), stone, update::ALL);
+    level.set_block(BlockPos::new(2, -60, 0), stone, update::ALL);
+    assert!(sight(&mut level), "the cached result still holds");
+    // Four ticks on, the entry has expired: the raycast sees the wall.
+    level.entities.mob_mut(zombie).unwrap().tick_count += 4;
+    assert!(!sight(&mut level));
+    // The wall goes away again: the cached "unseen" still holds ...
+    let air = ids::AIR.default_state();
+    level.set_block(BlockPos::new(2, -59, 0), air, update::ALL);
+    level.set_block(BlockPos::new(2, -60, 0), air, update::ALL);
+    assert!(!sight(&mut level), "the cached unseen still holds");
+    // ... while the Vanilla value 1 raycasts again and sees the cow.
+    let fresh = with_tick(&mut level, zombie, 0, |t| {
+        t.cx.settings.line_of_sight_cache_ticks = 1;
+        crate::mob::living::has_line_of_sight(t, cow)
+    });
+    assert!(fresh, "ttl 1 raycasts again");
+}
+
+/// Leaf 0013 (Gale/Airplane): a target farther than `range * MAX_VISIBILITY` fails before the
+/// visibility walk over its equipment; one inside the range still passes.
+#[test]
+fn far_targets_fail_before_the_visibility_walk() {
+    let (mut level, zombie) = level_with(Kind::Zombie, 1);
+    let far = crate::mob::spawn::add_mob(
+        &mut level,
+        MobData::new(Kind::Cow, 2),
+        Vec3::new(100.5, -60.0, 0.5),
+        0.0,
+        crate::mob::fam::SpawnReason::Command,
+    );
+    let near = crate::mob::spawn::add_mob(
+        &mut level,
+        MobData::new(Kind::Cow, 3),
+        Vec3::new(4.5, -60.0, 0.5),
+        0.0,
+        crate::mob::fam::SpawnReason::Command,
+    );
+    let (far_ok, near_ok) = with_tick(&mut level, zombie, 0, |t| {
+        (
+            crate::mob::brain::sensing::test(t, far, false, 8.0, true, false),
+            crate::mob::brain::sensing::test(t, near, false, 8.0, true, false),
+        )
+    });
+    assert!(
+        !far_ok,
+        "a target 100 blocks away is out of the 8-block range"
+    );
+    assert!(near_ok, "a target 4 blocks away is in the range");
+}

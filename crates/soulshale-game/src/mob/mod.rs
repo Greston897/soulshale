@@ -64,7 +64,8 @@ mod tick_access;
 mod world_action;
 
 pub use activation::{
-    Activation, ActivationSettings, Decision, Dynamic, WakeUp, age as activation_age,
+    Activation, ActivationSettings, Decision, Dynamic, ViewCache, WakeUp, age as activation_age,
+    age_bulk as activation_age_bulk,
 };
 pub use animal::{Interaction, can_use_slot, held, interact_on, item_picked_up};
 pub use arrow_pickup::take as arrow_pickup_take;
@@ -194,7 +195,7 @@ pub use world_action::*;
 pub use crate::state::callback::Tick;
 pub use crate::state::context::MobContext;
 pub use crate::state::environment::Environment;
-pub use crate::state::mob::{Attrs, MobData, MobSettings};
+pub use crate::state::mob::{Attrs, LOS_CACHE_LEN, LineOfSightEntry, MobData, MobSettings};
 pub use crate::state::motion::LeashRef;
 
 impl Attrs {
@@ -375,8 +376,7 @@ impl MobData {
             look: nav::LookControl::default(),
             jump: false,
             body: nav::BodyRotation::default(),
-            seen: Vec::new(),
-            unseen: Vec::new(),
+            los: Vec::new(),
             age: 0,
             in_love: 0,
             baby: false,
@@ -429,6 +429,7 @@ impl MobData {
             last_crystal_tick: 0,
             boss: boss::new_ext(kind),
             active_until: 0,
+            view_cache: 0,
             boarding_cooldown: 0,
             follow_water_free: false,
         };
@@ -634,6 +635,7 @@ impl Default for MobSettings {
             soft_despawn_range: 32.0,
             max_tnt_per_tick: None,
             sensor_interval_scale: 1,
+            line_of_sight_cache_ticks: 1,
             villager_lobotomy: None,
         }
     }
@@ -1008,8 +1010,8 @@ fn think_inner(
     if m.no_ai || m.brain.is_some() || !m.is_alive() {
         return;
     }
-    m.seen.clear();
-    m.unseen.clear();
+    // No `seen`/`unseen` to clear any more: the line of sight cache expires by itself
+    // (`line_of_sight_cache_ticks`, 1 = Vanilla's every tick).
     goals::tick_selector(&mut t, goals::Which::Targets);
     if !t.exists() || t.mob_ref().removed {
         return;
