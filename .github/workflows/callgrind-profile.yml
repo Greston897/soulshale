@@ -81,7 +81,8 @@ jobs:
             echo "== $scene"
             for iters in 20 40; do
               MICROBENCH_SMOKE_ITERS=$iters SOULSHALE_CACHE="$GITHUB_WORKSPACE/target/vanilla-cache" \
-                valgrind --tool=callgrind --callgrind-out-file="callgrind/$scene.n$iters.bin" \
+                valgrind --tool=callgrind --toggle-collect='*tick::tick' \
+                --callgrind-out-file="callgrind/$scene.n$iters.bin" \
                 "$BIN" "=tick/$scene" > "callgrind/$scene.n$iters.log" 2>&1
               echo "  n$iters exit $?"
               callgrind_annotate --inclusive=no --threshold=100 "callgrind/$scene.n$iters.bin" \
