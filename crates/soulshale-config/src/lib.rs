@@ -505,7 +505,7 @@ impl Config {
             let text = drop_retired_keys(&toml_path, text);
             let text = trim_section::move_to_plugin(dir, &toml_path, text);
             match source {
-                ProfileSource::HardWired => drop_hard_wired_profile(&toml_path, text),
+                ProfileSource::HardWired => Self::drop_hard_wired_profile(&toml_path, text),
                 ProfileSource::FileAndEnv => migrate_retired_profile(&toml_path, text),
             }
         } else {

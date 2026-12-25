@@ -7,7 +7,7 @@
   "exported_at": "2026-11-24T00:00:00+00:00",
   "name": "Soulshale (Simple)",
   "author": "soulshale@hthoene.de",
-  "description": "Soulshale: a Minecraft Java Edition server that plays exactly like the official one, but is faster and needs less memory. This egg shows only the basic settings; everything else uses the defaults of the chosen server type. A value entered here wins over server.properties at every start; empty or \"default\" lets the file decide. For every setting use the egg \"Soulshale\" (servers can switch between the two). The image (Startup page) picks the Minecraft version; the default \"Latest Minecraft\" always runs the newest release (the newest beta while no release exists) and follows new versions on the next restart, other new versions appear after re-importing this egg. https://github.com/hthoene/soulshale",
+  "description": "Soulshale: a Minecraft Java Edition server that plays exactly like the official one, but is faster and needs less memory. This egg shows only the basic settings; the server's mode is performance, hard-wired into the server, and everything else uses the defaults of that mode. A value entered here wins over server.properties at every start; empty or \"default\" lets the file decide. For every setting use the egg \"Soulshale\" (servers can switch between the two). The image (Startup page) picks the Minecraft version; the default \"Latest Minecraft\" always runs the newest release (the newest beta while no release exists) and follows new versions on the next restart, other new versions appear after re-importing this egg. https://github.com/hthoene/soulshale",
   "features": [
     "eula"
   ],
@@ -40,16 +40,6 @@
       "user_viewable": true,
       "user_editable": true,
       "rules": "required|string|in:true,false",
-      "field_type": "text"
-    },
-    {
-      "name": "Server Type (Profile)",
-      "description": "How the server plays. default: the type saved on the server (performance on a new server). balanced: faster than Vanilla without changing anything players notice. vanilla: as close to the official Minecraft server as possible; choose it for exact Vanilla behaviour. performance: faster with many players, a few small differences to Vanilla. spigot: behaves like a Spigot server.",
-      "env_variable": "SOULSHALE_PROFILE",
-      "default_value": "default",
-      "user_viewable": true,
-      "user_editable": true,
-      "rules": "required|string|in:default,vanilla,balanced,spigot,performance,crowd",
       "field_type": "text"
     },
     {

@@ -295,7 +295,7 @@ fn a_vanilla_folder_is_not_migrated() {
 fn a_migrated_folder_keeps_its_settings_but_not_its_mode() {
     let dir = folder("paper-hardwired");
     write(&dir, "server.properties", "level-name=world\n");
-    write(&dir, PAPER_GLOBAL, "misc:\n  max-joins-per-tick: 5\n");
+    write(&dir, PAPER_GLOBAL, "misc:\n  max-joins-per-tick: 9\n");
     write(&dir, SPIGOT_YML, "settings:\n  bungeecord: false\n");
     let config = Config::load(&dir).unwrap();
     assert_eq!(config.profile, Profile::Performance);
@@ -303,7 +303,7 @@ fn a_migrated_folder_keeps_its_settings_but_not_its_mode() {
     assert!(!text.contains("profile = "), "{text}");
     assert!(text.contains("hard-wired"), "{text}");
     assert!(
-        text.contains("max-joins-per-tick = 5"),
+        text.contains("max-joins-per-tick = 9"),
         "the migrated setting stays: {text}"
     );
     let _ = fs::remove_dir_all(&dir);

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-# Usage: scripts/failure-report.py <clippy-exit> <parity-exit> <cilint-exit> [<workdir>]
+# Usage: scripts/failure-report.py <clippy-exit> <parity-exit> <cilint-exit> [<workdir>] [<game-exit>] [<others-exit>] [<codegen-exit>]
 #
 # Builds comment.md for the Failure diagnostics workflow: the clippy findings of
 # `cargo xtask lints` and the failing parity scenarios of the soulshale-test suite from the
@@ -64,6 +64,7 @@ def main() -> int:
     work = Path(sys.argv[4] if len(sys.argv) > 4 else ".")
     game_exit = sys.argv[5] if len(sys.argv) > 5 else None
     others_exit = sys.argv[6] if len(sys.argv) > 6 else None
+    codegen_exit = sys.argv[7] if len(sys.argv) > 7 else None
     rows = ["## Failure diagnostics", ""]
     rows += block(f"Clippy (cargo xtask lints), exit {clippy_exit}", tail_findings(work / "clippy.log"))
     if (work / "cilint.log").is_file():
@@ -96,6 +97,13 @@ def main() -> int:
                 if "FAIL" in l or "panicked" in l or "Summary" in l or "error" in l
             ][-120:]
         rows += block(f"All other crates tests, exit {others_exit}", others_fails or ["(none found)"])
+    if (work / "codegen.log").is_file() or codegen_exit is not None:
+        codegen_rows = [
+            l
+            for l in (work / "codegen.log").read_text(errors="replace").splitlines()
+            if l.strip()
+        ][-200:]
+        rows += block(f"Codegen and docs checks, exit {codegen_exit}", codegen_rows or ["(none found)"])
     if (work / "microbench.log").is_file():
         rows += block(
             "Microbench A/B",

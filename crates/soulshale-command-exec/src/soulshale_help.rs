@@ -63,7 +63,12 @@ const SUBS: [Sub; 22] = [
         &["[<seconds>]"],
         "Profile the server",
     ),
-    sub("mode", "[<profile>]", &["[<profile>]"], "Show the mode (hard-wired)"),
+    sub(
+        "mode",
+        "[<profile>]",
+        &["[<profile>]"],
+        "Show the mode (hard-wired)",
+    ),
     sub(
         "lag",
         "[<seconds>]",

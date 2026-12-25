@@ -7,12 +7,15 @@
 //! Every `server.properties` key marked for panels and every rule of `soulshale.toml` (except
 //! the `debug` helpers) becomes an egg variable named like its `SOULSHALE_<KEY>` override. The
 //! curated [`ESSENTIALS`] come first, in their order and with plain names; every other variable
-//! follows, grouped by area ([`AREAS`]) with the area as name prefix. The simple egg holds only
-//! [`SIMPLE`]; what it leaves out keeps the file's or the profile's value. A variable decides
+//! follows, grouped by area ([`AREAS`]) with the area as name prefix. The mode is `performance`,
+//! hard-wired into the server: the eggs have no variable to choose it (`SOULSHALE_PROFILE` is
+//! ignored). The simple egg holds only
+//! [`SIMPLE`]; what it leaves out keeps the file's or the mode's value. A variable decides
 //! only once a value is entered in the panel: text fields start empty, dropdowns of booleans
 //! and enumerations start at `default` (both are ignored by the server), so `server.properties`
-//! and `soulshale.toml` keep deciding (precedence: panel > file > profile). Only the EULA, the
-//! log level and the ports (from the allocation, in [`STARTUP`]) are always set by the panel.
+//! and `soulshale.toml` keep deciding (precedence: panel > file > the mode's value). Only the
+//! EULA, the log level and the ports (from the allocation, in [`STARTUP`]) are always set by
+//! the panel.
 //!
 //! How the panels render a variable (Pterodactyl 1.x `VariableBox`, Pelican `StartupVariable`):
 //! the rule `in:true,false` is a switch in Pterodactyl (a dropdown in Pelican), any other `in:`
@@ -74,7 +77,7 @@ const BEDROCK_PORT_EMPTY: &str = "Empty: the server's port, the same number as J
      owns TCP there and hands the Bedrock handshake on).";
 
 /// A variable shown first, with a plain name and a one-sentence description. `key` is a
-/// `server.properties` key, a `soulshale.toml` rule or one of `eula`, `profile`.
+/// `server.properties` key, a `soulshale.toml` rule or `eula`.
 struct Essential {
     key: &'static str,
     name: &'static str,
@@ -88,16 +91,6 @@ const ESSENTIALS: &[Essential] = &[
         name: "Accept the Minecraft EULA",
         description: "Switch on to accept the Minecraft EULA (https://aka.ms/MinecraftEULA); \
                       the server does not start before (the panel's EULA prompt does the same).",
-    },
-    Essential {
-        key: "profile",
-        name: "Profile",
-        description: "Preset of all technical settings below: balanced (faster than Vanilla \
-                      without changing anything players notice), vanilla (reproduces Vanilla \
-                      behaviour as exactly as possible: choose it for exact Vanilla), spigot \
-                      (its defaults), performance (faster, deviates a little from Vanilla) or \
-                      crowd (performance plus crowd mode). default: the profile in \
-                      soulshale.toml (performance on a new server).",
     },
     Essential {
         key: "motd",
@@ -170,16 +163,6 @@ const SIMPLE: &[Essential] = &[
         name: "Accept the Minecraft EULA",
         description: "Switch on to accept the Minecraft EULA (https://aka.ms/MinecraftEULA). \
                       The server only starts after you accept it.",
-    },
-    Essential {
-        key: "profile",
-        name: "Server Type (Profile)",
-        description: "How the server plays. default: the type saved on the server (performance \
-                      on a new server). balanced: faster than Vanilla without changing anything \
-                      players notice. vanilla: as close to the official Minecraft server as \
-                      possible; choose it for exact Vanilla behaviour. performance: faster with \
-                      many players, a few small differences to Vanilla. spigot: behaves like a \
-                      Spigot server.",
     },
     Essential {
         key: "motd",
@@ -333,7 +316,8 @@ pub fn check(root: &Path) -> Result<()> {
         let committed = crate::read(&root.join(path)).unwrap_or_default();
         if committed != egg {
             return Err(format!(
-                "{path} is out of date with the configuration schema; run `cargo xtask egg`"
+                "{path} is out of date with the configuration schema; run `cargo xtask egg`\n{}",
+                crate::first_difference(&egg, &committed).unwrap_or_default()
             ));
         }
         eggs.push(serde_json::from_str::<Value>(&egg).map_err(|e| e.to_string())?);
@@ -391,20 +375,6 @@ pub fn render(root: &Path, kind: Egg) -> Result<String> {
             env: "SOULSHALE_EULA".to_owned(),
             default: "false".to_owned(),
             rules: "required|string|in:true,false".to_owned(),
-        },
-        Entry {
-            key: "profile".to_owned(),
-            area: "Server".to_owned(),
-            name: "Profile".to_owned(),
-            description: String::new(),
-            env: "SOULSHALE_PROFILE".to_owned(),
-            default: KEEP.to_owned(),
-            rules: format!(
-                "required|string|in:{KEEP},{}",
-                soulshale_config::Profile::ALL
-                    .map(soulshale_config::Profile::name)
-                    .join(",")
-            ),
         },
         Entry {
             key: "log".to_owned(),
@@ -476,7 +446,8 @@ pub fn render(root: &Path, kind: Egg) -> Result<String> {
             "Soulshale (Simple)",
             "Soulshale: a Minecraft Java Edition server that plays exactly like the official \
              one, but is faster and needs less memory. This egg shows only the basic \
-             settings; everything else uses the defaults of the chosen server type. A value \
+             settings; the server's mode is performance, hard-wired into the server, and \
+             everything else uses the defaults of that mode. A value \
              entered here wins over server.properties at every start; empty or \"default\" \
              lets the file decide. For every \
              setting use the egg \"Soulshale\" (servers can switch between the two). The image (Startup page) picks the Minecraft version; the default \

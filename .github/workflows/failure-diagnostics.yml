@@ -81,6 +81,27 @@ jobs:
           cargo xtask lints > clippy.log 2>&1
           echo "CLIPPY_EXIT=$?" >> "$GITHUB_ENV"
           tail -n 200 clippy.log
+      - name: Codegen and docs checks
+        run: |
+          set +e
+          {
+            echo "== cargo xtask codegen --check"
+            cargo xtask codegen --check; echo "exit $?"
+            echo "== cargo xtask egg --check"
+            cargo xtask egg --check; echo "exit $?"
+            echo "== cargo xtask config-docs --check"
+            cargo xtask config-docs --check; echo "exit $?"
+            echo "== cargo xtask golden check"
+            cargo xtask golden check; echo "exit $?"
+            echo "== cargo test --workspace --doc"
+            cargo test --workspace --all-features --locked --doc; echo "exit $?"
+          } > codegen.log 2>&1
+          if grep -q "^exit [^0]" codegen.log; then
+            echo "CODEGEN_EXIT=1" >> "$GITHUB_ENV"
+          else
+            echo "CODEGEN_EXIT=0" >> "$GITHUB_ENV"
+          fi
+          tail -n 60 codegen.log
       - name: Parity scenarios
         env:
           SOULSHALE_SCENARIO_SHARD: 1/3
@@ -120,7 +141,7 @@ jobs:
           PR: ${{ github.event.pull_request.number }}
         run: |
           set -euo pipefail
-          python3 scripts/failure-report.py "${CLIPPY_EXIT:-?}" "${PARITY_EXIT:-?}" "${CILINT_EXIT:-?}" . "${GAME_EXIT:-?}" "${OTHERS_EXIT:-?}" > /dev/null
+          python3 scripts/failure-report.py "${CLIPPY_EXIT:-?}" "${PARITY_EXIT:-?}" "${CILINT_EXIT:-?}" . "${GAME_EXIT:-?}" "${OTHERS_EXIT:-?}" "${CODEGEN_EXIT:-?}" > /dev/null
           cat comment.md >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
           if [ -n "${PR:-}" ]; then
             gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" -f body="$(cat comment.md)" > /dev/null

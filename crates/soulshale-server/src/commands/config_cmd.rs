@@ -172,7 +172,7 @@ fn mode_locked() -> CommandError {
         "%s",
         vec![ErrArg::Component(Box::new(t(
             "config.profile_hard_wired",
-            "The mode is performance — hard-wired into the server, it cannot be changed. Every              setting of the mode stays in soulshale.toml.",
+            "The mode is performance — hard-wired into the server, it cannot be changed. Every setting of the mode stays in soulshale.toml.",
             vec![],
         )))],
     )

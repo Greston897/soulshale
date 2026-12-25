@@ -61,6 +61,16 @@ impl std::fmt::Debug for GeneratorWrap {
 }
 
 impl ServerBuilder {
+    /// Parity harness mode: every chunk ticket loads its chunks before the tick goes on
+    /// ([`ChunkSettings::blocking_tickets`]), like Vanilla's synchronous loads, and the
+    /// configuration loads with [`Config::load_harness`] (the profile of the file; every real
+    /// server hard-wires `performance`). The harness pins its profile with `profile =
+    /// "vanilla"` in `soulshale.toml`.
+    pub fn harness(&mut self) -> &mut Self {
+        self.harness = true;
+        self
+    }
+
     /// A server running in `dir` (config files and worlds).
     pub fn new(dir: impl Into<PathBuf>) -> ServerBuilder {
         ServerBuilder {

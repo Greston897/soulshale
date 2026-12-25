@@ -13,15 +13,15 @@ A later start reads the written `soulshale.toml` as usual; delete it to run the 
 | Source | Taken over |
 |---|---|
 | `server.properties` | Read as on any server (Vanilla's keys). Soulshale writes it back with all its keys; the original is kept in `soulshale-migration/server.properties`. |
-| The server's kind | `profile = "balanced"` with Paper's `config/` files, else `profile = "spigot"`. |
+| The server's kind | Nothing is written for it: the mode is `performance`, hard-wired into the server. The settings of the server's kind (below) are taken over. |
 | `bukkit.yml` | `spawn-limits.*` (mob caps), `ticks-per.*-spawns` (spawn intervals), `ticks-per.autosave`, `worlds.<world>.generator` (as `bukkit:<Plugin>[:<id>]`). |
 | `spigot.yml` `world-settings.default` and `world-settings.<world>` | View and simulation distance, `merge-radius`, `item-despawn-rate`, `arrow-despawn-rate`, `entity-activation-range` (ranges, villager immunities, `wake-up-inactive`), `entity-tracking-range` (players, animals, monsters, misc), `ticks-per.hopper-*`, `max-tnt-per-tick`, `max-entity-collisions`. |
 | `spigot.yml` `settings.bungeecord` | `proxy.bungeecord` (BungeeCord forwarding), with the `allowed-tokens` of `plugins/BungeeGuard/config.yml` as `proxy.bungeeguard-tokens` (Soulshale checks them itself). |
 | `config/paper-global.yml` | `proxies.velocity` (the secret, when forwarding is enabled), `misc.max-joins-per-tick`, `watchdog.*`, `chunk-system.*-threads`, the `unsupported-settings` exploits (headless pistons, permanent block break, piston duplication, unsafe end portal teleportation). |
 | `config/paper-world-defaults.yml` and a world's `paper-world.yml` | `anticheat.anti-xray`, `chunks.auto-save-interval`, `chunks.delay-chunk-unloads-by`, `collisions.max-entity-collisions`, `entities.behavior.inactive-mob-goal-selector-throttle-rate`, `entities.spawning` (despawn ranges, spawn limits, ticks per spawn), `environment.max-block-ticks` / `max-fluid-ticks`, `misc.redstone-implementation` (`VANILLA`, `ALTERNATE_CURRENT`), `unsupported-settings.fix-invulnerable-end-crystal-exploit`. |
 
-A value is written only where it differs from the profile (for a world: from the server's
-values), with a comment naming the file, the key and the value it came from. Per-world values
+A value is written only where it differs from the mode's value (for a world: from the
+server's values), with a comment naming the file, the key and the value it came from. Per-world values
 go into `[worlds."<dimension>"]`: `minecraft:overworld`, `minecraft:the_nether` and
 `minecraft:the_end` for `<level-name>`, `<level-name>_nether` and `<level-name>_the_end`, and
 `minecraft:<name>` for an extra world. A value Soulshale has only server-wide (e.g.

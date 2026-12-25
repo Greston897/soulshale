@@ -110,7 +110,7 @@ fn set(dir: &Path, json: &str) -> Result<(), String> {
         };
         if key == edit::PROFILE_KEY {
             return Err(
-                "profile cannot be set here: the mode is performance, hard-wired into the                  server (every setting of the mode stays in soulshale.toml)"
+                "profile cannot be set here: the mode is performance, hard-wired into the server (every setting of the mode stays in soulshale.toml)"
                     .to_owned(),
             );
         } else if let Some(key) = PROPERTIES.iter().find(|k| **k == key) {

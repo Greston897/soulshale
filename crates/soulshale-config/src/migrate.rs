@@ -2,14 +2,16 @@
 //!
 //! When `soulshale.toml` is missing and the folder holds `bukkit.yml`, `spigot.yml` or Paper's
 //! `config/paper-*.yml`, the `soulshale.toml` written on the first start carries what that
-//! server was configured to do: the profile `balanced` (or `spigot`), every setting of
+//! server was configured to do: every setting of
 //! `bukkit.yml`, `spigot.yml`, `config/paper-global.yml`, `config/paper-world-defaults.yml`
 //! and the per-world files (`world-settings.<world>` of `spigot.yml`, `paper-world.yml`) that
-//! has a Soulshale equivalent and differs from the profile, each with a comment naming its
+//! has a Soulshale equivalent and differs from the mode, each with a comment naming its
 //! source, the plugin generators of `bukkit.yml` and the extra worlds (Multiverse's
 //! `worlds.yml`, world folders next to the default world, the worlds Paper 26 keeps in
-//! `<level>/dimensions/minecraft/<name>/`). Settings without an equivalent are listed once in
-//! the log. The original files are only read.
+//! `<level>/dimensions/minecraft/<name>/`). The mode is `performance`, hard-wired into the
+//! server: nothing is written for the server's kind itself (the harness's own load writes the
+//! profile `balanced` or `spigot` into its file instead). Settings without an equivalent are
+//! listed once in the log. The original files are only read.
 
 use soulshale_platform::fs;
 use std::collections::{BTreeMap, BTreeSet};
@@ -220,8 +222,12 @@ pub fn migrate(
     let layout = keep_layout(&mut m, dir, level);
 
     let kind = if paper { "Paper" } else { "Spigot" };
-    let mut text =
-        crate::soulshale_toml_of(profile, &m.global_overrides(), &intro(kind), hard_wired);
+    let mut text = crate::soulshale_toml_of(
+        profile,
+        &m.global_overrides(),
+        &intro(kind, hard_wired),
+        hard_wired,
+    );
     m.render_worlds(&mut text, &extra);
     // A migration never stops the server: an unloadable result falls back to the default.
     let check = text
@@ -356,10 +362,15 @@ fn success_log(
 }
 
 /// The comment at the top of a migrated `soulshale.toml`.
-fn intro(kind: &str) -> String {
+fn intro(kind: &str, hard_wired: bool) -> String {
+    let mode = if hard_wired {
+        "the mode is performance, hard-wired into the server"
+    } else {
+        "the profile"
+    };
     format!(
         "#\n\
-         # Written on the first start in a {kind} server folder: the profile and the keys set\n\
+         # Written on the first start in a {kind} server folder: {mode} and the keys set\n\
          # below come from bukkit.yml, spigot.yml and Paper's config/ files (each with its\n\
          # source); they are only read, never changed. Settings without a Soulshale equivalent\n\
          # are listed in the log of the first start.\n"

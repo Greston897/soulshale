@@ -814,6 +814,45 @@ pub fn write(path: &Path, contents: &str) -> Result<()> {
     std::fs::write(path, contents).map_err(|e| format!("{}: {e}", path.display()))
 }
 
+/// The first differing lines of a generated and a committed file, so a stale check says what
+/// to fix (the message shows in CI annotations and the failure report). `None` when equal.
+pub fn first_difference(generated: &str, committed: &str) -> Option<String> {
+    if generated == committed {
+        return None;
+    }
+    let (g, c): (Vec<&str>, Vec<&str>) = (generated.lines().collect(), committed.lines().collect());
+    let mut out = String::new();
+    let mut shown = 0;
+    for i in 0..g.len().max(c.len()) {
+        let gl = g.get(i).copied().unwrap_or("<end of file>");
+        let cl = c.get(i).copied().unwrap_or("<end of file>");
+        if gl != cl {
+            out.push_str(&format!(
+                "line {}:\n  generated: {}\n  committed: {}\n",
+                i + 1,
+                clip_line(gl),
+                clip_line(cl)
+            ));
+            shown += 1;
+            if shown == 4 {
+                break;
+            }
+        }
+    }
+    Some(out)
+}
+
+/// A long line clipped for an error message.
+fn clip_line(line: &str) -> String {
+    const MAX: usize = 220;
+    if line.chars().count() <= MAX {
+        line.to_owned()
+    } else {
+        let head: String = line.chars().take(MAX).collect();
+        format!("{head}…")
+    }
+}
+
 #[cfg(test)]
 mod profile_guard_tests {
     #[test]

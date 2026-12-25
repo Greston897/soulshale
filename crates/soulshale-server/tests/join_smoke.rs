@@ -288,7 +288,10 @@ fn two_players_join_see_each_other_and_rejoin() {
     write_world(&dir).unwrap();
     let start = |dir: &std::path::Path| {
         let mut builder = ServerBuilder::new(dir);
-        builder.vanilla_pack(VanillaPack::None).network(false);
+        builder
+            .vanilla_pack(VanillaPack::None)
+            .network(false)
+            .harness();
         builder.start().expect("server starts")
     };
 
@@ -704,7 +707,10 @@ fn data_packs_are_listed_enabled_disabled_and_created() {
     std::fs::write(dir.join("eula.txt"), "eula=true\n").unwrap();
     std::fs::write(dir.join("soulshale.toml"), "profile = \"vanilla\"\n").unwrap();
     let mut builder = ServerBuilder::new(&dir);
-    builder.vanilla_pack(VanillaPack::None).network(false);
+    builder
+        .vanilla_pack(VanillaPack::None)
+        .network(false)
+        .harness();
     let server = builder.start().expect("server starts");
     let opener = server.virtual_opener().expect("network");
     let handle = server.handle();
@@ -838,7 +844,10 @@ fn registry_errors_fail_the_start_and_the_reload() {
     std::fs::write(dir.join("eula.txt"), "eula=true\n").unwrap();
     std::fs::write(dir.join("soulshale.toml"), "profile = \"vanilla\"\n").unwrap();
     let mut builder = ServerBuilder::new(&dir);
-    builder.vanilla_pack(VanillaPack::None).network(false);
+    builder
+        .vanilla_pack(VanillaPack::None)
+        .network(false)
+        .harness();
     let Err(error) = builder.start() else {
         panic!("a pack with a broken advancement must stop the start");
     };
@@ -848,6 +857,7 @@ fn registry_errors_fail_the_start_and_the_reload() {
     builder
         .vanilla_pack(VanillaPack::None)
         .network(false)
+        .harness()
         .safe_mode(true);
     let server = builder.start().expect("server starts in safe mode");
     let opener = server.virtual_opener().expect("network");
@@ -939,7 +949,10 @@ fn players_travel_to_the_end_and_back_through_the_credits() {
     std::fs::write(dir.join("eula.txt"), "eula=true\n").unwrap();
     std::fs::write(dir.join("soulshale.toml"), "profile = \"vanilla\"\n").unwrap();
     let mut builder = ServerBuilder::new(&dir);
-    builder.vanilla_pack(VanillaPack::None).network(false);
+    builder
+        .vanilla_pack(VanillaPack::None)
+        .network(false)
+        .harness();
     let server = builder.start().expect("server starts");
     let opener = server.virtual_opener().expect("network");
     let handle = server.handle();
@@ -996,7 +1009,10 @@ fn vanilla_player_data_round_trips() {
     let file = players.join(format!("{uuid}.dat"));
     std::fs::copy(&original, &file).unwrap();
     let mut builder = ServerBuilder::new(&dir);
-    builder.vanilla_pack(VanillaPack::None).network(false);
+    builder
+        .vanilla_pack(VanillaPack::None)
+        .network(false)
+        .harness();
     let server = builder.start().expect("server starts");
     let opener = server.virtual_opener().expect("network");
     let handle = server.handle();
@@ -1133,7 +1149,10 @@ fn resting_arrows_send_no_updates() {
     std::fs::write(dir.join("eula.txt"), "eula=true\n").unwrap();
     std::fs::write(dir.join("soulshale.toml"), "profile = \"vanilla\"\n").unwrap();
     let mut builder = ServerBuilder::new(&dir);
-    builder.vanilla_pack(VanillaPack::None).network(false);
+    builder
+        .vanilla_pack(VanillaPack::None)
+        .network(false)
+        .harness();
     let server = builder.start().expect("server starts");
     let opener = server.virtual_opener().expect("network");
     let handle = server.handle();
@@ -1245,7 +1264,10 @@ fn command_feedback_reaches_only_the_source_and_other_operators() {
     std::fs::write(dir.join("eula.txt"), "eula=true\n").unwrap();
     std::fs::write(dir.join("soulshale.toml"), "profile = \"vanilla\"\n").unwrap();
     let mut builder = ServerBuilder::new(&dir);
-    builder.vanilla_pack(VanillaPack::None).network(false);
+    builder
+        .vanilla_pack(VanillaPack::None)
+        .network(false)
+        .harness();
     let server = builder.start().expect("server starts");
     let opener = server.virtual_opener().expect("network");
     let handle = server.handle();
@@ -1310,7 +1332,10 @@ fn player_goes_back_to_configuration_and_joins_again() {
     std::fs::write(dir.join("eula.txt"), "eula=true\n").unwrap();
     std::fs::write(dir.join("soulshale.toml"), "profile = \"vanilla\"\n").unwrap();
     let mut builder = ServerBuilder::new(&dir);
-    builder.vanilla_pack(VanillaPack::None).network(false);
+    builder
+        .vanilla_pack(VanillaPack::None)
+        .network(false)
+        .harness();
     let server = builder.start().expect("server starts");
     let opener = server.virtual_opener().expect("network");
     let connections = server.connections().expect("network");
@@ -1403,7 +1428,10 @@ fn operator_command_burst_is_not_kicked() {
     let dir = std::env::temp_dir().join(format!("soulshale-op-burst-{}", std::process::id()));
     write_world(&dir).unwrap();
     let mut builder = ServerBuilder::new(&dir);
-    builder.vanilla_pack(VanillaPack::None).network(false);
+    builder
+        .vanilla_pack(VanillaPack::None)
+        .network(false)
+        .harness();
     let server = builder.start().expect("server starts");
     let opener = server.virtual_opener().expect("network");
     let handle = server.handle();
