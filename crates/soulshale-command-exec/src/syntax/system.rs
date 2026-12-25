@@ -555,9 +555,10 @@ fn schedule_node() -> Builder<CommandId> {
 /// The mode (profile) names, as literals so the client completes them itself.
 pub(super) const MODE_NAMES: [&str; 5] = ["vanilla", "balanced", "spigot", "performance", "crowd"];
 
-/// `soulshale mode [<profile>]`: the modes and the current one, or another mode for every
-/// setting of `soulshale.toml`. The modes are literals, so the client completes them without
-/// asking the server; `mode_cmd` reads the chosen one from the command line.
+/// `soulshale mode [<profile>]`: the mode of the server, read-only (hard-wired into the
+/// server: it cannot be changed in the file, in the environment or in game). The modes are
+/// literals, so the client completes them without asking the server; `mode_cmd` answers that
+/// the mode cannot be changed and reads any word from the command line.
 fn mode_node() -> Builder<CommandId> {
     let run = CommandId::Soulshale;
     let mut node = literal("mode").executes(run(SoulshaleOp::Mode));

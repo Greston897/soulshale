@@ -182,7 +182,7 @@ fn retired_profile_in_the_file_is_rewritten_once() {
         std::fs::create_dir_all(&dir).unwrap();
         let file = dir.join(crate::SOULSHALE_FILE);
         std::fs::write(&file, format!("# mine\nprofile = \"{old}\" # chosen\n")).unwrap();
-        let config = Config::load(&dir).unwrap();
+        let config = Config::load_harness(&dir).unwrap();
         assert_eq!(config.profile.name(), new);
         let text = std::fs::read_to_string(&file).unwrap();
         assert!(
@@ -204,7 +204,7 @@ fn voice_section_moves_once_into_the_voice_plugin() {
     let original =
         "profile = \"vanilla\"\n\n[voice]\nenabled = true\nport = 24500\nhost = \"play.example\"\n";
     std::fs::write(&file, original).unwrap();
-    Config::load(&dir).unwrap();
+    Config::load_harness(&dir).unwrap();
     let text = std::fs::read_to_string(&file).unwrap();
     assert!(text.starts_with("profile = \"vanilla\"\n"), "{text}");
     assert!(!text.contains("[voice]"), "{text}");
@@ -227,7 +227,7 @@ fn voice_section_moves_once_into_the_voice_plugin() {
     // An existing plugin configuration is never overwritten.
     std::fs::write(&file, original).unwrap();
     std::fs::write(&plugin, "port = 1\n").unwrap();
-    Config::load(&dir).unwrap();
+    Config::load_harness(&dir).unwrap();
     assert_eq!(std::fs::read_to_string(&plugin).unwrap(), "port = 1\n");
     assert!(!std::fs::read_to_string(&file).unwrap().contains("[voice]"));
     let _ = std::fs::remove_dir_all(&dir);

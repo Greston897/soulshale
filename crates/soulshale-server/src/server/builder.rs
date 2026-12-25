@@ -281,8 +281,13 @@ impl ServerBuilder {
         crate::startup::log_starting(&self.version);
         let dir = self.dir;
         fs::create_dir_all(&dir).map_err(|e| StartError::io(&dir, &e))?;
-        let (config, budget, hardware) =
-            load_config(&dir, self.plugins, self.network, self.configure)?;
+        let (config, budget, hardware) = load_config(
+            &dir,
+            self.plugins,
+            self.network,
+            self.configure,
+            self.harness,
+        )?;
         setup::raise_limit(&config);
         phases.lap("config");
 
@@ -407,6 +412,7 @@ impl ServerBuilder {
         let parts = ServerParts {
             dir,
             config,
+            harness: self.harness,
             hardware,
             compute,
             budget,
@@ -1334,6 +1340,9 @@ fn attach_worlds(
 struct ServerParts {
     dir: PathBuf,
     config: Config,
+    /// The parity harness drives the server ([`ServerBuilder::harness`]): its configuration
+    /// reloads keep the profile of the file.
+    harness: bool,
     hardware: crate::hardware::Hardware,
     compute: Compute,
     budget: Arc<Budget>,
@@ -1396,6 +1405,7 @@ impl Server {
             menu_clicks,
             dir: parts.dir,
             config: parts.config,
+            harness: parts.harness,
             hardware: parts.hardware,
             compute,
             budget,

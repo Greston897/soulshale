@@ -69,6 +69,9 @@ pub(super) fn run(
             if console_only_key(&path) && !console(source) {
                 return Err(console_only(&path));
             }
+            if path.entry == edit::Entry::Profile {
+                return Err(mode_locked());
+            }
             let source = source.clone();
             handle.run_global(move |s: &mut Server| {
                 for line in reset(s, &path) {
@@ -163,10 +166,25 @@ fn key(text: &str) -> Result<KeyPath, CommandError> {
     })
 }
 
+/// The mode is hard-wired into the server: `profile` cannot be set or reset any more.
+fn mode_locked() -> CommandError {
+    CommandError::new(
+        "%s",
+        vec![ErrArg::Component(Box::new(t(
+            "config.profile_hard_wired",
+            "The mode is performance — hard-wired into the server, it cannot be changed. Every              setting of the mode stays in soulshale.toml.",
+            vec![],
+        )))],
+    )
+}
+
 /// `<key> <value>` of `set`, checked.
 fn setting(text: &str, source: &CommandSource) -> Result<(KeyPath, toml::Value), CommandError> {
     let (key_text, value) = text.split_once(' ').unwrap_or((text, ""));
     let path = key(key_text)?;
+    if path.entry == edit::Entry::Profile {
+        return Err(mode_locked());
+    }
     if console_only_key(&path) && !console(source) {
         return Err(console_only(&path));
     }

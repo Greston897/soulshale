@@ -2,12 +2,17 @@
 //! layering and reload.
 //!
 //! - `server.properties` holds Vanilla's keys only ([`ServerProperties`]).
-//! - `soulshale.toml` holds everything Soulshale-specific: the `profile`, rule overrides,
-//!   per-world sections `[worlds."minecraft:the_nether"]` and the extra worlds
-//!   `[extra-worlds.<name>]` ([`ExtraWorld`]).
-//! - Layers, lowest first: profile defaults → global keys → the world's section → environment
+//! - `soulshale.toml` holds everything Soulshale-specific: rule overrides, per-world sections
+//!   `[worlds."minecraft:the_nether"]` and the extra worlds `[extra-worlds.<name>]`
+//!   ([`ExtraWorld`]).
+//! - The mode is `performance`, hard-wired into the server ([`ProfileSource::HardWired`]): a
+//!   `profile` line of the file and `SOULSHALE_PROFILE` are ignored, and the line is removed
+//!   from the file. The parity harness loads with [`Config::load_harness`]
+//!   ([`ProfileSource::FileAndEnv`]), which reads the profile from the file and
+//!   `SOULSHALE_PROFILE` as before.
+//! - Layers, lowest first: mode defaults → global keys → the world's section → environment
 //!   variables `SOULSHALE_<KEY>` (dots become `__`, dashes `_`, e.g.
-//!   `SOULSHALE_PERFORMANCE__TICK__PARALLEL_DIMENSIONS=false`; `SOULSHALE_PROFILE` selects the profile).
+//!   `SOULSHALE_PERFORMANCE__TICK__PARALLEL_DIMENSIONS=false`).
 //!   An empty variable is ignored (for boolean and enumeration rules also `default`), so panels
 //!   can leave a key at its profile or file value.
 //! - The result is plain structs ([`ServerRules`], [`WorldRules`]); hot paths read fields.
@@ -51,6 +56,18 @@ pub const SOULSHALE_FILE: &str = "soulshale.toml";
 /// File name of the configuration before the project was renamed (#480): read when
 /// [`SOULSHALE_FILE`] is missing and renamed to it on the first start.
 pub const LEGACY_FILE: &str = "vanillite.toml";
+
+/// Where the mode (profile) of a configuration comes from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ProfileSource {
+    /// The mode is `performance`, hard-wired into the server: a `profile` line of the file and
+    /// `SOULSHALE_PROFILE` are ignored (and the line is removed from the file). Every real
+    /// server loads with this ([`Config::load`], [`Config::peek`]).
+    HardWired,
+    /// The mode comes from the file and `SOULSHALE_PROFILE`, as before the mode was hard-wired.
+    /// Only the parity harness loads with this ([`Config::load_harness`]).
+    FileAndEnv,
+}
 
 /// The loaded configuration of a server.
 #[derive(Clone, Debug)]
@@ -413,18 +430,26 @@ fn migrate_default_profile(path: &Path, text: String, table: toml::Table) -> (St
 
 impl Config {
     /// Loads both files from `dir`, writing `server.properties` back with all keys and creating
-    /// a commented `soulshale.toml` if it is missing.
+    /// a commented `soulshale.toml` if it is missing. The mode is `performance`, hard-wired
+    /// into the server: a `profile` line of the file is ignored and removed from the file.
     pub fn load(dir: &Path) -> Result<Config, ConfigError> {
-        Self::load_with(dir, true)
+        Self::load_with(dir, true, ProfileSource::HardWired)
     }
 
     /// Loads both files from `dir` like [`Config::load`], but writes nothing (a look at the
     /// configuration before the server starts).
     pub fn peek(dir: &Path) -> Result<Config, ConfigError> {
-        Self::load_with(dir, false)
+        Self::load_with(dir, false, ProfileSource::HardWired)
     }
 
-    fn load_with(dir: &Path, write: bool) -> Result<Config, ConfigError> {
+    /// [`Config::load`] with the profile from the file and `SOULSHALE_PROFILE`, as before the
+    /// mode was hard-wired ([`ProfileSource::FileAndEnv`]). Only the parity harness calls this:
+    /// its runs pin Vanilla with `profile = "vanilla" # keep` in `soulshale.toml`.
+    pub fn load_harness(dir: &Path) -> Result<Config, ConfigError> {
+        Self::load_with(dir, true, ProfileSource::FileAndEnv)
+    }
+
+    fn load_with(dir: &Path, write: bool, source: ProfileSource) -> Result<Config, ConfigError> {
         let toml_path = dir.join(SOULSHALE_FILE);
         let legacy_path = dir.join(LEGACY_FILE);
         let mut read_path = &toml_path;
@@ -460,11 +485,12 @@ impl Config {
             text
         } else {
             let migration = migrating
-                .then(|| migrate::migrate(dir, &properties))
+                .then(|| migrate::migrate(dir, &properties, source))
                 .flatten();
-            let text = migration
-                .as_ref()
-                .map_or_else(default_soulshale_toml, |m| m.toml.clone());
+            let text = migration.as_ref().map_or_else(
+                || default_soulshale_toml_of(source == ProfileSource::HardWired),
+                |m| m.toml.clone(),
+            );
             if write {
                 write_private(&toml_path, &text).map_err(|e| ConfigError::io(&toml_path, &e))?;
                 for line in migration.iter().flat_map(|m| &m.log) {
@@ -478,7 +504,10 @@ impl Config {
             note_voice_variables();
             let text = drop_retired_keys(&toml_path, text);
             let text = trim_section::move_to_plugin(dir, &toml_path, text);
-            migrate_retired_profile(&toml_path, text)
+            match source {
+                ProfileSource::HardWired => drop_hard_wired_profile(&toml_path, text),
+                ProfileSource::FileAndEnv => migrate_retired_profile(&toml_path, text),
+            }
         } else {
             text
         };
@@ -487,7 +516,7 @@ impl Config {
             message: e.to_string(),
         })?;
         if write && was_there {
-            if bare_balanced {
+            if source == ProfileSource::FileAndEnv && bare_balanced {
                 let (migrated, migrated_table) = migrate_default_profile(&toml_path, text, table);
                 text = migrated;
                 table = migrated_table;
@@ -496,11 +525,14 @@ impl Config {
             // settings it does not show yet, commented out, and the example sections; the
             // file's own keys and comments stay as they are. A file written just now (the
             // default, or a migration) already has every key and stays as it is.
-            let shown = table
-                .get("profile")
-                .and_then(toml::Value::as_str)
-                .and_then(Profile::parse)
-                .unwrap_or_default();
+            let shown = match source {
+                ProfileSource::HardWired => Profile::default(),
+                ProfileSource::FileAndEnv => table
+                    .get("profile")
+                    .and_then(toml::Value::as_str)
+                    .and_then(Profile::parse)
+                    .unwrap_or_default(),
+            };
             if let Some(updated) = update_soulshale_toml(&text, &table, shown) {
                 text = updated;
                 table = text.parse().map_err(|e: toml::de::Error| ConfigError {
@@ -514,9 +546,10 @@ impl Config {
                 }
             }
         }
-        if !table.contains_key("profile") {
-            // No mode chosen: the hard-wired default profile runs, and the file gets it written
-            // once, so every setting - the mode too - is visible in soulshale.toml.
+        if source == ProfileSource::FileAndEnv && !table.contains_key("profile") {
+            // No mode chosen (the harness's load): the default profile runs, and the file gets
+            // it written once, so every setting - the mode too - is visible in soulshale.toml.
+            // A hard-wired server never writes a profile line: the mode cannot be chosen.
             table.insert(
                 "profile".to_owned(),
                 toml::Value::String(Profile::default().name().to_owned()),
@@ -548,15 +581,61 @@ impl Config {
                 warn_if_world_readable(&dir.join(PROPERTIES_FILE), "rcon.password");
             }
         }
-        Self::from_parts(properties, table, &EnvOverrides::from_process()).map_err(|message| {
-            ConfigError {
+        Self::from_parts_with(properties, table, &EnvOverrides::from_process(), source).map_err(
+            |message| ConfigError {
                 path: toml_path,
                 message,
-            }
-        })
+            },
+        )
     }
 
-    /// Writes `profile = "<default>"` into a `soulshale.toml` that sets no profile.
+    /// Removes the `profile` line of a hard-wired configuration: the mode is "performance",
+    /// hard-wired into the server and cannot be changed in the file, so a `profile` line is
+    /// ignored and removed here (every other setting stays as it is). Returns the text
+    /// (unchanged if it does not parse or has no profile line).
+    fn drop_hard_wired_profile(path: &Path, text: String) -> String {
+        let Ok(table) = text.parse::<toml::Table>() else {
+            return text;
+        };
+        let Some(old) = table.get("profile") else {
+            return text;
+        };
+        let what = match old {
+            toml::Value::String(name) => format!("profile = \"{name}\""),
+            other => format!("profile = {other}"),
+        };
+        let reason = "the mode is \"performance\" hard-wired into the server and cannot be \
+                      changed in the configuration";
+        match edit::drop_in_text(&text, &[edit::PROFILE_KEY.to_owned()]) {
+            Ok(Some(edited)) => match write_private(path, &edited) {
+                Ok(()) => {
+                    log::warn!(
+                        "{SOULSHALE_FILE}: {what} is ignored: {reason}; the line has been \
+                         removed from the file (every other setting stays as it is)"
+                    );
+                    edited
+                }
+                Err(e) => {
+                    log::warn!(
+                        "{SOULSHALE_FILE}: {what} is ignored: {reason}; the line cannot be \
+                         removed from the file ({e})"
+                    );
+                    text
+                }
+            },
+            Ok(None) => text,
+            Err(e) => {
+                log::warn!(
+                    "{SOULSHALE_FILE}: {what} is ignored: {reason}; the line cannot be removed \
+                     ({e})"
+                );
+                text
+            }
+        }
+    }
+
+    /// Writes `profile = "<default>"` into a `soulshale.toml` that sets no profile (the
+    /// harness's load only: a hard-wired server never writes a profile line).
     fn pin_profile(path: &Path, text: &str) {
         let default = Profile::default().name();
         match fs::write(path, with_profile(text, default)) {
@@ -594,13 +673,36 @@ impl Config {
 
     /// Builds the configuration from parsed parts. Unknown keys are logged as warnings;
     /// invalid values are errors. Variables that replace a different value of the file are
-    /// logged (see [`Override`]).
+    /// logged (see [`Override`]). The profile comes from the file and `SOULSHALE_PROFILE`
+    /// ([`ProfileSource::FileAndEnv`], what the parity harness needs); [`Config::load`] and
+    /// [`Config::from_parts_hard_wired`] hard-wire it to `performance`.
     pub fn from_parts(
         properties: ServerProperties,
         table: toml::Table,
         env: &EnvOverrides,
     ) -> Result<Config, String> {
-        let (config, overrides) = Self::build(properties, table, env)?;
+        Self::from_parts_with(properties, table, env, ProfileSource::FileAndEnv)
+    }
+
+    /// [`Config::from_parts`] with the mode hard-wired into the server: `profile` in the file
+    /// and `SOULSHALE_PROFILE` are ignored (with a line in the log, even for a non-string
+    /// `profile`) and the mode is `performance`.
+    pub fn from_parts_hard_wired(
+        properties: ServerProperties,
+        table: toml::Table,
+        env: &EnvOverrides,
+    ) -> Result<Config, String> {
+        Self::from_parts_with(properties, table, env, ProfileSource::HardWired)
+    }
+
+    /// [`Config::from_parts`] for the given profile source.
+    pub(crate) fn from_parts_with(
+        properties: ServerProperties,
+        table: toml::Table,
+        env: &EnvOverrides,
+        source: ProfileSource,
+    ) -> Result<Config, String> {
+        let (config, overrides) = Self::build_with(properties, table, env, source)?;
         for o in &overrides {
             o.log();
         }
@@ -608,32 +710,70 @@ impl Config {
     }
 
     /// [`Config::from_parts`] without logging: the configuration and the file values that
-    /// variables replace.
+    /// variables replace. The profile comes from the file and `SOULSHALE_PROFILE`
+    /// ([`ProfileSource::FileAndEnv`], the harness's path).
     fn build(
+        properties: ServerProperties,
+        table: toml::Table,
+        env: &EnvOverrides,
+    ) -> Result<(Config, Vec<Override>), String> {
+        Self::build_with(properties, table, env, ProfileSource::FileAndEnv)
+    }
+
+    fn build_with(
         properties: ServerProperties,
         mut table: toml::Table,
         env: &EnvOverrides,
+        source: ProfileSource,
     ) -> Result<(Config, Vec<Override>), String> {
         // The file's `profile` is always taken out of the table, so it is never reported as an
-        // unknown key; `SOULSHALE_PROFILE` wins over it.
+        // unknown key.
         let file_profile = table.remove("profile");
-        let mut overrides: Vec<Override> = overrides::profile_override(
-            env.profile.as_deref(),
-            file_profile.as_ref().and_then(toml::Value::as_str),
-        )
-        .into_iter()
-        .collect();
-        let profile_name = match env.profile.as_deref() {
-            Some(name) => Some(name.to_owned()),
-            None => match file_profile {
-                Some(toml::Value::String(name)) => Some(name),
-                Some(other) => return Err(format!("profile: expected a string, found {other}")),
-                None => None,
-            },
-        };
-        let profile = match profile_name {
-            Some(name) => Self::profile_named(&name, env.profile.is_some())?,
-            None => Profile::default(),
+        let mut overrides: Vec<Override> = Vec::new();
+        let profile = match source {
+            ProfileSource::HardWired => {
+                // The mode is performance, hard-wired into the server: a profile of the file or
+                // of the environment is ignored, whatever it says (even a non-string).
+                if let Some(value) = &file_profile {
+                    let what = match value {
+                        toml::Value::String(name) => format!("profile = \"{name}\""),
+                        other => format!("profile = {other}"),
+                    };
+                    log::warn!(
+                        "{SOULSHALE_FILE}: {what} is ignored: the mode is \"performance\" \
+                         hard-wired into the server and cannot be changed in the configuration \
+                         (every other setting stays as it is)"
+                    );
+                }
+                if let Some(name) = env.profile.as_deref() {
+                    log::warn!(
+                        "SOULSHALE_PROFILE={name} is ignored: the mode is \"performance\" \
+                         hard-wired into the server and cannot be changed in the configuration"
+                    );
+                }
+                Profile::default()
+            }
+            ProfileSource::FileAndEnv => {
+                // `SOULSHALE_PROFILE` wins over the file's profile.
+                overrides.extend(overrides::profile_override(
+                    env.profile.as_deref(),
+                    file_profile.as_ref().and_then(toml::Value::as_str),
+                ));
+                let profile_name = match env.profile.as_deref() {
+                    Some(name) => Some(name.to_owned()),
+                    None => match file_profile {
+                        Some(toml::Value::String(name)) => Some(name),
+                        Some(other) => {
+                            return Err(format!("profile: expected a string, found {other}"));
+                        }
+                        None => None,
+                    },
+                };
+                match profile_name {
+                    Some(name) => Self::profile_named(&name, env.profile.is_some())?,
+                    None => Profile::default(),
+                }
+            }
         };
         let extra_worlds = match table.remove("extra-worlds") {
             Some(toml::Value::Table(worlds)) => worlds
@@ -1124,10 +1264,16 @@ pub fn warn_if_world_readable(path: &Path, secrets: &str) {
     }
 }
 
-/// The comment above `profile` in `soulshale.toml`.
+/// The comment above `profile` in `soulshale.toml` (only the harness's file shows a profile).
 const PROFILE_HINT: &str = "# One of vanilla, balanced, spigot, performance (default) or crowd: the mode of\n\
                             # every rule below. Change it here, with /soulshale mode in game or\n\
                             # with SOULSHALE_PROFILE.\n";
+
+/// The comment of the hard-wired mode in `soulshale.toml`, in the place where a `profile` line
+/// would be.
+const HARD_WIRED_HINT: &str = "# The mode is performance, hard-wired into the server: it cannot be\n\
+                              # changed in this file (a profile line is ignored and removed here).\n\
+                              # Every setting below tunes the mode; uncomment a key to change one.\n";
 
 /// The first line of the example sections of a generated `soulshale.toml`; its presence in a
 /// file shows that the file has them.
@@ -1240,43 +1386,69 @@ pub fn valid_world_name(name: &str) -> bool {
             .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.'))
 }
 
-/// The `soulshale.toml` written on first start: the default profile and every rule, commented
-/// out with its documentation and its value in that profile.
+/// The `soulshale.toml` written on first start: the mode and every rule, commented out with
+/// its documentation and its value in that mode. A hard-wired server (`hard_wired`, every real
+/// server) writes the mode `performance` and no profile line; the harness's load keeps the
+/// profile of the file.
 pub fn default_soulshale_toml() -> String {
-    soulshale_toml(Profile::default(), &BTreeMap::new(), "")
+    default_soulshale_toml_of(true)
+}
+
+/// [`default_soulshale_toml`] for the hard-wired mode or the harness's profile choice.
+pub(crate) fn default_soulshale_toml_of(hard_wired: bool) -> String {
+    soulshale_toml_of(Profile::default(), &BTreeMap::new(), "", hard_wired)
 }
 
 /// A `soulshale.toml` of `profile`: every rule commented out with its documentation and its
 /// value in that profile, except the rules of `set` (key → value and where it comes from),
-/// which are set. `intro` is added to the leading comment.
-pub(crate) fn soulshale_toml(
+/// which are set. `intro` is added to the leading comment. With `hard_wired` the file says the
+/// mode is `performance`, hard-wired into the server: no profile line, no list of modes, and
+/// the values of the performance mode (the harness's `false` renders exactly the file as it
+/// was before the mode was hard-wired, `# keep` comment included).
+pub(crate) fn soulshale_toml_of(
     profile: Profile,
     set: &BTreeMap<String, (toml::Value, String)>,
     intro: &str,
+    hard_wired: bool,
 ) -> String {
     let mut out = String::from(
         "# Soulshale configuration. Vanilla's options are in server.properties.\n\
          #\n\
-         # Quick start:\n\
-         #   1. Pick a mode below (the line with profile = ...), or run /soulshale mode in\n\
-         #      game, or set SOULSHALE_PROFILE.\n\
-         #   2. Uncomment a key to override the mode's value for that key.\n\
-         #   3. Keys marked \"Needs a restart.\" take effect after a restart, the others at\n\
-         #      once or with /soulshale reload.\n\
-         #\n\
-         # Modes, from closest to Vanilla to fastest (docs/configuration.md lists every rule):\n",
+         # Quick start:\n",
     );
-    for p in Profile::ALL {
-        let mark = if p == Profile::default() {
-            " (default)"
-        } else {
-            ""
-        };
-        let _ = writeln!(out, "#   {:<11} {}{mark}", p.name(), p.summary());
+    if hard_wired {
+        out.push_str("#   1. The mode is performance, hard-wired into the server (see below).\n");
+    } else {
+        out.push_str(
+            "#   1. Pick a mode below (the line with profile = ...), or run /soulshale mode in\n\
+             #      game, or set SOULSHALE_PROFILE.\n",
+        );
     }
     out.push_str(
-        "#\n\
-         # Every key below is commented out with its value in the chosen mode. The file stays\n\
+        "#   2. Uncomment a key to override the mode's value for that key.\n\
+         #   3. Keys marked \"Needs a restart.\" take effect after a restart, the others at\n\
+         #      once or with /soulshale reload.\n\
+         #\n",
+    );
+    if hard_wired {
+        out.push_str(HARD_WIRED_HINT);
+        out.push_str("#\n");
+    } else {
+        out.push_str(
+            "# Modes, from closest to Vanilla to fastest (docs/configuration.md lists every rule):\n",
+        );
+        for p in Profile::ALL {
+            let mark = if p == Profile::default() {
+                " (default)"
+            } else {
+                ""
+            };
+            let _ = writeln!(out, "#   {:<11} {}{mark}", p.name(), p.summary());
+        }
+        out.push_str("#\n");
+    }
+    out.push_str(
+        "# Every key below is commented out with its value in the chosen mode. The file stays\n\
          # complete: settings of newer Soulshale versions are added here at the start,\n\
          # commented out. Per-world overrides go into [worlds.\"minecraft:the_nether\"]\n\
          # sections with the same keys, extra worlds (own folder, seed and generator) into\n\
@@ -1285,15 +1457,18 @@ pub(crate) fn soulshale_toml(
          # the file, e.g. SOULSHALE_PERFORMANCE__TICK__PARALLEL_DIMENSIONS=false.\n",
     );
     let _ = writeln!(out, "{intro}");
-    // `balanced` keeps the `# keep` comment an explicit choice gets: without it the line would
-    // be the bare `profile = "balanced"` of earlier versions and the next start would move it to
-    // the hard-wired `performance` mode (a migrated Paper folder must stay on its mode).
-    let line = if profile == Profile::Balanced {
-        format!("{PROFILE_HINT}profile = \"{profile}\" # keep")
-    } else {
-        format!("{PROFILE_HINT}profile = \"{profile}\"")
-    };
-    let _ = writeln!(out, "{line}");
+    if !hard_wired {
+        // `balanced` keeps the `# keep` comment an explicit choice gets: without it the line
+        // would be the bare `profile = "balanced"` of earlier versions and the next start would
+        // move it to the hard-wired `performance` mode (a migrated Paper folder must stay on
+        // its mode).
+        let line = if profile == Profile::Balanced {
+            format!("{PROFILE_HINT}profile = \"{profile}\" # keep")
+        } else {
+            format!("{PROFILE_HINT}profile = \"{profile}\"")
+        };
+        let _ = writeln!(out, "{line}");
+    }
     render_rules(&mut out, &ServerRules::for_profile(profile), set);
     render_rules(&mut out, &WorldRules::for_profile(profile), set);
     out.push_str(EXAMPLE_SECTIONS);

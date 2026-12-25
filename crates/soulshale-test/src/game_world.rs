@@ -341,7 +341,8 @@ fn command_server() -> &'static (Arc<soulshale_server::Global>, Arc<soulshale_se
         let mut builder = soulshale_server::ServerBuilder::new(&dir);
         builder
             .vanilla_pack(soulshale_server::VanillaPack::Download)
-            .network(false);
+            .network(false)
+            .harness();
         // Its jobs (the spawn chunks of its start, those of commands) run inline like the
         // scenario servers': no pool beside the scenario threads.
         builder

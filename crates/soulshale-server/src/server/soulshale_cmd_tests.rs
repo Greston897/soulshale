@@ -23,6 +23,24 @@ fn start(name: &str, toml: &str) -> (PathBuf, Server) {
     (dir, builder.start().expect("server starts"))
 }
 
+/// [`start`] without the parity harness: a real server, whose mode is hard-wired (the file's
+/// profile is ignored and removed).
+fn start_plain(name: &str, toml: &str) -> (PathBuf, Server) {
+    let dir = std::env::temp_dir().join(format!("soulshale-cmd-{name}-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+    fs::write(dir.join("eula.txt"), "eula=true\n").unwrap();
+    fs::write(
+        dir.join("server.properties"),
+        "view-distance=2\nsimulation-distance=2\n",
+    )
+    .unwrap();
+    fs::write(dir.join(SOULSHALE_FILE), toml).unwrap();
+    let mut builder = ServerBuilder::new(&dir);
+    builder.vanilla_pack(VanillaPack::None).network(false);
+    (dir, builder.start().expect("server starts"))
+}
+
 fn step(server: &mut Server) {
     server.wait_until_next_tick(0, true);
     server.tick_server();
@@ -300,33 +318,34 @@ fn a_plugin_command_runs_at_once_with_its_result() {
     let _ = fs::remove_dir_all(&dir);
 }
 
-/// `/soulshale mode`: every mode is listed with the current one marked, another mode is chosen
-/// at once - the file keeps its comments and the new mode's values apply - and the client
-/// completes the mode names itself.
+/// `/soulshale mode` is read-only: the mode is performance, hard-wired into the server. It
+/// says so for `mode` and for `mode <profile>`, and the file stays without a profile line.
+/// The client still completes the mode names itself.
 #[test]
-fn mode_command_lists_and_switches() {
-    let toml = "# my comment\nprofile = \"vanilla\"\n";
-    let (dir, mut server) = start("mode", toml);
+fn mode_command_is_read_only() {
+    let toml = "# my comment\n";
+    let (dir, mut server) = start_plain("mode", toml);
     for _ in 0..3 {
         step(&mut server);
     }
-    let list = run(&mut server, "soul mode", "current");
+    let list = run(&mut server, "soul mode", "hard-wired");
     assert!(
-        list.contains("vanilla") && list.contains("performance"),
+        list.contains(
+            "The mode is performance — hard-wired into the server, it cannot be changed."
+        ),
         "{list}"
     );
-    assert!(list.contains("vanilla (current)"), "{list}");
-    let set = run(&mut server, "soul mode performance", "now");
-    assert!(set.contains("The mode is now performance"), "{set}");
+    assert!(
+        list.contains("Every setting of the mode stays in soulshale.toml."),
+        "{list}"
+    );
+    // The old `mode <profile>` syntax answers the same and does not touch the file.
+    let set = run(&mut server, "soul mode vanilla", "hard-wired");
+    assert!(set.contains("hard-wired"), "{set}");
     let file = fs::read_to_string(dir.join(SOULSHALE_FILE)).unwrap();
+    assert!(!file.contains("profile = "), "{file}");
     assert!(file.contains("# my comment"), "{file}");
-    assert!(file.contains("profile = \"performance\""), "{file}");
-    let again = run(&mut server, "soul mode", "current");
-    assert!(again.contains("performance (current)"), "{again}");
-    // The old name of a mode still works and says so.
-    let old = run(&mut server, "soul mode paper", "renamed");
-    assert!(old.contains("paper was renamed: using balanced"), "{old}");
-    // An unknown mode names the allowed ones.
+    // An unknown mode name still names the allowed ones.
     let bad = run(&mut server, "soul mode turbo", "Unknown");
     assert!(
         bad.contains("vanilla, balanced, spigot, performance, crowd"),
@@ -353,16 +372,16 @@ fn mode_command_lists_and_switches() {
     let _ = fs::remove_dir_all(&dir);
 }
 
-/// A server with `profile = "performance"` starts, ticks and answers like any other: the
+/// A server with the hard-wired performance mode starts, ticks and answers like any other: the
 /// mode really works, not only on paper.
 #[test]
 fn a_server_runs_with_the_performance_mode() {
-    let (dir, mut server) = start("performance-mode", "profile = \"performance\"\n");
+    let (dir, mut server) = start_plain("performance-mode", "");
     for _ in 0..5 {
         step(&mut server);
     }
-    let list = run(&mut server, "soul mode", "current");
-    assert!(list.contains("performance (current)"), "{list}");
+    let list = run(&mut server, "soul mode", "hard-wired");
+    assert!(list.contains("The mode is performance"), "{list}");
     let tps = run(&mut server, "soulshale:tps", "TPS");
     assert!(tps.starts_with("TPS"), "{tps}");
     server.stop();

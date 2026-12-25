@@ -138,7 +138,7 @@ fn java_sees_bedrock_player(java: &mut TestClient<TcpStream>) {
 fn joins_walks_and_meets_java_players(version: &'static Version) {
     let dir = test_dir(version);
     let mut builder = ServerBuilder::new(dir);
-    builder.vanilla_pack(VanillaPack::None).network(false);
+    builder.vanilla_pack(VanillaPack::None).network(false).harness();
     let server = builder.start().expect("server starts");
     let java_addr = server.local_addr().unwrap();
     let bedrock_addr = server.bedrock_addr().expect("Bedrock frontend runs");

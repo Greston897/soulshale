@@ -91,11 +91,12 @@ const MODE_NOTES = {
   crowd: "Performance plus crowd mode, for thousands of players in one place.",
 };
 
-// The settings dialog: the mode (profile) and Vanilla's properties of a stopped server.
+// The settings dialog: the mode (hard-wired into the server) and Vanilla's properties of a
+// stopped server.
 async function openSettings() {
   const current = await rt.settings.get(selected());
-  $('set-profile').value = current.profile ?? 'balanced';
-  $('set-mode-note').textContent = MODE_NOTES[$('set-profile').value] ?? '';
+  $('set-profile').textContent = current.profile ?? 'performance';
+  $('set-mode-note').textContent = MODE_NOTES[current.profile] ?? '';
   $('set-level-name').value = current['level-name'] ?? '';
   $('set-level-seed').value = current['level-seed'] ?? '';
   $('set-level-seed').disabled = Boolean(current['world-exists']);
@@ -114,7 +115,6 @@ async function openSettings() {
 async function saveSettings(event) {
   event.preventDefault();
   const values = {
-    profile: $('set-profile').value,
     'level-name': $('set-level-name').value.trim() || 'world',
     gamemode: $('set-gamemode').value,
     difficulty: $('set-difficulty').value,
@@ -179,7 +179,7 @@ async function init() {
   $('settings-form').addEventListener('submit', act(saveSettings));
   $('settings-cancel').addEventListener('click', () => $('settings-dialog').close());
   $('set-profile').addEventListener('change', () => {
-    $('set-mode-note').textContent = MODE_NOTES[$('set-profile').value] ?? '';
+    $('set-mode-note').textContent = MODE_NOTES[$('set-profile').textContent] ?? '';
   });
   $('start').addEventListener('click', act(start));
   $('stop').addEventListener('click', () => session && session.stop());

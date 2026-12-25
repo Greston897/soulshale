@@ -312,12 +312,14 @@ fn line_of_sight_results_stay_cached_for_their_ticks() {
     level.set_block(BlockPos::new(2, -59, 0), air, update::ALL);
     level.set_block(BlockPos::new(2, -60, 0), air, update::ALL);
     assert!(!sight(&mut level), "the cached unseen still holds");
-    // ... while the Vanilla value 1 raycasts again and sees the cow.
+    // ... while the Vanilla value 1 caches only within the same tick: the next tick's
+    // `tick_count` raycasts again and sees the cow.
+    level.entities.mob_mut(zombie).unwrap().tick_count += 1;
     let fresh = with_tick(&mut level, zombie, 0, |t| {
         t.cx.settings.line_of_sight_cache_ticks = 1;
         crate::mob::living::has_line_of_sight(t, cow)
     });
-    assert!(fresh, "ttl 1 raycasts again");
+    assert!(fresh, "ttl 1 raycasts on the next tick");
 }
 
 /// Leaf 0013 (Gale/Airplane): a target farther than `range * MAX_VISIBILITY` fails before the

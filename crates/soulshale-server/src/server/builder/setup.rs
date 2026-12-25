@@ -13,25 +13,41 @@ pub(super) struct MemoryHooks {
     pub(super) worker_heap: Option<fn()>,
 }
 
-/// Loads the configuration and the hardware budget, and checks the EULA.
+/// Loads the configuration and the hardware budget, and checks the EULA. `harness` loads with
+/// [`Config::load_harness`] (the parity harness pins its profile in the file); every real
+/// server loads with [`Config::load`], whose mode is `performance`, hard-wired into the server.
 pub(super) fn load_config(
     dir: &std::path::Path,
     plugins: Option<bool>,
     network: bool,
     configure: Option<fn(&mut Config)>,
+    harness: bool,
 ) -> Result<(Config, Arc<Budget>, crate::hardware::Hardware), StartError> {
     log::info!("Loading properties");
-    let mut config = Config::load(dir)?;
+    let mut config = if harness {
+        Config::load_harness(dir)?
+    } else {
+        Config::load(dir)?
+    };
     crate::embedded_config(&mut config);
     if let Some(on) = plugins {
         config.server.plugins.enabled = on;
     }
-    if config.profile == Profile::Vanilla {
-        log::info!("Using profile {}", config.profile);
+    if harness {
+        if config.profile == Profile::Vanilla {
+            log::info!("Using profile {}", config.profile);
+        } else {
+            log::info!(
+                "Using profile {}: {}. Set profile = \"vanilla\" for the most exact Vanilla \
+                 behaviour.",
+                config.profile,
+                config.profile.summary()
+            );
+        }
     } else {
         log::info!(
-            "Using profile {}: {}. Set profile = \"vanilla\" for the most exact Vanilla \
-             behaviour.",
+            "Using the mode {} (hard-wired into the server): {}. Tune its settings in \
+             soulshale.toml.",
             config.profile,
             config.profile.summary()
         );

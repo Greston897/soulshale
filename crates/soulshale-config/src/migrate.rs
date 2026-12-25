@@ -76,7 +76,11 @@ pub struct Migration {
 
 /// The `soulshale.toml` of the Bukkit, Spigot or Paper server in `dir`; `None` if `dir` is no
 /// such folder.
-pub fn migrate(dir: &Path, properties: &ServerProperties) -> Option<Migration> {
+pub fn migrate(
+    dir: &Path,
+    properties: &ServerProperties,
+    source: crate::ProfileSource,
+) -> Option<Migration> {
     if !is_bukkit_folder(dir) {
         return None;
     }
@@ -96,7 +100,12 @@ pub fn migrate(dir: &Path, properties: &ServerProperties) -> Option<Migration> {
     let paper = dir.join(PAPER_GLOBAL).is_file()
         || dir.join(PAPER_WORLD_DEFAULTS).is_file()
         || dir.join("paper.yml").is_file();
-    let profile = if paper {
+    // A hard-wired server (every real one) migrates its settings but not its mode: the
+    // migrated file runs the performance mode, hard-wired into the server.
+    let hard_wired = source == crate::ProfileSource::HardWired;
+    let profile = if hard_wired {
+        Profile::default()
+    } else if paper {
         Profile::Balanced
     } else {
         Profile::Spigot
@@ -211,14 +220,16 @@ pub fn migrate(dir: &Path, properties: &ServerProperties) -> Option<Migration> {
     let layout = keep_layout(&mut m, dir, level);
 
     let kind = if paper { "Paper" } else { "Spigot" };
-    let mut text = crate::soulshale_toml(profile, &m.global_overrides(), &intro(kind));
+    let mut text =
+        crate::soulshale_toml_of(profile, &m.global_overrides(), &intro(kind), hard_wired);
     m.render_worlds(&mut text, &extra);
     // A migration never stops the server: an unloadable result falls back to the default.
     let check = text
         .parse::<toml::Table>()
         .map_err(|e| e.to_string())
         .and_then(|t| {
-            crate::Config::from_parts(properties.clone(), t, &EnvOverrides::default()).map(|_| ())
+            crate::Config::from_parts_with(properties.clone(), t, &EnvOverrides::default(), source)
+                .map(|_| ())
         });
     if let Err(e) = check {
         let mut log = m.log;
@@ -232,7 +243,16 @@ pub fn migrate(dir: &Path, properties: &ServerProperties) -> Option<Migration> {
         });
     }
 
-    let log = success_log(m, kind, profile, dir, level, layout, broken.take());
+    let log = success_log(
+        m,
+        kind,
+        profile,
+        dir,
+        level,
+        layout,
+        broken.take(),
+        hard_wired,
+    );
     Some(Migration { toml: text, log })
 }
 
@@ -253,6 +273,7 @@ fn keep_layout(m: &mut Migrator, dir: &Path, level: &str) -> bool {
 }
 
 /// The log of a migration that produced a valid `soulshale.toml`.
+#[allow(clippy::too_many_arguments, reason = "plain inputs of one log")]
 fn success_log(
     mut m: Migrator,
     kind: &str,
@@ -261,12 +282,22 @@ fn success_log(
     level: &str,
     layout: bool,
     broken: Vec<String>,
+    hard_wired: bool,
 ) -> Vec<String> {
-    let mut log = vec![format!(
-        "First start in a {kind} server folder: writing soulshale.toml with profile \"{profile}\" \
-         and the settings of {}; the original files are not changed",
-        m.files_read().join(", ")
-    )];
+    let mut log = vec![if hard_wired {
+        format!(
+            "First start in a {kind} server folder: writing soulshale.toml with the settings of \
+             {}; the mode is \"performance\" hard-wired into the server (it cannot be changed in \
+             the file); the original files are not changed",
+            m.files_read().join(", ")
+        )
+    } else {
+        format!(
+            "First start in a {kind} server folder: writing soulshale.toml with profile \"{profile}\" \
+             and the settings of {}; the original files are not changed",
+            m.files_read().join(", ")
+        )
+    }];
     let migrated: Vec<String> = m
         .global
         .iter()
@@ -277,13 +308,18 @@ fn success_log(
                 .map(move |(k, e)| format!("worlds.\"{d}\".{k} = {}", crate::loggable(k, &e.value)))
         }))
         .collect();
+    let mode_wording = if hard_wired {
+        format!("the mode \"{profile}\" (hard-wired into the server)")
+    } else {
+        format!("the profile \"{profile}\"")
+    };
     if migrated.is_empty() {
         log.push(format!(
-            "Every setting with a Soulshale equivalent matches the profile \"{profile}\""
+            "Every setting with a Soulshale equivalent matches {mode_wording}"
         ));
     } else {
         log.push(format!(
-            "Migrated {} setting(s) that differ from the profile \"{profile}\" (see the comments \
+            "Migrated {} setting(s) that differ from {mode_wording} (see the comments \
              in soulshale.toml): {}",
             migrated.len(),
             migrated.join(", ")

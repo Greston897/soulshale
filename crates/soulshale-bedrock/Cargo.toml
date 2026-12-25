@@ -34,7 +34,9 @@ tokio.workspace = true
 str0m = { version = "0.26", default-features = false, features = ["aws-lc-rs"] }
 
 [dev-dependencies]
-soulshale-server.workspace = true
+# The integration tests pin their profile in soulshale.toml: the harness loads it
+# (`Config::load_harness`); every real server hard-wires performance.
+soulshale-server = { workspace = true, features = ["test-support"] }
 
 # SEC-07: input-handling crate. Cargo cannot extend `[lints] workspace = true`,
 # so this repeats the workspace lints and adds the SEC-07 set.

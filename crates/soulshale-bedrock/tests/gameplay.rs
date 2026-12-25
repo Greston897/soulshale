@@ -150,7 +150,7 @@ async fn chest_phase(c: &mut Client, version: &'static Version, target: [i32; 3]
 fn builds_and_uses_the_inventory(version: &'static Version) {
     let dir = test_dir(version);
     let mut builder = ServerBuilder::new(dir);
-    builder.vanilla_pack(VanillaPack::None).network(false);
+    builder.vanilla_pack(VanillaPack::None).network(false).harness();
     let server = builder.start().expect("server starts");
     let bedrock_addr = server.bedrock_addr().expect("Bedrock frontend runs");
     let handle = server.handle();

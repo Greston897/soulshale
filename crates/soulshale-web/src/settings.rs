@@ -6,17 +6,18 @@
 //! - `settings get` prints one JSON object with the form's keys (the [`PROPERTIES`] with their
 //!   types, `profile`), the names of `whitelist.json` (`whitelist`) and whether the world exists
 //!   (`world-exists`).
-//! - `settings set <json>` writes the keys of the object (the [`PROPERTIES`] and `profile`;
-//!   strings, numbers or booleans). Everything is checked before anything is written. A new
-//!   `level-name` renames an existing world folder; `level-seed` cannot change once the world
-//!   exists.
+//! - `settings set <json>` writes the keys of the object (the [`PROPERTIES`]; strings, numbers
+//!   or booleans). The mode (`profile`) is `performance`, hard-wired into the server: it cannot
+//!   be set here (it stays readable in `settings get`). Everything is checked before anything is
+//!   written. A new `level-name` renames an existing world folder; `level-seed` cannot change
+//!   once the world exists.
 
 use std::collections::BTreeMap;
 use std::path::Path;
 
 use serde_json::{Map, Value};
-use soulshale_config::edit::{self, KeyPath};
-use soulshale_config::{Config, PropertyKind, SOULSHALE_FILE, ServerProperties};
+use soulshale_config::edit;
+use soulshale_config::{Config, PropertyKind, ServerProperties};
 use soulshale_platform::fs;
 
 /// The keys of `server.properties` the page shows and sets.
@@ -100,7 +101,6 @@ fn set(dir: &Path, json: &str) -> Result<(), String> {
     // The files as a start leaves them: created with every key, an old one migrated.
     let current = Config::load(dir).map_err(|e| e.to_string())?;
     let mut properties = Vec::new();
-    let mut profile = None;
     for (key, value) in &values {
         let text = match value {
             Value::String(s) => s.clone(),
@@ -109,14 +109,16 @@ fn set(dir: &Path, json: &str) -> Result<(), String> {
             _ => return Err(format!("{key}: not a string, number or boolean")),
         };
         if key == edit::PROFILE_KEY {
-            profile = Some(text);
+            return Err(
+                "profile cannot be set here: the mode is performance, hard-wired into the                  server (every setting of the mode stays in soulshale.toml)"
+                    .to_owned(),
+            );
         } else if let Some(key) = PROPERTIES.iter().find(|k| **k == key) {
             properties.push((*key, text));
         } else {
             return Err(format!("{key} cannot be set here"));
         }
     }
-    let toml = profile.map(|p| profile_text(dir, &p)).transpose()?;
     let old_name = current.properties.level_name.as_str();
     let old_world = dir.join(old_name);
     let world_exists = old_world.join("level.dat").exists();
@@ -151,20 +153,5 @@ fn set(dir: &Path, json: &str) -> Result<(), String> {
         }
         return Err(e.to_string());
     }
-    if let Some(text) = toml {
-        let path = dir.join(SOULSHALE_FILE);
-        edit::write_atomic(&path, &text).map_err(|e| format!("{}: {e}", path.display()))?;
-    }
     Ok(())
-}
-
-/// The text of `soulshale.toml` with `profile` set, checked.
-fn profile_text(dir: &Path, profile: &str) -> Result<String, String> {
-    let path = dir.join(SOULSHALE_FILE);
-    let text = fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
-    let key = KeyPath::parse(edit::PROFILE_KEY)?;
-    let value = edit::parse_value(&key, profile)?;
-    let text = edit::set_in_text(&text, &key, &value)?;
-    edit::validate(&text)?;
-    Ok(text)
 }
