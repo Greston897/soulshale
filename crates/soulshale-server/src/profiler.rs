@@ -272,13 +272,6 @@ impl WorldProfile {
         }
     }
 
-    /// Adds `time` to a phase that is also measured by its own lap (a part of it).
-    pub(crate) fn add(&mut self, phase: Phase, time: Duration) {
-        if let Some(slot) = self.phases.get_mut(phase.index()) {
-            *slot += time;
-        }
-    }
-
     pub(crate) fn lap(&mut self, phase: Phase) {
         let now = soulshale_platform::time::now();
         if let Some(slot) = self.phases.get_mut(phase.index()) {

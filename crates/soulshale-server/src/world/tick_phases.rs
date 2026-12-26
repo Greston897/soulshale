@@ -326,8 +326,12 @@ impl ServerWorld {
                 .spawn(level, ctx.global, spawn_point, tiles.as_ref(), &phases);
             lap!(self, Spawning);
             let (collect, count) = self.mobs.take_spawn_timing();
-            self.part(crate::profiler::Phase::SpawnCollect, collect);
-            self.part(crate::profiler::Phase::SpawnCount, count);
+            // The level is borrowed for the rest of the tick: the profile is a separate field.
+            let profiling = self.profiling;
+            if let Some(profile) = self.profile.as_deref_mut().filter(|_| profiling) {
+                profile.add(crate::profiler::Phase::SpawnCollect, collect);
+                profile.add(crate::profiler::Phase::SpawnCount, count);
+            }
             // The first mark ends the chunk choice, the second the parallel draw (tile mode).
             // The section scans are timed while a profile runs and moved out of random ticks.
             level.set_scan_timing(self.profiling);
