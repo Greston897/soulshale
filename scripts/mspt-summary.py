@@ -8,8 +8,9 @@ Reads <out-dir>/base-r<k>-report.txt and <out-dir>/candidate-r<k>-report.txt for
 (the profile reports of `soulshale profile`). Every row present in both sides of a round gets
 its paired difference (candidate against base, in percent of base). A single live run is noisy
 (the machine drifts, the bots move at random, each run builds a fresh world), so a row is only
-called a change when the sign of its difference agrees in every round and its median is at
-least 10 % and 0.005 ms; anything else is printed as noise. The totals of the top-level phases
+called a change when the sign of its difference agrees in every round, its median is at least
+10 % and 0.01 ms, and the median difference is larger than the spread of the base itself across
+the rounds (the base run to run is the noise of that row); anything else is printed as noise. The totals of the top-level phases
 are summarised the same way.
 """
 
@@ -21,7 +22,7 @@ from pathlib import Path
 ROW = re.compile(r"^\s*([0-9.]+) ms/tick\s+[0-9.]+ %\s+\S+\s+(.*\S)\s*$")
 TOP_LEVEL = re.compile(r"^(overworld|the_nether|the_end|server): ")
 MIN_PERCENT = 10.0
-MIN_MS = 0.005
+MIN_MS = 0.01
 
 
 def load(path):
@@ -39,13 +40,17 @@ def load(path):
 
 
 def verdict(base_values, cand_values, deltas):
-    """'change' only when the sign agrees in every round and the size is clear, else 'noise'."""
+    """'change' only when the sign agrees in every round and the size clears the base's own
+    spread across the rounds, else 'noise'."""
     if not deltas:
         return "–"
     med_pct = statistics.median(deltas)
     med_ms = statistics.median(c - b for b, c in zip(base_values, cand_values))
+    base_med = statistics.median(base_values)
+    spread_pct = (max(base_values) - min(base_values)) / base_med * 100.0 if base_med > 0 else 0.0
     same_sign = all(d > 0 for d in deltas) or all(d < 0 for d in deltas)
-    if not same_sign or abs(med_pct) < MIN_PERCENT or abs(med_ms) < MIN_MS:
+    threshold = max(MIN_PERCENT, spread_pct)
+    if not same_sign or abs(med_pct) < threshold or abs(med_ms) < MIN_MS:
         return "noise"
     return "slower" if med_pct > 0 else "faster"
 
