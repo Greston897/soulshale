@@ -301,6 +301,9 @@ fn inside_blocks_fire(
                 reacting += 1;
             }
         },
+        // The blocks the closure above acts on: the ones [`FireWorld::reacts`] names and
+        // the few of their own kinds; the walk leaves out the rest.
+        Some(world.reacts),
     );
     // `CactusBlock.entityInside`: one point of damage per cactus touched.
     for _ in 0..cacti {
@@ -600,76 +603,6 @@ pub fn merge_stacks_max(to: &ItemStack, from: &mut ItemStack, max: i32) -> ItemS
     new_to
 }
 
-/// The collision boxes of the blocks around `area` (`Level.getBlockCollisions`, without the
-/// world border and entity shapes).
-/// `bottom` is the entity's feet (its collision context, see
-/// [`crate::mob::physics::context_shape`]).
-fn block_boxes(
-    area: &Aabb,
-    bottom: Option<f64>,
-    block: &dyn crate::mob::physics::Blocks,
-    out: &mut Vec<Aabb>,
-) {
-    out.clear();
-    let x0 = floor(area.min_x - 1.0e-7) - 1;
-    let x1 = floor(area.max_x + 1.0e-7) + 1;
-    let y0 = floor(area.min_y - 1.0e-7) - 1;
-    let y1 = floor(area.max_y + 1.0e-7) + 1;
-    let z0 = floor(area.min_z - 1.0e-7) - 1;
-    let z1 = floor(area.max_z + 1.0e-7) + 1;
-    for x in x0..=x1 {
-        for z in z0..=z1 {
-            for y in y0..=y1 {
-                let pos = BlockPos::new(x, y, z);
-                let state = block.state(pos);
-                if state.is_air() {
-                    continue;
-                }
-                let (dx, dy, dz) = (f64::from(x), f64::from(y), f64::from(z));
-                if crate::mob::physics::has_dynamic_boxes(state) {
-                    let mut moving = Vec::new();
-                    crate::mob::physics::dynamic_boxes(block, state, pos, &mut moving);
-                    for b in moving {
-                        let shape = Aabb::new(
-                            b[0] + dx,
-                            b[1] + dy,
-                            b[2] + dz,
-                            b[3] + dx,
-                            b[4] + dy,
-                            b[5] + dz,
-                        );
-                        if shape.intersects(area) {
-                            out.push(shape);
-                        }
-                    }
-                    continue;
-                }
-                // `BlockCollisions`: the whole shape when it overlaps the area (touching is not
-                // enough), so even its boxes beside the area make `Shapes.collide` drop a
-                // movement below 1.0E-7.
-                let start = out.len();
-                let mut overlaps = false;
-                let (ox, oz) = crate::mob::physics::collision_offset(state, x, z);
-                for b in crate::mob::physics::context_shape(state, dy, bottom) {
-                    let shape = Aabb::new(
-                        (b[0] + ox) + dx,
-                        b[1] + dy,
-                        (b[2] + oz) + dz,
-                        (b[3] + ox) + dx,
-                        b[4] + dy,
-                        (b[5] + oz) + dz,
-                    );
-                    overlaps |= shape.intersects(area);
-                    out.push(shape);
-                }
-                if !overlaps {
-                    out.truncate(start);
-                }
-            }
-        }
-    }
-}
-
 /// The result of `Entity.move`.
 #[derive(Clone, Copy, Debug)]
 pub struct Moved {
@@ -769,14 +702,24 @@ pub fn collides(
 }
 
 /// [`collides`] in the collision context of an entity with its feet at `bottom`, `None` for
-/// the empty context (`noCollision(box)`).
+/// the empty context (`noCollision(box)`). The boxes are [`crate::physics::block_boxes_for`]'s,
+/// which skip ring and edge cells that cannot meet the box (same answer); the caller only
+/// asks whether any meets it, so a shape's boxes beside the box change nothing.
 pub fn collides_in_context(
     b: &Aabb,
     bottom: Option<f64>,
     block: &dyn crate::mob::physics::Blocks,
     scratch: &mut Vec<Aabb>,
 ) -> bool {
-    block_boxes(b, bottom, block, scratch);
+    scratch.clear();
+    crate::physics::block_boxes_for(
+        block,
+        b,
+        scratch,
+        None,
+        crate::mob::physics::SnowCollision::None,
+        bottom,
+    );
     scratch.iter().any(|s| s.intersects(b))
 }
 

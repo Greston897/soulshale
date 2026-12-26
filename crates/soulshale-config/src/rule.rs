@@ -28,14 +28,18 @@ pub enum Kind {
 pub enum Profile {
     /// Vanilla behaviour, as exact as possible. Deviates only for security.
     Vanilla,
-    /// The default (#319, #1223): faster than Vanilla without changing anything players notice;
-    /// redstone, farms and plugins keep working, known exploits are off.
-    #[default]
+    /// Faster than Vanilla without changing anything players notice; redstone, farms and plugins
+    /// keep working, known exploits are off. The default until the performance mode became the
+    /// default (#319, #1223); a file that says the bare `profile = "balanced"` of those versions
+    /// is moved to `performance` once (write `profile = "balanced" # keep` to stay).
     Balanced,
     /// Spigot's defaults.
     Spigot,
-    /// `balanced` plus Soulshale's strongest optimizations that change Vanilla behaviour only a
-    /// little (activation range, merge radii, spawn and despawn tuning, overload protection, ...).
+    /// The default, hard-wired into the server: `balanced` plus Soulshale's strongest
+    /// optimizations that change Vanilla behaviour only a little (activation range, merge radii,
+    /// spawn and despawn tuning, overload protection, ...). Every setting stays visible and
+    /// tunable in `soulshale.toml`.
+    #[default]
     Performance,
     /// `performance` plus crowd mode (`performance.crowd`): far players move less smoothly and
     /// each player sees only the nearest players, so thousands fit into one place.

@@ -23,6 +23,24 @@ fn start(name: &str, toml: &str) -> (PathBuf, Server) {
     (dir, builder.start().expect("server starts"))
 }
 
+/// [`start`] without the parity harness: a real server, whose mode is hard-wired (the file's
+/// profile is ignored and removed).
+fn start_plain(name: &str, toml: &str) -> (PathBuf, Server) {
+    let dir = std::env::temp_dir().join(format!("soulshale-cmd-{name}-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+    fs::write(dir.join("eula.txt"), "eula=true\n").unwrap();
+    fs::write(
+        dir.join("server.properties"),
+        "view-distance=2\nsimulation-distance=2\n",
+    )
+    .unwrap();
+    fs::write(dir.join(SOULSHALE_FILE), toml).unwrap();
+    let mut builder = ServerBuilder::new(&dir);
+    builder.vanilla_pack(VanillaPack::None).network(false);
+    (dir, builder.start().expect("server starts"))
+}
+
 fn step(server: &mut Server) {
     server.wait_until_next_tick(0, true);
     server.tick_server();
@@ -30,20 +48,28 @@ fn step(server: &mut Server) {
 }
 
 /// Runs `line` as an RCON-like source on the overworld and steps until the feedback holds
-/// `until` (answers that need every world come between the ticks), at most 20 s.
+/// `until` (answers that need every world come between the ticks), at most 20 s. The server's
+/// own RCON path, so it works with sequential and parallel worlds alike - the performance mode
+/// runs parallel dimensions.
 fn run(server: &mut Server, line: &str, until: &str) -> String {
-    let buffer = Arc::new(crate::commands::RconOutput::default());
-    let global = Arc::clone(&server.global);
-    let world = match &mut server.worlds {
-        Worlds::Sequential(worlds) => worlds[0].as_mut().unwrap(),
-        Worlds::Parallel(_) => panic!("sequential worlds"),
-    };
-    crate::commands::run_collected(world, &global.parts(), line, &buffer);
+    let out = Arc::new(std::sync::Mutex::new(None::<String>));
+    let sink = Arc::clone(&out);
+    server.run_rcon_command(
+        line.to_owned(),
+        "127.0.0.1:25575".to_owned(),
+        Box::new(move |text| *sink.lock().unwrap() = Some(text)),
+    );
     let deadline = Instant::now() + Duration::from_secs(20);
-    while !buffer.text().contains(until) && Instant::now() < deadline {
+    while Instant::now() < deadline {
+        let answered = out.lock().unwrap().clone();
+        if let Some(text) = answered
+            && text.contains(until)
+        {
+            return text;
+        }
         step(server);
     }
-    buffer.text()
+    out.lock().unwrap().take().unwrap_or_default()
 }
 
 #[test]
@@ -143,7 +169,7 @@ fn soulshale_commands_answer() {
 fn balanced_profile_has_plain_tps_and_mspt() {
     let (dir, mut server) = start(
         "balanced",
-        "profile = \"balanced\"\n[performance.tick]\nparallel-dimensions = false\n",
+        "profile = \"balanced\" # keep\n[performance.tick]\nparallel-dimensions = false\n",
     );
     step(&mut server);
     let tps = run(&mut server, "tps", "TPS");
@@ -289,6 +315,77 @@ fn a_plugin_command_runs_at_once_with_its_result() {
     assert!(!unknown.known && !unknown.parsed, "{unknown:?}");
     let bad = run("scoreboard players set a t x");
     assert!(bad.known && !bad.parsed, "{bad:?}");
+    let _ = fs::remove_dir_all(&dir);
+}
+
+/// `/soulshale mode` is read-only: the mode is performance, hard-wired into the server. It
+/// says so for `mode` and for `mode <profile>`, and the file stays without a profile line.
+/// The client still completes the mode names itself.
+#[test]
+fn mode_command_is_read_only() {
+    let toml = "# my comment\n";
+    let (dir, mut server) = start_plain("mode", toml);
+    for _ in 0..3 {
+        step(&mut server);
+    }
+    let list = run(&mut server, "soul mode", "hard-wired");
+    assert!(
+        list.contains(
+            "The mode is performance — hard-wired into the server, it cannot be changed."
+        ),
+        "{list}"
+    );
+    assert!(
+        list.contains("Every setting of the mode stays in soulshale.toml."),
+        "{list}"
+    );
+    // The old `mode <profile>` syntax answers the same and does not touch the file.
+    let set = run(&mut server, "soul mode vanilla", "hard-wired");
+    assert!(set.contains("hard-wired"), "{set}");
+    let file = fs::read_to_string(dir.join(SOULSHALE_FILE)).unwrap();
+    assert!(!file.contains("profile = "), "{file}");
+    assert!(file.contains("# my comment"), "{file}");
+    // An unknown mode name still names the allowed ones.
+    let bad = run(&mut server, "soul mode turbo", "Unknown");
+    assert!(
+        bad.contains("vanilla, balanced, spigot, performance, crowd"),
+        "{bad}"
+    );
+    // The client completes the mode names itself.
+    let (tx, rx) = mpsc::channel();
+    server.handle().run_global(move |s| {
+        let _ = tx.send(crate::commands::console_suggestions(
+            &s.global().parts(),
+            &**s.frame(),
+            "soul mode ",
+        ));
+    });
+    step(&mut server);
+    let (_, names) = rx.recv_timeout(Duration::from_secs(5)).expect("an answer");
+    // The dispatcher sorts its suggestions; the five modes are what the client completes.
+    assert_eq!(names.len(), 5, "{names:?}");
+    for want in ["vanilla", "balanced", "spigot", "performance", "crowd"] {
+        assert!(names.iter().any(|n| n == want), "{names:?}");
+    }
+    server.stop();
+    drop(server);
+    let _ = fs::remove_dir_all(&dir);
+}
+
+/// A server with the hard-wired performance mode starts, ticks and answers like any other: the
+/// mode really works, not only on paper.
+#[test]
+fn a_server_runs_with_the_performance_mode() {
+    let (dir, mut server) = start_plain("performance-mode", "");
+    for _ in 0..5 {
+        step(&mut server);
+    }
+    let list = run(&mut server, "soul mode", "hard-wired");
+    assert!(list.contains("The mode is performance"), "{list}");
+    let tps = run(&mut server, "soulshale:tps", "TPS");
+    assert!(tps.starts_with("TPS"), "{tps}");
+    server.stop();
+    drop(server);
     let _ = fs::remove_dir_all(&dir);
 }
 

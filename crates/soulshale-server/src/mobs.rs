@@ -26,10 +26,10 @@ use soulshale_game::mob::{
 use soulshale_game::player::{self, EntityAction, VehicleInput, using};
 use soulshale_game::riding::{self, Walk};
 use soulshale_game::survival::{BlockAccess, DamageSource, Difficulty, Rule};
-use soulshale_world::entity::EntityId;
+use soulshale_world::entity::{EntityId, Rotation};
 
 use crate::global::Global;
-use crate::spawn_speed::{PlayerSpeeds, live_players};
+use crate::spawn_speed::{PlayerSpeeds, live_player_views, live_players};
 
 /// The End's dimension key.
 const END_DIMENSION: &str = "minecraft:the_end";
@@ -99,6 +99,8 @@ pub(crate) struct WorldMobs {
     activation: soulshale_game::mob::Activation,
     /// The players of the tick that activate mobs, reused.
     activation_players: Vec<(EntityId, Vec3)>,
+    /// The players' positions and rotations of the tick for `freeze-unseen`, reused.
+    activation_views: Vec<(Vec3, Rotation)>,
     /// The entities the ticking lightning bolt strikes.
     bolt_hits: Vec<EntityId>,
     /// The custom spawners of the overworld (`ServerLevel.customSpawners`).
@@ -173,6 +175,7 @@ impl WorldMobs {
             env_memo: None,
             activation: soulshale_game::mob::Activation::default(),
             activation_players: Vec::new(),
+            activation_views: Vec::new(),
             bolt_hits: Vec::new(),
             phantoms: soulshale_game::mob::PhantomSpawner::default(),
             patrols: soulshale_game::mob::PatrolSpawner::default(),
@@ -736,14 +739,20 @@ impl WorldMobs {
             spawn_monsters: rules.bool(Rule::SPAWN_MONSTERS),
         };
         self.activation_players.clear();
-        if self.settings.activation.enabled() {
+        if self.settings.activation.enabled() || self.settings.activation.freeze_unseen {
             self.activation_players
                 .extend(live_players(&level.entities));
+        }
+        if self.settings.activation.freeze_unseen {
+            self.activation_views.clear();
+            self.activation_views
+                .extend(live_player_views(&level.entities));
         }
         self.activation.begin_tick(
             self.settings.activation,
             self.ticks,
             &self.activation_players,
+            &self.activation_views,
         );
         let mut cursor = level.entities.store.tick_cursor();
         survival.settle(level, global, frame);

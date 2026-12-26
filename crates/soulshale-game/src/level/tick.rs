@@ -136,8 +136,19 @@ impl Level {
     /// `ServerChunkCache.tickChunks` as far as blocks go: random ticks of every chunk in
     /// simulation distance (`ServerLevel.tickChunk`).
     pub fn tick_chunks(&mut self, scratch: &mut Vec<ChunkPos>, phases: &Phases<'_>) {
+        self.tick_chunks_marked(scratch, phases, &mut || {});
+    }
+
+    /// [`Level::tick_chunks`] with `mark` called once the chunks are chosen (for the profile).
+    pub fn tick_chunks_marked(
+        &mut self,
+        scratch: &mut Vec<ChunkPos>,
+        phases: &Phases<'_>,
+        mark: &mut dyn FnMut(),
+    ) {
         scratch.clear();
         self.random_ticking_chunks(scratch, phases);
+        mark();
         self.tick_listed_chunks(scratch);
     }
 
@@ -177,6 +188,19 @@ impl Level {
     /// `ServerLevel.tickChunk`: precipitation checks and `randomTickSpeed` random ticks per
     /// section that has randomly ticking blocks or fluids. `next` is the chunk that ticks
     /// next: the blocks its random ticks will probably pick start loading into the cache.
+    /// Turns the timing of the section scans on or off (on for a profile only).
+    pub fn set_scan_timing(&mut self, on: bool) {
+        self.scan_clock = on.then_some(std::time::Duration::ZERO);
+    }
+
+    /// The scan time since the last call (zero when the timing is off).
+    pub fn take_scan_time(&mut self) -> std::time::Duration {
+        match self.scan_clock.as_mut() {
+            Some(time) => std::mem::take(time),
+            None => std::time::Duration::ZERO,
+        }
+    }
+
     pub(super) fn tick_chunk(&mut self, chunk: ChunkPos, speed: i32, next: Option<ChunkPos>) {
         let min_x = chunk.x * 16;
         let min_z = chunk.z * 16;
@@ -200,7 +224,11 @@ impl Level {
         let mut next = 0;
         let mut index = 0;
         let mut left = 0;
+        // The scans are timed without their handlers, when a profile asks for it.
+        let timing = self.scan_clock.is_some();
+        let mut scanned = std::time::Duration::ZERO;
         loop {
+            let scan_start = timing.then(soulshale_platform::time::now);
             let mut hit = None;
             let rand_value = &mut self.rand_value;
             let Some(c) = self.chunks.chunk(chunk) else {
@@ -209,11 +237,13 @@ impl Level {
                 for _ in 0..left {
                     random_pos(rand_value, min_x, min_y, min_z, 15);
                 }
+                add_scan(&mut scanned, scan_start);
                 break;
             };
             let sections = c.chunk.sections();
             if left == 0 {
                 let Some(found) = c.chunk.next_randomly_ticking(next) else {
+                    add_scan(&mut scanned, scan_start);
                     break;
                 };
                 index = found;
@@ -237,9 +267,13 @@ impl Level {
                     break;
                 }
             }
+            add_scan(&mut scanned, scan_start);
             if let Some((pos, state, block_ticks, fluid)) = hit {
                 self.random_tick_state(pos, state, block_ticks, fluid);
             }
+        }
+        if let Some(clock) = self.scan_clock.as_mut() {
+            *clock += scanned;
         }
     }
 
@@ -444,4 +478,12 @@ pub(super) fn random_pos(rand_value: &mut i32, x: i32, y: i32, z: i32, mask: i32
         y + (value >> 16 & mask),
         z + (value >> 8 & mask),
     )
+}
+
+/// Adds the time since `start` (taken only while timing) to `acc`.
+#[inline]
+fn add_scan(acc: &mut std::time::Duration, start: Option<soulshale_platform::time::Instant>) {
+    if let Some(start) = start {
+        *acc += soulshale_platform::time::now().saturating_duration_since(start);
+    }
 }

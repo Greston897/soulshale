@@ -20,7 +20,7 @@ use soulshale_protocol::packets::play::clientbound::EntityEvent;
 use soulshale_world::entity::{EntityFlags, EntityId};
 
 use super::physics::{self, Blocks};
-use super::{Tick, combat, goals, kinds, nav};
+use super::{LOS_CACHE_LEN, LineOfSightEntry, Tick, combat, goals, kinds, nav};
 use crate::output::Effect;
 use crate::rules::Rule;
 use crate::state::damage::DamageSource;
@@ -897,7 +897,9 @@ pub(crate) fn check_supporting_block(
     let m = t.mob_ref();
     if found.is_some() || m.ground_no_blocks {
         t.mob().supporting = found;
-    } else if let Some(mv) = movement {
+    } else if let Some(mv) = movement.filter(|mv| mv.x != 0.0 || mv.z != 0.0) {
+        // A mob that did not move horizontally: the second box is the first one again, and
+        // its pure read (the view has no side effects) would find the same nothing.
         found = find(&test.offset(-mv.x, 0.0, -mv.z));
         t.mob().supporting = found;
     }
@@ -1136,8 +1138,8 @@ fn server_ai_step(t: &mut Tick<'_, '_>) {
     {
         let m = t.mob();
         m.no_action_time += 1;
-        m.seen.clear();
-        m.unseen.clear();
+        // No `seen`/`unseen` to clear any more: the line of sight cache expires by itself
+        // (`line_of_sight_cache_ticks`, 1 = Vanilla's every tick).
     }
     // Paper's `Mob.aware`: an unaware mob thinks nothing, only its physics run.
     if !t.ents.aware(t.id) {
@@ -1319,20 +1321,46 @@ pub fn max_fall_distance(t: &Tick<'_, '_>) -> i32 {
     floor(f64::from(sacrifice as f32 + 3.0))
 }
 
-/// `Sensing.hasLineOfSight` with its per-tick cache.
+/// `Sensing.hasLineOfSight` with the line of sight cache (Leaf 0075/0076, Gale/Petal): one
+/// result per target stays `line_of_sight_cache_ticks` ticks (1 = Vanilla's per-tick
+/// `seen`/`unseen` of this tick), so a mob that tests many targets near each other raycasts
+/// once instead of every tick. The cache holds at most [`LOS_CACHE_LEN`] entries; the oldest
+/// goes first when a new one comes in.
 pub fn has_line_of_sight(t: &mut Tick<'_, '_>, target: EntityId) -> bool {
-    if t.mob_ref().seen.contains(&target) {
-        return true;
-    }
-    if t.mob_ref().unseen.contains(&target) {
-        return false;
+    let now = t.mob_ref().tick_count;
+    let ttl = t.cx.settings.line_of_sight_cache_ticks.max(1);
+    {
+        let m = t.mob_ref();
+        if let Some(entry) = m.los.iter().find(|e| e.target == target)
+            && now.wrapping_sub(entry.added) < i32::from(ttl)
+        {
+            return entry.seen;
+        }
     }
     let can_see = direct_sight(t, target);
     let m = t.mob();
-    if can_see {
-        m.seen.push(target);
+    // Refresh or insert: an existing entry of this target is replaced in place.
+    if let Some(entry) = m.los.iter_mut().find(|e| e.target == target) {
+        entry.added = now;
+        entry.seen = can_see;
     } else {
-        m.unseen.push(target);
+        if m.los.len() >= LOS_CACHE_LEN {
+            // The oldest entry goes (its tick_count is the smallest).
+            if let Some(oldest) = m
+                .los
+                .iter()
+                .enumerate()
+                .min_by_key(|(_, e)| e.added)
+                .map(|(i, _)| i)
+            {
+                m.los.swap_remove(oldest);
+            }
+        }
+        m.los.push(LineOfSightEntry {
+            target,
+            added: now,
+            seen: can_see,
+        });
     }
     can_see
 }

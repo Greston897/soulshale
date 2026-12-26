@@ -148,7 +148,7 @@ fn a_paper_folder_becomes_a_soulshale_toml() {
          legacy-world-name: voidw\nminecraft:skylands:\n  generator: ''\n  read-only:\n    environment: nether\n    \
          legacy-world-name: skylands\nminecraft:gone:\n  read-only:\n    environment: normal\n    legacy-world-name: gone\n",
     );
-    let config = Config::load(&dir).unwrap();
+    let config = Config::load_harness(&dir).unwrap();
     let text = fs::read_to_string(dir.join(crate::SOULSHALE_FILE)).unwrap();
     assert!(
         text.contains(
@@ -188,7 +188,7 @@ fn a_paper_folder_becomes_a_soulshale_toml() {
             ("voidw", "normal", "bukkit:VoidWorldGenerator")
         ]
     );
-    let migration = migrate(&dir, &config.properties).unwrap();
+    let migration = migrate(&dir, &config.properties, crate::ProfileSource::FileAndEnv).unwrap();
     let log = migration.log.join("\n");
     assert!(!log.contains("s3cret"), "{log}");
     assert!(log.contains("proxy.velocity-secret = <redacted>"), "{log}");
@@ -231,7 +231,7 @@ fn a_spigot_folder_keeps_its_layout_and_worlds() {
         "",
     );
     let properties = ServerProperties::from_map(&std::collections::BTreeMap::default());
-    let migration = migrate(&dir, &properties).unwrap();
+    let migration = migrate(&dir, &properties, crate::ProfileSource::FileAndEnv).unwrap();
     let table: toml::Table = migration.toml.parse().unwrap();
     let config = Config::from_parts(properties, table, &EnvOverrides::default()).unwrap();
     assert_eq!(config.profile, Profile::Spigot);
@@ -272,7 +272,7 @@ fn the_layers_bukkit_yml_is_no_spigot_folder_and_dimensions_stay() {
 
     write(&dir, BUKKIT_YML, "settings:\n  allow-end: true\n");
     let properties = ServerProperties::from_map(&std::collections::BTreeMap::default());
-    let migration = migrate(&dir, &properties).unwrap();
+    let migration = migrate(&dir, &properties, crate::ProfileSource::FileAndEnv).unwrap();
     let table: toml::Table = migration.toml.parse().unwrap();
     let config = Config::from_parts(properties, table, &EnvOverrides::default()).unwrap();
     assert_eq!(config.profile, Profile::Spigot);
@@ -285,7 +285,27 @@ fn a_vanilla_folder_is_not_migrated() {
     let dir = folder("vanilla");
     write(&dir, "server.properties", "");
     let properties = ServerProperties::from_map(&std::collections::BTreeMap::default());
-    assert!(migrate(&dir, &properties).is_none());
+    assert!(migrate(&dir, &properties, crate::ProfileSource::HardWired).is_none());
+    let _ = fs::remove_dir_all(&dir);
+}
+
+/// A hard-wired server (every real one) migrates a Paper folder's settings but not its mode:
+/// the file runs the performance mode and carries no profile line.
+#[test]
+fn a_migrated_folder_keeps_its_settings_but_not_its_mode() {
+    let dir = folder("paper-hardwired");
+    write(&dir, "server.properties", "level-name=world\n");
+    write(&dir, PAPER_GLOBAL, "misc:\n  max-joins-per-tick: 9\n");
+    write(&dir, SPIGOT_YML, "settings:\n  bungeecord: false\n");
+    let config = Config::load(&dir).unwrap();
+    assert_eq!(config.profile, Profile::Performance);
+    let text = fs::read_to_string(dir.join(crate::SOULSHALE_FILE)).unwrap();
+    assert!(!text.contains("profile = "), "{text}");
+    assert!(text.contains("hard-wired"), "{text}");
+    assert!(
+        text.contains("max-joins-per-tick = 9"),
+        "the migrated setting stays: {text}"
+    );
     let _ = fs::remove_dir_all(&dir);
 }
 
@@ -344,6 +364,7 @@ fn broken_yaml_is_found_and_valid_files_pass() {
     let migration = migrate(
         &dir,
         &ServerProperties::from_map(&std::collections::BTreeMap::default()),
+        crate::ProfileSource::FileAndEnv,
     )
     .unwrap();
     assert!(

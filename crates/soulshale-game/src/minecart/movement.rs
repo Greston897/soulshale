@@ -1034,7 +1034,7 @@ pub(super) fn apply_effects_along(c: &mut Cart<'_, '_>, movements: &[Movement]) 
             dims,
             fast_fall: false,
         }
-        .walk(movements, |cell| {
+        .walk_may_act(movements, Some(&|s| c.level.has_entity_inside(s)), |cell| {
             if cell.in_fluid && facts.is_water(cell.state.fluid_state()) {
                 water_visited = true;
             }

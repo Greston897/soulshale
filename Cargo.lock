@@ -2360,6 +2360,7 @@ dependencies = [
  "soulshale-item",
  "soulshale-light",
  "soulshale-nbt",
+ "soulshale-platform",
  "soulshale-protocol",
  "soulshale-server",
  "soulshale-storage",

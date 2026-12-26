@@ -44,6 +44,10 @@ pub enum SoulshaleOp {
     ConfigReset,
     /// `soulshale config search <text>`.
     ConfigSearch,
+    /// `soulshale mode`: the modes (profiles) and the current one.
+    Mode,
+    /// `soulshale mode <profile>`: selects another mode and reloads the settings.
+    ModeSet,
     /// `soulshale debug <player>`.
     Debug,
     /// `soulshale session`: the session recording (#374), only with `debug.session-recording`.
@@ -131,6 +135,7 @@ impl SoulshaleOp {
             Self::ReloadConfig
             | Self::ConfigSet
             | Self::ConfigReset
+            | Self::ModeSet
             | Self::PluginsReload
             | Self::PluginsEnable
             | Self::PluginsDisable
@@ -153,6 +158,7 @@ impl SoulshaleOp {
             | Self::ConfigList
             | Self::ConfigGet
             | Self::ConfigSearch
+            | Self::Mode
             | Self::Debug
             | Self::Session
             | Self::SessionMark
@@ -195,7 +201,7 @@ impl SoulshaleOp {
 
     /// The subcommands with their permission nodes and default permission levels, in help
     /// order.
-    pub const SUBCOMMANDS: [(SoulshaleOp, &'static str, &'static str, u8); 21] = [
+    pub const SUBCOMMANDS: [(SoulshaleOp, &'static str, &'static str, u8); 22] = [
         (
             SoulshaleOp::Version,
             "version",
@@ -230,6 +236,12 @@ impl SoulshaleOp {
             SoulshaleOp::Profile,
             "profile",
             "soulshale.command.profile",
+            level::OWNERS,
+        ),
+        (
+            SoulshaleOp::Mode,
+            "mode",
+            "soulshale.command.mode",
             level::OWNERS,
         ),
         (

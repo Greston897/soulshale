@@ -34,7 +34,7 @@ fn new_world(profile: &str, name: &str) -> PathBuf {
     .unwrap();
     std::fs::write(
         dir.join("soulshale.toml"),
-        format!("profile = \"{profile}\"\n"),
+        format!("profile = \"{profile}\" # keep\n"),
     )
     .unwrap();
     let cache = std::env::var_os("SOULSHALE_CACHE").map_or_else(
@@ -49,7 +49,10 @@ fn new_world(profile: &str, name: &str) -> PathBuf {
 
 fn start(dir: &Path) -> Server {
     let mut builder = ServerBuilder::new(dir);
-    builder.vanilla_pack(VanillaPack::Download).network(false);
+    builder
+        .vanilla_pack(VanillaPack::Download)
+        .network(false)
+        .harness();
     builder.start().unwrap()
 }
 

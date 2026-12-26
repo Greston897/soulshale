@@ -89,6 +89,7 @@ pub(super) fn move_packet(
     row: usize,
     send_pos: bool,
     now: Now,
+    reduce_useless_move_packets: bool,
 ) -> (Option<EntityUpdate>, bool, bool) {
     let Now {
         pos,
@@ -154,6 +155,14 @@ pub(super) fn move_packet(
                         step,
                     }
                 });
+                // `ServerEntity.sendChanges` sends a position packet whose delta is zero
+                // (the periodic force position update of a standing entity); Leaf's
+                // `reduce-entity-move-packets` drops it once it is built: the client already
+                // holds that position and rotation, and the base position still counts as
+                // sent (`sent_pos`), so later moves stay relative to it.
+                if reduce_useless_move_packets && !rot_changed && dx == 0 && dy == 0 && dz == 0 {
+                    packet = None;
+                }
             }
             _ => {
                 packet = Some(sync_packet());
@@ -207,6 +216,15 @@ fn push_data(out: &mut TrackerOutput, id: EntityId, network_id: NetworkId, span:
     }
 }
 
+/// The settings of [`send_changes`] that are the same for every entity of a chunk.
+#[derive(Clone, Copy)]
+pub(super) struct SendRules {
+    /// The update scale of the tracking range (crowd mode).
+    pub(super) update_scale: i32,
+    /// Whether the useless move packets are dropped (the performance mode).
+    pub(super) reduce_useless_move_packets: bool,
+}
+
 /// `ServerEntity.sendChanges` (passengers' list and maps aside). Movement goes to `movers`
 /// instead of all viewers if given (the near tier of crowd mode).
 pub(super) fn send_changes(
@@ -215,9 +233,13 @@ pub(super) fn send_changes(
     core: &CoreColumns,
     row: usize,
     is_viewer: bool,
-    update_scale: i32,
+    rules: SendRules,
     out: &mut TrackerOutput,
 ) {
+    let SendRules {
+        update_scale,
+        reduce_useless_move_packets,
+    } = rules;
     let info = entry.kind.info();
     let flags = core.flags[row];
     let stepped = count_step(&mut entry.sync, !info.attributes.is_empty());
@@ -307,7 +329,15 @@ pub(super) fn send_changes(
                 rot_changed,
                 step,
             };
-            let (packet, sent_pos, sent_rot) = move_packet(sync, flags, core, row, send_pos, now);
+            let (packet, sent_pos, sent_rot) = move_packet(
+                sync,
+                flags,
+                core,
+                row,
+                send_pos,
+                now,
+                reduce_useless_move_packets,
+            );
             if flags.contains(EntityFlags::HAS_IMPULSE)
                 || info.track_deltas
                 || flags.contains(EntityFlags::FALL_FLYING)

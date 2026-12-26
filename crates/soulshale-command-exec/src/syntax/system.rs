@@ -244,6 +244,7 @@ pub(super) fn register_soulshale(d: &mut Dispatcher<CommandId>, options: super::
                     literal("reload")
                         .then(literal("config").executes(run(SoulshaleOp::ReloadConfig))),
                 ))
+                .then(guarded(SoulshaleOp::Mode, mode_node()))
                 .then(guarded(
                     SoulshaleOp::Debug,
                     literal("debug").then(
@@ -549,6 +550,31 @@ fn schedule_node() -> Builder<CommandId> {
             "soulshale.command.schedule.pause",
             ScheduleOp::Resume,
         ))
+}
+
+/// The mode (profile) names, as literals so the client completes them itself.
+pub(super) const MODE_NAMES: [&str; 5] = ["vanilla", "balanced", "spigot", "performance", "crowd"];
+
+/// `soulshale mode [<profile>]`: the mode of the server, read-only (hard-wired into the
+/// server: it cannot be changed in the file, in the environment or in game). The modes are
+/// literals, so the client completes them without asking the server; `mode_cmd` answers that
+/// the mode cannot be changed and reads any word from the command line.
+fn mode_node() -> Builder<CommandId> {
+    let run = CommandId::Soulshale;
+    let mut node = literal("mode").executes(run(SoulshaleOp::Mode));
+    for name in MODE_NAMES {
+        node = node.then(literal(name).executes(run(SoulshaleOp::ModeSet)));
+    }
+    // Any other word is parsed too: the old names (`paper`, `technical`) are accepted with the
+    // name that replaced them, and a typo gets a clear answer instead of a syntax error. The
+    // literals stay first, so the client still completes the five modes without asking, and the
+    // argument suggests the same five when a client does ask.
+    node = node.then(
+        argument("profile", ArgumentType::String(StringKind::SingleWord))
+            .suggests_literal(&MODE_NAMES)
+            .executes(run(SoulshaleOp::ModeSet)),
+    );
+    node
 }
 
 /// `soulshale config [list [<section>] [<page>] | get <key> | set <key> <value> | reset <key> |

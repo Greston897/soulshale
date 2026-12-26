@@ -122,6 +122,15 @@ rules! {
             /// players and move, which grows with players squared in a crowd.
             move_rechecks_viewers: bool = "move-rechecks-viewers", Performance, vanilla = true,
                 balanced = false, spigot = false;
+            /// A move packet that carries no movement and no rotation is sent like Vanilla
+            /// sends it (position unchanged, yaw and pitch unchanged, the periodic force
+            /// position update). Off (`false`, the performance mode) drops it: the client
+            /// already has that position and rotation, so the packet carries nothing new, and
+            /// the wire is quieter on a world where much stands still. The stream deviates
+            /// from Vanilla (a packet less, in Vanilla's order everything else stays): the
+            /// `vanilla` profile and the other modes keep sending it.
+            reduce_useless_move_packets: bool = "reduce-useless-move-packets", Performance,
+                vanilla = false, performance = true;
         }
         /// Crowd mode: thousands of players in one place. Players far from a viewer are
         /// updated less often, each player sees only the nearest players and the locator bar
@@ -430,6 +439,14 @@ rules! {
             /// mobs notice things up to a second later. 1 = Vanilla.
             sensor_interval_scale: u8 = "sensor-interval-scale", Performance, range = [1, 8],
                 vanilla = 1, performance = 2;
+            /// Ticks a line of sight result of a mob stays cached before it is raycast again
+            /// (Leaf 0075/0076). Vanilla clears the results every tick (1); more reuses each
+            /// result for that many ticks, so mobs that test many targets near each other
+            /// raycast once instead of every tick. The cache holds at most 8 results per mob.
+            /// Deviation: a mob notices that it can no longer see a target (or the other way
+            /// round) up to this many ticks later. 1 = Vanilla.
+            line_of_sight_cache_ticks: u8 = "line-of-sight-cache-ticks", Performance,
+                range = [1, 40], vanilla = 1, performance = 4;
             /// Villagers that cannot walk away (no free space next to them, e.g. a 1 × 1 cell
             /// of a trading hall, or riding) skip their AI. They still trade, restock at an
             /// adjacent job site during work time, let gossip decay, age and fall. The value is
@@ -493,6 +510,21 @@ rules! {
                 "inactive-mob-goal-selector-throttle", Performance, range = [1, 20],
                 vanilla = DisabledOr::Disabled, balanced = DisabledOr::Value(10),
                 performance = DisabledOr::Disabled;
+            /// Mobs that no player sees are frozen: no tick at all, only their ageing every
+            /// 20th tick and their despawn check (the sight check itself is cached and runs
+            /// every 10 ticks). A player sees a mob within 192 blocks inside their 75° view
+            /// cone (closer than 1 block is always seen; spectators count). Frozen mobs thaw
+            /// at once when a player looks at them or this setting turns off. Mobs busy with
+            /// something a player cares about never freeze (new, hurt, burning, leashed, in
+            /// water, falling, riding or ridden, with a target, attacked, in love, in powder
+            /// snow or frozen, panicking or working villagers); bosses and plugin NPCs never
+            /// freeze. Deviation: unseen mobs stand still and do not react to their
+            /// surroundings until a player looks at them.
+            freeze_unseen: bool = "freeze-unseen", Performance, vanilla = false,
+                performance = true;
+            /// Ticks a mob must have been unseen before it freezes.
+            freeze_unseen_after: u32 = "freeze-unseen-after", Performance, range = [1, 12000],
+                vanilla = 40, performance = 40;
         }
         /// Dynamic activation: active mobs farther from the nearest player than
         /// `start-distance` choose goals and run their brain only every

@@ -1,0 +1,120 @@
+name: Tick profile (callgrind)
+
+# Where the instructions of the fixed tick scenes go: callgrind self cost per function, the
+# difference of a MICROBENCH_SMOKE_ITERS=20 and =40 run of each scene (the world setup drops
+# out), posted as a pull request comment. The scenes are the ones the Performance A/B job of
+# ci.yml compares, so the tables point at the code behind the MSPT of the A/B runs. Discovery
+# aid for the MSPT branches; not a check.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "crates/**"
+      - "tools/**"
+      - "xtask/**"
+      - "scripts/callgrind-profile.py"
+      - ".github/workflows/callgrind-profile.yml"
+
+permissions:
+  contents: read
+  issues: write
+  pull-requests: write
+
+concurrency:
+  # Unique per run: a hung run must not queue the next one forever.
+  group: callgrind-profile-${{ github.ref }}-${{ github.run_id }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+  CARGO_PROFILE_DEV_DEBUG: "0"
+  CARGO_PROFILE_TEST_DEBUG: "0"
+  RUST_BACKTRACE: "1"
+  CARGO_NET_RETRY: "10"
+  RUSTUP_MAX_RETRIES: "10"
+
+jobs:
+  profile:
+    name: Per-function tick cost (callgrind)
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.rustup/toolchains/1.*
+            ~/.rustup/update-hashes/1.*
+          key: rustup-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml') }}
+      - run: rustup toolchain install --profile minimal
+      # No sccache in this workflow: its S3-backed cache errors stall release builds.
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/soulshale/vanilla-data
+          key: vanilla-data-v2-${{ hashFiles('data/**/version.toml', 'tools/extractor/src/**/*.java', '!tools/extractor/src/**/golden/**', 'crates/soulshale-datagen/src/cache.rs', 'crates/soulshale-datagen/src/vanilla.rs', 'crates/soulshale-datagen/src/normalize.rs', 'crates/soulshale-datagen/src/keep.rs') }}
+          restore-keys: vanilla-data-v2-
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: target/vanilla-cache
+          key: vanilla-pack-${{ hashFiles('data/vanilla/version.toml') }}
+      - name: Install valgrind
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq valgrind
+      - name: Build the tick benchmark binary
+        run: |
+          set -euo pipefail
+          cargo test --no-run --profile release-fast -p soulshale-test --bench tick \
+            --message-format=json-render-diagnostics > build.json
+          BIN=$(jq -r 'select(.target.name=="tick") | .executable' build.json | tail -n 1)
+          echo "BIN=$BIN" >> "$GITHUB_ENV"
+          test -n "$BIN" && test -x "$BIN"
+      - name: Profile the scenes
+        timeout-minutes: 90
+        run: |
+          set -uo pipefail
+          mkdir -p callgrind
+          SCENES="mobs_mixed_1000 animals_200 animals_200_players_8 spawning_8_players items_500 hoppers_idle random_ticks_farm redstone_dust_toggle marker_selectors datapack_nearby"
+          for scene in $SCENES; do
+            echo "== $scene"
+            for iters in 20 40; do
+              MICROBENCH_SMOKE_ITERS=$iters SOULSHALE_CACHE="$GITHUB_WORKSPACE/target/vanilla-cache" \
+                valgrind --tool=callgrind --toggle-collect='*tick::tick' \
+                --callgrind-out-file="callgrind/$scene.n$iters.bin" \
+                "$BIN" "=tick/$scene" > "callgrind/$scene.n$iters.log" 2>&1
+              echo "  n$iters exit $?"
+              callgrind_annotate --inclusive=no --threshold=100 "callgrind/$scene.n$iters.bin" \
+                > "callgrind/$scene.n$iters.txt" 2>/dev/null || true
+            done
+          done
+          ls -l callgrind
+      - name: Summarise the profiles
+        if: always()
+        run: |
+          set -uo pipefail
+          PAIRS=""
+          for scene in mobs_mixed_1000 animals_200 animals_200_players_8 spawning_8_players items_500 hoppers_idle random_ticks_farm redstone_dust_toggle marker_selectors datapack_nearby; do
+            if [ -s "callgrind/$scene.n20.txt" ] && [ -s "callgrind/$scene.n40.txt" ]; then
+              PAIRS="$PAIRS $scene=callgrind/$scene.n20.txt,callgrind/$scene.n40.txt"
+            fi
+          done
+          if [ -n "$PAIRS" ]; then
+            # shellcheck disable=SC2086
+            python3 scripts/callgrind-profile.py --iters 20 --top 30 $PAIRS > callgrind.md 2>&1
+          else
+            echo "## Tick profile (callgrind)" > callgrind.md
+            echo >> callgrind.md
+            echo "No profiles were collected." >> callgrind.md
+          fi
+          cat callgrind.md
+          cat callgrind.md >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
+      - name: Post the profile to the pull request
+        if: always() && github.event.pull_request.number
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" -f body="$(cat callgrind.md)" > /dev/null

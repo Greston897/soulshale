@@ -413,8 +413,8 @@ function lastJson(out) {
 
 export const settings = {
   // The form's values: level-name, level-seed, gamemode, difficulty, view-distance,
-  // simulation-distance, max-players, white-list, enforce-whitelist, motd, profile; also
-  // whitelist (names) and world-exists.
+  // simulation-distance, max-players, white-list, enforce-whitelist, motd; also whitelist
+  // (names), world-exists and profile (read-only: hard-wired into the server).
   async get(id) {
     const value = await meta(id);
     return exclusive(id, async () => lastJson(await runShell(value, ['settings', 'get'])));

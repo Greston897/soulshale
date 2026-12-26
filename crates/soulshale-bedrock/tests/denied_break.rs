@@ -64,7 +64,10 @@ fn break_denied_by_spawn_protection_is_set_back() {
     .unwrap();
     std::fs::write(dir.join("eula.txt"), "eula=true\n").unwrap();
     let mut builder = ServerBuilder::new(dir.clone());
-    builder.vanilla_pack(VanillaPack::None).network(false);
+    builder
+        .vanilla_pack(VanillaPack::None)
+        .network(false)
+        .harness();
     let server = builder.start().expect("server starts");
     let bedrock_addr = server.bedrock_addr().expect("Bedrock frontend runs");
     let handle = server.handle();

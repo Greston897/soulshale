@@ -95,9 +95,9 @@ fn profile_of_the_file_wins_over_keep_and_is_reported() {
 
     let (config, report) = build(
         "profile = \"vanilla\"\n",
-        &[("SOULSHALE_PROFILE", "balanced")],
+        &[("SOULSHALE_PROFILE", "performance")],
     );
-    assert_eq!(config.profile, Profile::Balanced);
+    assert_eq!(config.profile, Profile::Performance);
     assert_eq!(report.len(), 1);
     assert_eq!(
         (
@@ -182,10 +182,15 @@ fn retired_profile_in_the_file_is_rewritten_once() {
         std::fs::create_dir_all(&dir).unwrap();
         let file = dir.join(crate::SOULSHALE_FILE);
         std::fs::write(&file, format!("# mine\nprofile = \"{old}\" # chosen\n")).unwrap();
-        let config = Config::load(&dir).unwrap();
+        let config = Config::load_harness(&dir).unwrap();
         assert_eq!(config.profile.name(), new);
         let text = std::fs::read_to_string(&file).unwrap();
-        assert_eq!(text, format!("# mine\nprofile = \"{new}\" # chosen\n"));
+        assert!(
+            text.starts_with(&format!("# mine\nprofile = \"{new}\" # chosen\n")),
+            "{text}"
+        );
+        // The file is completed with every setting it does not show yet.
+        assert!(text.contains("# --- Sections you can add ---"), "{text}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
@@ -199,11 +204,12 @@ fn voice_section_moves_once_into_the_voice_plugin() {
     let original =
         "profile = \"vanilla\"\n\n[voice]\nenabled = true\nport = 24500\nhost = \"play.example\"\n";
     std::fs::write(&file, original).unwrap();
-    Config::load(&dir).unwrap();
-    assert_eq!(
-        std::fs::read_to_string(&file).unwrap().trim_end(),
-        "profile = \"vanilla\""
-    );
+    Config::load_harness(&dir).unwrap();
+    let text = std::fs::read_to_string(&file).unwrap();
+    assert!(text.starts_with("profile = \"vanilla\"\n"), "{text}");
+    assert!(!text.contains("[voice]"), "{text}");
+    // The file is completed with every setting it does not show yet.
+    assert!(text.contains("# --- Sections you can add ---"), "{text}");
     let plugin = dir
         .join("plugins")
         .join(crate::VOICE_PLUGIN)
@@ -221,8 +227,73 @@ fn voice_section_moves_once_into_the_voice_plugin() {
     // An existing plugin configuration is never overwritten.
     std::fs::write(&file, original).unwrap();
     std::fs::write(&plugin, "port = 1\n").unwrap();
-    Config::load(&dir).unwrap();
+    Config::load_harness(&dir).unwrap();
     assert_eq!(std::fs::read_to_string(&plugin).unwrap(), "port = 1\n");
-    assert!(!std::fs::read_to_string(&file).unwrap().contains("voice"));
+    assert!(!std::fs::read_to_string(&file).unwrap().contains("[voice]"));
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// The performance mode really applies its strongest optimisations - alternate-current redstone,
+/// dynamic activation on, wider item merging, a longer monster interval - while the balanced
+/// mode keeps Vanilla's values for those.
+#[test]
+fn the_performance_mode_sets_its_values() {
+    let (vanilla, _) = build("profile = \"vanilla\"\n", &[]);
+    let (balanced, _) = build("profile = \"balanced\"\n", &[]);
+    let (performance, _) = build("profile = \"performance\"\n", &[]);
+    assert_eq!(performance.profile, Profile::Performance);
+    assert_eq!(
+        performance.server.redstone.implementation,
+        crate::RedstoneImplementation::AlternateCurrent
+    );
+    assert_eq!(
+        balanced.server.redstone.implementation,
+        crate::RedstoneImplementation::Vanilla
+    );
+    assert_eq!(
+        vanilla.server.redstone.implementation,
+        crate::RedstoneImplementation::Vanilla
+    );
+    let world = |c: &Config| c.world_rules("minecraft:overworld");
+    assert_eq!(world(&performance).activation.animals, 32);
+    assert_eq!(world(&vanilla).activation.animals, 0);
+    // Dynamic activation: off in Vanilla and balanced, on in performance.
+    assert_eq!(
+        world(&performance).dynamic_activation.start_distance,
+        crate::DisabledOr::Value(12)
+    );
+    assert_eq!(
+        world(&balanced).dynamic_activation.start_distance,
+        crate::DisabledOr::Disabled
+    );
+    assert_eq!(
+        world(&vanilla).dynamic_activation.start_distance,
+        crate::DisabledOr::Disabled
+    );
+    // Items merge wider and arrows despawn earlier, monsters spawn in slower rounds.
+    assert_eq!(world(&performance).items.merge_radius, 2.5);
+    assert_eq!(world(&balanced).items.merge_radius, 0.5);
+    assert_eq!(world(&vanilla).items.merge_radius, 0.5);
+    assert_eq!(world(&performance).items.arrow_despawn_ticks, 300);
+    assert_eq!(world(&balanced).items.arrow_despawn_ticks, 1200);
+    assert_eq!(world(&performance).spawning.monster_interval, 2);
+    assert_eq!(world(&balanced).spawning.monster_interval, 1);
+    assert_eq!(world(&vanilla).spawning.monster_interval, 1);
+    // The performance mode ticks the dimensions in parallel like balanced.
+    assert!(performance.server.tick.parallel_dimensions);
+    assert!(!vanilla.server.tick.parallel_dimensions);
+}
+
+/// The performance mode accepts every documented profile value in the file and the environment
+/// variable wins over it like for every profile.
+#[test]
+fn the_performance_mode_can_be_chosen_every_way() {
+    let (config, _) = build("profile = \"performance\"\n", &[]);
+    assert_eq!(config.profile, Profile::Performance);
+    let (config, report) = build(
+        "profile = \"balanced\"\n",
+        &[("SOULSHALE_PROFILE", "performance")],
+    );
+    assert_eq!(config.profile, Profile::Performance);
+    assert_eq!(report.len(), 1);
 }

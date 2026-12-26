@@ -236,9 +236,16 @@ pub fn test_combat(t: &mut Tick<'_, '_>, target: EntityId, range: f64, must_see:
     };
     if range > 0.0 {
         // `getVisibilityPercent`: the shared invisibility flag with the armour cover.
+        // Leaf 0013 (Gale/Airplane): the percent is at most [`MAX_VISIBILITY`], so the
+        // distance comes first and skips the walk for far targets.
+        let distance_sqr = t.pos().distance_to_sqr(e.pos());
+        let farthest = (range * super::brain::sensing::MAX_VISIBILITY).max(2.0);
+        if distance_sqr > farthest * farthest {
+            return false;
+        }
         let modifier = super::brain::sensing::visibility_percent(t, target);
         let visible = (range * modifier).max(2.0);
-        if t.pos().distance_to_sqr(e.pos()) > visible * visible {
+        if distance_sqr > visible * visible {
             return false;
         }
     }

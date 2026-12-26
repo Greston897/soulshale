@@ -188,7 +188,7 @@ pub(super) fn server_dir(spec: &WorldSpec) -> Result<PathBuf, String> {
     // Scenarios run the `vanilla` profile, not the default, unless they name another (the
     // fluid fuzzer's profile runs, #372); the harness steps the dimensions one after
     // another in every profile. A snapshot's chunks are Anvil records.
-    let mut toml = format!("profile = \"{}\"\n", spec.profile);
+    let mut toml = format!("profile = \"{}\" # keep\n", spec.profile);
     if spec.snapshot.is_some() {
         toml.push_str("\n[storage]\nworld-format = \"anvil\"\n");
     }

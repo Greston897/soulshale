@@ -1,0 +1,155 @@
+name: MSPT profile A/B
+
+# The live-server tick profile of this checkout against a base revision on the same runner:
+# both servers run a fresh world under the standard benchmark conditions with tools/loadbot
+# players, `soulshale profile` reports the average tick time and its phase breakdown, and the
+# job writes both reports and their per-row difference to the step summary. The Performance A/B
+# job of ci.yml covers the fixed tick scenes; this one measures the server end to end. Runs for
+# pull requests that touch the tick path and on demand (workflow_dispatch once it is on the
+# default branch).
+on:
+  workflow_dispatch:
+    inputs:
+      base:
+        description: Git ref or commit to compare against
+        required: true
+        default: 2ed97f02d08d4f49a798c6f0d3fe31d845ece01a
+      seconds:
+        description: Profile length in seconds (20 ticks per second)
+        required: true
+        default: "30"
+  pull_request:
+    paths:
+      - "crates/soulshale/**"
+      - "crates/soulshale-game/**"
+      - "crates/soulshale-server/**"
+      - "crates/soulshale-world/**"
+      - "tools/loadbot/**"
+      - "scripts/mspt-ab.sh"
+      - ".github/workflows/mspt-ab.yml"
+
+permissions:
+  contents: read
+  issues: write
+  pull-requests: write
+
+concurrency:
+  # Unique per run: a hung run (its old script) must not queue the next one forever.
+  group: mspt-ab-${{ github.ref }}-${{ github.run_id }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+  CARGO_PROFILE_DEV_DEBUG: "0"
+  CARGO_PROFILE_TEST_DEBUG: "0"
+  RUST_BACKTRACE: "1"
+  CARGO_NET_RETRY: "10"
+  RUSTUP_MAX_RETRIES: "10"
+
+jobs:
+  profile:
+    name: Live server tick profile (base vs candidate)
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.rustup/toolchains/1.*
+            ~/.rustup/update-hashes/1.*
+          key: rustup-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml') }}
+      - run: rustup toolchain install --profile minimal
+      # No sccache in this workflow: its S3-backed cache errors stall release builds.
+      # The Vanilla data the build extracts from Mojang's server jars (#213); restored from
+      # the cache ci.yml fills, else extracted here on the first build.
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/soulshale/vanilla-data
+          key: vanilla-data-v2-${{ hashFiles('data/**/version.toml', 'tools/extractor/src/**/*.java', '!tools/extractor/src/**/golden/**', 'crates/soulshale-datagen/src/cache.rs', 'crates/soulshale-datagen/src/vanilla.rs', 'crates/soulshale-datagen/src/normalize.rs', 'crates/soulshale-datagen/src/keep.rs') }}
+          restore-keys: vanilla-data-v2-
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: Pick the base (the parent of the PR head, or the input)
+        id: base
+        env:
+          INPUT_BASE: ${{ inputs.base }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          # The parallel base: the commit before the pull request head, so each push is
+          # measured against its own predecessor (the same base as the Performance A/B job).
+          if [[ -n "$INPUT_BASE" ]]; then
+            base="$INPUT_BASE"
+          else
+            base=$(git rev-parse --verify "${HEAD_SHA}^")
+          fi
+          echo "base=$base" >> "$GITHUB_OUTPUT"
+          echo "base ${base}"
+      - name: Build the base revision and this checkout
+        env:
+          BASE: ${{ steps.base.outputs.base }}
+        run: |
+          set +e
+          MSPT_PHASE=build bash scripts/mspt-ab.sh "$BASE" 30 4 > mspt-build.log 2>&1
+          code=$?
+          set -e
+          tail -n 40 mspt-build.log || true
+          exit "$code"
+      - name: Profile both servers and compare
+        timeout-minutes: 120
+        env:
+          BASE: ${{ steps.base.outputs.base }}
+          PROFILE_SECONDS: ${{ inputs.seconds || '30' }}
+        run: |
+          set +e
+          MSPT_PHASE=run bash scripts/mspt-ab.sh "$BASE" "$PROFILE_SECONDS" 4 > mspt-run.log 2>&1
+          code=$?
+          set -e
+          tail -n 60 mspt-run.log || true
+          exit "$code"
+      - name: Post the outcome to the pull request
+        if: always() && github.event.pull_request.number
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          {
+            echo "## MSPT profile A/B (run ${{ github.run_id }})"
+            echo
+            echo '```'
+            pwd
+            find . -maxdepth 1 | sort
+            find target -maxdepth 1 2>&1 | sort
+            echo '```'
+            for f in mspt-run.log mspt-build.log; do
+              if [ -f "$f" ]; then
+                echo "### $f"
+                echo '```'
+                # The comparison table is the end of the run log: keep all of it (the head of
+                # the table holds the overworld rows); other logs keep their tail.
+                if [ "$f" = mspt-run.log ] && grep -q '^| Row |' "$f"; then
+                  awk '/^\| Row \|/{f=1} f' "$f" | head -n 300
+                else
+                  tail -n 100 "$f"
+                fi
+                echo '```'
+                echo
+              else
+                echo "### $f is missing"
+              fi
+            done
+          } > mspt-comment.md
+          gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" -f body="$(cat mspt-comment.md)" > /dev/null
+      - name: Upload profile reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mspt-profile-${{ github.run_id }}
+          path: |
+            target/mspt-ab/*-report.txt
+            target/mspt-ab/*/run/run.log
+            target/mspt-ab/*/run/bot.log
+          if-no-files-found: warn

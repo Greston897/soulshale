@@ -424,7 +424,19 @@ pub fn set_in_text(text: &str, path: &KeyPath, value: &toml::Value) -> Result<St
     let parts = path.toml_path();
     let old: toml::Table = text.parse().map_err(|e: toml::de::Error| e.to_string())?;
     let want = expected(old, &parts, Some(value));
-    let repr = value.to_string();
+    // The old default `balanced` keeps its `# keep` comment when chosen explicitly: the server
+    // moves a bare `profile = "balanced"` line (the generated default of earlier versions) to
+    // the hard-wired `performance` mode on start, and the comment marks a deliberate choice. A
+    // line that already has a comment keeps it - that is just as deliberate, and the operator's
+    // own words stay.
+    let repr = if path.entry == Entry::Profile
+        && value.as_str() == Some(crate::Profile::Balanced.name())
+        && !has_inline_comment(text, &parts)
+    {
+        format!("\"{}\" # keep", crate::Profile::Balanced.name())
+    } else {
+        value.to_string()
+    };
     let candidates = [
         replace_value(text, &parts, &repr),
         uncomment(text, &parts, &repr),
@@ -484,6 +496,59 @@ pub(crate) fn drop_in_text(text: &str, parts: &[String]) -> Result<Option<String
     remove(text, parts).map(Some)
 }
 
+/// The file text without the line that sets the key at `parts` in its table; `None` when the
+/// file does not set it. Unlike [`drop_in_text`] the comment lines above the key stay where
+/// they are: they are the operator's, not the key's (the comment right of the value goes with
+/// its line).
+pub(crate) fn drop_line_in_text(text: &str, parts: &[String]) -> Result<Option<String>, String> {
+    let old: toml::Table = text.parse().map_err(|e: toml::de::Error| e.to_string())?;
+    if lookup(&old, parts).is_none() {
+        return Ok(None);
+    }
+    let doc = toml_edit::Document::parse(text).map_err(|e| e.to_string())?;
+    let (last, parents) = parts.split_last().ok_or("empty key")?;
+    let mut table: &dyn toml_edit::TableLike = doc.as_table();
+    for part in parents {
+        table = table
+            .get(part)
+            .and_then(toml_edit::Item::as_table_like)
+            .ok_or_else(|| format!("{part} is not a table"))?;
+    }
+    let Some((key, item)) = table.get_key_value(last) else {
+        return Ok(None);
+    };
+    let Some(key_span) = key.span() else {
+        return remove(text, parts).map(Some);
+    };
+    let start = line_start(text, key_span.start);
+    // The value may stand on a later line (a newline after `=`), and its line ends after any
+    // comment right of it.
+    let end = match item {
+        toml_edit::Item::Value(v) => match v.span() {
+            Some(span) => line_end(text, span.end),
+            None => line_end(text, key_span.end),
+        },
+        _ => line_end(text, key_span.end),
+    };
+    if end <= start {
+        return Ok(None);
+    }
+    let mut out = String::with_capacity(text.len() - (end - start));
+    out.push_str(&text[..start]);
+    out.push_str(&text[end..]);
+    Ok(Some(out))
+}
+
+/// The start of the line holding the byte at `at`.
+fn line_start(text: &str, at: usize) -> usize {
+    text[..at].rfind('\n').map_or(0, |i| i + 1)
+}
+
+/// The byte after the line holding the byte at `at` (its newline included).
+fn line_end(text: &str, at: usize) -> usize {
+    text[at..].find('\n').map_or(text.len(), |i| at + i + 1)
+}
+
 /// The span of the value at `path` in the parsed document.
 fn value_span(text: &str, parts: &[String]) -> Option<std::ops::Range<usize>> {
     let doc = toml_edit::Document::parse(text).ok()?;
@@ -505,6 +570,20 @@ fn replace_value(text: &str, parts: &[String], repr: &str) -> Option<String> {
     out.push_str(repr);
     out.push_str(text.get(span.end..)?);
     Some(out)
+}
+
+/// Whether the value at `parts` has a comment after it on its line.
+fn has_inline_comment(text: &str, parts: &[String]) -> bool {
+    let Some(span) = value_span(text, parts) else {
+        return false;
+    };
+    let line = text
+        .get(span.end..)
+        .unwrap_or_default()
+        .split('\n')
+        .next()
+        .unwrap_or_default();
+    line.contains('#')
 }
 
 /// The byte range of the body of the table `[header]` (from the line after its header to the
@@ -533,6 +612,54 @@ fn table_body(text: &str, header: &[String]) -> Option<std::ops::Range<usize>> {
         at = at.saturating_add(line.len());
     }
     Some(start..end)
+}
+
+/// Appends `block` (whole lines) to the body of the table `[group]` in `text` - at the end of
+/// its body, before the next header - or, when the file has no such table, adds `[group]` with
+/// the block at the end of the file. Keeps every comment and the order of the rest.
+pub(crate) fn append_into_group(text: &str, group: &str, block: &str) -> String {
+    let header: Vec<String> = group.split('.').map(str::to_owned).collect();
+    if let Some(body) = table_body(text, &header) {
+        let mut out =
+            String::with_capacity(text.len().saturating_add(block.len()).saturating_add(1));
+        out.push_str(&text[..body.end]);
+        if !out.ends_with('\n') {
+            out.push('\n');
+        }
+        out.push_str(block);
+        if !block.ends_with('\n') {
+            out.push('\n');
+        }
+        out.push_str(&text[body.end..]);
+        out
+    } else {
+        let mut out = text.to_owned();
+        if !out.is_empty() && !out.ends_with('\n') {
+            out.push('\n');
+        }
+        let _ = write!(out, "\n[{group}]\n{block}");
+        if !block.ends_with('\n') {
+            out.push('\n');
+        }
+        out
+    }
+}
+
+/// Whether `text` shows the key `name` of the table `[group]` commented out (`#name = ...`
+/// inside the table's body): the file has that setting already, so it is not added again.
+pub(crate) fn shows_commented_in(text: &str, group: &str, name: &str) -> bool {
+    let header: Vec<String> = group.split('.').map(str::to_owned).collect();
+    let Some(body) = table_body(text, &header) else {
+        return false;
+    };
+    text[body].lines().any(|line| {
+        let trimmed = line.trim_start();
+        trimmed
+            .strip_prefix('#')
+            .map(str::trim_start)
+            .and_then(|rest| rest.strip_prefix(name))
+            .is_some_and(|rest| rest.trim_start().starts_with('='))
+    })
 }
 
 fn uncomment(text: &str, parts: &[String], repr: &str) -> Option<String> {
@@ -654,6 +781,31 @@ mod tests {
                 *w == world && r.value.ty == ty && r.value.choices.is_empty() && !r.secret
             })
             .map_or_else(|| panic!("no rule of {ty:?}"), |(r, _)| r)
+    }
+
+    #[test]
+    fn dropping_a_key_line_keeps_the_comments_above_it() {
+        let text = "# my comment\nprofile = \"vanilla\" # keep\n[worlds.\"minecraft:the_nether\"]\n# nether\n";
+        let dropped = drop_line_in_text(text, &[PROFILE_KEY.to_owned()])
+            .unwrap_or_else(|e| panic!("{e}"))
+            .unwrap_or_default();
+        assert_eq!(
+            dropped,
+            "# my comment\n[worlds.\"minecraft:the_nether\"]\n# nether\n"
+        );
+        validate(&dropped).unwrap_or_else(|e| panic!("{e}"));
+        // A key inside a table: only its own line goes, the comment above stays.
+        let text = "# top\n[a]\n# above\nb = 1 # inline\n";
+        let dropped = drop_line_in_text(text, &["a".to_owned(), "b".to_owned()])
+            .unwrap_or_else(|e| panic!("{e}"))
+            .unwrap_or_default();
+        assert_eq!(dropped, "# top\n[a]\n# above\n");
+        // A file that does not set the key: None, nothing changes.
+        assert!(
+            drop_line_in_text("# nothing\n", &[PROFILE_KEY.to_owned()])
+                .unwrap_or_else(|e| panic!("{e}"))
+                .is_none()
+        );
     }
 
     #[test]

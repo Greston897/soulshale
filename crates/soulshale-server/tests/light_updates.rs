@@ -322,9 +322,10 @@ fn server_dir() -> std::path::PathBuf {
         ),
     )
     .unwrap();
-    // The default profile, as in the comparison: `fast-view-fill` sends a chunk before its
-    // neighbours are lit, so their light steps change chunks the client holds.
-    std::fs::write(dir.join("soulshale.toml"), "").unwrap();
+    // The vanilla profile, as before the performance mode became the default: `fast-view-fill`
+    // sends a chunk before its neighbours are lit, so their light steps change chunks the
+    // client holds - this test compares the light updates with Vanilla's.
+    std::fs::write(dir.join("soulshale.toml"), "profile = \"vanilla\"\n").unwrap();
     dir
 }
 
@@ -347,7 +348,7 @@ fn light_updates_match_vanilla() {
     }
     let dir = server_dir();
     let mut builder = ServerBuilder::new(&dir);
-    builder.network(false);
+    builder.network(false).harness();
     let server = builder.start().expect("server starts");
     let opener = server.virtual_opener().expect("network");
     let handle = server.handle();

@@ -122,6 +122,17 @@ impl BlockEntities {
             .map(|e| &mut e.entity)
     }
 
+    /// [`Self::get_mut_unchanged`] with the entry's [`Entry::changed`], in one lookup: the
+    /// sleeping hopper reads both of its own entry in one go.
+    #[inline]
+    pub(crate) fn get_mut_unchanged_seen(
+        &mut self,
+        pos: BlockPos,
+    ) -> Option<(u64, &mut BlockEntity)> {
+        let entry = self.chunks.get_mut(&pos.chunk())?.get_mut(&pos)?;
+        Some((entry.changed, &mut entry.entity))
+    }
+
     /// Counts the block entity at `pos` as changed ([`Self::changed`]): for tickers that
     /// change their timers unchanged and their slots now and then.
     #[inline]
@@ -825,11 +836,15 @@ impl Level {
     /// in the list (its slot is live).
     #[inline]
     fn tick_ticker<T: Timer>(&mut self, timer: &mut T, pos: BlockPos, id: u32) -> bool {
-        let ticker = match self.block_entities.entry(pos) {
-            Some(entry) if entry.ticker == Some(id) => ticker_of(&entry.entity),
-            _ => return false,
+        // One lookup for the ticker and the validity check: `block` and the border change no
+        // block entity, so the entry is still the one read here.
+        let Some(entry) = self.block_entities.entry(pos) else {
+            return false;
         };
-        let Some(ticker) = ticker else {
+        if entry.ticker != Some(id) {
+            return false;
+        }
+        let Some(ticker) = ticker_of(&entry.entity) else {
             return true;
         };
         // `LevelChunk.isTicking`: inside the world border (the chunk ticks).
@@ -837,11 +852,8 @@ impl Level {
             return true;
         }
         let state = self.block(pos);
-        if self
-            .block_entities
-            .get(pos)
-            .is_some_and(|entity| is_valid(entity, state))
-        {
+        let valid = is_valid(&entry.entity, state);
+        if valid {
             let mark = timer.start();
             ticker(self, pos, state);
             timer.record(pos, mark, || {

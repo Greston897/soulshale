@@ -119,6 +119,9 @@ pub struct MobContext {
     pub finder: path::PathFinder,
     /// The path searches queued for the parallel path phase.
     pub paths: nav::PathQueue,
+    /// `NearestLivingEntities` copied for a sensor tick (the test needs the mob mutably):
+    /// reused between sensor ticks instead of allocating a list each time.
+    pub sensor_ids: Vec<EntityId>,
     pub boxes: Vec<Aabb>,
     /// The shapes of `Entity.collide`, reused between moves.
     pub colliders: Vec<crate::state::motion::Collider>,

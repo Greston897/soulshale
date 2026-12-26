@@ -175,6 +175,10 @@ pub struct Slot {
 pub struct GoalSelector {
     pub slots: Vec<Slot>,
     pub(crate) locked: [u8; 4],
+    /// The flags of `locked` (bit `b` exactly when `locked[b]` holds a slot): kept in step
+    /// with every write of `locked`, so the selector can skip its flag loop for a goal that
+    /// locks no locked flag (Leaf 0233).
+    pub(crate) locked_mask: u8,
     pub(crate) disabled: u8,
 }
 pub(crate) mod plugin {

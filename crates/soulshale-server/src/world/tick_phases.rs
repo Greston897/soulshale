@@ -324,11 +324,33 @@ impl ServerWorld {
             self.mobs
                 .spawn(level, ctx.global, spawn_point, tiles.as_ref(), &phases);
             lap!(self, Spawning);
+            // The first mark ends the chunk choice, the second the parallel draw (tile mode).
+            // The section scans are timed while a profile runs and moved out of random ticks.
+            level.set_scan_timing(self.profiling);
+            let mut marks = 0;
+            let mut mark = || {
+                marks += 1;
+                if marks == 1 {
+                    lap!(self, RandomSelect);
+                } else {
+                    lap!(self, RandomDraw);
+                }
+            };
             match &tiles {
-                Some(run) => level.tick_chunks_tiled(&mut self.scratch, run),
-                None => level.tick_chunks(&mut self.scratch, &phases),
+                Some(run) => level.tick_chunks_tiled_marked(&mut self.scratch, run, &mut mark),
+                None => level.tick_chunks_marked(&mut self.scratch, &phases, &mut mark),
             }
             lap!(self, RandomTicks);
+            let scan = level.take_scan_time();
+            if self.profiling
+                && let Some(profile) = self.profile.as_deref_mut()
+            {
+                profile.reassign(
+                    crate::profiler::Phase::RandomTicks,
+                    crate::profiler::Phase::RandomScan,
+                    scan,
+                );
+            }
             self.mobs.custom_spawn(level, ctx.global, &self.dimension);
         }
         self.updates.chunk_source_tick(level);

@@ -752,7 +752,7 @@ fn main() -> ExitCode {
 }
 
 /// The guard of the comparisons against Vanilla (golden regen and bless, parity, sweeps): they
-/// run on the `vanilla` profile only (#319; the default is `balanced`), so a `SOULSHALE_PROFILE`
+/// run on the `vanilla` profile only (#319; the default is `performance`), so a `SOULSHALE_PROFILE`
 /// with another profile fails them. An empty variable is ignored, like the server does.
 fn require_vanilla_profile(value: Option<&str>) -> Result<()> {
     match value.map(str::trim).filter(|v| !v.is_empty()) {
@@ -812,6 +812,47 @@ pub fn write(path: &Path, contents: &str) -> Result<()> {
         std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     }
     std::fs::write(path, contents).map_err(|e| format!("{}: {e}", path.display()))
+}
+
+/// The first differing lines of a generated and a committed file, so a stale check says what
+/// to fix (the message shows in CI annotations and the failure report). `None` when equal.
+pub fn first_difference(generated: &str, committed: &str) -> Option<String> {
+    use std::fmt::Write as _;
+    if generated == committed {
+        return None;
+    }
+    let (g, c): (Vec<&str>, Vec<&str>) = (generated.lines().collect(), committed.lines().collect());
+    let mut out = String::new();
+    let mut shown = 0;
+    for i in 0..g.len().max(c.len()) {
+        let gl = g.get(i).copied().unwrap_or("<end of file>");
+        let cl = c.get(i).copied().unwrap_or("<end of file>");
+        if gl != cl {
+            let _ = writeln!(
+                out,
+                "line {}:\n  generated: {}\n  committed: {}",
+                i + 1,
+                clip_line(gl),
+                clip_line(cl)
+            );
+            shown += 1;
+            if shown == 4 {
+                break;
+            }
+        }
+    }
+    Some(out)
+}
+
+/// A long line clipped for an error message.
+fn clip_line(line: &str) -> String {
+    const MAX: usize = 220;
+    if line.chars().count() <= MAX {
+        line.to_owned()
+    } else {
+        let head: String = line.chars().take(MAX).collect();
+        format!("{head}…")
+    }
 }
 
 #[cfg(test)]

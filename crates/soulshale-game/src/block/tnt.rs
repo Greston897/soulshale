@@ -296,7 +296,7 @@ fn inside_way(
         dims,
         fast_fall: false,
     }
-    .walk(&[way], |cell| {
+    .walk_may_act(&[way], Some(&|s| level.has_entity_inside(s)), |cell| {
         // `visitedFluidDuringMovement`.
         if cell.in_fluid && crate::contact_blocks::fluid_facts().is_water(cell.state.fluid_state())
         {

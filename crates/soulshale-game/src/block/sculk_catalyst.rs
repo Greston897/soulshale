@@ -271,14 +271,21 @@ fn bloom(level: &mut Level, pos: BlockPos) {
 
 /// The block entity ticker (`serverTick`): `updateCursors(level, pos, random, true)`.
 pub fn tick_block_entity(level: &mut Level, pos: BlockPos, _: BlockState) {
-    let mut cursors = match level.block_entity_mut(pos) {
-        Some(BlockEntity::SculkCatalyst(c)) if !c.cursors.is_empty() => {
-            std::mem::take(&mut c.cursors)
-        }
+    // The idle fast path: a catalyst without cursors leaves its block entity alone (no
+    // change, no write-back) — the common case on a quiet sculk farm.
+    let has_cursors = match level.block_entity(pos) {
+        Some(BlockEntity::SculkCatalyst(c)) => !c.cursors.is_empty(),
+        _ => return,
+    };
+    if !has_cursors {
+        return;
+    }
+    let mut cursors = match level.block_entities.get_mut_unchanged(pos) {
+        Some(BlockEntity::SculkCatalyst(c)) => std::mem::take(&mut c.cursors),
         _ => return,
     };
     update_cursors(level, &mut cursors, pos, true);
-    if let Some(BlockEntity::SculkCatalyst(c)) = level.block_entity_mut(pos) {
+    if let Some(BlockEntity::SculkCatalyst(c)) = level.block_entities.get_mut_unchanged(pos) {
         c.cursors = cursors;
     }
 }

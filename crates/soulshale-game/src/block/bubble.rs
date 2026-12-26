@@ -168,7 +168,7 @@ pub fn along(
             dims,
             fast_fall: false,
         };
-        walker.walk(movements, |cell| {
+        walker.walk_may_act(movements, Some(&|s| level.has_entity_inside(s)), |cell| {
             if cell.in_block
                 && cell.precise
                 && cell.state.is(ids::BUBBLE_COLUMN)

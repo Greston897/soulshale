@@ -760,7 +760,7 @@ fn inside_blocks(
             dims,
             fast_fall: false,
         };
-        walker.walk(way, |cell| {
+        walker.walk_may_act(way, Some(&|s| level.has_entity_inside(s)), |cell| {
             // `visitedFluidDuringMovement`.
             if cell.in_fluid && facts.is_water(cell.state.fluid_state()) {
                 water = true;

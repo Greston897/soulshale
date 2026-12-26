@@ -219,6 +219,24 @@ impl WorldMobs {
                     }
                     think = true;
                 }
+                Decision::Frozen => {
+                    // A frozen mob does not tick at all; every 20th tick (staggered by its
+                    // network id) it ages in bulk and its despawn may fire, so babies grow
+                    // up and the despawn rules still apply.
+                    let phase = ents
+                        .store
+                        .get(id)
+                        .map_or(0, |e| u64::from(e.network_id().0.unsigned_abs()));
+                    if self.activation.frozen_pulse(phase) {
+                        if self.despawn_idle(ents, state.difficulty(), id) {
+                            return;
+                        }
+                        if let Some(m) = ents.mob_mut(id) {
+                            soulshale_game::mob::activation_age_bulk(m, 20);
+                        }
+                    }
+                    return;
+                }
             }
         }
         // Throwables handle portals inside their tick (`ThrowableProjectile.tick`).

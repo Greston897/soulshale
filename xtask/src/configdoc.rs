@@ -33,9 +33,11 @@ pub fn run(root: &Path, args: &[&str]) -> Result<()> {
 /// Fails if the committed reference differs from the generated one.
 pub fn check(root: &Path) -> Result<()> {
     let committed = crate::read(&root.join(DOC_PATH)).unwrap_or_default();
-    if committed != render() {
+    let generated = render();
+    if committed != generated {
         return Err(format!(
-            "{DOC_PATH} is out of date with the configuration schema; run `cargo xtask config-docs`"
+            "{DOC_PATH} is out of date with the configuration schema; run `cargo xtask config-docs`\n{}",
+            crate::first_difference(&generated, &committed).unwrap_or_default()
         ));
     }
     Ok(())
@@ -50,10 +52,11 @@ pub fn render() -> String {
          the first start:\n\n\
          - [`server.properties`](#serverproperties): Vanilla's keys with Vanilla's meaning and \
          defaults, except `motd` (`A Soulshale Server`). Unknown keys are kept.\n\
-         - [`soulshale.toml`](#soulshaletoml): everything Soulshale-specific: the `profile` and \
-         the rules below. Every rule is written commented out with its documentation; \
-         uncomment a key to override the profile. Started in the folder of a Paper, Spigot or \
-         Bukkit server, the first start writes that server's settings into it instead (see \
+         - [`soulshale.toml`](#soulshaletoml): everything Soulshale-specific: the rules below. \
+         The mode is `performance`, hard-wired into the server; every rule of the mode is \
+         written commented out with its documentation in the file; uncomment a key to override \
+         the mode's value. Started in the folder of a Paper, Spigot or Bukkit server, the first \
+         start writes that server's settings into it instead (see \
          [Moving from Paper or Spigot](migration.md)).\n\n\
          Every key of `soulshale.toml` can also be viewed and changed while the server runs \
          with [`/soulshale config`](commands.md) (`get`, `set`, `reset`, `search`, with tab \
@@ -63,9 +66,9 @@ pub fn render() -> String {
          (it is not written to the files): `SOULSHALE_` plus the key in upper case, `-` \
          becomes `_` and `.` becomes `__`, e.g. `SOULSHALE_MAX_PLAYERS=50` or \
          `SOULSHALE_PERFORMANCE__TICK__PARALLEL_DIMENSIONS=false`. A variable wins over the \
-         file, the file over the profile. Empty variables are ignored, and so is `default` for \
-         `SOULSHALE_PROFILE` and for keys with a fixed set of values: that is how the variables \
-         of hosting panels (the Pterodactyl eggs) let the files decide. Every start logs each \
+         file. Empty variables are ignored, and so is `default` for keys with a fixed set of \
+         values: that is how the variables of hosting panels (the Pterodactyl eggs) let the \
+         files decide. Every start logs each \
          key where a variable replaces a different value of a file (a warning when the \
          variable only holds the default, as a panel may have filled in), and a change that \
          an in-game command saves to `server.properties` (`/whitelist on`) warns when a \
@@ -84,13 +87,12 @@ pub fn render() -> String {
          `SOULSHALE_COLOR=always` or `never` overrides that, `NO_COLOR` or `TERM=dumb` turns \
          colours off, `FORCE_COLOR` or `CLICOLOR_FORCE` on (a panel that reads a pipe).\n\n\
          ## Profiles\n\n\
-         `profile` in `soulshale.toml` presets every rule; single keys override it. The \
-         default is `balanced`; set `profile = \"vanilla\"` for the most exact Vanilla behaviour. \
-         A `soulshale.toml` without `profile` (written before a non-Vanilla default existed) \
-         gets `profile = \"vanilla\"` written into it once, so the server keeps its behaviour. \
-         Retired profile names are rewritten once on start: `paper` to `balanced` (renamed, \
-         same values), `technical` to `vanilla` (it had Vanilla's values); \
-         `SOULSHALE_PROFILE` still accepts them with a warning.\n\n\
+         The mode is `performance`, hard-wired into the server: it cannot be changed. A \
+         `profile` line in `soulshale.toml` is ignored with a log line and removed from the \
+         file, and `SOULSHALE_PROFILE` in the environment is ignored the same way; every \
+         setting of the mode stays in `soulshale.toml` and can be overridden key by key. The \
+         modes below stay in the code for the tests and benchmarks, whose runs pin Vanilla with \
+         `profile = \"vanilla\" # keep` in `soulshale.toml`.\n\n\
          | Profile | What |\n|---|---|\n",
     );
     for profile in Profile::ALL {
@@ -100,18 +102,18 @@ pub fn render() -> String {
                  to close security holes."
             }
             Profile::Balanced => {
-                "The default: faster than Vanilla without changing anything players notice. \
+                "Faster than Vanilla without changing anything players notice. \
                  Redstone, farms and plugins keep working; known exploits (TNT, rail and carpet \
                  duplication, ...) are off."
             }
             Profile::Spigot => "Spigot's defaults, including Spigot's world folder layout.",
             Profile::Performance => {
-                "`balanced` plus Soulshale's strongest optimisations that change Vanilla behaviour \
-                 only a little (activation range, merge radii, spawn intervals and despawn \
-                 tuning, simulation distance 8, overload protection, only the chunks of the \
-                 client's view circle loaded fully: farms and redstone in the corners of the \
-                 simulation distance stop while the player is away). Rules it does not set take \
-                 the `balanced` value."
+                "The mode, hard-wired into the server: `balanced` plus Soulshale's strongest optimisations \
+                 that change Vanilla behaviour only a little (activation range, freeze of unseen \
+                 mobs, merge radii, spawn intervals and despawn tuning, simulation distance 8, \
+                 overload protection, only the chunks of the client's view circle loaded fully: \
+                 farms and redstone in the corners of the simulation distance stop while the \
+                 player is away). Rules it does not set take the `balanced` value."
             }
             Profile::Crowd => {
                 "`performance` plus crowd mode (`performance.crowd`) for thousands of players in \

@@ -149,6 +149,7 @@ pub(crate) fn run(
         | SoulshaleOp::ConfigSet
         | SoulshaleOp::ConfigReset
         | SoulshaleOp::ConfigSearch => super::config_cmd::run(op, parsed, source, frame),
+        SoulshaleOp::Mode | SoulshaleOp::ModeSet => super::mode_cmd::run(op, parsed, source, frame),
         SoulshaleOp::Debug => super::soulshale_debug::debug(parsed, source, env, server),
         SoulshaleOp::Schedule(op) => super::schedule_cmd::run(op, parsed, source, frame),
         SoulshaleOp::Session => session(None, source, global, frame),

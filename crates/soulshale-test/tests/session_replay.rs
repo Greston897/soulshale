@@ -159,6 +159,7 @@ fn record_walk(dir: &Path, storage: &str) -> (std::path::PathBuf, soulshale_prot
     )
     .unwrap();
     let mut builder = ServerBuilder::new(dir);
+    builder.harness();
     builder.network(false);
     let server = builder.start().expect("server starts");
     let opener = server.virtual_opener().expect("network");

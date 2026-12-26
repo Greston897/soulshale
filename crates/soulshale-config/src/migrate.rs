@@ -2,20 +2,23 @@
 //!
 //! When `soulshale.toml` is missing and the folder holds `bukkit.yml`, `spigot.yml` or Paper's
 //! `config/paper-*.yml`, the `soulshale.toml` written on the first start carries what that
-//! server was configured to do: the profile `balanced` (or `spigot`), every setting of
+//! server was configured to do: every setting of
 //! `bukkit.yml`, `spigot.yml`, `config/paper-global.yml`, `config/paper-world-defaults.yml`
 //! and the per-world files (`world-settings.<world>` of `spigot.yml`, `paper-world.yml`) that
-//! has a Soulshale equivalent and differs from the profile, each with a comment naming its
+//! has a Soulshale equivalent and differs from the mode, each with a comment naming its
 //! source, the plugin generators of `bukkit.yml` and the extra worlds (Multiverse's
 //! `worlds.yml`, world folders next to the default world, the worlds Paper 26 keeps in
-//! `<level>/dimensions/minecraft/<name>/`). Settings without an equivalent are listed once in
-//! the log. The original files are only read.
+//! `<level>/dimensions/minecraft/<name>/`). The mode is `performance`, hard-wired into the
+//! server: nothing is written for the server's kind itself (the harness's own load writes the
+//! profile `balanced` or `spigot` into its file instead). Settings without an equivalent are
+//! listed once in the log. The original files are only read.
 
 use soulshale_platform::fs;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 use std::path::Path;
 
+mod maps;
 mod values;
 #[allow(
     unused_imports,
@@ -33,6 +36,8 @@ use crate::{
     EnvOverrides, ExtraWorld, Profile, RuleSet, RuleValue, ServerProperties, ServerRules,
     StorageLayout, WorldRules,
 };
+
+use maps::{BUKKIT, PAPER_GLOBAL_MAP, PAPER_WORLD_MAP, SPIGOT_WORLD};
 
 /// `bukkit.yml`.
 const BUKKIT_YML: &str = "bukkit.yml";
@@ -76,7 +81,95 @@ pub struct Migration {
 
 /// The `soulshale.toml` of the Bukkit, Spigot or Paper server in `dir`; `None` if `dir` is no
 /// such folder.
-pub fn migrate(dir: &Path, properties: &ServerProperties) -> Option<Migration> {
+/// Whether the folder holds Paper's own settings files (`paper.yml` and the world defaults).
+fn is_paper_folder(dir: &Path) -> bool {
+    dir.join(PAPER_GLOBAL).is_file()
+        || dir.join(PAPER_WORLD_DEFAULTS).is_file()
+        || dir.join("paper.yml").is_file()
+}
+
+/// The profile the migrated settings are read in: a hard-wired server (every real one) runs
+/// the performance mode, hard-wired into the server, whatever the folder was; a folder of
+/// Paper's own starts from `balanced`, one of Bukkit or Spigot from `spigot`.
+fn migrated_profile(hard_wired: bool, paper: bool) -> Profile {
+    if hard_wired {
+        Profile::default()
+    } else if paper {
+        Profile::Balanced
+    } else {
+        Profile::Spigot
+    }
+}
+
+/// The worlds the folder has - the default world's dimensions under Bukkit's names first,
+/// then the extra worlds - and the settings each of them takes over.
+fn migrated_worlds(
+    m: &mut Migrator,
+    dir: &Path,
+    level: &str,
+    bukkit: Option<&Yaml>,
+    spigot: Option<&Yaml>,
+    paper_defaults: Option<&Yaml>,
+    read: &dyn Fn(&str) -> Option<Yaml>,
+) -> (Vec<(String, String)>, Vec<FoundWorld>) {
+    // The worlds: the default world's dimensions under Bukkit's names, then the extra worlds.
+    let mut worlds: Vec<(String, String)> = [
+        ("minecraft:overworld", level.to_owned()),
+        ("minecraft:the_nether", format!("{level}_nether")),
+        ("minecraft:the_end", format!("{level}_the_end")),
+    ]
+    .into_iter()
+    .map(|(d, n)| (d.to_owned(), n))
+    .collect();
+    let extra = find_worlds(dir, level, bukkit, &mut m.log);
+    worlds.extend(extra.iter().map(|w| {
+        (
+            soulshale_data::ident::qualify(&w.world.name.to_ascii_lowercase()).into_owned(),
+            w.world.name.clone(),
+        )
+    }));
+    for (dimension, name) in &worlds {
+        let scope = Scope::World(dimension.clone());
+        if let Some(yml) = spigot.and_then(|s| s.at(&["world-settings", name.as_str()])) {
+            let prefix = format!("world-settings.{name}.");
+            m.apply_all(&scope, SPIGOT_YML, &prefix, yml, SPIGOT_WORLD);
+        }
+        let path = dimension.strip_prefix("minecraft:").unwrap_or(dimension);
+        let files = [
+            format!("{level}/dimensions/minecraft/{path}/{PAPER_WORLD}"),
+            format!("{name}/{PAPER_WORLD}"),
+        ];
+        if let Some(file) = files.iter().find(|f| dir.join(f).is_file())
+            && let Some(yml) = read(file)
+        {
+            m.apply_all(&scope, file, "", &yml, PAPER_WORLD_MAP);
+            m.anti_xray(&scope, file, &yml, paper_defaults);
+            m.unused(file, &yml);
+        }
+        let generator = bukkit
+            .and_then(|b| b.at(&["worlds", name.as_str(), "generator"]))
+            .and_then(Yaml::text);
+        if let Some(generator) = generator
+            && !generator.is_empty()
+        {
+            m.mark(BUKKIT_YML, &format!("worlds.{name}.generator"));
+            if dimension.starts_with("minecraft:")
+                && worlds[..3].iter().any(|(d, _)| d == dimension)
+            {
+                let value = toml::Value::String(format!("bukkit:{generator}"));
+                let source = format!("{BUKKIT_YML} worlds.{name}.generator: {generator}");
+                m.set(&scope, &["generation.generator"], &value, &source);
+            }
+        }
+    }
+    (worlds, extra)
+}
+
+pub fn migrate(
+    dir: &Path,
+    properties: &ServerProperties,
+    source: crate::ProfileSource,
+) -> Option<Migration> {
     if !is_bukkit_folder(dir) {
         return None;
     }
@@ -93,14 +186,11 @@ pub fn migrate(dir: &Path, properties: &ServerProperties) -> Option<Migration> {
         }
         Some(Yaml::parse(&text))
     };
-    let paper = dir.join(PAPER_GLOBAL).is_file()
-        || dir.join(PAPER_WORLD_DEFAULTS).is_file()
-        || dir.join("paper.yml").is_file();
-    let profile = if paper {
-        Profile::Balanced
-    } else {
-        Profile::Spigot
-    };
+    let paper = is_paper_folder(dir);
+    // A hard-wired server (every real one) migrates its settings but not its mode: the
+    // migrated file runs the performance mode, hard-wired into the server.
+    let hard_wired = source == crate::ProfileSource::HardWired;
+    let profile = migrated_profile(hard_wired, paper);
     let level = properties.level_name.as_str();
     let mut m = Migrator::new(profile);
     let bukkit = read(BUKKIT_YML);
@@ -142,60 +232,15 @@ pub fn migrate(dir: &Path, properties: &ServerProperties) -> Option<Migration> {
         m.anti_xray(&Scope::Global, PAPER_WORLD_DEFAULTS, yml, None);
     }
 
-    // The worlds: the default world's dimensions under Bukkit's names, then the extra worlds.
-    let mut worlds: Vec<(String, String)> = [
-        ("minecraft:overworld", level.to_owned()),
-        ("minecraft:the_nether", format!("{level}_nether")),
-        ("minecraft:the_end", format!("{level}_the_end")),
-    ]
-    .into_iter()
-    .map(|(d, n)| (d.to_owned(), n))
-    .collect();
-    let extra = find_worlds(dir, level, bukkit.as_ref(), &mut m.log);
-    worlds.extend(extra.iter().map(|w| {
-        (
-            soulshale_data::ident::qualify(&w.world.name.to_ascii_lowercase()).into_owned(),
-            w.world.name.clone(),
-        )
-    }));
-    for (dimension, name) in &worlds {
-        let scope = Scope::World(dimension.clone());
-        if let Some(yml) = spigot
-            .as_ref()
-            .and_then(|s| s.at(&["world-settings", name.as_str()]))
-        {
-            let prefix = format!("world-settings.{name}.");
-            m.apply_all(&scope, SPIGOT_YML, &prefix, yml, SPIGOT_WORLD);
-        }
-        let path = dimension.strip_prefix("minecraft:").unwrap_or(dimension);
-        let files = [
-            format!("{level}/dimensions/minecraft/{path}/{PAPER_WORLD}"),
-            format!("{name}/{PAPER_WORLD}"),
-        ];
-        if let Some(file) = files.iter().find(|f| dir.join(f).is_file())
-            && let Some(yml) = read(file)
-        {
-            m.apply_all(&scope, file, "", &yml, PAPER_WORLD_MAP);
-            m.anti_xray(&scope, file, &yml, paper_defaults.as_ref());
-            m.unused(file, &yml);
-        }
-        let generator = bukkit
-            .as_ref()
-            .and_then(|b| b.at(&["worlds", name.as_str(), "generator"]))
-            .and_then(Yaml::text);
-        if let Some(generator) = generator
-            && !generator.is_empty()
-        {
-            m.mark(BUKKIT_YML, &format!("worlds.{name}.generator"));
-            if dimension.starts_with("minecraft:")
-                && worlds[..3].iter().any(|(d, _)| d == dimension)
-            {
-                let value = toml::Value::String(format!("bukkit:{generator}"));
-                let source = format!("{BUKKIT_YML} worlds.{name}.generator: {generator}");
-                m.set(&scope, &["generation.generator"], &value, &source);
-            }
-        }
-    }
+    let (_, extra) = migrated_worlds(
+        &mut m,
+        dir,
+        level,
+        bukkit.as_ref(),
+        spigot.as_ref(),
+        paper_defaults.as_ref(),
+        &read,
+    );
     for (file, yml) in [
         (BUKKIT_YML, &bukkit),
         (SPIGOT_YML, &spigot),
@@ -211,14 +256,20 @@ pub fn migrate(dir: &Path, properties: &ServerProperties) -> Option<Migration> {
     let layout = keep_layout(&mut m, dir, level);
 
     let kind = if paper { "Paper" } else { "Spigot" };
-    let mut text = crate::soulshale_toml(profile, &m.global_overrides(), &intro(kind));
+    let mut text = crate::soulshale_toml_of(
+        profile,
+        &m.global_overrides(),
+        &intro(kind, hard_wired),
+        hard_wired,
+    );
     m.render_worlds(&mut text, &extra);
     // A migration never stops the server: an unloadable result falls back to the default.
     let check = text
         .parse::<toml::Table>()
         .map_err(|e| e.to_string())
         .and_then(|t| {
-            crate::Config::from_parts(properties.clone(), t, &EnvOverrides::default()).map(|_| ())
+            crate::Config::from_parts_with(properties.clone(), t, &EnvOverrides::default(), source)
+                .map(|_| ())
         });
     if let Err(e) = check {
         let mut log = m.log;
@@ -232,7 +283,16 @@ pub fn migrate(dir: &Path, properties: &ServerProperties) -> Option<Migration> {
         });
     }
 
-    let log = success_log(m, kind, profile, dir, level, layout, broken.take());
+    let log = success_log(
+        m,
+        kind,
+        profile,
+        dir,
+        level,
+        layout,
+        broken.take(),
+        hard_wired,
+    );
     Some(Migration { toml: text, log })
 }
 
@@ -253,6 +313,7 @@ fn keep_layout(m: &mut Migrator, dir: &Path, level: &str) -> bool {
 }
 
 /// The log of a migration that produced a valid `soulshale.toml`.
+#[allow(clippy::too_many_arguments, reason = "plain inputs of one log")]
 fn success_log(
     mut m: Migrator,
     kind: &str,
@@ -261,12 +322,22 @@ fn success_log(
     level: &str,
     layout: bool,
     broken: Vec<String>,
+    hard_wired: bool,
 ) -> Vec<String> {
-    let mut log = vec![format!(
-        "First start in a {kind} server folder: writing soulshale.toml with profile \"{profile}\" \
-         and the settings of {}; the original files are not changed",
-        m.files_read().join(", ")
-    )];
+    let mut log = vec![if hard_wired {
+        format!(
+            "First start in a {kind} server folder: writing soulshale.toml with the settings of \
+             {}; the mode is \"performance\" hard-wired into the server (it cannot be changed in \
+             the file); the original files are not changed",
+            m.files_read().join(", ")
+        )
+    } else {
+        format!(
+            "First start in a {kind} server folder: writing soulshale.toml with profile \"{profile}\" \
+             and the settings of {}; the original files are not changed",
+            m.files_read().join(", ")
+        )
+    }];
     let migrated: Vec<String> = m
         .global
         .iter()
@@ -277,13 +348,18 @@ fn success_log(
                 .map(move |(k, e)| format!("worlds.\"{d}\".{k} = {}", crate::loggable(k, &e.value)))
         }))
         .collect();
+    let mode_wording = if hard_wired {
+        format!("the mode \"{profile}\" (hard-wired into the server)")
+    } else {
+        format!("the profile \"{profile}\"")
+    };
     if migrated.is_empty() {
         log.push(format!(
-            "Every setting with a Soulshale equivalent matches the profile \"{profile}\""
+            "Every setting with a Soulshale equivalent matches {mode_wording}"
         ));
     } else {
         log.push(format!(
-            "Migrated {} setting(s) that differ from the profile \"{profile}\" (see the comments \
+            "Migrated {} setting(s) that differ from {mode_wording} (see the comments \
              in soulshale.toml): {}",
             migrated.len(),
             migrated.join(", ")
@@ -320,10 +396,15 @@ fn success_log(
 }
 
 /// The comment at the top of a migrated `soulshale.toml`.
-fn intro(kind: &str) -> String {
+fn intro(kind: &str, hard_wired: bool) -> String {
+    let mode = if hard_wired {
+        "the mode is performance, hard-wired into the server"
+    } else {
+        "the profile"
+    };
     format!(
         "#\n\
-         # Written on the first start in a {kind} server folder: the profile and the keys set\n\
+         # Written on the first start in a {kind} server folder: {mode} and the keys set\n\
          # below come from bukkit.yml, spigot.yml and Paper's config/ files (each with its\n\
          # source); they are only read, never changed. Settings without a Soulshale equivalent\n\
          # are listed in the log of the first start.\n"
@@ -706,446 +787,6 @@ struct Mapping {
 const fn map(path: &'static str, keys: &'static [&'static str], conv: Conv) -> Mapping {
     Mapping { path, keys, conv }
 }
-
-/// `bukkit.yml`.
-const BUKKIT: &[Mapping] = &[
-    map(
-        "spawn-limits.monsters",
-        &["performance.spawning.monster-cap"],
-        Conv::OrVanillaAt(70),
-    ),
-    map(
-        "spawn-limits.animals",
-        &["performance.spawning.creature-cap"],
-        Conv::OrVanillaAt(10),
-    ),
-    map(
-        "spawn-limits.water-animals",
-        &["performance.spawning.water-creature-cap"],
-        Conv::OrVanillaAt(5),
-    ),
-    map(
-        "spawn-limits.water-ambient",
-        &["performance.spawning.water-ambient-cap"],
-        Conv::OrVanillaAt(20),
-    ),
-    map(
-        "spawn-limits.water-underground-creature",
-        &["performance.spawning.underground-water-creature-cap"],
-        Conv::OrVanillaAt(5),
-    ),
-    map(
-        "spawn-limits.axolotls",
-        &["performance.spawning.axolotls-cap"],
-        Conv::OrVanillaAt(5),
-    ),
-    map(
-        "spawn-limits.ambient",
-        &["performance.spawning.ambient-cap"],
-        Conv::OrVanillaAt(15),
-    ),
-    map(
-        "ticks-per.animal-spawns",
-        &["performance.spawning.creature-interval"],
-        Conv::Positive,
-    ),
-    map(
-        "ticks-per.monster-spawns",
-        &["performance.spawning.monster-interval"],
-        Conv::Positive,
-    ),
-    map(
-        "ticks-per.water-spawns",
-        &["performance.spawning.water-creature-interval"],
-        Conv::Positive,
-    ),
-    map(
-        "ticks-per.water-ambient-spawns",
-        &["performance.spawning.water-ambient-interval"],
-        Conv::Positive,
-    ),
-    map(
-        "ticks-per.water-underground-creature-spawns",
-        &["performance.spawning.underground-water-creature-interval"],
-        Conv::Positive,
-    ),
-    map(
-        "ticks-per.axolotl-spawns",
-        &["performance.spawning.axolotls-interval"],
-        Conv::Positive,
-    ),
-    map(
-        "ticks-per.ambient-spawns",
-        &["performance.spawning.ambient-interval"],
-        Conv::Positive,
-    ),
-    map(
-        "ticks-per.autosave",
-        &["performance.autosave.interval"],
-        Conv::OrVanillaAt(6000),
-    ),
-];
-
-/// `world-settings.<world>` of `spigot.yml`.
-const SPIGOT_WORLD: &[Mapping] = &[
-    map(
-        "view-distance",
-        &["performance.distances.view-distance"],
-        Conv::OrVanilla,
-    ),
-    map(
-        "simulation-distance",
-        &["performance.distances.simulation-distance"],
-        Conv::OrVanilla,
-    ),
-    map(
-        "merge-radius.item",
-        &["performance.items.merge-radius"],
-        Conv::Radius,
-    ),
-    map(
-        "merge-radius.exp",
-        &["performance.items.xp-merge-radius"],
-        Conv::Radius,
-    ),
-    map(
-        "item-despawn-rate",
-        &["performance.items.despawn-ticks"],
-        Conv::Value,
-    ),
-    map(
-        "arrow-despawn-rate",
-        &["performance.items.arrow-despawn-ticks"],
-        Conv::Value,
-    ),
-    map(
-        "entity-activation-range.animals",
-        &["performance.activation-range.animals"],
-        Conv::Value,
-    ),
-    map(
-        "entity-activation-range.monsters",
-        &["performance.activation-range.monsters"],
-        Conv::Value,
-    ),
-    map(
-        "entity-activation-range.raiders",
-        &["performance.activation-range.raiders"],
-        Conv::Value,
-    ),
-    map(
-        "entity-activation-range.misc",
-        &["performance.activation-range.misc"],
-        Conv::Value,
-    ),
-    map(
-        "entity-activation-range.water",
-        &["performance.activation-range.water"],
-        Conv::Value,
-    ),
-    map(
-        "entity-activation-range.villagers",
-        &["performance.activation-range.villagers"],
-        Conv::Value,
-    ),
-    map(
-        "entity-activation-range.flying-monsters",
-        &["performance.activation-range.flying"],
-        Conv::Value,
-    ),
-    map(
-        "entity-activation-range.villagers-work-immunity-after",
-        &["performance.activation-range.villagers-work-immunity-after"],
-        Conv::Value,
-    ),
-    map(
-        "entity-activation-range.villagers-work-immunity-for",
-        &["performance.activation-range.villagers-work-immunity-for"],
-        Conv::Value,
-    ),
-    map(
-        "entity-activation-range.villagers-active-for-panic",
-        &["performance.activation-range.villagers-active-for-panic"],
-        Conv::Value,
-    ),
-    map(
-        "entity-activation-range.wake-up-inactive.animals-max-per-tick",
-        &["performance.activation-range.wake-up-inactive.animals-max-per-tick"],
-        Conv::Value,
-    ),
-    map(
-        "entity-activation-range.wake-up-inactive.animals-every",
-        &["performance.activation-range.wake-up-inactive.animals-every"],
-        Conv::Value,
-    ),
-    map(
-        "entity-activation-range.wake-up-inactive.animals-for",
-        &["performance.activation-range.wake-up-inactive.animals-for"],
-        Conv::Value,
-    ),
-    map(
-        "entity-activation-range.wake-up-inactive.monsters-max-per-tick",
-        &["performance.activation-range.wake-up-inactive.monsters-max-per-tick"],
-        Conv::Value,
-    ),
-    map(
-        "entity-activation-range.wake-up-inactive.monsters-every",
-        &["performance.activation-range.wake-up-inactive.monsters-every"],
-        Conv::Value,
-    ),
-    map(
-        "entity-activation-range.wake-up-inactive.monsters-for",
-        &["performance.activation-range.wake-up-inactive.monsters-for"],
-        Conv::Value,
-    ),
-    map(
-        "entity-activation-range.wake-up-inactive.villagers-max-per-tick",
-        &["performance.activation-range.wake-up-inactive.villagers-max-per-tick"],
-        Conv::Value,
-    ),
-    map(
-        "entity-activation-range.wake-up-inactive.villagers-every",
-        &["performance.activation-range.wake-up-inactive.villagers-every"],
-        Conv::Value,
-    ),
-    map(
-        "entity-activation-range.wake-up-inactive.villagers-for",
-        &["performance.activation-range.wake-up-inactive.villagers-for"],
-        Conv::Value,
-    ),
-    map(
-        "entity-activation-range.wake-up-inactive.flying-monsters-max-per-tick",
-        &["performance.activation-range.wake-up-inactive.flying-max-per-tick"],
-        Conv::Value,
-    ),
-    map(
-        "entity-activation-range.wake-up-inactive.flying-monsters-every",
-        &["performance.activation-range.wake-up-inactive.flying-every"],
-        Conv::Value,
-    ),
-    map(
-        "entity-activation-range.wake-up-inactive.flying-monsters-for",
-        &["performance.activation-range.wake-up-inactive.flying-for"],
-        Conv::Value,
-    ),
-    map(
-        "entity-tracking-range.players",
-        &["performance.entity-tracking.player-range"],
-        Conv::Value,
-    ),
-    map(
-        "entity-tracking-range.animals",
-        &["performance.entity-tracking.animal-range"],
-        Conv::Value,
-    ),
-    map(
-        "entity-tracking-range.monsters",
-        &["performance.entity-tracking.monster-range"],
-        Conv::Value,
-    ),
-    map(
-        "entity-tracking-range.misc",
-        &["performance.entity-tracking.misc-range"],
-        Conv::Value,
-    ),
-    map(
-        "ticks-per.hopper-transfer",
-        &["performance.hoppers.transfer-cooldown"],
-        Conv::Value,
-    ),
-    map(
-        "ticks-per.hopper-check",
-        &["performance.hoppers.check-cooldown"],
-        Conv::Value,
-    ),
-    map(
-        "max-tnt-per-tick",
-        &["performance.explosions.max-tnt-per-tick"],
-        Conv::Value,
-    ),
-    map(
-        "max-entity-collisions",
-        &["performance.collisions.max-entity-collisions"],
-        Conv::Value,
-    ),
-];
-
-/// `config/paper-global.yml`.
-const PAPER_GLOBAL_MAP: &[Mapping] = &[
-    map(
-        "misc.max-joins-per-tick",
-        &["security.max-joins-per-tick"],
-        Conv::Value,
-    ),
-    map(
-        "watchdog.early-warning-delay",
-        &["watchdog.early-warning-after"],
-        Conv::Seconds,
-    ),
-    map(
-        "watchdog.early-warning-every",
-        &["watchdog.warning-interval"],
-        Conv::Seconds,
-    ),
-    map(
-        "chunk-system.io-threads",
-        &["storage.io-threads"],
-        Conv::Positive,
-    ),
-    map(
-        "chunk-system.worker-threads",
-        &["performance.threads.compute"],
-        Conv::Positive,
-    ),
-    map(
-        "unsupported-settings.allow-headless-pistons",
-        &["exploits.headless-pistons"],
-        Conv::Value,
-    ),
-    map(
-        "unsupported-settings.allow-permanent-block-break-exploits",
-        &["exploits.break-unbreakable-blocks"],
-        Conv::Value,
-    ),
-    map(
-        "unsupported-settings.allow-piston-duplication",
-        &[
-            "exploits.tnt-duplication",
-            "exploits.carpet-duplication",
-            "exploits.rail-duplication",
-        ],
-        Conv::Value,
-    ),
-    map(
-        "unsupported-settings.allow-unsafe-end-portal-teleportation",
-        &["exploits.gravity-block-duplication"],
-        Conv::Value,
-    ),
-];
-
-/// `config/paper-world-defaults.yml` and a world's `paper-world.yml`.
-const PAPER_WORLD_MAP: &[Mapping] = &[
-    map(
-        "chunks.auto-save-interval",
-        &["performance.autosave.interval"],
-        Conv::Positive,
-    ),
-    map(
-        "chunks.delay-chunk-unloads-by",
-        &["performance.chunks.unload-delay"],
-        Conv::Ticks,
-    ),
-    map(
-        "collisions.max-entity-collisions",
-        &["performance.collisions.max-entity-collisions"],
-        Conv::Value,
-    ),
-    map(
-        "entities.behavior.inactive-mob-goal-selector-throttle-rate",
-        &["performance.activation-range.inactive-mob-goal-selector-throttle"],
-        Conv::DisabledOr,
-    ),
-    map(
-        "entities.spawning.despawn-ranges.monster.hard",
-        &["performance.spawning.hard-despawn-range"],
-        Conv::OrVanilla,
-    ),
-    map(
-        "entities.spawning.despawn-ranges.monster.soft",
-        &["performance.spawning.soft-despawn-range"],
-        Conv::OrVanilla,
-    ),
-    map(
-        "entities.spawning.spawn-limits.monster",
-        &["performance.spawning.monster-cap"],
-        Conv::PositiveOrVanillaAt(70),
-    ),
-    map(
-        "entities.spawning.spawn-limits.creature",
-        &["performance.spawning.creature-cap"],
-        Conv::PositiveOrVanillaAt(10),
-    ),
-    map(
-        "entities.spawning.spawn-limits.ambient",
-        &["performance.spawning.ambient-cap"],
-        Conv::PositiveOrVanillaAt(15),
-    ),
-    map(
-        "entities.spawning.spawn-limits.axolotls",
-        &["performance.spawning.axolotls-cap"],
-        Conv::PositiveOrVanillaAt(5),
-    ),
-    map(
-        "entities.spawning.spawn-limits.underground_water_creature",
-        &["performance.spawning.underground-water-creature-cap"],
-        Conv::PositiveOrVanillaAt(5),
-    ),
-    map(
-        "entities.spawning.spawn-limits.water_creature",
-        &["performance.spawning.water-creature-cap"],
-        Conv::PositiveOrVanillaAt(5),
-    ),
-    map(
-        "entities.spawning.spawn-limits.water_ambient",
-        &["performance.spawning.water-ambient-cap"],
-        Conv::PositiveOrVanillaAt(20),
-    ),
-    map(
-        "entities.spawning.ticks-per-spawn.monster",
-        &["performance.spawning.monster-interval"],
-        Conv::Positive,
-    ),
-    map(
-        "entities.spawning.ticks-per-spawn.creature",
-        &["performance.spawning.creature-interval"],
-        Conv::Positive,
-    ),
-    map(
-        "entities.spawning.ticks-per-spawn.ambient",
-        &["performance.spawning.ambient-interval"],
-        Conv::Positive,
-    ),
-    map(
-        "entities.spawning.ticks-per-spawn.axolotls",
-        &["performance.spawning.axolotls-interval"],
-        Conv::Positive,
-    ),
-    map(
-        "entities.spawning.ticks-per-spawn.underground_water_creature",
-        &["performance.spawning.underground-water-creature-interval"],
-        Conv::Positive,
-    ),
-    map(
-        "entities.spawning.ticks-per-spawn.water_creature",
-        &["performance.spawning.water-creature-interval"],
-        Conv::Positive,
-    ),
-    map(
-        "entities.spawning.ticks-per-spawn.water_ambient",
-        &["performance.spawning.water-ambient-interval"],
-        Conv::Positive,
-    ),
-    map(
-        "environment.max-block-ticks",
-        &["performance.simulation.max-block-ticks"],
-        Conv::Value,
-    ),
-    map(
-        "environment.max-fluid-ticks",
-        &["performance.simulation.max-fluid-ticks"],
-        Conv::Value,
-    ),
-    map(
-        "misc.redstone-implementation",
-        &["performance.redstone.implementation"],
-        Conv::Redstone,
-    ),
-    map(
-        "unsupported-settings.fix-invulnerable-end-crystal-exploit",
-        &["exploits.invulnerable-end-crystals"],
-        Conv::Not,
-    ),
-];
 
 /// YAML paths that carry no setting.
 const IGNORED: &[&str] = &["_version", "config-version", "verbose", "settings.debug"];

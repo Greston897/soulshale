@@ -114,6 +114,8 @@ pub struct TrackerSettings {
     crowd: CrowdSettings,
     /// `performance.entity-tracking.move-rechecks-viewers`.
     move_rechecks_viewers: bool,
+    /// `performance.entity-tracking.reduce-useless-move-packets`.
+    reduce_useless_move_packets: bool,
 }
 
 /// Crowd mode (`performance.crowd`) of one world's tracker.
@@ -190,12 +192,19 @@ impl TrackerSettings {
             max_range,
             crowd: CrowdSettings::default(),
             move_rechecks_viewers: rules.move_rechecks_viewers,
+            reduce_useless_move_packets: rules.reduce_useless_move_packets,
         }
     }
 
     /// Whether a player's move checks again which players see it (`ChunkMap.move`).
     pub fn move_rechecks_viewers(&self) -> bool {
         self.move_rechecks_viewers
+    }
+
+    /// Whether a move packet without movement and rotation is dropped instead of sent
+    /// (`performance.entity-tracking.reduce-useless-move-packets`).
+    pub fn reduce_useless_move_packets(&self) -> bool {
+        self.reduce_useless_move_packets
     }
 
     /// These settings with crowd mode.

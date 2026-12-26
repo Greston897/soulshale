@@ -474,7 +474,10 @@ fn join_walk_see(dir: &str, release: &'static str) {
     std::fs::write(dir.join("eula.txt"), "eula=true\n").unwrap();
     std::fs::write(dir.join("soulshale.toml"), "profile = \"vanilla\"\n").unwrap();
     let mut builder = ServerBuilder::new(&dir);
-    builder.vanilla_pack(VanillaPack::None).network(false);
+    builder
+        .vanilla_pack(VanillaPack::None)
+        .network(false)
+        .harness();
     let server = builder.start().expect("server starts");
     let opener = server.virtual_opener().expect("network");
     let handle = server.handle();

@@ -21,6 +21,7 @@ pub(super) fn settings(rules: &WorldRules) -> MobSettings {
             .map_or(vanilla.soft_despawn_range, f64::from),
         max_tnt_per_tick: rules.explosions.max_tnt_per_tick.get(),
         sensor_interval_scale: rules.mobs.sensor_interval_scale,
+        line_of_sight_cache_ticks: rules.mobs.line_of_sight_cache_ticks,
         villager_lobotomy: rules.mobs.villager_lobotomy.get(),
     }
 }
@@ -59,6 +60,8 @@ fn activation_settings(rules: &WorldRules) -> ActivationSettings {
         villager_work_for: u32::from(a.villagers_work_immunity_for),
         villager_panic: a.villagers_active_for_panic,
         goal_throttle: a.inactive_mob_goal_selector_throttle.get(),
+        freeze_unseen: a.freeze_unseen,
+        freeze_unseen_after: a.freeze_unseen_after,
         dynamic: rules
             .dynamic_activation
             .start_distance

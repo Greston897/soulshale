@@ -400,6 +400,44 @@ fn vehicle_block_collision(t: &mut Tick<'_, '_>, delta: Vec3, movement: Vec3) {
 /// The part of `Entity.move` after the mover's own adjustments: collide, move, the collision
 /// flags, fall damage, restitution, step effects and the block speed factor.
 pub(super) fn move_and_collide(t: &mut Tick<'_, '_>, delta: Vec3) {
+    // Leaf 0051 (the exact part): a zero movement moves nothing, so the entity boxes, the
+    // collision walk and the position write are skipped. The collision flags, the movement
+    // recording and the movement emission stay exactly those of the full path below.
+    if delta.x == 0.0 && delta.y == 0.0 && delta.z == 0.0 {
+        let p = t.pos();
+        crate::survival::inside::record(
+            &mut t.cx.movements,
+            crate::survival::inside::Movement {
+                from: p,
+                to: p,
+                original: Some(delta),
+            },
+        );
+        // `setPos(p)` of the full path only recomputes a stale box (block-attached
+        // entities); with the box of the position already in place it writes nothing new.
+        let expected = t.core().dims().bounding_box(p);
+        if t.aabb() != expected {
+            t.core_mut().set_pos(p);
+        }
+        t.mob().horizontal_collision = false;
+        // `isLocalInstanceAuthoritative`: always, unless a player steers the mob. For a
+        // steered mob the full path leaves `vertical_collision`, `ON_GROUND` and the
+        // supporting block alone, so the fast path does too.
+        if !Game::player_controlled(t.ents, t.id) {
+            t.mob().vertical_collision = false;
+            t.core_mut().set_flags(EntityFlags::ON_GROUND, false);
+            // `checkSupportingBlock(false, ...)` returns before its lookups, so the snow
+            // and lava context it takes is unused here.
+            check_supporting_block(t, false, Some(delta), None, physics::SnowCollision::None);
+        }
+        let effect_pos = on_pos(t, f64::from(0.2_f32));
+        let effect_state = t.level.block(effect_pos);
+        if t.mob_ref().kind != super::super::Kind::EnderDragon {
+            movement_emission(t, delta, effect_pos, effect_state);
+        }
+        apply_block_speed_factor(t);
+        return;
+    }
     let step = if super::super::fam::undead::cubes::steps_up(t.mob_ref()) {
         t.mob_ref().attrs.step_height as f32
     } else {
@@ -410,7 +448,9 @@ pub(super) fn move_and_collide(t: &mut Tick<'_, '_>, delta: Vec3) {
     let on_lava = t.mob_ref().nav.stands_on_lava;
     let snow = snow_collision(t.level.game_data(), t.mob_ref(), aabb);
     // `getEntityCollisions(this, box.expandTowards(movement).expandTowards(0, maxUpStep, 0))`.
-    let mut solid = Vec::new();
+    // Leaf 0246: the entity boxes of a move reuse the context's scratch (cleared and
+    // refilled on every move) instead of allocating a vector each time.
+    let mut solid = std::mem::take(&mut t.cx.boxes);
     crate::block::piston::solid_entity_boxes(
         t.ents,
         t.id,
@@ -430,6 +470,7 @@ pub(super) fn move_and_collide(t: &mut Tick<'_, '_>, delta: Vec3) {
         true,
         &solid,
     );
+    t.cx.boxes = solid;
     let length = movement.length_sqr();
     if length > 1.0e-7 || delta.length_sqr() - length < 1.0e-7 {
         let p = t.pos();
@@ -483,9 +524,22 @@ pub(super) fn move_and_collide(t: &mut Tick<'_, '_>, delta: Vec3) {
     if t.mob_ref().kind != super::super::Kind::EnderDragon {
         movement_emission(t, movement, effect_pos, effect_state);
     }
-    let factor = f64::from(block_speed_factor(t));
+    apply_block_speed_factor(t);
+}
+
+/// `getBlockSpeedFactor` on the velocity: the planar part scaled by the factor, the vertical
+/// part unchanged. A velocity whose planar part is exactly zero keeps every component for
+/// every factor (0 × factor is 0), and a factor of exactly 1 keeps the velocity: both skip
+/// the block lookup and the velocity write (Leaf 0070, the exact part).
+fn apply_block_speed_factor(t: &mut Tick<'_, '_>) {
     let v = t.velocity();
-    t.set_velocity(v.multiply(factor, 1.0, factor));
+    if v.x == 0.0 && v.z == 0.0 {
+        return;
+    }
+    let factor = f64::from(block_speed_factor(t));
+    if factor != 1.0 {
+        t.set_velocity(v.multiply(factor, 1.0, factor));
+    }
 }
 
 /// `Entity.restituteMovementAfterCollisions`: the colliding axes stop, or bounce back with the

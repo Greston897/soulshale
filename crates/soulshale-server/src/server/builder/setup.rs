@@ -13,25 +13,41 @@ pub(super) struct MemoryHooks {
     pub(super) worker_heap: Option<fn()>,
 }
 
-/// Loads the configuration and the hardware budget, and checks the EULA.
+/// Loads the configuration and the hardware budget, and checks the EULA. `harness` loads with
+/// [`Config::load_harness`] (the parity harness pins its profile in the file); every real
+/// server loads with [`Config::load`], whose mode is `performance`, hard-wired into the server.
 pub(super) fn load_config(
     dir: &std::path::Path,
     plugins: Option<bool>,
     network: bool,
     configure: Option<fn(&mut Config)>,
+    harness: bool,
 ) -> Result<(Config, Arc<Budget>, crate::hardware::Hardware), StartError> {
     log::info!("Loading properties");
-    let mut config = Config::load(dir)?;
+    let mut config = if harness {
+        Config::load_harness(dir)?
+    } else {
+        Config::load(dir)?
+    };
     crate::embedded_config(&mut config);
     if let Some(on) = plugins {
         config.server.plugins.enabled = on;
     }
-    if config.profile == Profile::Vanilla {
-        log::info!("Using profile {}", config.profile);
+    if harness {
+        if config.profile == Profile::Vanilla {
+            log::info!("Using profile {}", config.profile);
+        } else {
+            log::info!(
+                "Using profile {}: {}. Set profile = \"vanilla\" for the most exact Vanilla \
+                 behaviour.",
+                config.profile,
+                config.profile.summary()
+            );
+        }
     } else {
         log::info!(
-            "Using profile {}: {}. Set profile = \"vanilla\" for the most exact Vanilla \
-             behaviour.",
+            "Using the mode {} (hard-wired into the server): {}. Tune its settings in \
+             soulshale.toml.",
             config.profile,
             config.profile.summary()
         );
@@ -135,4 +151,36 @@ pub(super) fn log_slot(name: &str, origin: &Origin) {
         log::Level::Info
     };
     log::log!(level, "Slot {name}: {origin}");
+}
+
+/// `StructureTemplateManager`: one cache for world generation, structure blocks and
+/// commands, like Vanilla's.
+pub(super) fn templates(
+    env: StartEnv<'_>,
+    packs: Option<&LoadedPacks>,
+) -> Arc<soulshale_worldgen::template::StructureTemplateManager> {
+    let templates = Arc::new(
+        soulshale_worldgen::template::StructureTemplateManager::for_world(
+            packs.map(|p| p.roots().to_vec()).unwrap_or_default(),
+            env.level_dir.join("generated"),
+        ),
+    );
+    // Compact templates: 1/128 of a memory limit (8 MiB at 1 GiB), 4 to 16 MiB.
+    templates.set_cache_limit(env.budget.cache_bytes(1.0 / 128.0, 4 << 20, 16 << 20));
+    templates
+}
+
+/// Makes the [`Executors`].
+pub(super) fn executors(compute: &Compute, budget: &Arc<Budget>) -> Executors {
+    let executor = Arc::new(crate::world_setup::ComputeExecutor::new(
+        compute.clone(),
+        Arc::clone(budget),
+        false,
+    ));
+    let plugin_executor = Arc::new(crate::world_setup::ComputeExecutor::new(
+        compute.clone(),
+        Arc::clone(budget),
+        true,
+    ));
+    (executor, plugin_executor)
 }

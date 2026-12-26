@@ -379,6 +379,7 @@ fn sessions_across_dimensions_are_recorded_and_replay() {
     )
     .unwrap();
     let mut builder = ServerBuilder::new(&dir);
+    builder.harness();
     builder.network(false);
     let server = builder.start().expect("server starts");
     let opener = server.virtual_opener().expect("network");

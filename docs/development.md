@@ -341,11 +341,13 @@ curated `ESSENTIALS` in `xtask/src/egg.rs` come first, in their order and with p
 one-sentence descriptions; all other variables follow grouped by area (`AREAS`, the first part
 of the rule's table) with the area as name prefix, so new keys appear without changes to the
 generator. Panels render `in:true,false` as a switch (Pterodactyl) and other `in:` rules as
-dropdowns. No variable decides before the operator enters a value (precedence: panel > file >
-profile): text and number fields start empty, booleans and enumerations of `server.properties`
-keys, rules and the profile get a dropdown starting at `default`, which the server ignores like
-an empty value (`EnvOverrides`, `property_vars` in `soulshale-config/src/overrides.rs`). Only the
-EULA, the log level and the ports (from the allocation, in the startup line) are always set.
+dropdowns. The eggs have no variable for the mode: it is `performance`, hard-wired into the
+server (`SOULSHALE_PROFILE` is ignored). No variable decides before the operator enters a value
+(precedence: panel > file > the mode's value): text and number fields start empty, booleans and
+enumerations of `server.properties` keys and rules get a dropdown starting at `default`, which
+the server ignores like an empty value (`EnvOverrides`, `property_vars` in
+`soulshale-config/src/overrides.rs`). Only the EULA, the log level and the ports (from the
+allocation, in the startup line) are always set.
 Every start logs each value a variable replaces in a file (`Override`).
 The image dropdown comes from `deploy/minecraft-versions.txt` (one line per Minecraft version
 with images, `<version> beta|stable`, newest first): one entry per version (`mc<id>-beta` or
@@ -354,7 +356,7 @@ and `beta`. `cargo xtask egg` (also run by `version update` and `regen`) adds th
 sources and marks it stable for a stable workspace version, `egg --check` fails while the file
 lacks it; delete a line by hand when a version gets no more images. `deploy/pterodactyl/egg-soulshale-simple.json` (*Soulshale
 (Simple)*) holds only the curated `SIMPLE` settings with plain-language descriptions; everything
-else keeps the file's or the profile's value. Both eggs share images, startup, stop and variable names, so a
+else keeps the file's or the mode's value. Both eggs share images, startup, stop and variable names, so a
 server can switch between them; `egg --check` fails if a simple variable is missing in the full
 egg or its default is not valid there. After a change of the schema run `cargo xtask egg`; CI
 and the `egg` test of xtask fail while a committed egg is stale. `cargo xtask egg smoke [--image

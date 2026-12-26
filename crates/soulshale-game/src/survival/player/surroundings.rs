@@ -555,11 +555,13 @@ pub(super) fn apply_block_effects(
         let uuid = entity.as_ref().uuid();
         event_world(env, entity, player, |hooks, world| {
             let veto = crate::gameplay_actions::inside_veto(hooks, world, uuid, "minecraft:player");
-            blocks::inside_walk(access, facts, way, &path, ahead, veto, each)
+            // Every block: `onInsideBlock` (`enter_block`) takes the block of every cell
+            // the player is inside.
+            blocks::inside_walk(access, facts, way, &path, ahead, veto, each, None)
         })
     } else {
         let veto: Option<fn(&crate::survival::inside::Cell) -> bool> = None;
-        blocks::inside_walk(access, facts, way, &path, ahead, veto, each)
+        blocks::inside_walk(access, facts, way, &path, ahead, veto, each, None)
     };
     player.survival.water_touched_while_moving |= inside.water_visited;
     // `BubbleColumnBlock.entityInside` of a player that does not fly: the particles at the
