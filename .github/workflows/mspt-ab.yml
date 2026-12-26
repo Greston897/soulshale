@@ -128,7 +128,13 @@ jobs:
               if [ -f "$f" ]; then
                 echo "### $f"
                 echo '```'
-                tail -n 100 "$f"
+                # The comparison table is the end of the run log: keep all of it (the head of
+                # the table holds the overworld rows); other logs keep their tail.
+                if [ "$f" = mspt-run.log ] && grep -q '^| Row |' "$f"; then
+                  awk '/^\| Row \|/{f=1} f' "$f" | head -n 300
+                else
+                  tail -n 100 "$f"
+                fi
                 echo '```'
                 echo
               else
