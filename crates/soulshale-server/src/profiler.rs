@@ -57,6 +57,8 @@ pub(crate) enum Phase {
     RandomSelect,
     /// Random ticks: drawing the random positions of the tiles, in parallel.
     RandomDraw,
+    /// Random ticks: scanning the sections for the picks, without the handlers they call.
+    RandomScan,
     /// Block events (pistons, note blocks, chests).
     BlockEvents,
     /// Entity ticks.
@@ -83,7 +85,7 @@ pub(crate) enum Phase {
 
 impl Phase {
     /// Every phase.
-    pub(crate) const ALL: [Phase; 22] = [
+    pub(crate) const ALL: [Phase; 23] = [
         Phase::NetworkIn,
         Phase::Plugins,
         Phase::Players,
@@ -96,6 +98,7 @@ impl Phase {
         Phase::RandomTicks,
         Phase::RandomSelect,
         Phase::RandomDraw,
+        Phase::RandomScan,
         Phase::BlockEvents,
         Phase::Entities,
         Phase::BlockEntities,
@@ -127,6 +130,7 @@ impl Phase {
             Phase::RandomTicks => "random ticks",
             Phase::RandomSelect => "random ticks: choosing chunks",
             Phase::RandomDraw => "random ticks: drawing picks (parallel)",
+            Phase::RandomScan => "random ticks: scanning sections",
             Phase::BlockEvents => "block events (pistons)",
             Phase::Entities => "entities",
             Phase::BlockEntities => "block entities",
@@ -238,6 +242,16 @@ impl WorldProfile {
     }
 
     /// The time since the last lap belongs to `phase`.
+    /// Moves `time` from `from` to `to` (a part of a phase that was timed with it).
+    pub(crate) fn reassign(&mut self, from: Phase, to: Phase, time: Duration) {
+        if let Some(slot) = self.phases.get_mut(from.index()) {
+            *slot = slot.saturating_sub(time);
+        }
+        if let Some(slot) = self.phases.get_mut(to.index()) {
+            *slot += time;
+        }
+    }
+
     pub(crate) fn lap(&mut self, phase: Phase) {
         let now = soulshale_platform::time::now();
         if let Some(slot) = self.phases.get_mut(phase.index()) {

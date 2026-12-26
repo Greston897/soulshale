@@ -301,6 +301,7 @@ impl Level {
             sound_seeds: LegacyRandom::new(seed ^ 0x50_4E_44_53),
             next_entity_seed: None,
             rand_value: LegacyRandom::new(seed ^ 0x5DEE_CE66).next_int(),
+            scan_clock: None,
             fluid_shapes: Arc::default(),
             random_sequences: Arc::new(std::sync::Mutex::new(
                 crate::random_sequences::RandomSequences::new(seed),
