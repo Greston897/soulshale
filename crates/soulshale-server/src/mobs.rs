@@ -210,8 +210,11 @@ impl WorldMobs {
         self.cx.set_clock(on);
     }
 
-    /// The mob tick parts' times since the last call (base, AI, movement, blocks, pushing).
-    pub(crate) fn take_mob_parts(&mut self) -> [std::time::Duration; 5] {
+    /// The mob tick parts' times since the last call (base, AI, movement, blocks, pushing, setup,
+    /// dispatch, actions).
+    pub(crate) fn take_mob_parts(
+        &mut self,
+    ) -> [std::time::Duration; soulshale_game::mob::MobPart::COUNT] {
         self.cx.take_clock()
     }
 

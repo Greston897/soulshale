@@ -193,7 +193,7 @@ pub use variants::Variants;
 pub use world_action::*;
 
 pub use crate::state::callback::Tick;
-pub use crate::state::context::MobContext;
+pub use crate::state::context::{MobContext, MobPart};
 pub use crate::state::environment::Environment;
 pub use crate::state::mob::{Attrs, LOS_CACHE_LEN, LineOfSightEntry, MobData, MobSettings};
 pub use crate::state::motion::LeashRef;

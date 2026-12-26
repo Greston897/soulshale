@@ -215,10 +215,16 @@ pub enum MobPart {
     Blocks = 3,
     /// Pushing the entities the mob touches (`pushEntities`).
     Push = 4,
+    /// The per-entity setup before the dispatch: the lent random, the environment.
+    Setup = 5,
+    /// The whole per-kind dispatch (`think` or `tick`), including the parts above.
+    Dispatch = 6,
+    /// Applying the actions the tick queued (`apply_actions`).
+    Actions = 7,
 }
 
 impl MobPart {
-    pub const COUNT: usize = 5;
+    pub const COUNT: usize = 8;
 }
 
 impl MobContext {

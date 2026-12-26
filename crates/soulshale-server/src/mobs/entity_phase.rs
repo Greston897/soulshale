@@ -7,7 +7,7 @@ use soulshale_data::entity::ids;
 use soulshale_game::entities::{Entities, is_mob_kind};
 use soulshale_game::level::Level;
 use soulshale_game::minecart::{self, MinecartKind};
-use soulshale_game::mob::{self, Decision, is_special_kind};
+use soulshale_game::mob::{self, Decision, MobPart, is_special_kind};
 use soulshale_game::portal;
 use soulshale_game::survival::GameRules;
 use soulshale_game::vehicle::{self, BoatKind};
@@ -247,6 +247,7 @@ impl WorldMobs {
         {
             return;
         }
+        let setup = self.cx.timing_start();
         let mut random = level.lend_random();
         {
             let blocks = WorldBlocks(&level.chunks);
@@ -272,6 +273,8 @@ impl WorldMobs {
                 &teams,
             );
             let level_ref: &Level = level;
+            self.cx.timing_end(MobPart::Setup, setup);
+            let dispatch = self.cx.timing_start();
             if think {
                 mob::think(level_ref, &mut *ents, &mut env, &mut self.cx, id);
             } else if is_mob {
@@ -303,12 +306,15 @@ impl WorldMobs {
             } else if is_decor {
                 soulshale_game::decoration::tick(level_ref, &mut *ents, &mut env, &mut self.cx, id);
             }
+            self.cx.timing_end(MobPart::Dispatch, dispatch);
         }
         level.restore_random(random);
         self.cx.ai_throttled = false;
         if !self.cx.actions.is_empty() || !self.cx.dragon_events.is_empty() {
             std::mem::swap(&mut level.entities, ents);
+            let actions = self.cx.timing_start();
             self.apply_actions(level, survival, global, frame, dimension);
+            self.cx.timing_end(MobPart::Actions, actions);
             std::mem::swap(&mut level.entities, ents);
         }
         if !throwable && !think {
