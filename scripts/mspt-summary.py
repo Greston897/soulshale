@@ -10,7 +10,8 @@ its paired difference (candidate against base, in percent of base). A single liv
 (the machine drifts, the bots move at random, each run builds a fresh world), so a row is only
 called a change when the sign of its difference agrees in every round, its median is at least
 10 % and 0.01 ms, and the median difference is larger than the spread of the base itself across
-the rounds (the base run to run is the noise of that row); anything else is printed as noise. The totals of the top-level phases
+the rounds (the base or the candidate run to run is the noise of that row) and be present in
+every round; anything else is printed as noise. The totals of the top-level phases
 are summarised the same way.
 """
 
@@ -39,17 +40,22 @@ def load(path):
     return rows, order
 
 
-def verdict(base_values, cand_values, deltas):
-    """'change' only when the sign agrees in every round and the size clears the base's own
-    spread across the rounds, else 'noise'."""
-    if not deltas:
-        return "–"
+def spread_percent(values):
+    """The spread of one side across the rounds, in percent of its median."""
+    med = statistics.median(values)
+    return (max(values) - min(values)) / med * 100.0 if med > 0 else 0.0
+
+
+def verdict(base_values, cand_values, deltas, rounds):
+    """'change' only when the row is in every round, the sign agrees in every round, and the
+    size clears the spread of either side across the rounds; otherwise 'noise'."""
+    if not deltas or len(deltas) < rounds:
+        return "noise"
     med_pct = statistics.median(deltas)
     med_ms = statistics.median(c - b for b, c in zip(base_values, cand_values))
-    base_med = statistics.median(base_values)
-    spread_pct = (max(base_values) - min(base_values)) / base_med * 100.0 if base_med > 0 else 0.0
+    spread = max(spread_percent(base_values), spread_percent(cand_values))
     same_sign = all(d > 0 for d in deltas) or all(d < 0 for d in deltas)
-    threshold = max(MIN_PERCENT, spread_pct)
+    threshold = max(MIN_PERCENT, spread)
     if not same_sign or abs(med_pct) < threshold or abs(med_ms) < MIN_MS:
         return "noise"
     return "slower" if med_pct > 0 else "faster"
@@ -99,7 +105,7 @@ def main():
         per_round = ", ".join(f"{d:+.0f}" for d in deltas) or "–"
         pct_text = f"{med_pct:+.1f} %" if deltas else "–"
         print(f"| {name} | {med_b:.3f} | {med_c:.3f} | {pct_text} | {per_round} | "
-              f"{verdict(base_values, cand_values, deltas)} |")
+              f"{verdict(base_values, cand_values, deltas, len(pairs))} |")
 
     # Totals: the sum of the top-level phase rows per round (the MSPT the phases make up).
     for (base_rows, base_order), (cand_rows, _) in pairs:
