@@ -525,6 +525,7 @@ impl Level {
             // [`Level::tick_chunks`] without collecting the chunks again: the candidates are
             // in the same order, so filtering them gives the same chunks.
             scratch.retain(|&chunk| self.chunks.is_random_ticking(chunk));
+            mark();
             self.tick_listed_chunks(scratch);
             return;
         }
