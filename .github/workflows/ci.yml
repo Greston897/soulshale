@@ -864,12 +864,15 @@ jobs:
           path: ~/.cache/soulshale/vanilla-data
           key: vanilla-data-v2-${{ hashFiles('data/**/version.toml', 'tools/extractor/src/**/*.java', '!tools/extractor/src/**/golden/**', 'crates/soulshale-datagen/src/cache.rs', 'crates/soulshale-datagen/src/vanilla.rs', 'crates/soulshale-datagen/src/normalize.rs', 'crates/soulshale-datagen/src/keep.rs') }}
           restore-keys: vanilla-data-v2-
-      - name: Compare PR base with candidate
+      - name: Compare the parent of the PR head with candidate
         env:
-          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           set -euo pipefail
-          git rev-parse --verify "${BASE}^{commit}"
+          # The parallel base: the commit before the pull request head, so each push is
+          # measured against its own predecessor (the same base as the live MSPT A/B).
+          BASE=$(git rev-parse --verify "${HEAD_SHA}^")
+          echo "base ${BASE} (parent of ${HEAD_SHA})"
           # The redstone_dust_toggle row of this gate swings up to ~11 % from run to run on the
           # shared runner even with byte-identical binaries (5b320d3 was red at +11.1 %, f46881e
           # green; only a workflow file changed between them), while callgrind counts its
