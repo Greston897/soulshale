@@ -324,19 +324,19 @@ impl ServerWorld {
             self.mobs
                 .spawn(level, ctx.global, spawn_point, tiles.as_ref(), &phases);
             lap!(self, Spawning);
-            match &tiles {
-                Some(run) => {
-                    let mut marks = 0;
-                    level.tick_chunks_tiled_marked(&mut self.scratch, run, &mut || {
-                        marks += 1;
-                        if marks == 1 {
-                            lap!(self, RandomSelect);
-                        } else {
-                            lap!(self, RandomDraw);
-                        }
-                    });
+            // The first mark ends the chunk choice, the second the parallel draw (tile mode).
+            let mut marks = 0;
+            let mut mark = || {
+                marks += 1;
+                if marks == 1 {
+                    lap!(self, RandomSelect);
+                } else {
+                    lap!(self, RandomDraw);
                 }
-                None => level.tick_chunks(&mut self.scratch, &phases),
+            };
+            match &tiles {
+                Some(run) => level.tick_chunks_tiled_marked(&mut self.scratch, run, &mut mark),
+                None => level.tick_chunks_marked(&mut self.scratch, &phases, &mut mark),
             }
             lap!(self, RandomTicks);
             self.mobs.custom_spawn(level, ctx.global, &self.dimension);

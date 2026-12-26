@@ -136,8 +136,19 @@ impl Level {
     /// `ServerChunkCache.tickChunks` as far as blocks go: random ticks of every chunk in
     /// simulation distance (`ServerLevel.tickChunk`).
     pub fn tick_chunks(&mut self, scratch: &mut Vec<ChunkPos>, phases: &Phases<'_>) {
+        self.tick_chunks_marked(scratch, phases, &mut || {});
+    }
+
+    /// [`Level::tick_chunks`] with `mark` called once the chunks are chosen (for the profile).
+    pub fn tick_chunks_marked(
+        &mut self,
+        scratch: &mut Vec<ChunkPos>,
+        phases: &Phases<'_>,
+        mark: &mut dyn FnMut(),
+    ) {
         scratch.clear();
         self.random_ticking_chunks(scratch, phases);
+        mark();
         self.tick_listed_chunks(scratch);
     }
 
