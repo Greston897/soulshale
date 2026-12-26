@@ -194,6 +194,16 @@ impl WorldMobs {
         self.entity_profile.take()
     }
 
+    /// Turns the timing of the spawn parts on or off (a profile only).
+    pub(crate) fn set_spawn_timing(&mut self, on: bool) {
+        self.spawner.set_timing(on);
+    }
+
+    /// The spawn parts' times since the last call: the chunk choice and the mob count.
+    pub(crate) fn take_spawn_timing(&mut self) -> (std::time::Duration, std::time::Duration) {
+        self.spawner.take_timing()
+    }
+
     /// Loads the dimension's raids from their saved data (`Raids.TYPE`).
     pub(crate) fn init_raids(
         &mut self,

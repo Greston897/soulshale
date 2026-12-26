@@ -321,9 +321,17 @@ impl ServerWorld {
                 threads: compute.phase_threads(),
                 fork: &fork,
             };
+            self.mobs.set_spawn_timing(self.profiling);
             self.mobs
                 .spawn(level, ctx.global, spawn_point, tiles.as_ref(), &phases);
             lap!(self, Spawning);
+            let (collect, count) = self.mobs.take_spawn_timing();
+            // The level is borrowed for the rest of the tick: the profile is a separate field.
+            let profiling = self.profiling;
+            if let Some(profile) = self.profile.as_deref_mut().filter(|_| profiling) {
+                profile.add(crate::profiler::Phase::SpawnCollect, collect);
+                profile.add(crate::profiler::Phase::SpawnCount, count);
+            }
             // The first mark ends the chunk choice, the second the parallel draw (tile mode).
             // The section scans are timed while a profile runs and moved out of random ticks.
             level.set_scan_timing(self.profiling);
@@ -371,17 +379,28 @@ impl ServerWorld {
         self.level.set_handling_tick(false);
         if ctx.runs_normally {
             self.ticks += 1;
+            let walk_time;
             {
                 // Command block minecarts.
                 let (global, frame) = (ctx.global, ctx.frame);
                 let lent = Arc::clone(&self.lent);
                 // What the walk adds pairs after it (`Entities::pause_pairing`).
                 self.level.entities.pause_pairing(true);
+                let start = self.profiling.then(soulshale_platform::time::now);
                 lent.with(ctx.other_levels(), || self.tick_entities(global, frame));
+                walk_time = start.map_or(std::time::Duration::ZERO, |s| {
+                    soulshale_platform::time::now().saturating_duration_since(s)
+                });
                 self.level.entities.pause_pairing(false);
             }
+            let travel = self.profiling.then(soulshale_platform::time::now);
             self.entity_travel(ctx);
+            let travel_time = travel.map_or(std::time::Duration::ZERO, |s| {
+                soulshale_platform::time::now().saturating_duration_since(s)
+            });
             lap!(self, Entities);
+            self.part(crate::profiler::Phase::EntityWalk, walk_time);
+            self.part(crate::profiler::Phase::EntityTravel, travel_time);
             self.level.tick_block_entities();
             crate::scoreboard::entities_destroyed(&ctx.global.parts(), &mut self.level.entities);
             // Removed player NPCs leave the clients' player infos.
@@ -425,8 +444,23 @@ impl ServerWorld {
         }
         // `entityManager.tick()`: entities of chunks that became visible since the last tick load
         // now, those of synchronous loads since the last tick with the next one.
+        let manager = self.profiling.then(soulshale_platform::time::now);
         self.level.tick_entity_manager();
+        let manager_time = manager.map_or(std::time::Duration::ZERO, |s| {
+            soulshale_platform::time::now().saturating_duration_since(s)
+        });
         lap!(self, Entities);
+        self.part(crate::profiler::Phase::EntityManager, manager_time);
+    }
+
+    /// Adds `time` to one of the parts of a phase (a profile only). The part is also inside its
+    /// phase's own time, which is not changed: the parts read "of which".
+    fn part(&mut self, phase: crate::profiler::Phase, time: std::time::Duration) {
+        if self.profiling
+            && let Some(profile) = self.profile.as_deref_mut()
+        {
+            profile.add(phase, time);
+        }
     }
 
     /// The players' ticks with the portals they reach.

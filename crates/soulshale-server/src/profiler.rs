@@ -51,6 +51,10 @@ pub(crate) enum Phase {
     Chunks,
     /// Natural spawning.
     Spawning,
+    /// Of Spawning: choosing the chunks the spawn attempts run in (the chunks around the players).
+    SpawnCollect,
+    /// Of Spawning: counting the mobs per category, chunk and player (`createState`).
+    SpawnCount,
     /// Random ticks, weather ticks of the chunks.
     RandomTicks,
     /// Random ticks: choosing the chunks that tick (the chunk scan and its filter).
@@ -63,6 +67,12 @@ pub(crate) enum Phase {
     BlockEvents,
     /// Entity ticks.
     Entities,
+    /// Of Entities: the mobs, items and other entities ticking in order.
+    EntityWalk,
+    /// Of Entities: the entities' travel (vehicles, portals).
+    EntityTravel,
+    /// Of Entities: the entity manager (chunks of entities loaded since the last tick).
+    EntityManager,
     /// Block entity ticks (hoppers, furnaces, spawners).
     BlockEntities,
     /// The entity tracker: pairing entities with the players that see them.
@@ -85,7 +95,7 @@ pub(crate) enum Phase {
 
 impl Phase {
     /// Every phase.
-    pub(crate) const ALL: [Phase; 23] = [
+    pub(crate) const ALL: [Phase; 28] = [
         Phase::NetworkIn,
         Phase::Plugins,
         Phase::Players,
@@ -95,12 +105,17 @@ impl Phase {
         Phase::Raids,
         Phase::Chunks,
         Phase::Spawning,
+        Phase::SpawnCollect,
+        Phase::SpawnCount,
         Phase::RandomTicks,
         Phase::RandomSelect,
         Phase::RandomDraw,
         Phase::RandomScan,
         Phase::BlockEvents,
         Phase::Entities,
+        Phase::EntityWalk,
+        Phase::EntityTravel,
+        Phase::EntityManager,
         Phase::BlockEntities,
         Phase::Tracking,
         Phase::TrackingSend,
@@ -127,12 +142,17 @@ impl Phase {
             Phase::Raids => "raids",
             Phase::Chunks => "chunk system (load, light)",
             Phase::Spawning => "mob spawning",
+            Phase::SpawnCollect => "mob spawning (of which): choosing chunks",
+            Phase::SpawnCount => "mob spawning (of which): counting mobs",
             Phase::RandomTicks => "random ticks",
             Phase::RandomSelect => "random ticks: choosing chunks",
             Phase::RandomDraw => "random ticks: drawing picks (parallel)",
-            Phase::RandomScan => "random ticks: scanning sections",
+            Phase::RandomScan => "random ticks (of which): scanning sections",
             Phase::BlockEvents => "block events (pistons)",
             Phase::Entities => "entities",
+            Phase::EntityWalk => "entities (of which): mob and item ticks",
+            Phase::EntityTravel => "entities (of which): travel and portals",
+            Phase::EntityManager => "entities (of which): entity manager",
             Phase::BlockEntities => "block entities",
             Phase::Tracking => "entity tracking",
             Phase::TrackingSend => "entity tracking: sending changes",

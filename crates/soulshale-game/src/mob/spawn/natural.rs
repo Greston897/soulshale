@@ -100,8 +100,17 @@ fn tick_world(
     }
     // The spawn chunks are collected first: their list is also `getNaturalSpawnChunkCount`,
     // which `create_state` needs — the spawn counter is then iterated once per tick.
+    let t0 = spawner.clock.is_some().then(soulshale_platform::time::now);
     let spawnable = collect_spawning_chunks(level, spawner, phases, &input.limits);
+    let t1 = t0.map(|_| soulshale_platform::time::now());
     let mut state = create_state(level, table, spawner, input, phases, Some(spawnable));
+    if let (Some(a), Some(b)) = (t0, t1) {
+        let c = soulshale_platform::time::now();
+        if let Some(clock) = spawner.clock.as_mut() {
+            clock[0] += b.saturating_duration_since(a);
+            clock[1] += c.saturating_duration_since(b);
+        }
+    }
     let categories = spawn_categories(&state, input);
     let chunks = std::mem::take(&mut spawner.chunks);
     let out_of_reach = std::mem::take(&mut spawner.out_of_reach);
