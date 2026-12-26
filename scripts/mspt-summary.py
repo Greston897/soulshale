@@ -1,0 +1,117 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
+"""Summary of interleaved live-server MSPT A/B rounds (scripts/mspt-ab.sh).
+
+usage: mspt-summary.py <out-dir> <rounds>
+
+Reads <out-dir>/base-r<k>-report.txt and <out-dir>/candidate-r<k>-report.txt for k = 1..rounds
+(the profile reports of `soulshale profile`). Every row present in both sides of a round gets
+its paired difference (candidate against base, in percent of base). A single live run is noisy
+(the machine drifts, the bots move at random, each run builds a fresh world), so a row is only
+called a change when the sign of its difference agrees in every round and its median is at
+least 10 % and 0.005 ms; anything else is printed as noise. The totals of the top-level phases
+are summarised the same way.
+"""
+
+import re
+import statistics
+import sys
+from pathlib import Path
+
+ROW = re.compile(r"^\s*([0-9.]+) ms/tick\s+[0-9.]+ %\s+\S+\s+(.*\S)\s*$")
+TOP_LEVEL = re.compile(r"^(overworld|the_nether|the_end|server): ")
+MIN_PERCENT = 10.0
+MIN_MS = 0.005
+
+
+def load(path):
+    """Rows of one report: name -> ms per tick, in report order (first appearance)."""
+    rows, order = {}, []
+    for line in Path(path).read_text(encoding="utf-8", errors="replace").splitlines():
+        m = ROW.match(line)
+        if not m:
+            continue
+        name = m.group(2)
+        if name not in rows:
+            order.append(name)
+        rows[name] = float(m.group(1))
+    return rows, order
+
+
+def verdict(base_values, cand_values, deltas):
+    """'change' only when the sign agrees in every round and the size is clear, else 'noise'."""
+    if not deltas:
+        return "–"
+    med_pct = statistics.median(deltas)
+    med_ms = statistics.median(c - b for b, c in zip(base_values, cand_values))
+    same_sign = all(d > 0 for d in deltas) or all(d < 0 for d in deltas)
+    if not same_sign or abs(med_pct) < MIN_PERCENT or abs(med_ms) < MIN_MS:
+        return "noise"
+    return "slower" if med_pct > 0 else "faster"
+
+
+def main():
+    out, rounds = Path(sys.argv[1]), int(sys.argv[2])
+    pairs = []
+    for k in range(1, rounds + 1):
+        base_path = out / f"base-r{k}-report.txt"
+        cand_path = out / f"candidate-r{k}-report.txt"
+        if base_path.exists() and cand_path.exists():
+            pairs.append((load(base_path), load(cand_path)))
+    if not pairs:
+        print("no paired rounds found")
+        return 1
+
+    order = []
+    for (base, _), _ in pairs:
+        pass
+    seen = set()
+    for (base_rows, base_order), _ in pairs:
+        for name in base_order:
+            if name not in seen:
+                seen.add(name)
+                order.append(name)
+
+    print(f"Paired rounds: {len(pairs)}. Change = same sign in every round, median >= "
+          f"{MIN_PERCENT:.0f} % and >= {MIN_MS} ms; otherwise noise.\n")
+    print("| Row | base median ms | candidate median ms | median delta | per-round delta % | verdict |")
+    print("|---|---:|---:|---:|---|---|")
+    totals_base, totals_cand = [], []
+    for name in order:
+        base_values, cand_values, deltas = [], [], []
+        for (base_rows, _), (cand_rows, _) in pairs:
+            if name in base_rows and name in cand_rows:
+                b, c = base_rows[name], cand_rows[name]
+                base_values.append(b)
+                cand_values.append(c)
+                if b > 0:
+                    deltas.append((c - b) / b * 100.0)
+        if not base_values:
+            continue
+        med_b = statistics.median(base_values)
+        med_c = statistics.median(cand_values)
+        med_pct = statistics.median(deltas) if deltas else float("nan")
+        per_round = ", ".join(f"{d:+.0f}" for d in deltas) or "–"
+        pct_text = f"{med_pct:+.1f} %" if deltas else "–"
+        print(f"| {name} | {med_b:.3f} | {med_c:.3f} | {pct_text} | {per_round} | "
+              f"{verdict(base_values, cand_values, deltas)} |")
+
+    # Totals: the sum of the top-level phase rows per round (the MSPT the phases make up).
+    for (base_rows, base_order), (cand_rows, _) in pairs:
+        totals_base.append(sum(v for n, v in base_rows.items() if TOP_LEVEL.match(n)
+                               and "not in tick time" not in n))
+        totals_cand.append(sum(v for n, v in cand_rows.items() if TOP_LEVEL.match(n)
+                               and "not in tick time" not in n))
+    if totals_base:
+        deltas = [(c - b) / b * 100.0 for b, c in zip(totals_base, totals_cand) if b > 0]
+        print(f"\nTotal of the top-level phases per round (ms): base "
+              f"{', '.join(f'{v:.3f}' for v in totals_base)}; candidate "
+              f"{', '.join(f'{v:.3f}' for v in totals_cand)}.")
+        if deltas:
+            print(f"Median total delta: {statistics.median(deltas):+.1f} % "
+                  f"(per round: {', '.join(f'{d:+.1f}' for d in deltas)}).")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

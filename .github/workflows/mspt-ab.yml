@@ -99,7 +99,7 @@ jobs:
           tail -n 40 mspt-build.log || true
           exit "$code"
       - name: Profile both servers and compare
-        timeout-minutes: 45
+        timeout-minutes: 120
         env:
           BASE: ${{ steps.base.outputs.base }}
           PROFILE_SECONDS: ${{ inputs.seconds || '30' }}
