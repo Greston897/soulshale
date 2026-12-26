@@ -325,7 +325,17 @@ impl ServerWorld {
                 .spawn(level, ctx.global, spawn_point, tiles.as_ref(), &phases);
             lap!(self, Spawning);
             match &tiles {
-                Some(run) => level.tick_chunks_tiled(&mut self.scratch, run),
+                Some(run) => {
+                    let mut marks = 0;
+                    level.tick_chunks_tiled_marked(&mut self.scratch, run, &mut || {
+                        marks += 1;
+                        if marks == 1 {
+                            lap!(self, RandomSelect);
+                        } else {
+                            lap!(self, RandomDraw);
+                        }
+                    });
+                }
                 None => level.tick_chunks(&mut self.scratch, &phases),
             }
             lap!(self, RandomTicks);

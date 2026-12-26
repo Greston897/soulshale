@@ -53,6 +53,10 @@ pub(crate) enum Phase {
     Spawning,
     /// Random ticks, weather ticks of the chunks.
     RandomTicks,
+    /// Random ticks: choosing the chunks that tick (the chunk scan and its filter).
+    RandomSelect,
+    /// Random ticks: drawing the random positions of the tiles, in parallel.
+    RandomDraw,
     /// Block events (pistons, note blocks, chests).
     BlockEvents,
     /// Entity ticks.
@@ -79,7 +83,7 @@ pub(crate) enum Phase {
 
 impl Phase {
     /// Every phase.
-    pub(crate) const ALL: [Phase; 20] = [
+    pub(crate) const ALL: [Phase; 22] = [
         Phase::NetworkIn,
         Phase::Plugins,
         Phase::Players,
@@ -90,6 +94,8 @@ impl Phase {
         Phase::Chunks,
         Phase::Spawning,
         Phase::RandomTicks,
+        Phase::RandomSelect,
+        Phase::RandomDraw,
         Phase::BlockEvents,
         Phase::Entities,
         Phase::BlockEntities,
@@ -119,6 +125,8 @@ impl Phase {
             Phase::Chunks => "chunk system (load, light)",
             Phase::Spawning => "mob spawning",
             Phase::RandomTicks => "random ticks",
+            Phase::RandomSelect => "random ticks: choosing chunks",
+            Phase::RandomDraw => "random ticks: drawing picks (parallel)",
             Phase::BlockEvents => "block events (pistons)",
             Phase::Entities => "entities",
             Phase::BlockEntities => "block entities",
