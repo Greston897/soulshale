@@ -55,6 +55,8 @@ pub(crate) enum Phase {
     SpawnCollect,
     /// Of Spawning: counting the mobs per category, chunk and player (`createState`).
     SpawnCount,
+    /// Of Spawning: the round over the chunks (the attempts by category included).
+    SpawnChunks,
     /// Random ticks, weather ticks of the chunks.
     RandomTicks,
     /// Random ticks: choosing the chunks that tick (the chunk scan and its filter).
@@ -73,6 +75,16 @@ pub(crate) enum Phase {
     EntityTravel,
     /// Of Entities: the entity manager (chunks of entities loaded since the last tick).
     EntityManager,
+    /// Of Entities: the mobs' base tick (effects, air, fluids).
+    EntityBase,
+    /// Of Entities: the mobs' goals, target selectors and navigation.
+    EntityAi,
+    /// Of Entities: the mobs' movement and collisions.
+    EntityMove,
+    /// Of Entities: the blocks the mobs stand in.
+    EntityBlocks,
+    /// Of Entities: pushing the entities the mobs touch.
+    EntityPush,
     /// Block entity ticks (hoppers, furnaces, spawners).
     BlockEntities,
     /// The entity tracker: pairing entities with the players that see them.
@@ -95,7 +107,7 @@ pub(crate) enum Phase {
 
 impl Phase {
     /// Every phase.
-    pub(crate) const ALL: [Phase; 28] = [
+    pub(crate) const ALL: [Phase; 34] = [
         Phase::NetworkIn,
         Phase::Plugins,
         Phase::Players,
@@ -107,6 +119,7 @@ impl Phase {
         Phase::Spawning,
         Phase::SpawnCollect,
         Phase::SpawnCount,
+        Phase::SpawnChunks,
         Phase::RandomTicks,
         Phase::RandomSelect,
         Phase::RandomDraw,
@@ -116,6 +129,11 @@ impl Phase {
         Phase::EntityWalk,
         Phase::EntityTravel,
         Phase::EntityManager,
+        Phase::EntityBase,
+        Phase::EntityAi,
+        Phase::EntityMove,
+        Phase::EntityBlocks,
+        Phase::EntityPush,
         Phase::BlockEntities,
         Phase::Tracking,
         Phase::TrackingSend,
@@ -144,6 +162,7 @@ impl Phase {
             Phase::Spawning => "mob spawning",
             Phase::SpawnCollect => "mob spawning (of which): choosing chunks",
             Phase::SpawnCount => "mob spawning (of which): counting mobs",
+            Phase::SpawnChunks => "mob spawning (of which): round over the chunks",
             Phase::RandomTicks => "random ticks",
             Phase::RandomSelect => "random ticks: choosing chunks",
             Phase::RandomDraw => "random ticks: drawing picks (parallel)",
@@ -153,6 +172,11 @@ impl Phase {
             Phase::EntityWalk => "entities (of which): mob and item ticks",
             Phase::EntityTravel => "entities (of which): travel and portals",
             Phase::EntityManager => "entities (of which): entity manager",
+            Phase::EntityBase => "entities (of which): mob base tick (effects, air)",
+            Phase::EntityAi => "entities (of which): mob goals and navigation",
+            Phase::EntityMove => "entities (of which): mob movement",
+            Phase::EntityBlocks => "entities (of which): mob block effects",
+            Phase::EntityPush => "entities (of which): pushing entities",
             Phase::BlockEntities => "block entities",
             Phase::Tracking => "entity tracking",
             Phase::TrackingSend => "entity tracking: sending changes",

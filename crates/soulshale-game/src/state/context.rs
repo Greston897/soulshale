@@ -111,6 +111,8 @@ pub struct Interact<'a, 'e> {
 /// this tick's environment.
 #[derive(Debug, Default)]
 pub struct MobContext {
+    /// The time of the parts of the mob ticks ([`MobPart`]), while a profile asks for it.
+    pub clock: Option<[std::time::Duration; MobPart::COUNT]>,
     /// The places of a hurt player's entity store and data while its hurt lends the world
     /// to the plugins' events ([`crate::survival::player::lend_player`]), kept between hurts.
     pub lend_spares: Option<lend::LendSpares>,
@@ -198,4 +200,56 @@ pub struct PlayerHost<'a, 'b, 'c> {
     pub players: &'a [(EntityId, u128)],
     /// Names and positions for death messages and knockback, resolved before borrowing the player.
     pub names: &'a [(EntityId, AttackerName, Vec3)],
+}
+
+/// The parts of a mob tick that a profile times (indices of [`MobContext::clock`]).
+#[derive(Clone, Copy, Debug)]
+pub enum MobPart {
+    /// `Entity.baseTick`, the living and mob base: effects, air, fluids.
+    Base = 0,
+    /// The goals, the target selectors and the navigation (`serverAiStep`).
+    Ai = 1,
+    /// The movement and the collisions of the move (`travel`).
+    Move = 2,
+    /// The blocks the mob stands in (`applyEffectsFromBlocks`).
+    Blocks = 3,
+    /// Pushing the entities the mob touches (`pushEntities`).
+    Push = 4,
+}
+
+impl MobPart {
+    pub const COUNT: usize = 5;
+}
+
+impl MobContext {
+    /// Turns the timing of the mob parts on or off (a profile only).
+    pub fn set_clock(&mut self, on: bool) {
+        self.clock = on.then_some([std::time::Duration::ZERO; MobPart::COUNT]);
+    }
+
+    /// The parts' times since the last call (zero when the timing is off).
+    pub fn take_clock(&mut self) -> [std::time::Duration; MobPart::COUNT] {
+        self.clock
+            .as_mut()
+            .map_or([std::time::Duration::ZERO; MobPart::COUNT], std::mem::take)
+    }
+
+    /// The start of a timed part (none while the timing is off).
+    #[inline]
+    pub fn timing_start(&self) -> Option<soulshale_platform::time::Instant> {
+        self.clock.is_some().then(soulshale_platform::time::now)
+    }
+
+    /// Adds the time since `start` to `part`.
+    #[inline]
+    pub fn timing_end(
+        &mut self,
+        part: MobPart,
+        start: Option<soulshale_platform::time::Instant>,
+    ) {
+        if let (Some(start), Some(clock)) = (start, self.clock.as_mut()) {
+            clock[part as usize] +=
+                soulshale_platform::time::now().saturating_duration_since(start);
+        }
+    }
 }

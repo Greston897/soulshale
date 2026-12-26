@@ -199,9 +199,20 @@ impl WorldMobs {
         self.spawner.set_timing(on);
     }
 
-    /// The spawn parts' times since the last call: the chunk choice and the mob count.
-    pub(crate) fn take_spawn_timing(&mut self) -> (std::time::Duration, std::time::Duration) {
+    /// The spawn parts' times since the last call: the chunk choice, the mob count and the
+    /// chunk round.
+    pub(crate) fn take_spawn_timing(&mut self) -> [std::time::Duration; 3] {
         self.spawner.take_timing()
+    }
+
+    /// Turns the timing of the mob tick parts on or off (a profile only).
+    pub(crate) fn set_mob_timing(&mut self, on: bool) {
+        self.cx.set_clock(on);
+    }
+
+    /// The mob tick parts' times since the last call (base, AI, movement, blocks, pushing).
+    pub(crate) fn take_mob_parts(&mut self) -> [std::time::Duration; 5] {
+        self.cx.take_clock()
     }
 
     /// Loads the dimension's raids from their saved data (`Raids.TYPE`).

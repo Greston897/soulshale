@@ -325,12 +325,13 @@ impl ServerWorld {
             self.mobs
                 .spawn(level, ctx.global, spawn_point, tiles.as_ref(), &phases);
             lap!(self, Spawning);
-            let (collect, count) = self.mobs.take_spawn_timing();
+            let [collect, count, chunks] = self.mobs.take_spawn_timing();
             // The level is borrowed for the rest of the tick: the profile is a separate field.
             let profiling = self.profiling;
             if let Some(profile) = self.profile.as_deref_mut().filter(|_| profiling) {
                 profile.add(crate::profiler::Phase::SpawnCollect, collect);
                 profile.add(crate::profiler::Phase::SpawnCount, count);
+                profile.add(crate::profiler::Phase::SpawnChunks, chunks);
             }
             // The first mark ends the chunk choice, the second the parallel draw (tile mode).
             // The section scans are timed while a profile runs and moved out of random ticks.
@@ -380,6 +381,7 @@ impl ServerWorld {
         if ctx.runs_normally {
             self.ticks += 1;
             let walk_time;
+            self.mobs.set_mob_timing(self.profiling);
             {
                 // Command block minecarts.
                 let (global, frame) = (ctx.global, ctx.frame);
@@ -401,6 +403,16 @@ impl ServerWorld {
             lap!(self, Entities);
             self.part(crate::profiler::Phase::EntityWalk, walk_time);
             self.part(crate::profiler::Phase::EntityTravel, travel_time);
+            let [base, ai, moves, blocks, push] = self.mobs.take_mob_parts();
+            for (phase, time) in [
+                (crate::profiler::Phase::EntityBase, base),
+                (crate::profiler::Phase::EntityAi, ai),
+                (crate::profiler::Phase::EntityMove, moves),
+                (crate::profiler::Phase::EntityBlocks, blocks),
+                (crate::profiler::Phase::EntityPush, push),
+            ] {
+                self.part(phase, time);
+            }
             self.level.tick_block_entities();
             crate::scoreboard::entities_destroyed(&ctx.global.parts(), &mut self.level.entities);
             // Removed player NPCs leave the clients' player infos.

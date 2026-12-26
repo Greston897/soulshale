@@ -126,6 +126,8 @@ fn tick_world(
         spawns: 0,
     };
     let mut times = CategoryTimes::new(round.level.timings.is_some());
+    // A field of the spawner, not the spawner: `round` borrows its other fields.
+    let t_loop = spawner.clock.is_some().then(soulshale_platform::time::now);
     let mut wants = [false; 7];
     for (i, &chunk) in chunks.iter().enumerate() {
         // The chunks ahead start loading into the cache while this one spawns.
@@ -177,6 +179,9 @@ fn tick_world(
                 times.record(c, mark);
             }
         }
+    }
+    if let (Some(start), Some(clock)) = (t_loop, spawner.clock.as_mut()) {
+        clock[2] += soulshale_platform::time::now().saturating_duration_since(start);
     }
     times.add_to(round.level);
     spawner.chunks = chunks;
