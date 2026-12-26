@@ -59,8 +59,11 @@ pub(crate) enum Phase {
     Entities,
     /// Block entity ticks (hoppers, furnaces, spawners).
     BlockEntities,
-    /// The entity tracker and its packets.
+    /// The entity tracker: pairing entities with the players that see them.
     Tracking,
+    /// The entity tracker's packets: what the tracked entities did this tick, to the players
+    /// that see them.
+    TrackingSend,
     /// Chunk packets.
     ChunkSending,
     /// The player ticks (sleep, survival, items).
@@ -76,7 +79,7 @@ pub(crate) enum Phase {
 
 impl Phase {
     /// Every phase.
-    pub(crate) const ALL: [Phase; 19] = [
+    pub(crate) const ALL: [Phase; 20] = [
         Phase::NetworkIn,
         Phase::Plugins,
         Phase::Players,
@@ -91,6 +94,7 @@ impl Phase {
         Phase::Entities,
         Phase::BlockEntities,
         Phase::Tracking,
+        Phase::TrackingSend,
         Phase::ChunkSending,
         Phase::PlayerTicks,
         Phase::NetworkOut,
@@ -119,6 +123,7 @@ impl Phase {
             Phase::Entities => "entities",
             Phase::BlockEntities => "block entities",
             Phase::Tracking => "entity tracking",
+            Phase::TrackingSend => "entity tracking: sending changes",
             Phase::ChunkSending => "chunk sending",
             Phase::PlayerTicks => "player ticks",
             Phase::NetworkOut => "network out (flush)",
