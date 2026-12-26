@@ -801,7 +801,13 @@ impl WorldMobs {
         };
         let mut ents = std::mem::take(&mut level.entities);
         let mut walk = std::mem::take(&mut self.ride_walk);
-        while let Some(step) = walk.next(level.game_data(), &mut ents, &mut cursor) {
+        loop {
+            let start = self.cx.timing_start();
+            let next = walk.next(level.game_data(), &mut ents, &mut cursor);
+            self.cx.timing_end(soulshale_game::mob::MobPart::Walk, start);
+            let Some(step) = next else {
+                break;
+            };
             match step {
                 Walk::Tick { id, .. } => {
                     let queued = self.cx.travel.len();
@@ -838,7 +844,9 @@ impl WorldMobs {
         self.ride_walk = walk;
         let mut profile = run.profile;
         self.cx.ai_throttled = false;
+        let paths = self.cx.timing_start();
         self.run_paths(level, survival, path_threads);
+        self.cx.timing_end(soulshale_game::mob::MobPart::Paths, paths);
         if let Some(profile) = &mut profile {
             profile.finish();
         }

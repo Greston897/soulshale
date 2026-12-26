@@ -221,10 +221,14 @@ pub enum MobPart {
     Dispatch = 6,
     /// Applying the actions the tick queued (`apply_actions`).
     Actions = 7,
+    /// The mobs' path searches, run in parallel after the walk (`run_paths`).
+    Paths = 8,
+    /// Taking the next entity of the walk (`walk.next`): the list and the riding order.
+    Walk = 9,
 }
 
 impl MobPart {
-    pub const COUNT: usize = 8;
+    pub const COUNT: usize = 10;
 }
 
 impl MobContext {

@@ -91,6 +91,10 @@ pub(crate) enum Phase {
     EntityDispatch,
     /// Of Entities: applying the actions the ticks queued.
     EntityActions,
+    /// Of Entities: the mobs' path searches (run in parallel after the walk).
+    EntityPaths,
+    /// Of Entities: taking the next entity of the walk (the list and the riding order).
+    EntityNext,
     /// Block entity ticks (hoppers, furnaces, spawners).
     BlockEntities,
     /// The entity tracker: pairing entities with the players that see them.
@@ -113,7 +117,7 @@ pub(crate) enum Phase {
 
 impl Phase {
     /// Every phase.
-    pub(crate) const ALL: [Phase; 37] = [
+    pub(crate) const ALL: [Phase; 39] = [
         Phase::NetworkIn,
         Phase::Plugins,
         Phase::Players,
@@ -143,6 +147,8 @@ impl Phase {
         Phase::EntitySetup,
         Phase::EntityDispatch,
         Phase::EntityActions,
+        Phase::EntityPaths,
+        Phase::EntityNext,
         Phase::BlockEntities,
         Phase::Tracking,
         Phase::TrackingSend,
@@ -189,6 +195,8 @@ impl Phase {
             Phase::EntitySetup => "entities (of which): per-entity setup",
             Phase::EntityDispatch => "entities (of which): dispatch incl. mob parts",
             Phase::EntityActions => "entities (of which): applying actions",
+            Phase::EntityPaths => "entities (of which): mob path searches",
+            Phase::EntityNext => "entities (of which): walking the entity list",
             Phase::BlockEntities => "block entities",
             Phase::Tracking => "entity tracking",
             Phase::TrackingSend => "entity tracking: sending changes",
