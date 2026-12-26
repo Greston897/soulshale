@@ -73,12 +73,12 @@ def main():
         print("no paired rounds found")
         return 1
 
+    # Rows of either side: a row only the candidate has (a new phase) is shown too, with its
+    # value and no base.
     order = []
-    for (base, _), _ in pairs:
-        pass
     seen = set()
-    for (base_rows, base_order), _ in pairs:
-        for name in base_order:
+    for (base_rows, base_order), (cand_rows, cand_order) in pairs:
+        for name in list(base_order) + list(cand_order):
             if name not in seen:
                 seen.add(name)
                 order.append(name)
@@ -97,22 +97,28 @@ def main():
                 cand_values.append(c)
                 if b > 0:
                     deltas.append((c - b) / b * 100.0)
-        if not base_values:
+            elif name in cand_rows:
+                cand_values.append(cand_rows[name])
+            elif name in base_rows:
+                base_values.append(base_rows[name])
+        if not base_values and not cand_values:
             continue
-        med_b = statistics.median(base_values)
-        med_c = statistics.median(cand_values)
+        med_b = f"{statistics.median(base_values):.3f}" if base_values else "–"
+        med_c = f"{statistics.median(cand_values):.3f}" if cand_values else "–"
         med_pct = statistics.median(deltas) if deltas else float("nan")
         per_round = ", ".join(f"{d:+.0f}" for d in deltas) or "–"
         pct_text = f"{med_pct:+.1f} %" if deltas else "–"
-        print(f"| {name} | {med_b:.3f} | {med_c:.3f} | {pct_text} | {per_round} | "
-              f"{verdict(base_values, cand_values, deltas, len(pairs))} |")
+        result = (verdict(base_values, cand_values, deltas, len(pairs))
+                  if base_values and cand_values else "new (candidate only)"
+                  if cand_values else "gone (base only)")
+        print(f"| {name} | {med_b} | {med_c} | {pct_text} | {per_round} | {result} |")
 
     # Totals: the sum of the top-level phase rows per round (the MSPT the phases make up).
     for (base_rows, base_order), (cand_rows, _) in pairs:
         totals_base.append(sum(v for n, v in base_rows.items() if TOP_LEVEL.match(n)
-                               and "not in tick time" not in n))
+                               and "not in tick time" not in n and "(of which)" not in n))
         totals_cand.append(sum(v for n, v in cand_rows.items() if TOP_LEVEL.match(n)
-                               and "not in tick time" not in n))
+                               and "not in tick time" not in n and "(of which)" not in n))
     if totals_base:
         deltas = [(c - b) / b * 100.0 for b, c in zip(totals_base, totals_cand) if b > 0]
         print(f"\nTotal of the top-level phases per round (ms): base "

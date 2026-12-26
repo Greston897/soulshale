@@ -387,6 +387,25 @@ pub struct Spawner {
     reach_memo: reach::ReachMemo,
     /// The categories out of reach of each of `chunks` (bit [`Category::index`]).
     out_of_reach: Vec<u8>,
+    /// The time of the chunk choice and of the mob count of each tick, while a profile asks
+    /// for it (none otherwise).
+    clock: Option<[std::time::Duration; 2]>,
+}
+
+impl Spawner {
+    /// Turns the timing of the chunk choice and the mob count on or off (a profile only).
+    pub fn set_timing(&mut self, on: bool) {
+        self.clock = on.then_some([std::time::Duration::ZERO; 2]);
+    }
+
+    /// The chunk choice and mob count times since the last call (zero when the timing is off).
+    pub fn take_timing(&mut self) -> (std::time::Duration, std::time::Duration) {
+        let [collect, count] = self
+            .clock
+            .as_mut()
+            .map_or([std::time::Duration::ZERO; 2], std::mem::take);
+        (collect, count)
+    }
 }
 
 /// `canSpawnEntitiesInChunk` (ticking and inside the world border) of the chunks around the
