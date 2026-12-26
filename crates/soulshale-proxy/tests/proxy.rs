@@ -100,7 +100,10 @@ fn join_switch_and_fallback() {
     let mut addrs = Vec::new();
     for (name, max) in [("a", 11), ("b", 22)] {
         let mut builder = ServerBuilder::new(server_dir(name, max));
-        builder.vanilla_pack(VanillaPack::None).network(false);
+        builder
+            .vanilla_pack(VanillaPack::None)
+            .network(false)
+            .harness();
         let server = builder.start().expect("server starts");
         addrs.push(server.local_addr().expect("network"));
         let handle = server.handle();
@@ -209,7 +212,10 @@ fn refused_everywhere_ends_with_the_reason() {
         text.push_str("white-list=true\n");
         std::fs::write(&properties, text).unwrap();
         let mut builder = ServerBuilder::new(dir);
-        builder.vanilla_pack(VanillaPack::None).network(false);
+        builder
+            .vanilla_pack(VanillaPack::None)
+            .network(false)
+            .harness();
         let server = builder.start().expect("server starts");
         addrs.push(server.local_addr().expect("network"));
         let handle = server.handle();
@@ -275,7 +281,10 @@ fn haproxy_ping_passthrough_duplicate_login_and_shutdown() {
     text.push_str("motd=Backend motd\n");
     std::fs::write(&properties, text).unwrap();
     let mut builder = ServerBuilder::new(dir);
-    builder.vanilla_pack(VanillaPack::None).network(false);
+    builder
+        .vanilla_pack(VanillaPack::None)
+        .network(false)
+        .harness();
     let server = builder.start().expect("server starts");
     let addr = server.local_addr().expect("network");
     let handle = server.handle();

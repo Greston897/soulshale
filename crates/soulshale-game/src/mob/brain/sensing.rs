@@ -14,6 +14,11 @@ use super::super::living::has_line_of_sight;
 use super::{MemValue, MemoryType, Tick, brain, brain_ref};
 use crate::item::EquipmentSlot;
 
+/// The largest visibility percent `getVisibilityPercent` can return (26.3 clamps it to 10).
+/// Leaf 0013 (Gale/Airplane): the farthest range a target can be in is `range * MAX_VISIBILITY`,
+/// so a target farther than that fails before the percent walk over its equipment runs.
+pub const MAX_VISIBILITY: f64 = 10.0;
+
 /// `canBeSeenByAnyone`: alive and no spectator.
 pub fn can_be_seen(t: &Tick<'_, '_>, id: EntityId) -> bool {
     if let Some(p) = t.ents.player(id) {
@@ -86,7 +91,7 @@ pub fn visibility_percent(t: &Tick<'_, '_>, id: EntityId) -> f64 {
             v *= f64::from(factor);
         }
     }
-    v.clamp(0.0, 10.0)
+    v.clamp(0.0, MAX_VISIBILITY)
 }
 
 /// `TargetingConditions.test` with the mob as the targeter.
@@ -105,16 +110,26 @@ pub fn test(
         return false;
     }
     if range > 0.0 {
+        let Some(e) = t.ents.store.get(target) else {
+            return false;
+        };
+        let distance_sqr = t.pos().distance_to_sqr(e.pos());
+        // Leaf 0013 (Gale/Airplane): `getVisibilityPercent` walks the target's equipment.
+        // The percent is clamped to [`MAX_VISIBILITY`], so a target farther than the largest
+        // range it can give is out of range whatever it wears: the distance comes first and
+        // skips the walk. Same result: the modifier is at most `MAX_VISIBILITY`, so
+        // `visible <= farthest` always.
+        let farthest = (range * MAX_VISIBILITY).max(2.0);
+        if distance_sqr > farthest * farthest {
+            return false;
+        }
         let modifier = if test_invisible {
             visibility_percent(t, target)
         } else {
             1.0
         };
         let visible = (range * modifier).max(2.0);
-        let Some(e) = t.ents.store.get(target) else {
-            return false;
-        };
-        if t.pos().distance_to_sqr(e.pos()) > visible * visible {
+        if distance_sqr > visible * visible {
             return false;
         }
     }

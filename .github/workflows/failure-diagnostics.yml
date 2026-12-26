@@ -81,6 +81,27 @@ jobs:
           cargo xtask lints > clippy.log 2>&1
           echo "CLIPPY_EXIT=$?" >> "$GITHUB_ENV"
           tail -n 200 clippy.log
+      - name: Codegen and docs checks
+        run: |
+          set +e
+          {
+            echo "== cargo xtask codegen --check"
+            cargo xtask codegen --check; echo "exit $?"
+            echo "== cargo xtask egg --check"
+            cargo xtask egg --check; echo "exit $?"
+            echo "== cargo xtask config-docs --check"
+            cargo xtask config-docs --check; echo "exit $?"
+            echo "== cargo xtask golden check"
+            cargo xtask golden check; echo "exit $?"
+            echo "== cargo test --workspace --doc"
+            cargo test --workspace --all-features --locked --doc; echo "exit $?"
+          } > codegen.log 2>&1
+          if grep -q "^exit [^0]" codegen.log; then
+            echo "CODEGEN_EXIT=1" >> "$GITHUB_ENV"
+          else
+            echo "CODEGEN_EXIT=0" >> "$GITHUB_ENV"
+          fi
+          tail -n 60 codegen.log
       - name: Parity scenarios
         env:
           SOULSHALE_SCENARIO_SHARD: 1/3
@@ -90,6 +111,16 @@ jobs:
             --config 'profile.dev.package.soulshale-world.opt-level=1' > parity.log 2>&1
           echo "PARITY_EXIT=$?" >> "$GITHUB_ENV"
           tail -n 120 parity.log
+      - name: Tick stability numbers
+        run: |
+          set +e
+          {
+            if [ -f target/tick-stability.txt ]; then
+              cat target/tick-stability.txt
+            fi
+            grep -h -E 'STABILITY |BASELINE NEEDED |µs/tick' parity.log || true
+          } > stability.log 2>&1
+          tail -n 40 stability.log
       - name: Game and world tests
         run: |
           set +e
@@ -120,7 +151,7 @@ jobs:
           PR: ${{ github.event.pull_request.number }}
         run: |
           set -euo pipefail
-          python3 scripts/failure-report.py "${CLIPPY_EXIT:-?}" "${PARITY_EXIT:-?}" "${CILINT_EXIT:-?}" . "${GAME_EXIT:-?}" "${OTHERS_EXIT:-?}" > /dev/null
+          python3 scripts/failure-report.py "${CLIPPY_EXIT:-?}" "${PARITY_EXIT:-?}" "${CILINT_EXIT:-?}" . "${GAME_EXIT:-?}" "${OTHERS_EXIT:-?}" "${CODEGEN_EXIT:-?}" > /dev/null
           cat comment.md >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
           if [ -n "${PR:-}" ]; then
             gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" -f body="$(cat comment.md)" > /dev/null
@@ -163,4 +194,21 @@ jobs:
               echo '```'
             } > bisect-comment.md
             gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" -f body="$(cat bisect-comment.md)" > /dev/null
+          fi
+      - name: Post the tick stability numbers
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          if [ -f stability.log ] && [ -n "${PR:-}" ]; then
+            {
+              echo "## Tick stability (run ${{ github.run_id }})"
+              echo
+              echo '```'
+              tail -n 80 stability.log
+              echo '```'
+            } > stability-comment.md
+            gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" -f body="$(cat stability-comment.md)" > /dev/null
           fi

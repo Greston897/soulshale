@@ -496,6 +496,59 @@ pub(crate) fn drop_in_text(text: &str, parts: &[String]) -> Result<Option<String
     remove(text, parts).map(Some)
 }
 
+/// The file text without the line that sets the key at `parts` in its table; `None` when the
+/// file does not set it. Unlike [`drop_in_text`] the comment lines above the key stay where
+/// they are: they are the operator's, not the key's (the comment right of the value goes with
+/// its line).
+pub(crate) fn drop_line_in_text(text: &str, parts: &[String]) -> Result<Option<String>, String> {
+    let old: toml::Table = text.parse().map_err(|e: toml::de::Error| e.to_string())?;
+    if lookup(&old, parts).is_none() {
+        return Ok(None);
+    }
+    let doc = toml_edit::Document::parse(text).map_err(|e| e.to_string())?;
+    let (last, parents) = parts.split_last().ok_or("empty key")?;
+    let mut table: &dyn toml_edit::TableLike = doc.as_table();
+    for part in parents {
+        table = table
+            .get(part)
+            .and_then(toml_edit::Item::as_table_like)
+            .ok_or_else(|| format!("{part} is not a table"))?;
+    }
+    let Some((key, item)) = table.get_key_value(last) else {
+        return Ok(None);
+    };
+    let Some(key_span) = key.span() else {
+        return remove(text, parts).map(Some);
+    };
+    let start = line_start(text, key_span.start);
+    // The value may stand on a later line (a newline after `=`), and its line ends after any
+    // comment right of it.
+    let end = match item {
+        toml_edit::Item::Value(v) => match v.span() {
+            Some(span) => line_end(text, span.end),
+            None => line_end(text, key_span.end),
+        },
+        _ => line_end(text, key_span.end),
+    };
+    if end <= start {
+        return Ok(None);
+    }
+    let mut out = String::with_capacity(text.len() - (end - start));
+    out.push_str(&text[..start]);
+    out.push_str(&text[end..]);
+    Ok(Some(out))
+}
+
+/// The start of the line holding the byte at `at`.
+fn line_start(text: &str, at: usize) -> usize {
+    text[..at].rfind('\n').map_or(0, |i| i + 1)
+}
+
+/// The byte after the line holding the byte at `at` (its newline included).
+fn line_end(text: &str, at: usize) -> usize {
+    text[at..].find('\n').map_or(text.len(), |i| at + i + 1)
+}
+
 /// The span of the value at `path` in the parsed document.
 fn value_span(text: &str, parts: &[String]) -> Option<std::ops::Range<usize>> {
     let doc = toml_edit::Document::parse(text).ok()?;
@@ -728,6 +781,31 @@ mod tests {
                 *w == world && r.value.ty == ty && r.value.choices.is_empty() && !r.secret
             })
             .map_or_else(|| panic!("no rule of {ty:?}"), |(r, _)| r)
+    }
+
+    #[test]
+    fn dropping_a_key_line_keeps_the_comments_above_it() {
+        let text = "# my comment\nprofile = \"vanilla\" # keep\n[worlds.\"minecraft:the_nether\"]\n# nether\n";
+        let dropped = drop_line_in_text(text, &[PROFILE_KEY.to_owned()])
+            .unwrap_or_else(|e| panic!("{e}"))
+            .unwrap_or_default();
+        assert_eq!(
+            dropped,
+            "# my comment\n[worlds.\"minecraft:the_nether\"]\n# nether\n"
+        );
+        validate(&dropped).unwrap_or_else(|e| panic!("{e}"));
+        // A key inside a table: only its own line goes, the comment above stays.
+        let text = "# top\n[a]\n# above\nb = 1 # inline\n";
+        let dropped = drop_line_in_text(text, &["a".to_owned(), "b".to_owned()])
+            .unwrap_or_else(|e| panic!("{e}"))
+            .unwrap_or_default();
+        assert_eq!(dropped, "# top\n[a]\n# above\n");
+        // A file that does not set the key: None, nothing changes.
+        assert!(
+            drop_line_in_text("# nothing\n", &[PROFILE_KEY.to_owned()])
+                .unwrap_or_else(|e| panic!("{e}"))
+                .is_none()
+        );
     }
 
     #[test]

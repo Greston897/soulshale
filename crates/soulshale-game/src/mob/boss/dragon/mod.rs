@@ -276,12 +276,10 @@ pub fn after_tick(t: &mut Tick<'_, '_>) {
 
 /// `EnderDragon.aiStep` (replaces `LivingEntity.aiStep`).
 pub fn ai_step(t: &mut Tick<'_, '_>) {
-    // `hasLineOfSight` of the dragon is not cached per tick (no `Sensing`).
-    {
-        let m = t.mob();
-        m.seen.clear();
-        m.unseen.clear();
-    }
+    // `hasLineOfSight` of the dragon is not cached across ticks: `EnderDragon.aiStep` replaces
+    // `LivingEntity.aiStep` (no `serverAiStep`, no `Sensing` tick), so its line of sight
+    // results live exactly this tick, whatever `line-of-sight-cache-ticks` says.
+    t.mob().los.clear();
     // Attach to the world's fight when it names this dragon.
     if !st_ref(t).in_fight
         && let Some(view) = t.cx.dragon_fight

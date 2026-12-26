@@ -33,6 +33,17 @@ pub struct Attrs {
     pub explosion_knockback_resistance: f64,
 }
 
+/// One cached line of sight result of a mob (Leaf 0075/0076, Gale/Petal): whom it was computed
+/// for, the mob's `tick_count` when it was added, and whether it was seen. Entries live in
+/// [`MobData::los`] and expire after `line_of_sight_cache_ticks` ticks; `seen` and `unseen` of
+/// Vanilla are one list here.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct LineOfSightEntry {
+    pub target: EntityId,
+    pub added: i32,
+    pub seen: bool,
+}
+
 /// The kind data of a mob (`Dense<MobData>`).
 ///
 /// This is the record every mob carries: what every living mob ticks, plus the layers several
@@ -116,9 +127,10 @@ pub struct MobData {
     pub look: nav::look::LookControl,
     pub jump: bool,
     pub body: nav::look::BodyRotation,
-    /// `Sensing`: line of sight results of this tick.
-    pub seen: Vec<EntityId>,
-    pub unseen: Vec<EntityId>,
+    /// `Sensing`: cached line of sight results ([`LineOfSightEntry`]); Vanilla's `seen` and
+    /// `unseen` of the current tick are one list here, expired after
+    /// `line_of_sight_cache_ticks` ticks.
+    pub los: Vec<LineOfSightEntry>,
     /// `AgeableMob.age`: negative for babies.
     pub age: i32,
     pub in_love: i32,
@@ -209,6 +221,9 @@ pub struct MobData {
     /// The last world tick the mob counts as active for `performance.activation-range` (in
     /// range of a player, immune or woken up; see [`activation`]). Not saved.
     pub active_until: u64,
+    /// The sight-freeze state packed into one word ([`crate::mob::activation::ViewCache`]):
+    /// seen by a player, frozen and the unseen streak of `freeze-unseen`. Not saved.
+    pub view_cache: u64,
     /// `Entity.boardingCooldown`: ticks before the mob can get on a vehicle by itself again
     /// (60 after it got off). Not saved.
     pub boarding_cooldown: i32,
@@ -239,10 +254,18 @@ pub struct MobSettings {
     pub max_tnt_per_tick: Option<u32>,
     /// Factor on the scan interval of brain sensors (Vanilla 1).
     pub sensor_interval_scale: u8,
+    /// Ticks a line of sight result of a mob stays cached (`performance.mobs.
+    /// line-of-sight-cache-ticks`, Leaf 0075/0076): 1 = Vanilla (every result of the tick),
+    /// more reuses it for that many ticks. The cache has at most [`LOS_CACHE_LEN`] entries.
+    pub line_of_sight_cache_ticks: u8,
     /// Ticks between the checks whether a villager is trapped and skips its AI; `None` = off
     /// (Vanilla).
     pub villager_lobotomy: Option<u16>,
 }
+
+/// Most cached line of sight results of one mob ([`MobData::los`]); the oldest goes first
+/// when a new one comes in.
+pub const LOS_CACHE_LEN: usize = 8;
 
 pub(crate) mod activation;
 pub(crate) mod animal;

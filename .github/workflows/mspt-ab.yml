@@ -72,9 +72,25 @@ jobs:
           key: vanilla-data-v2-${{ hashFiles('data/**/version.toml', 'tools/extractor/src/**/*.java', '!tools/extractor/src/**/golden/**', 'crates/soulshale-datagen/src/cache.rs', 'crates/soulshale-datagen/src/vanilla.rs', 'crates/soulshale-datagen/src/normalize.rs', 'crates/soulshale-datagen/src/keep.rs') }}
           restore-keys: vanilla-data-v2-
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: Pick the base (the parent of the PR head, or the input)
+        id: base
+        env:
+          INPUT_BASE: ${{ inputs.base }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          # The parallel base: the commit before the pull request head, so each push is
+          # measured against its own predecessor (the same base as the Performance A/B job).
+          if [[ -n "$INPUT_BASE" ]]; then
+            base="$INPUT_BASE"
+          else
+            base=$(git rev-parse --verify "${HEAD_SHA}^")
+          fi
+          echo "base=$base" >> "$GITHUB_OUTPUT"
+          echo "base ${base}"
       - name: Build the base revision and this checkout
         env:
-          BASE: ${{ inputs.base || github.event.pull_request.base.sha }}
+          BASE: ${{ steps.base.outputs.base }}
         run: |
           set +e
           MSPT_PHASE=build bash scripts/mspt-ab.sh "$BASE" 30 4 > mspt-build.log 2>&1
@@ -83,9 +99,9 @@ jobs:
           tail -n 40 mspt-build.log || true
           exit "$code"
       - name: Profile both servers and compare
-        timeout-minutes: 45
+        timeout-minutes: 120
         env:
-          BASE: ${{ inputs.base || github.event.pull_request.base.sha }}
+          BASE: ${{ steps.base.outputs.base }}
           PROFILE_SECONDS: ${{ inputs.seconds || '30' }}
         run: |
           set +e
@@ -112,7 +128,13 @@ jobs:
               if [ -f "$f" ]; then
                 echo "### $f"
                 echo '```'
-                tail -n 100 "$f"
+                # The comparison table is the end of the run log: keep all of it (the head of
+                # the table holds the overworld rows); other logs keep their tail.
+                if [ "$f" = mspt-run.log ] && grep -q '^| Row |' "$f"; then
+                  awk '/^\| Row \|/{f=1} f' "$f" | head -n 300
+                else
+                  tail -n 100 "$f"
+                fi
                 echo '```'
                 echo
               else

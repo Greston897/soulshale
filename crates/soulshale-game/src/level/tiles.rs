@@ -507,6 +507,17 @@ impl Level {
     /// fluid ticks randomly (most do not); the picks then run serially in tile order. Falls
     /// back to [`Level::tick_chunks`]' order when [`TileRun`] does not apply.
     pub fn tick_chunks_tiled(&mut self, scratch: &mut Vec<ChunkPos>, run: &TileRun<'_>) {
+        self.tick_chunks_tiled_marked(scratch, run, &mut || {});
+    }
+
+    /// [`Level::tick_chunks_tiled`] with `mark` called twice for the profile: once the chunks
+    /// are chosen, once the picks of the tiles are drawn (the picks then run serially).
+    pub fn tick_chunks_tiled_marked(
+        &mut self,
+        scratch: &mut Vec<ChunkPos>,
+        run: &TileRun<'_>,
+        mark: &mut dyn FnMut(),
+    ) {
         let speed = self.settings.random_tick_speed;
         scratch.clear();
         self.chunks.random_ticking_candidates(scratch);
@@ -514,10 +525,12 @@ impl Level {
             // [`Level::tick_chunks`] without collecting the chunks again: the candidates are
             // in the same order, so filtering them gives the same chunks.
             scratch.retain(|&chunk| self.chunks.is_random_ticking(chunk));
+            mark();
             self.tick_listed_chunks(scratch);
             return;
         }
         let tiles = run.group(scratch);
+        mark();
         let level: &Level = self;
         let replies = run.map(Phase::RandomTicks, tiles, |tile, mut chunks| {
             let mut random = LegacyRandom::new(tile_seed(
@@ -567,6 +580,7 @@ impl Level {
             .into_iter()
             .flat_map(|reply| reply.changes)
             .collect();
+        mark();
         for (i, &pick) in picks.iter().enumerate() {
             // The picks ahead start loading into the cache while this one ticks.
             for (ahead, stage) in [(8, 0), (5, 1), (3, 2)] {

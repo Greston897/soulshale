@@ -4,7 +4,7 @@
 )]
 
 use super::*;
-use crate::entity::NewEntity;
+use crate::entity::{NewEntity, Rotation};
 use crate::tracking::{Fork, inline_fork};
 use soulshale_config::{Profile, RuleSet, WorldRules};
 use soulshale_data::entity::ids;
@@ -219,4 +219,92 @@ fn data_without_viewers_is_noted_as_sent() {
         }
     }
     assert_eq!(run(&store), (true, false, vec![far]));
+}
+
+/// `performance.entity-tracking.reduce-useless-move-packets` (Leaf's
+/// `reduce-entity-move-packets`): the periodic position packet of a standing entity carries
+/// a zero delta, which the `vanilla` rules send like Vanilla and the reducing rules drop;
+/// a move packet with rotation and movement goes out either way.
+#[test]
+fn reduce_useless_move_packets_drops_the_zero_delta_position_packet() {
+    let run = |reduce: bool, rotate: bool| -> Vec<EntityUpdate> {
+        let mut rules = WorldRules::for_profile(Profile::Vanilla).tracking;
+        rules.reduce_useless_move_packets = reduce;
+        let settings = TrackerSettings::new(4, 100, &rules);
+        let mut store = EntityStore::new();
+        let viewer = NewEntity::new(ids::PLAYER, NetworkId(1), 1, Vec3::new(0.0, 64.0, 0.0));
+        let viewer = store.spawn(viewer, |_| 1);
+        let cow = NewEntity::new(ids::COW, NetworkId(2), 2, Vec3::new(3.0, 64.0, 3.0));
+        let cow = store.spawn(cow, |_| 2);
+        let mut tracker = ChunkTracker::new(settings);
+        let viewers = [Viewer {
+            entity: viewer,
+            view_center: ChunkPos::new(0, 0),
+            view_distance: 4,
+            sent_radius: 4,
+        }];
+        let pending = |_: EntityId, _: ChunkPos| false;
+        let mut updates = Vec::new();
+        for tick in 0..70 {
+            if rotate
+                && tick == 30
+                && let Some(mut e) = store.get_mut(cow)
+            {
+                e.set_pos(Vec3::new(3.5, 64.0, 3.5));
+                e.set_rot(Rotation {
+                    y_rot: 90.0,
+                    x_rot: 0.0,
+                    y_head_rot: 90.0,
+                });
+            }
+            let mut out = TrackerOutput::default();
+            let input = TrackerInput {
+                entities: &store,
+                viewers: &viewers,
+                chunk_pending: &pending,
+                moved_viewers: &[],
+                shown: &|_, _| None,
+                update_scale: 1,
+                threads: 1,
+                fork: &inline_fork,
+            };
+            tracker.update(&input, &mut out);
+            tracker.send_changes(&input, &mut out);
+            for m in out.messages() {
+                if m.entity == cow {
+                    updates.push(m.update);
+                }
+            }
+        }
+        updates
+    };
+    let zero_pos = |updates: &[EntityUpdate]| {
+        updates.iter().any(|u| {
+            matches!(
+                u,
+                EntityUpdate::Pos {
+                    dx: 0,
+                    dy: 0,
+                    dz: 0,
+                    ..
+                }
+            )
+        })
+    };
+    // The `vanilla` rules send the standing cow's zero-delta position packet (the periodic
+    // force position update of `FORCE_POS_INTERVAL`), the reducing rules drop it.
+    let vanilla = run(false, false);
+    assert!(zero_pos(&vanilla), "{vanilla:?}");
+    let reduced = run(true, false);
+    assert!(!zero_pos(&reduced), "{reduced:?}");
+    // A packet with movement and rotation is never useless and goes out either way.
+    for reduce in [false, true] {
+        let moved = run(reduce, true);
+        assert!(
+            moved
+                .iter()
+                .any(|u| matches!(u, EntityUpdate::PosRot { dx, .. } if *dx != 0)),
+            "reduce {reduce}: {moved:?}"
+        );
+    }
 }

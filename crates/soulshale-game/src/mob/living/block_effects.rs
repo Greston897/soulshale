@@ -52,8 +52,9 @@ pub(super) fn apply_effects_from_blocks(t: &mut Tick<'_, '_>) {
     let mut bubble_count = 0;
     let mut eyeblossom = false;
     // `PowderSnowBlock.entityInside` runs once per powder snow block: their heights in the
-    // order the mob meets them.
-    let mut snow_ys = Vec::new();
+    // order the mob meets them. Only read while the feet are in powder snow, so nothing is
+    // collected (and nothing allocated) otherwise.
+    let mut snow_ys: Vec<i32> = Vec::new();
     let dims = t.core().dims();
     let fast_fall = t.mob_ref().fall_distance > 2.5;
     // `WebBlock.entityInside`: Weaving halves the slowdown.
@@ -99,7 +100,9 @@ pub(super) fn apply_effects_from_blocks(t: &mut Tick<'_, '_>) {
                     stuck = Some(Vec3::new(f64::from(0.8_f32), 0.75, f64::from(0.8_f32)));
                 }
             } else if block == ids::POWDER_SNOW {
-                snow_ys.push(pos.y);
+                if feet_in_snow {
+                    snow_ys.push(pos.y);
+                }
                 // `Frostbite.makeStuckInBlock` ignores powder snow.
                 if feet_in_snow && kind != super::super::Kind::Frostbite {
                     stuck = Some(Vec3::new(f64::from(0.9_f32), 1.5, f64::from(0.9_f32)));

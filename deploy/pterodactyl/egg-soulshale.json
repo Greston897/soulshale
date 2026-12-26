@@ -43,16 +43,6 @@
       "field_type": "text"
     },
     {
-      "name": "Profile",
-      "description": "Preset of all technical settings below: balanced (faster than Vanilla without changing anything players notice), vanilla (reproduces Vanilla behaviour as exactly as possible: choose it for exact Vanilla), spigot (its defaults), performance (faster, deviates a little from Vanilla) or crowd (performance plus crowd mode). default: the profile in soulshale.toml (performance on a new server).",
-      "env_variable": "SOULSHALE_PROFILE",
-      "default_value": "default",
-      "user_viewable": true,
-      "user_editable": true,
-      "rules": "required|string|in:default,vanilla,balanced,spigot,performance,crowd",
-      "field_type": "text"
-    },
-    {
       "name": "Server Description (MOTD)",
       "description": "The text shown below the server in the multiplayer list.",
       "env_variable": "SOULSHALE_MOTD",
@@ -933,6 +923,16 @@
       "field_type": "text"
     },
     {
+      "name": "Performance: Entity Tracking › Reduce Useless Move Packets",
+      "description": "A move packet that carries no movement and no rotation is sent like Vanilla sends it (position unchanged, yaw and pitch unchanged, the periodic force position update). Off (`false`, the performance mode) drops it: the client already has that position and rotation, so the packet carries nothing new, and the wire is quieter on a world where much stands still. The stream deviates from Vanilla (a packet less, in Vanilla's order everything else stays): the `vanilla` profile and the other modes keep sending it. Applies to every world. default: soulshale.toml decides, else the profile (performance profile: true). soulshale.toml: performance.entity-tracking.reduce-useless-move-packets.",
+      "env_variable": "SOULSHALE_PERFORMANCE__ENTITY_TRACKING__REDUCE_USELESS_MOVE_PACKETS",
+      "default_value": "default",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|string|in:default,true,false",
+      "field_type": "text"
+    },
+    {
       "name": "Performance: Crowd › Near Radius",
       "description": "Players farther than this many blocks (horizontally) from a viewer are in its far tier: their movement, rotation and head reach that viewer every `far-interval` ticks instead of with every Vanilla update. Coming nearer, the viewer gets their exact position at once. Deviation: far players move less smoothly (the client interpolates between the updates). \"disabled\" sends every player's movement to everyone at Vanilla's rate. Applies to every world. Range: 8 to 512. Also accepts disabled. Empty: soulshale.toml decides, else the profile (performance profile: disabled). soulshale.toml: performance.crowd.near-radius.",
       "env_variable": "SOULSHALE_PERFORMANCE__CROWD__NEAR_RADIUS",
@@ -1203,6 +1203,16 @@
       "field_type": "text"
     },
     {
+      "name": "Performance: Mobs › Line Of Sight Cache Ticks",
+      "description": "Ticks a line of sight result of a mob stays cached before it is raycast again (Leaf 0075/0076). Vanilla clears the results every tick (1); more reuses each result for that many ticks, so mobs that test many targets near each other raycast once instead of every tick. The cache holds at most 8 results per mob. Deviation: a mob notices that it can no longer see a target (or the other way round) up to this many ticks later. 1 = Vanilla. Applies to every world. Range: 1 to 40. Empty: soulshale.toml decides, else the profile (performance profile: 4). soulshale.toml: performance.mobs.line-of-sight-cache-ticks.",
+      "env_variable": "SOULSHALE_PERFORMANCE__MOBS__LINE_OF_SIGHT_CACHE_TICKS",
+      "default_value": "",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|integer|between:1,40",
+      "field_type": "text"
+    },
+    {
       "name": "Performance: Mobs › Villager Lobotomy",
       "description": "Villagers that cannot walk away (no free space next to them, e.g. a 1 × 1 cell of a trading hall, or riding) skip their AI. They still trade, restock at an adjacent job site during work time, let gossip decay, age and fall. The value is the interval in ticks of the check whether a villager is trapped; a villager that is hurt or stands in a raid thinks again at once. Deviation: trapped villagers do not look at players, sleep, socialise, panic or call iron golems (iron golem farms with trapped villagers stop working). \"disabled\" = Vanilla. Applies to every world. Range: 1 to 6000. Also accepts disabled. Empty: soulshale.toml decides, else the profile (performance profile: 100). soulshale.toml: performance.mobs.villager-lobotomy.",
       "env_variable": "SOULSHALE_PERFORMANCE__MOBS__VILLAGER_LOBOTOMY",
@@ -1320,6 +1330,26 @@
       "user_viewable": true,
       "user_editable": true,
       "rules": "nullable|string|regex:/^(?!disabled[0-9])(disabled)?[0-9]*$/",
+      "field_type": "text"
+    },
+    {
+      "name": "Performance: Activation Range › Freeze Unseen",
+      "description": "Mobs that no player sees are frozen: no tick at all, only their ageing every 20th tick and their despawn check (the sight check itself is cached and runs every 10 ticks). A player sees a mob within 192 blocks inside their 75° view cone (closer than 1 block is always seen; spectators count). Frozen mobs thaw at once when a player looks at them or this setting turns off. Mobs busy with something a player cares about never freeze (new, hurt, burning, leashed, in water, falling, riding or ridden, with a target, attacked, in love, in powder snow or frozen, panicking or working villagers); bosses and plugin NPCs never freeze. Deviation: unseen mobs stand still and do not react to their surroundings until a player looks at them. Applies to every world. default: soulshale.toml decides, else the profile (performance profile: true). soulshale.toml: performance.activation-range.freeze-unseen.",
+      "env_variable": "SOULSHALE_PERFORMANCE__ACTIVATION_RANGE__FREEZE_UNSEEN",
+      "default_value": "default",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|string|in:default,true,false",
+      "field_type": "text"
+    },
+    {
+      "name": "Performance: Activation Range › Freeze Unseen After",
+      "description": "Ticks a mob must have been unseen before it freezes. Applies to every world. Range: 1 to 12000. Empty: soulshale.toml decides, else the profile (performance profile: 40). soulshale.toml: performance.activation-range.freeze-unseen-after.",
+      "env_variable": "SOULSHALE_PERFORMANCE__ACTIVATION_RANGE__FREEZE_UNSEEN_AFTER",
+      "default_value": "",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|integer|between:1,12000",
       "field_type": "text"
     },
     {

@@ -23,7 +23,7 @@ pub struct WakeUp {
 }
 
 /// The activation range rules of a world. The default is off (Vanilla).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ActivationSettings {
     /// Range in blocks by [`Group`]; 0 = the group is always active.
     pub ranges: [u16; Group::COUNT],
@@ -40,6 +40,29 @@ pub struct ActivationSettings {
     pub goal_throttle: Option<u32>,
     /// Dynamic activation (`performance.activation-range.dynamic`); `None` = off.
     pub dynamic: Option<Dynamic>,
+    /// Mobs no player sees are frozen (`performance.activation-range.freeze-unseen`): no tick
+    /// at all, only their ageing every 20th tick; they thaw at once when a player looks at
+    /// them or the setting turns off. Off by default (Vanilla).
+    pub freeze_unseen: bool,
+    /// Ticks a mob must have been unseen before it freezes
+    /// (`performance.activation-range.freeze-unseen-after`, Vanilla 40).
+    pub freeze_unseen_after: u32,
+}
+
+impl Default for ActivationSettings {
+    fn default() -> Self {
+        ActivationSettings {
+            ranges: [0; Group::COUNT],
+            wake_up: [WakeUp::default(); Group::COUNT],
+            villager_work_after: 0,
+            villager_work_for: 0,
+            villager_panic: false,
+            goal_throttle: None,
+            dynamic: None,
+            freeze_unseen: false,
+            freeze_unseen_after: 40,
+        }
+    }
 }
 
 /// Dynamic activation: active mobs away from players think less often.

@@ -1,22 +1,15 @@
-name: Mode A/B (balanced vs performance)
+name: Mode hard-wired (live server)
 
-# Does the performance mode really work on a live server? One binary of this checkout runs
-# twice with a fresh world under the standard benchmark conditions and tools/loadbot players,
-# once as SOULSHALE_PROFILE=balanced and once as SOULSHALE_PROFILE=performance; the job
-# compares the two `soulshale profile` reports row by row and posts the outcome as a pull
-# request comment. Runs for pull requests that touch the configuration and on demand.
+# Does the mode really stay performance on a live server? One binary of this checkout runs with
+# `profile = "vanilla"` in soulshale.toml and SOULSHALE_PROFILE=vanilla in the environment: the
+# check asserts that both are ignored, the profile line is removed from the file and /soulshale
+# mode answers that the mode is performance, hard-wired into the server, and cannot be changed.
+# Runs for pull requests that touch the configuration and on demand. (The old balanced-vs-
+# performance A/B is gone with the mode choice itself: the mode of every real server is
+# performance, hard-wired into the server.)
 
 on:
-  workflow_dispatch:
-    inputs:
-      seconds:
-        description: Profile length in seconds (20 ticks per second)
-        required: true
-        default: "30"
-      bots:
-        description: loadbot players in the world
-        required: true
-        default: "4"
+  workflow_dispatch: {}
   pull_request:
     paths:
       - "crates/soulshale-config/**"
@@ -44,9 +37,9 @@ env:
 
 jobs:
   profile:
-    name: Mode A/B on a live server (balanced vs performance)
+    name: Mode hard-wired on a live server
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -65,22 +58,11 @@ jobs:
           key: vanilla-data-v2-${{ hashFiles('data/**/version.toml', 'tools/extractor/src/**/*.java', '!tools/extractor/src/**/golden/**', 'crates/soulshale-datagen/src/cache.rs', 'crates/soulshale-datagen/src/vanilla.rs', 'crates/soulshale-datagen/src/normalize.rs', 'crates/soulshale-datagen/src/keep.rs') }}
           restore-keys: vanilla-data-v2-
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-      - name: Build this checkout once
-        run: |
-          set +e
-          MSPT_PHASE=build bash scripts/profile-ab.sh 30 4 > profile-build.log 2>&1
-          code=$?
-          set -e
-          tail -n 40 profile-build.log || true
-          exit "$code"
-      - name: Run both modes and compare
+      - name: Build and check the hard-wired mode
         timeout-minutes: 45
-        env:
-          PROFILE_SECONDS: ${{ inputs.seconds || '30' }}
-          PROFILE_BOTS: ${{ inputs.bots || '4' }}
         run: |
           set +e
-          MSPT_PHASE=run bash scripts/profile-ab.sh "$PROFILE_SECONDS" "$PROFILE_BOTS" > profile-run.log 2>&1
+          bash scripts/profile-ab.sh > profile-run.log 2>&1
           code=$?
           set -e
           tail -n 80 profile-run.log || true
@@ -92,34 +74,21 @@ jobs:
           PR: ${{ github.event.pull_request.number }}
         run: |
           {
-            echo "## Mode A/B on a live server: balanced vs performance (run ${{ github.run_id }})"
+            echo "## Mode hard-wired on a live server (run ${{ github.run_id }})"
             echo
             echo '```'
-            pwd
-            find . -maxdepth 1 | sort
+            head -n 60 profile-run.log 2>/dev/null || true
+            echo '...'
+            tail -n 40 profile-run.log 2>/dev/null || true
             echo '```'
-            for f in profile-run.log profile-build.log; do
-              if [ -f "$f" ]; then
-                echo "### $f"
-                echo '```'
-                head -n 40 "$f"
-                echo "..."
-                tail -n 100 "$f"
-                echo '```'
-                echo
-              else
-                echo "### $f is missing"
-              fi
-            done
           } > profile-comment.md
           gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" -f body="$(cat profile-comment.md)" > /dev/null
-      - name: Upload profile reports
+      - name: Upload the run log
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: mode-ab-${{ github.run_id }}
+          name: mode-hardwired-${{ github.run_id }}
           path: |
-            target/profile-ab/*-report.txt
+            profile-run.log
             target/profile-ab/*/run/run.log
-            target/profile-ab/*/run/bot.log
           if-no-files-found: warn

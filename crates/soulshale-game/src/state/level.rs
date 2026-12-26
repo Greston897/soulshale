@@ -233,6 +233,9 @@ pub struct Level {
     pub(crate) next_entity_seed: Option<i64>,
     /// `randValue` of `getBlockRandomPos`.
     pub(crate) rand_value: i32,
+    /// The time the random tick section scans took (without their handlers), summed over a
+    /// profile; `None` outside a profile, where nothing is timed.
+    pub(crate) scan_clock: Option<std::time::Duration>,
     /// The server's fluid shapes for clips (`FlowingFluid.shapes`): shared by the levels that
     /// tick one after another, the level's own otherwise ([`fluid_shapes`]).
     pub(crate) fluid_shapes: Arc<fluid_shapes::FluidShapes>,

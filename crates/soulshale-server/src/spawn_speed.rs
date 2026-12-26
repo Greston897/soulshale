@@ -5,7 +5,7 @@ use soulshale_base::Vec3;
 use soulshale_base::hash::FxHashMap;
 use soulshale_config::{GameMode, WorldRules};
 use soulshale_game::entities::Entities;
-use soulshale_world::entity::EntityId;
+use soulshale_world::entity::{EntityId, Rotation};
 
 /// A horizontal move of more blocks in one tick is a teleport, not movement.
 const TELEPORT: f64 = 8.0;
@@ -70,4 +70,12 @@ pub(crate) fn live_players(ents: &Entities) -> impl Iterator<Item = (EntityId, V
             p.game_mode != GameMode::Spectator && !p.survival.removed && ents.affects_spawning(*id)
         })
         .filter_map(|(id, _)| ents.store.get(id).map(|e| (id, e.pos())))
+}
+
+/// The players of a world that may see mobs (`freeze-unseen`): every one, spectators included
+/// (a watched mob never freezes), none that `tickDeath` removed.
+pub(crate) fn live_player_views(ents: &Entities) -> impl Iterator<Item = (Vec3, Rotation)> + '_ {
+    ents.all_players()
+        .filter(|(_, p)| !p.survival.removed)
+        .filter_map(|(id, _)| ents.store.get(id).map(|e| (e.pos(), e.rot())))
 }

@@ -49,7 +49,10 @@ fn new_world(profile: &str, name: &str) -> PathBuf {
 
 fn start(dir: &Path) -> Server {
     let mut builder = ServerBuilder::new(dir);
-    builder.vanilla_pack(VanillaPack::Download).network(false);
+    builder
+        .vanilla_pack(VanillaPack::Download)
+        .network(false)
+        .harness();
     builder.start().unwrap()
 }
 

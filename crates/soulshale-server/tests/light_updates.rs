@@ -348,7 +348,7 @@ fn light_updates_match_vanilla() {
     }
     let dir = server_dir();
     let mut builder = ServerBuilder::new(&dir);
-    builder.network(false);
+    builder.network(false).harness();
     let server = builder.start().expect("server starts");
     let opener = server.virtual_opener().expect("network");
     let handle = server.handle();

@@ -13,12 +13,13 @@ fn lookup<'a>(table: &'a toml::Table, parts: &[&str]) -> Option<&'a toml::Value>
     table.get(*last)
 }
 
-/// The generated file shows the mode, every rule of the catalogue commented out with its
-/// value in that mode, and the example sections at the end.
+/// The generated file names the hard-wired mode, every rule of the catalogue commented out
+/// with its value in that mode, and the example sections at the end.
 #[test]
 fn the_generated_file_lists_every_setting_and_the_examples() {
     let text = default_soulshale_toml();
-    assert!(text.contains("profile = \"performance\""), "{text}");
+    assert!(text.contains("hard-wired"), "{text}");
+    assert!(!text.contains("profile = "), "{text}");
     assert!(text.contains(EXAMPLE_MARKER), "{text}");
     assert!(text.contains("#[schedule]"), "{text}");
     assert!(
@@ -109,40 +110,47 @@ fn setting_the_last_groups_key_leaves_the_examples_alone() {
     edit::validate(&set).unwrap_or_else(|e| panic!("{e}"));
 }
 
-/// The performance mode is the hard-wired default: a fresh file says it, and the bare
-/// `profile = "balanced"` line earlier versions generated is moved to it once - while an
-/// explicit `profile = "balanced" # keep` and every other choice stay as they are.
+/// The performance mode is hard-wired into the server: a `profile` of the file or of
+/// `SOULSHALE_PROFILE` is ignored and its line removed from the file, while every other
+/// setting of the file stays and applies.
 #[test]
-fn the_performance_mode_is_the_default() {
+fn the_performance_mode_is_hard_wired() {
     assert_eq!(Profile::default(), Profile::Performance);
     let text = default_soulshale_toml();
-    assert!(text.contains("profile = \"performance\""), "{text}");
-    assert!(text.contains("performance (default)"), "{text}");
-    // The old generated default line is moved to the hard-wired mode.
-    let dir =
-        std::env::temp_dir().join(format!("soulshale-default-profile-{}", std::process::id()));
+    assert!(text.contains("hard-wired"), "{text}");
+    assert!(!text.contains("profile = "), "{text}");
+    // Every profile variant of the file is ignored and its line removed.
+    let dir = std::env::temp_dir().join(format!(
+        "soulshale-hardwired-profile-{}",
+        std::process::id()
+    ));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     let file = dir.join(crate::SOULSHALE_FILE);
-    std::fs::write(&file, "# mine\nprofile = \"balanced\"\n").unwrap();
+    for profile in ["vanilla", "balanced", "spigot", "crowd"] {
+        std::fs::write(&file, format!("# mine\nprofile = \"{profile}\"\n")).unwrap();
+        let config = Config::load(&dir).unwrap();
+        assert_eq!(config.profile, Profile::Performance, "profile = {profile}");
+        let text = std::fs::read_to_string(&file).unwrap();
+        assert!(!text.contains("profile = "), "{text}");
+        assert!(text.contains("# mine"), "{text}");
+    }
+    // A file without a profile line gets none, and its own settings stay and apply.
+    std::fs::write(&file, "# mine\n[performance.items]\nmerge-radius = 4.0\n").unwrap();
     let config = Config::load(&dir).unwrap();
     assert_eq!(config.profile, Profile::Performance);
+    assert_eq!(
+        config.world_rules("minecraft:overworld").items.merge_radius,
+        4.0
+    );
     let text = std::fs::read_to_string(&file).unwrap();
-    assert!(text.contains("profile = \"performance\""), "{text}");
-    assert!(text.contains("# mine"), "{text}");
-    // An explicit choice stays as it is, and so does every other profile.
-    std::fs::write(&file, "profile = \"balanced\" # keep\n").unwrap();
-    let config = Config::load(&dir).unwrap();
-    assert_eq!(config.profile, Profile::Balanced);
-    std::fs::write(&file, "profile = \"vanilla\"\n").unwrap();
-    let config = Config::load(&dir).unwrap();
-    assert_eq!(config.profile, Profile::Vanilla);
-    // A file without a profile runs the default and gets it written once.
-    std::fs::write(&file, "# mine\n").unwrap();
-    let config = Config::load(&dir).unwrap();
+    assert!(text.starts_with("# mine\n"), "{text}");
+    assert!(text.contains("merge-radius = 4.0"), "{text}");
+    assert!(!text.contains("profile = "), "{text}");
+    // SOULSHALE_PROFILE is ignored too, even over a profile of the file.
+    let env = EnvOverrides::from_vars([("SOULSHALE_PROFILE".to_owned(), "balanced".to_owned())]);
+    let table: toml::Table = "# mine\nprofile = \"vanilla\"\n".parse().unwrap();
+    let config = Config::from_parts_hard_wired(ServerProperties::default(), table, &env).unwrap();
     assert_eq!(config.profile, Profile::Performance);
-    let text = std::fs::read_to_string(&file).unwrap();
-    assert!(text.contains("profile = \"performance\""), "{text}");
-    assert!(text.contains("# mine"), "{text}");
     let _ = std::fs::remove_dir_all(&dir);
 }

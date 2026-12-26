@@ -43,17 +43,10 @@
     <dialog id="settings-dialog" aria-labelledby="settings-title">
       <form id="settings-form">
         <h2 id="settings-title">Settings</h2>
-        <label>Mode <select id="set-profile">
-          <option value="vanilla">vanilla</option>
-          <option value="balanced">balanced</option>
-          <option value="spigot">spigot</option>
-          <option value="performance">performance (default)</option>
-          <option value="crowd">crowd</option>
-        </select></label>
+        <p>Mode <strong id="set-profile">performance</strong></p>
         <p class="hint" id="set-mode-note"></p>
-        <p class="hint">The mode presets every setting of soulshale.toml; settings you changed in
-          the file keep their value. In game, /soulshale mode does the same while the server
-          runs.</p>
+        <p class="hint">The mode is performance, hard-wired into the server: it cannot be changed
+          here or in soulshale.toml. Every setting of the mode stays in soulshale.toml.</p>
         <label>Level name <input id="set-level-name" autocomplete="off"></label>
         <label>Level seed <input id="set-level-seed" autocomplete="off"></label>
         <p class="hint" id="set-seed-note" hidden>The world exists: the seed cannot change any

@@ -105,10 +105,20 @@ pub fn tick(t: &mut Tick<'_, '_>, kind: SensorKind) {
             if !brain_ref(t).has(MemoryType::NearestLivingEntities) {
                 return;
             }
-            let list = brain_ref(t)
-                .entities(MemoryType::NearestLivingEntities)
-                .to_vec();
-            if list.iter().any(|&e| test(t, e)) {
+            // The test takes the mob mutably, so the ids are copied out of the brain; the
+            // copy reuses the context's scratch instead of allocating a list each tick.
+            let mut list = std::mem::take(&mut t.cx.sensor_ids);
+            list.clear();
+            list.extend_from_slice(brain_ref(t).entities(MemoryType::NearestLivingEntities));
+            let mut hit = false;
+            for &e in &list {
+                if test(t, e) {
+                    hit = true;
+                    break;
+                }
+            }
+            t.cx.sensor_ids = list;
+            if hit {
                 brain(t).set_with_expiry(memory, MemValue::Bool(true), i64::from(ttl));
             }
         }

@@ -127,26 +127,6 @@ run_profile() {
   say "==> $label: $(grep -m1 'ms per tick on average' "$out/$label-report.txt")"
 }
 
-# One markdown table of every profile row of both reports, keyed by name, base order.
-compare() {
-  awk '
-    function name( i, s) { s = ""; for (i = 6; i <= NF; i++) s = s (i > 6 ? " " : "") $i; return s }
-    /^[ ]*[0-9.]+ ms\/tick/ {
-      if (FILENAME == ARGV[1]) { b[name()] = $1; order[++len] = name() }
-      else { c[name()] = $1 }
-    }
-    END {
-      print "| Row | base ms/tick | candidate ms/tick | delta |"
-      print "|---|---:|---:|---:|"
-      for (i = 1; i <= len; i++) {
-        k = order[i]
-        if (!(k in c)) { printf "| %s | %s | – | – |\n", k, b[k]; continue }
-        d = b[k] > 0 ? sprintf("%+.1f %%", (c[k] - b[k]) / b[k] * 100) : "–"
-        printf "| %s | %s | %s | %s |\n", k, b[k], c[k], d
-      }
-    }' "$1" "$2"
-}
-
 if [ "${MSPT_PHASE:-}" != "run" ]; then
   build candidate
   git checkout -q --detach "$base"
@@ -155,31 +135,32 @@ if [ "${MSPT_PHASE:-}" != "run" ]; then
 fi
 
 if [ "${MSPT_PHASE:-}" != "build" ]; then
-  run_profile base
-  run_profile candidate
+  # Interleaved rounds: the order alternates (base, candidate, then candidate, base, ...), so
+  # the drift of the machine over the run lands on both sides alike. One run per side is
+  # noise (drift, the bots' random moves, a fresh world each time): scripts/mspt-summary.py
+  # reports the median over the rounds and calls a row a change only when every round agrees.
+  rounds=${MSPT_AB_ROUNDS:-3}
+  for ((r = 1; r <= rounds; r++)); do
+    if ((r % 2 == 1)); then order="base candidate"; else order="candidate base"; fi
+    for side in $order; do
+      # Each run finds its binaries next to its own directory: hard links to the build.
+      mkdir -p "$out/$side-r$r"
+      cp -lf "$out/$side/soulshale" "$out/$side/loadbot" "$out/$side-r$r/"
+      run_profile "$side-r$r"
+    done
+  done
 
-  base_line=$(grep -m1 'ms per tick on average' "$out/base-report.txt")
-  cand_line=$(grep -m1 'ms per tick on average' "$out/candidate-report.txt")
-  say ""
-  say "base:      $base_line"
-  say "candidate: $cand_line"
-
-  table=$(compare "$out/base-report.txt" "$out/candidate-report.txt")
+  table=$(python3 scripts/mspt-summary.py "$out" "$rounds")
   say ""
   say "$table"
 
   if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
     {
-      echo "## MSPT profile A/B ($(git rev-parse --short "$base") vs $(git rev-parse --short "$head_ref"))"
-      echo
-      echo "| | run |"
-      echo "|---|---|"
-      echo "| base | $base_line |"
-      echo "| candidate | $cand_line |"
+      echo "## MSPT profile A/B ($(git rev-parse --short "$base") vs $(git rev-parse --short "$head_ref"), $rounds interleaved rounds)"
       echo
       echo "$table"
       echo
-      echo "Full reports: \`base-report.txt\` and \`candidate-report.txt\` in the uploaded artifact."
+      echo "Full reports: \`base-r<k>-report.txt\` and \`candidate-r<k>-report.txt\` in the uploaded artifact."
     } >>"$GITHUB_STEP_SUMMARY"
   fi
 fi

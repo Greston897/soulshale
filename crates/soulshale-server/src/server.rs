@@ -211,6 +211,9 @@ impl ServerHandle {
 pub struct Server {
     dir: PathBuf,
     config: Config,
+    /// The parity harness drives the server: its configuration reloads keep the profile of the
+    /// file ([`Config::load_harness`]); every real server's mode is hard-wired.
+    harness: bool,
     hardware: crate::hardware::Hardware,
     compute: Compute,
     budget: Arc<Budget>,
@@ -1211,7 +1214,12 @@ impl Server {
     /// that take effect now and those that need a restart, or the error that kept the old
     /// values.
     pub(crate) fn reload_config_report(&mut self) -> Result<ReloadReport, String> {
-        let mut new = match Config::load(&self.dir) {
+        let loaded = if self.harness {
+            Config::load_harness(&self.dir)
+        } else {
+            Config::load(&self.dir)
+        };
+        let mut new = match loaded {
             Ok(config) => config,
             Err(e) => {
                 log::error!("Reloading {SOULSHALE_FILE} failed, keeping the old values: {e}");

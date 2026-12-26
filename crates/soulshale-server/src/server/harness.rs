@@ -12,13 +12,6 @@ pub type ScoreLine = (String, String, i32, bool);
 /// without its clock, the worlds, and players without a network.
 #[cfg(feature = "test-support")]
 impl ServerBuilder {
-    /// Parity harness mode: every chunk ticket loads its chunks before the tick goes on
-    /// ([`ChunkSettings::blocking_tickets`]), like Vanilla's synchronous loads.
-    pub fn harness(&mut self) -> &mut Self {
-        self.harness = true;
-        self
-    }
-
     /// Every level shares the seed streams `seeds` (parity scenarios: new entities, shuffled
     /// behaviour lists and the wandering trader spawner take Vanilla's recorded seeds).
     pub fn parity_seeds(

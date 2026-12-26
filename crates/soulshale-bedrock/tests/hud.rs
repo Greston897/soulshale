@@ -80,7 +80,10 @@ fn java_only_features_reach_bedrock() {
     .unwrap();
     std::fs::write(dir.join("eula.txt"), "eula=true\n").unwrap();
     let mut builder = ServerBuilder::new(dir);
-    builder.vanilla_pack(VanillaPack::None).network(false);
+    builder
+        .vanilla_pack(VanillaPack::None)
+        .network(false)
+        .harness();
     let server = builder.start().expect("server starts");
     let bedrock_addr = server.bedrock_addr().expect("Bedrock frontend runs");
     let handle = server.handle();
