@@ -254,11 +254,7 @@ impl MobContext {
 
     /// Adds the time since `start` to `part`.
     #[inline]
-    pub fn timing_end(
-        &mut self,
-        part: MobPart,
-        start: Option<soulshale_platform::time::Instant>,
-    ) {
+    pub fn timing_end(&mut self, part: MobPart, start: Option<soulshale_platform::time::Instant>) {
         if let (Some(start), Some(clock)) = (start, self.clock.as_mut()) {
             clock[part as usize] +=
                 soulshale_platform::time::now().saturating_duration_since(start);

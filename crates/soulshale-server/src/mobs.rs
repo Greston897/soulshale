@@ -804,7 +804,8 @@ impl WorldMobs {
         loop {
             let start = self.cx.timing_start();
             let next = walk.next(level.game_data(), &mut ents, &mut cursor);
-            self.cx.timing_end(soulshale_game::mob::MobPart::Walk, start);
+            self.cx
+                .timing_end(soulshale_game::mob::MobPart::Walk, start);
             let Some(step) = next else {
                 break;
             };
@@ -846,7 +847,8 @@ impl WorldMobs {
         self.cx.ai_throttled = false;
         let paths = self.cx.timing_start();
         self.run_paths(level, survival, path_threads);
-        self.cx.timing_end(soulshale_game::mob::MobPart::Paths, paths);
+        self.cx
+            .timing_end(soulshale_game::mob::MobPart::Paths, paths);
         if let Some(profile) = &mut profile {
             profile.finish();
         }

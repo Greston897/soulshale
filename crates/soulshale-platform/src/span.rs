@@ -137,7 +137,10 @@ pub fn is_on() -> bool {
 }
 
 fn tables() -> Vec<Arc<Mutex<Table>>> {
-    REGISTRY.lock().unwrap_or_else(PoisonError::into_inner).clone()
+    REGISTRY
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .clone()
 }
 
 /// Every site with its totals over all threads, the largest self time first.
@@ -162,10 +165,19 @@ pub fn rows() -> Vec<(Site, Stat)> {
 pub fn report_text(measured: Duration) -> String {
     let measured_ms = measured.as_secs_f64() * 1000.0;
     let mut out = String::new();
-    let _ = writeln!(out, "Span profile: where the time goes, by file and function.");
-    let _ = writeln!(out, "Self = without the spans the function calls; total = with them.");
+    let _ = writeln!(
+        out,
+        "Span profile: where the time goes, by file and function."
+    );
+    let _ = writeln!(
+        out,
+        "Self = without the spans the function calls; total = with them."
+    );
     let _ = writeln!(out, "Share = self / {measured_ms:.1} ms measured.");
-    let _ = writeln!(out, "Each span costs about 50 ns; frequent spans carry that overhead.");
+    let _ = writeln!(
+        out,
+        "Each span costs about 50 ns; frequent spans carry that overhead."
+    );
     let _ = writeln!(
         out,
         "{:>10} {:>8} {:>10} {:>11} {:>10}  function (file:line)",
