@@ -74,13 +74,13 @@ fn isolation_neighbours(ents: &Entities, id: EntityId) -> (bool, bool) {
 /// mobs ticked before it. Vanilla draws every mob from the level's one stream in walk order;
 /// this is the named deviation of the parallel entity tick.
 fn mob_random(level_seed: i64, game_time: i64, network: i32) -> LegacyRandom {
-    let mut h = (level_seed as u64) ^ 0x9E37_79B9_7F4A_7C15;
-    h ^= (game_time as u64).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    let mut h = u64::from_ne_bytes(level_seed.to_ne_bytes()) ^ 0x9E37_79B9_7F4A_7C15;
+    h ^= u64::from_ne_bytes(game_time.to_ne_bytes()).wrapping_mul(0xBF58_476D_1CE4_E5B9);
     h ^= u64::from(u32::from_ne_bytes(network.to_ne_bytes())).wrapping_mul(0x94D0_49BB_1331_11EB);
     h ^= h >> 31;
     h = h.wrapping_mul(0xD6E8_FEB8_6659_FD93);
     h ^= h >> 32;
-    LegacyRandom::new(h as i64)
+    LegacyRandom::new(i64::from_ne_bytes(h.to_ne_bytes()))
 }
 
 impl WorldMobs {
