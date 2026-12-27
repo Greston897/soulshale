@@ -2,7 +2,7 @@
 //! `entityTickList.forEach`): [`WorldMobs::tick_one`], with what the walk lends every entity
 //! ([`PhaseRun`]).
 
-use soulshale_base::BlockPos;
+use soulshale_base::{BlockPos, LegacyRandom};
 use soulshale_data::entity::ids;
 use soulshale_game::entities::{Entities, is_mob_kind};
 use soulshale_game::level::Level;
@@ -65,6 +65,20 @@ fn isolation_neighbours(ents: &Entities, id: EntityId) -> (bool, bool) {
         }
     });
     (near_player, near_entity)
+}
+
+/// The random stream of one mob's tick (docs/parallel-entity-tick.md, step 2): seeded by the
+/// level seed, the game time and the mob's network id, so a mob's draws do not depend on the
+/// mobs ticked before it. Vanilla draws every mob from the level's one stream in walk order;
+/// this is the named deviation of the parallel entity tick.
+fn mob_random(level_seed: i64, game_time: i64, network: i32) -> LegacyRandom {
+    let mut h = (level_seed as u64) ^ 0x9E37_79B9_7F4A_7C15;
+    h ^= (game_time as u64).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    h ^= u64::from(network as u32).wrapping_mul(0x94D0_49BB_1331_11EB);
+    h ^= h >> 31;
+    h = h.wrapping_mul(0xD6E8_FEB8_6659_FD93);
+    h ^= h >> 32;
+    LegacyRandom::new(h as i64)
 }
 
 impl WorldMobs {
@@ -284,7 +298,13 @@ impl WorldMobs {
             p.mob_ticked(near_player, near_entity);
         }
         let setup = self.cx.timing_start();
-        let mut random = level.lend_random();
+        // A mob draws from its own stream (`mob_random`); the other entities from the level's.
+        let mob_stream = is_mob.then(|| {
+            let network = ents.store.get(id).map_or(0, |e| e.network_id().0);
+            mob_random(level.seed(), level.game_time(), network)
+        });
+        let lent = mob_stream.is_none();
+        let mut random = mob_stream.unwrap_or_else(|| level.lend_random());
         {
             let blocks = WorldBlocks(&level.chunks);
             let (weather, climate) = (survival.weather, survival.climate().cloned());
@@ -344,7 +364,9 @@ impl WorldMobs {
             }
             self.cx.timing_end(MobPart::Dispatch, dispatch);
         }
-        level.restore_random(random);
+        if lent {
+            level.restore_random(random);
+        }
         self.cx.ai_throttled = false;
         if !self.cx.actions.is_empty() || !self.cx.dragon_events.is_empty() {
             std::mem::swap(&mut level.entities, ents);
@@ -375,5 +397,23 @@ impl WorldMobs {
         }
         ents.despawn_removed_mob(id);
         true
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::mob_random;
+
+    #[test]
+    fn a_mobs_stream_depends_only_on_its_seed_time_and_network_id() {
+        let draws = |seed, time, net| {
+            let mut r = mob_random(seed, time, net);
+            (0..8).map(|_| r.next_bits(32)).collect::<Vec<_>>()
+        };
+        let a = draws(42, 1000, 7);
+        assert_eq!(a, draws(42, 1000, 7), "same inputs, same draws");
+        assert_ne!(a, draws(42, 1000, 8), "another mob draws another stream");
+        assert_ne!(a, draws(42, 1001, 7), "the next tick draws another stream");
+        assert_ne!(a, draws(43, 1000, 7), "another world draws another stream");
     }
 }
