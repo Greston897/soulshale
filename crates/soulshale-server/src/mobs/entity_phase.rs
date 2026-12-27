@@ -55,6 +55,7 @@ impl WorldMobs {
         ents: &mut Entities,
         id: EntityId,
     ) {
+        soulshale_platform::span!();
         let (global, frame, state, dimension, rules, hooks) = (
             run.global,
             run.frame,

@@ -58,6 +58,7 @@ fn climbing(
 /// `pushEntities`: pushes and is pushed by the entities in its box; too many hurt
 /// (`maxEntityCramming`).
 pub(super) fn push_entities(t: &mut Tick<'_, '_>) {
+    soulshale_platform::span!();
     let aabb = t.aabb();
     let id = t.id;
     if t.mob_ref().kind == super::super::Kind::ArmorStand {

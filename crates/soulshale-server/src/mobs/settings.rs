@@ -86,10 +86,16 @@ pub(super) fn spawn_limits(rules: &WorldRules) -> SpawnLimits {
         s.water_creature_cap,
         s.water_ambient_cap,
     ];
+    let ticks = s.throttled_attempt_interval;
+    let failed_throttle = s
+        .throttle_failed_attempts
+        .get()
+        .map(|threshold| soulshale_game::mob::FailedThrottle { threshold, ticks });
     SpawnLimits {
         caps: std::array::from_fn(|i| caps[i].map_or(SpawnLimits::default().caps[i], i32::from)),
         despawn_distance: s.hard_despawn_range.map(i32::from),
         skip_out_of_reach: s.skip_out_of_reach,
+        failed_throttle,
     }
 }
 

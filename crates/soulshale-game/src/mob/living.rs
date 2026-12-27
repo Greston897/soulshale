@@ -87,6 +87,7 @@ pub fn tick(t: &mut Tick<'_, '_>) {
 }
 
 fn mob_tick(t: &mut Tick<'_, '_>) {
+    soulshale_platform::span!();
     // `Entity.baseTick`: `computeSpeed`.
     let pos = t.pos();
     let m = t.mob();
@@ -501,6 +502,7 @@ fn speed_instance(t: &mut Tick<'_, '_>) {
 
 /// `LivingEntity.aiStep` with `Mob.aiStep`'s additions.
 fn ai_step(t: &mut Tick<'_, '_>) {
+    soulshale_platform::span!();
     // `EnderDragon.aiStep` replaces `LivingEntity.aiStep` entirely: no tiny-velocity cut-off,
     // no input decay, no equipment tick. `WitherBoss.aiStep` scales the velocity before
     // `super.aiStep()` cuts tiny values off.

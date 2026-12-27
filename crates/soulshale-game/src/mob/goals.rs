@@ -484,6 +484,7 @@ fn tick_unit(t: &mut Tick<'_, '_>, which: Which, n: usize, i: usize) {
 
 /// `GoalSelector.tick`.
 pub fn tick_selector(t: &mut Tick<'_, '_>, which: Which) {
+    soulshale_platform::span!();
     removal::clear_vanilla(t, which);
     let n = selector_ref(t, which).slots.len();
     let total = n + plugin::count(t, which);
@@ -569,6 +570,7 @@ pub fn tick_selector(t: &mut Tick<'_, '_>, which: Which) {
 
 /// `GoalSelector.tickRunningGoals`.
 pub fn tick_running(t: &mut Tick<'_, '_>, which: Which, force: bool) {
+    soulshale_platform::span!();
     let n = selector_ref(t, which).slots.len();
     let total = n + plugin::count(t, which);
     for i in 0..total {

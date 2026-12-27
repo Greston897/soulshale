@@ -9,8 +9,9 @@ use super::super::nearby::{NearbyPlayers, RADIUS, chunk_center_distance_sqr};
 use super::{
     AroundMemo, Category, LocalCaps, NewMob, Placed, Potential, Round, SpawnEntry, SpawnFlags,
     SpawnInput, SpawnLimits, SpawnState, SpawnTable, Spawner, TickingMemo, TileRound, WorldRound,
-    add_mob_looking, counts_for_caps, distance, finalize_in_group, natural_look, pick, spawn_cost,
-    surface_y_of, valid_position_for_mob, valid_position_for_type,
+    add_mob_looking, count_attempt, counts_for_caps, distance, finalize_in_group, forget_failed,
+    held_back, natural_look, pick, spawn_cost, surface_y_of, valid_position_for_mob,
+    valid_position_for_type,
 };
 use crate::level::tiles::{PHASE_PART, Phase, Phases, TilePos, TileRun, sort_chunks, tile_seed};
 use crate::state::Level;
@@ -87,6 +88,7 @@ fn tick_world(
     input: &SpawnInput<'_>,
     phases: &Phases<'_>,
 ) {
+    soulshale_platform::span!();
     spawner.close.clear();
     if !input.thunder.spawn_mobs || !input.due.contains(&true) {
         // No categories: only the shuffled chunks and their thunder.
@@ -129,6 +131,9 @@ fn tick_world(
     // A field of the spawner, not the spawner: `round` borrows its other fields.
     let t_loop = spawner.clock.is_some().then(soulshale_platform::time::now);
     let mut wants = [false; 7];
+    // The game time of this round, for the failed-attempt throttle (off unless configured).
+    let now = round.level.game_time();
+    let throttle = input.limits.failed_throttle;
     for (i, &chunk) in chunks.iter().enumerate() {
         // The chunks ahead start loading into the cache while this one spawns.
         for (ahead, stage) in [(3, 0), (2, 3)] {
@@ -151,7 +156,8 @@ fn tick_world(
         // is added, so the answers hold until then.
         let mut attempts = 0;
         for (want, &c) in wants.iter_mut().zip(&categories) {
-            *want = !skipped(c) && round.can_spawn_local(c, &spawner.nearby, chunk);
+            let held = held_back(throttle, &spawner.failed, chunk, c, now);
+            *want = !skipped(c) && !held && round.can_spawn_local(c, &spawner.nearby, chunk);
             attempts += usize::from(*want);
         }
         if let Some(c) = &here {
@@ -159,13 +165,17 @@ fn tick_world(
         }
         let spawns = round.spawns;
         for (&want, &c) in wants.iter().zip(&categories) {
-            let want = if round.spawns == spawns || skipped(c) {
+            let held = held_back(throttle, &spawner.failed, chunk, c, now);
+            let want = if skipped(c) || held {
+                false
+            } else if round.spawns == spawns {
                 want
             } else {
                 round.can_spawn_local(c, &spawner.nearby, chunk)
             };
             if want {
                 let mark = times.start();
+                let before = round.spawns;
                 spawn_category_for_chunk(
                     &mut round,
                     table,
@@ -177,8 +187,14 @@ fn tick_world(
                     &mut here,
                 );
                 times.record(c, mark);
+                if throttle.is_some() {
+                    count_attempt(&mut spawner.failed, chunk, c, round.spawns != before, now);
+                }
             }
         }
+    }
+    if throttle.is_some() {
+        forget_failed(&mut spawner.failed, now);
     }
     if let (Some(start), Some(clock)) = (t_loop, spawner.clock.as_mut()) {
         clock[2] += soulshale_platform::time::now().saturating_duration_since(start);
@@ -361,6 +377,7 @@ pub fn tick_tiled(
     run: &TileRun<'_>,
     phases: &Phases<'_>,
 ) {
+    soulshale_platform::span!();
     if input.players.is_empty() {
         return;
     }
@@ -947,6 +964,7 @@ fn spawn_category_for_chunk<R: Round>(
     chunk: ChunkPos,
     here: &mut Option<Arc<ProtoChunk>>,
 ) {
+    soulshale_platform::span!();
     if here.is_none() {
         *here = round.level().chunks.chunk(chunk).cloned();
     }

@@ -202,6 +202,7 @@ impl Level {
     }
 
     pub(super) fn tick_chunk(&mut self, chunk: ChunkPos, speed: i32, next: Option<ChunkPos>) {
+        soulshale_platform::span!();
         let min_x = chunk.x * 16;
         let min_z = chunk.z * 16;
         for _ in 0..speed {

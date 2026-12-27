@@ -28,6 +28,7 @@ pub mod limits;
 pub mod net;
 pub mod process;
 pub mod random;
+pub mod span;
 pub mod stack;
 pub mod thread;
 pub mod time;

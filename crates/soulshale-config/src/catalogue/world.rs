@@ -685,6 +685,18 @@ rules! {
             /// rarely places that far from players, do not spawn there.
             skip_out_of_reach: bool = "skip-out-of-reach", Performance, vanilla = false,
                 balanced = true, performance = true;
+            /// Natural spawning backs off in a chunk where the attempts of a mob category failed
+            /// more than this many times in a row (Paper's throttle of failed spawn attempts):
+            /// that category then tries there only on every `throttled-attempt-interval`-th game
+            /// tick. Off in every preset. Deviation: the tiled spawn round (`region-threading`)
+            /// does not throttle. "disabled" = Vanilla.
+            throttle_failed_attempts: DisabledOr<u16> = "throttle-failed-attempts", Performance,
+                range = [1, 10000], vanilla = DisabledOr::Disabled,
+                balanced = DisabledOr::Disabled, performance = DisabledOr::Disabled;
+            /// Game ticks between the natural spawn attempts of a throttled category in a chunk
+            /// (see `throttle-failed-attempts`).
+            throttled_attempt_interval: u16 = "throttled-attempt-interval", Performance,
+                range = [1, 24000], vanilla = 400;
             /// Blocks from the nearest player beyond which a mob that may despawn is removed at
             /// once, and beyond which no mob spawns (Vanilla 128, fish 64). Fewer far mobs to
             /// tick. Deviation: mobs disappear closer to players.

@@ -353,3 +353,30 @@ fn spawn_costs_read_the_biome_only_for_types_some_biome_charges() {
     }
     assert!(spawn_cost(&level, &table, e::ZOMBIE, BlockPos::new(0, -61, 0)).is_some());
 }
+
+/// The throttle waits after more failures than its threshold, and tries on the interval.
+#[test]
+fn failed_throttle_waits_after_its_threshold() {
+    let throttle = Some(FailedThrottle {
+        threshold: 2,
+        ticks: 10,
+    });
+    let chunk = ChunkPos::new(3, -4);
+    let mut failed = FxHashMap::default();
+    // Off: never held.
+    for _ in 0..5 {
+        count_attempt(&mut failed, chunk, Category::Monster, false, 1);
+    }
+    assert!(!held_back(None, &failed, chunk, Category::Monster, 1));
+    // On: 5 failures are over the threshold of 2; a tick that is no multiple of 10 is held.
+    assert!(held_back(throttle, &failed, chunk, Category::Monster, 11));
+    assert!(!held_back(throttle, &failed, chunk, Category::Monster, 20));
+    // Other categories have no misses.
+    assert!(!held_back(throttle, &failed, chunk, Category::Creature, 11));
+    // A spawn clears the misses.
+    count_attempt(&mut failed, chunk, Category::Monster, true, 21);
+    assert!(!held_back(throttle, &failed, chunk, Category::Monster, 22));
+    // Entries unseen for a while are dropped.
+    forget_failed(&mut failed, 21 + FAILED_KEEP_TICKS + 1);
+    assert!(failed.is_empty());
+}
