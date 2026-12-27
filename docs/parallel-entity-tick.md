@@ -76,3 +76,26 @@ From the span profile of the MSPT A/B run (790db14): the mob ticks cost
 about 240 µs per tick over ~27 mobs. With 4 threads and half to two thirds of them isolated,
 the saving is about 0.1 ms per tick before the job overhead. That is the upper bound for this
 step; the rest of the walk is not parallel.
+
+## Step 4 protocol (design, before any code moves)
+
+Measured in the code at `83f504d`:
+
+- `mob_mut(` 281 call sites, `store.get_mut(` 123, `ents.mob(` 435, `despawn` 102 in `mob/`, `effect/`,
+  `physics` and the contact modules.
+- `soulshale-game` has `#![forbid(unsafe_code)]` and `unsafe-baseline.toml` forbids new
+  `unsafe` there, so `split_at_mut` over rows is not available.
+
+The safe shape is "take and return": a mob that the predicate isolates is moved out of
+`Entities` into a job-owned value, its tick runs on that value with a shared `&Entities` for
+reads, and it is put back in walk order. Open question that blocks the first commit: while
+the mob is out, the scans that read entity boxes (`SectionIndex::for_each_intersecting`,
+`nearest_player`, `colliders_for`, `fishing::find_hit`) must still see it, or the result
+changes. Two options, to be decided by measurement on the parity and gameplay tests:
+
+1. The section index keeps the mob's box while it is out (a box copy in the index, updated on
+   return). The scans then see the same boxes as in the serial walk.
+2. Only mobs with no scan that can reach their box are isolated (the predicate already
+   counts this: no player within reach, no entity whose box reaches the mob's push box).
+
+Until this is decided, no move of `mob_mut` call sites is made.
