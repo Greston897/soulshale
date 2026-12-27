@@ -22,6 +22,10 @@ from pathlib import Path
 
 ROW = re.compile(r"^\s*([0-9.]+) ms/tick\s+[0-9.]+ %\s+\S+\s+(.*\S)\s*$")
 TOP_LEVEL = re.compile(r"^(overworld|the_nether|the_end|server): ")
+ISOLATION = re.compile(
+    r"^Mob ticks by neighbours .*?: (\d+) ticks, (\d+) alone \([0-9.]+ %\), "
+    r"(\d+) with a player within 16 blocks \([0-9.]+ %\), (\d+) with another entity .*$"
+)
 MIN_PERCENT = 10.0
 MIN_MS = 0.01
 
@@ -38,6 +42,39 @@ def load(path):
             order.append(name)
         rows[name] = float(m.group(1))
     return rows, order
+
+
+def isolation(path):
+    """The mob-tick neighbour counts of one report (ticks, alone, near player, near entity), or
+    None when the report has no such line (a build from before step 1 of the parallel tick)."""
+    for line in Path(path).read_text(encoding="utf-8", errors="replace").splitlines():
+        m = ISOLATION.match(line.strip())
+        if m:
+            return tuple(int(g) for g in m.groups())
+    return None
+
+
+def isolation_text(out, rounds):
+    """One line per side: the mob ticks summed over the rounds, and the share of each group."""
+    lines = []
+    for side in ("base", "candidate"):
+        counts = [isolation(out / f"{side}-r{k}-report.txt") for k in range(1, rounds + 1)]
+        counts = [c for c in counts if c is not None]
+        if not counts:
+            continue
+        ticks, alone, near_player, near_entity = (sum(c[i] for c in counts) for i in range(4))
+        if ticks == 0:
+            continue
+
+        def share(n):
+            return f"{n * 100.0 / ticks:.1f} %"
+
+        lines.append(f"{side}: {ticks} mob ticks in {len(counts)} rounds: alone {share(alone)}, "
+                     f"player within 16 blocks {share(near_player)}, "
+                     f"another entity {share(near_entity)}")
+    if not lines:
+        return ""
+    return "Mob ticks by neighbours (all rounds; the three groups are disjoint and add up to the ticks):\n" + "\n".join(lines)
 
 
 def spread_percent(values):
@@ -127,6 +164,9 @@ def main():
         if deltas:
             print(f"Median total delta: {statistics.median(deltas):+.1f} % "
                   f"(per round: {', '.join(f'{d:+.1f}' for d in deltas)}).")
+    text = isolation_text(out, rounds)
+    if text:
+        print(f"\n{text}")
     return 0
 
 

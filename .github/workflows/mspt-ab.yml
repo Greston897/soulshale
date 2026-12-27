@@ -26,6 +26,7 @@ on:
       - "crates/soulshale-world/**"
       - "tools/loadbot/**"
       - "scripts/mspt-ab.sh"
+      - "scripts/mspt-summary.py"
       - ".github/workflows/mspt-ab.yml"
 
 permissions:
