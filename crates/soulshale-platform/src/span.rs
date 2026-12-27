@@ -73,6 +73,7 @@ thread_local! {
 
 /// A running span: dropping it adds its time to its site.
 #[must_use = "the span times the scope it is bound to"]
+#[derive(Debug)]
 pub struct Span(Option<Site>);
 
 /// Enters a span (called by [`span!`]); a span entered while no measurement runs does nothing.

@@ -33,7 +33,6 @@ mod kinds;
 mod kinds_world;
 #[rustfmt::skip]
 // Generated (tests/generated.rs) in its own layout: rustfmt leaves the module alone.
-#[rustfmt::skip]
 mod records;
 
 pub use kinds::*;
