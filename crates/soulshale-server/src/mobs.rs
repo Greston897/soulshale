@@ -792,6 +792,7 @@ impl WorldMobs {
             players,
             in_end: dimension == END_DIMENSION,
             activation: self.activation.enabled(),
+            mob_streams: self.settings.random_streams,
             tnt_left: self.settings.max_tnt_per_tick,
             profile: if self.profiling {
                 Some(self.entity_profile.take().unwrap_or_default())

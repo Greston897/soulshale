@@ -629,6 +629,7 @@ impl Default for MobSettings {
         MobSettings {
             path_nodes_per_tick: 0,
             parallel_pathfinding: false,
+            random_streams: false,
             activation: activation::ActivationSettings::default(),
             max_entity_collisions: None,
             arrow_despawn_ticks: 1200,

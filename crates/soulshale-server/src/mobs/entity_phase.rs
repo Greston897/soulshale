@@ -35,6 +35,8 @@ pub(super) struct PhaseRun<'a> {
     pub(super) in_end: bool,
     /// Whether the activation range is on (`performance.activation-range`).
     pub(super) activation: bool,
+    /// Whether each mob draws from its own stream (`performance.mobs.random-streams`).
+    pub(super) mob_streams: bool,
     /// What `max-tnt-per-tick` still allows this tick.
     pub(super) tnt_left: Option<u32>,
     /// `/soulshale profile`: the time of each entity by type and chunk.
@@ -74,7 +76,7 @@ fn isolation_neighbours(ents: &Entities, id: EntityId) -> (bool, bool) {
 fn mob_random(level_seed: i64, game_time: i64, network: i32) -> LegacyRandom {
     let mut h = (level_seed as u64) ^ 0x9E37_79B9_7F4A_7C15;
     h ^= (game_time as u64).wrapping_mul(0xBF58_476D_1CE4_E5B9);
-    h ^= u64::from(network as u32).wrapping_mul(0x94D0_49BB_1331_11EB);
+    h ^= u64::from(u32::from_ne_bytes(network.to_ne_bytes())).wrapping_mul(0x94D0_49BB_1331_11EB);
     h ^= h >> 31;
     h = h.wrapping_mul(0xD6E8_FEB8_6659_FD93);
     h ^= h >> 32;
@@ -299,7 +301,7 @@ impl WorldMobs {
         }
         let setup = self.cx.timing_start();
         // A mob draws from its own stream (`mob_random`); the other entities from the level's.
-        let mob_stream = is_mob.then(|| {
+        let mob_stream = (is_mob && run.mob_streams).then(|| {
             let network = ents.store.get(id).map_or(0, |e| e.network_id().0);
             mob_random(level.seed(), level.game_time(), network)
         });

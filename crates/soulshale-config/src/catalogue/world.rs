@@ -433,6 +433,13 @@ rules! {
             /// move counts as started before its search ran.
             parallel_pathfinding: bool = "parallel-pathfinding", Performance, vanilla = false,
                 balanced = true, performance = true;
+            /// Each mob draws its random numbers from a stream of its own, seeded by the level
+            /// seed, the game time and its network id, instead of the level's one stream in walk
+            /// order. A mob's numbers then do not depend on the mobs ticked before it, which the
+            /// parallel entity tick needs. Same rates as Vanilla, but a seeded world gets other
+            /// numbers. `false` (the `vanilla` profile) keeps Vanilla's order.
+            random_streams: bool = "random-streams", Performance, vanilla = false,
+                balanced = true, performance = true;
             /// Multiplies the scan interval of the sensors of brain mobs (villagers, piglins,
             /// axolotls, goats, frogs, wardens, ...): with 2 they look for players, items,
             /// food and threats every 2 or 4 seconds instead of every 1 or 2. Deviation: brain

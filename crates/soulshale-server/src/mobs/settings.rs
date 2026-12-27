@@ -9,6 +9,7 @@ pub(super) fn settings(rules: &WorldRules) -> MobSettings {
     MobSettings {
         path_nodes_per_tick: rules.mobs.path_nodes_per_tick,
         parallel_pathfinding: rules.mobs.parallel_pathfinding,
+        random_streams: rules.mobs.random_streams,
         activation: activation_settings(rules),
         max_entity_collisions: match rules.collisions.max_entity_collisions {
             VanillaOr::Vanilla => None,
