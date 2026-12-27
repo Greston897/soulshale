@@ -19,6 +19,7 @@ use crate::time::{Duration, Instant, now};
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::fmt::Write as _;
+use std::hash::{BuildHasherDefault, Hasher};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -47,7 +48,58 @@ pub struct Stat {
     pub own: Duration,
 }
 
-type Table = HashMap<Site, Stat>;
+/// The table key of a site: the addresses of its two strings and its line. Hashing the file
+/// and function names on every span cost more than the span's clock reads; the address of a
+/// literal is fixed within a build, and [`rows`] merges the keys that name the same site.
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+struct Key {
+    file: usize,
+    func: usize,
+    line: u32,
+}
+
+impl Key {
+    fn of(site: &Site) -> Self {
+        Self {
+            file: site.file.as_ptr().addr(),
+            func: site.func.as_ptr().addr(),
+            line: site.line,
+        }
+    }
+}
+
+/// Mixes the words of a key with one multiply each (the keys are addresses, not text).
+#[derive(Default)]
+struct WordHasher(u64);
+
+impl WordHasher {
+    fn mix(&mut self, word: u64) {
+        self.0 = (self.0.rotate_left(5) ^ word).wrapping_mul(0x517c_c1b7_2722_0a95);
+    }
+}
+
+impl Hasher for WordHasher {
+    fn finish(&self) -> u64 {
+        self.0
+    }
+
+    fn write(&mut self, bytes: &[u8]) {
+        for &byte in bytes {
+            self.mix(u64::from(byte));
+        }
+    }
+
+    fn write_u32(&mut self, n: u32) {
+        self.mix(u64::from(n));
+    }
+
+    fn write_usize(&mut self, n: usize) {
+        self.mix(u64::try_from(n).unwrap_or(u64::MAX));
+    }
+}
+
+/// Per thread: each key with its site and totals.
+type Table = HashMap<Key, (Site, Stat), BuildHasherDefault<WordHasher>>;
 
 struct Frame {
     start: Instant,
@@ -62,7 +114,7 @@ struct Local {
 
 thread_local! {
     static LOCAL: Local = {
-        let table = Arc::new(Mutex::new(Table::new()));
+        let table = Arc::new(Mutex::new(Table::default()));
         REGISTRY.lock().unwrap_or_else(PoisonError::into_inner).push(Arc::clone(&table));
         Local {
             frames: RefCell::new(Vec::new()),
@@ -111,7 +163,9 @@ impl Drop for Span {
                 parent.children += total;
             }
             let mut table = l.table.lock().unwrap_or_else(PoisonError::into_inner);
-            let stat = table.entry(site).or_default();
+            let (_, stat) = table
+                .entry(Key::of(&site))
+                .or_insert_with(|| (site, Stat::default()));
             stat.calls += 1;
             stat.total += total;
             stat.own += own;
@@ -152,10 +206,10 @@ fn tables() -> Vec<Arc<Mutex<Table>>> {
 
 /// Every site with its totals over all threads, the largest self time first.
 pub fn rows() -> Vec<(Site, Stat)> {
-    let mut merged: Table = HashMap::new();
+    let mut merged: HashMap<Site, Stat> = HashMap::new();
     for table in tables() {
         let table = table.lock().unwrap_or_else(PoisonError::into_inner);
-        for (site, stat) in table.iter() {
+        for (site, stat) in table.values() {
             let into = merged.entry(*site).or_default();
             into.calls += stat.calls;
             into.total += stat.total;
@@ -232,4 +286,24 @@ macro_rules! span {
             $crate::span::enter(file!(), line!(), func)
         };
     };
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{enter, rows, start, stop};
+
+    #[test]
+    fn spans_of_one_site_merge_into_one_row() {
+        start();
+        for _ in 0..3 {
+            let _span = enter("span_test.rs", 7, "span_test::site");
+        }
+        stop();
+        let calls: Vec<u64> = rows()
+            .iter()
+            .filter(|(site, _)| site.func == "span_test::site")
+            .map(|(_, stat)| stat.calls)
+            .collect();
+        assert_eq!(calls, vec![3]);
+    }
 }
