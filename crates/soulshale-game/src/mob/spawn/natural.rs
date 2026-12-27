@@ -241,8 +241,8 @@ impl CategoryTimes {
 
 /// `tickSpawningChunk`: inhabited time, and the thunder of entity ticking chunks (which only
 /// draws while it thunders).
+// No span: it runs for every spawning chunk (120k calls a window, ~0.03 us each).
 fn tick_spawning_chunk(level: &mut Level, chunk: ChunkPos, input: &SpawnInput<'_>) {
-    soulshale_platform::span!();
     level.chunks.increment_inhabited_time(chunk);
     if level.is_thundering() && level.is_raining() && level.chunks.in_entity_ticking_range(chunk) {
         Game::tick_thunder(level, chunk, input.thunder);
@@ -860,8 +860,9 @@ fn chunk_flags(
 
 /// `ServerLevel.canSpawnEntitiesInChunk`: the chunk's entities tick (`canPositionTick`, its
 /// level is entity ticking) and it is inside the world border.
+// No span here: it runs once per candidate chunk, and a span costs more than the lookups it times
+// (the chunk_flags span covers the whole job).
 pub(super) fn can_spawn_entities_in_chunk(level: &Level, chunk: ChunkPos) -> bool {
-    soulshale_platform::span!();
     level.chunks.visibility(chunk) == soulshale_world::chunks::Visibility::Ticking
         && level.border.is_chunk_within_bounds(chunk)
 }
