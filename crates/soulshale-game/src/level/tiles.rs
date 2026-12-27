@@ -57,7 +57,7 @@ pub type Fork<'a> = dyn Fn(usize, &(dyn Fn(usize) + Sync)) + Sync + 'a;
 
 /// Chunks of one player's simulation distance 10 are 441: below this, a phase is not worth
 /// the fork and stays in Vanilla's exact serial order.
-pub const MIN_CHUNKS: usize = 512;
+pub const MIN_CHUNKS: usize = 128;
 
 /// The tile region mode of one tick.
 #[derive(Clone, Copy)]
