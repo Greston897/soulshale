@@ -51,7 +51,7 @@ buffer that is merged in order. Today's code has the buffers for some effects (`
 
 ## Expected gain
 
-From the span profile (see `docs/performance-analysis` in the PR notes): the mob ticks cost
+From the span profile of the MSPT A/B run (790db14): the mob ticks cost
 about 240 µs per tick over ~27 mobs. With 4 threads and half to two thirds of them isolated,
 the saving is about 0.1 ms per tick before the job overhead. That is the upper bound for this
 step; the rest of the walk is not parallel.
