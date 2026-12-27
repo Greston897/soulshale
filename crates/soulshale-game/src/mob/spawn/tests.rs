@@ -380,3 +380,34 @@ fn failed_throttle_waits_after_its_threshold() {
     forget_failed(&mut failed, 21 + FAILED_KEEP_TICKS + 1);
     assert!(failed.is_empty());
 }
+
+/// A reset forgets the flags of the last tick (only the cells it set are cleared), also when the
+/// new box is smaller or moved, and a flag set in the new box reads back.
+#[test]
+fn spawn_flags_reset_forgets_the_last_tick() {
+    let mut flags = SpawnFlags::default();
+    let first = [ChunkPos::new(0, 0), ChunkPos::new(10, 10)];
+    flags.reset(&first);
+    flags.set(first[0], true);
+    flags.set(first[1], false);
+    assert_eq!(flags.get(first[0]), Some(true));
+    assert_eq!(flags.get(first[1]), Some(false));
+
+    let second = [ChunkPos::new(0, 0), ChunkPos::new(3, 3)];
+    flags.reset(&second);
+    assert_eq!(flags.get(first[0]), None);
+    assert_eq!(flags.get(first[1]), None);
+    assert_eq!(flags.get(second[0]), None);
+    flags.set(second[1], true);
+    assert_eq!(flags.get(second[1]), Some(true));
+    assert_eq!(flags.get(second[0]), None);
+
+    // A smaller box over the cells set before: no stale value survives.
+    flags.reset(&[ChunkPos::new(0, 0)]);
+    assert_eq!(flags.get(ChunkPos::new(0, 0)), None);
+    assert_eq!(flags.get(second[1]), None);
+
+    // A box beyond the grid's limit has no flags at all.
+    flags.reset(&[ChunkPos::new(0, 0), ChunkPos::new(1 << 12, 1 << 12)]);
+    assert_eq!(flags.get(ChunkPos::new(0, 0)), None);
+}

@@ -481,6 +481,9 @@ struct SpawnFlags {
     height: i32,
     /// 0 = unknown, 1 = no, 2 = yes.
     cells: Vec<u8>,
+    /// The cells set since the last [`Self::reset`]: only these are cleared by it, so a tick
+    /// costs its own cells and not the whole box (the box can hold millions of chunks).
+    touched: Vec<usize>,
 }
 
 /// Largest grid of [`SpawnFlags`] in chunks; larger boxes go without one.
@@ -489,7 +492,9 @@ const FLAGS_AREA: i64 = 1 << 22;
 impl SpawnFlags {
     /// An empty grid over the bounding box of `chunks` (none when it is too large).
     fn reset(&mut self, chunks: &[ChunkPos]) {
-        self.cells.clear();
+        for i in self.touched.drain(..) {
+            self.cells[i] = 0;
+        }
         self.width = 0;
         self.height = 0;
         let Some(first) = chunks.first() else {
@@ -508,8 +513,10 @@ impl SpawnFlags {
         self.min = min;
         self.width = i32::try_from(width).unwrap_or(0);
         self.height = i32::try_from(height).unwrap_or(0);
-        self.cells
-            .resize(usize::try_from(width * height).unwrap_or(0), 0);
+        let n = usize::try_from(width * height).unwrap_or(0);
+        if self.cells.len() < n {
+            self.cells.resize(n, 0);
+        }
     }
 
     #[inline]
@@ -522,6 +529,7 @@ impl SpawnFlags {
     fn set(&mut self, c: ChunkPos, yes: bool) {
         if let Some(i) = self.cell(c) {
             self.cells[i] = 1 + u8::from(yes);
+            self.touched.push(i);
         }
     }
 
