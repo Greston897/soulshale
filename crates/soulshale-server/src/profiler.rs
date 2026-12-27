@@ -218,10 +218,35 @@ impl Phase {
 /// measures. Phase timings remain exact; entity rows are explicitly estimates.
 const ENTITY_PROFILE_SAMPLE_EVERY: u32 = 16;
 
+/// Mob ticks by how many others are near them: the first step of the parallel entity tick
+/// (docs/parallel-entity-tick.md). Counted for every mob tick while a profile runs, not sampled.
+/// The three groups are disjoint: a player near a mob counts as `near_player` first.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Isolation {
+    /// Mob ticks counted.
+    pub(crate) ticks: u64,
+    /// Ticks with no player and no other entity near.
+    pub(crate) alone: u64,
+    /// Ticks with a player within 16 blocks.
+    pub(crate) near_player: u64,
+    /// Ticks with another entity whose box reaches the mob's push box (and no player near).
+    pub(crate) near_entity: u64,
+}
+
+impl Isolation {
+    fn add(&mut self, other: Isolation) {
+        self.ticks += other.ticks;
+        self.alone += other.alone;
+        self.near_player += other.near_player;
+        self.near_entity += other.near_entity;
+    }
+}
+
 /// The estimated time of sampled entity ticks by type and chunk.
 #[derive(Debug, Default)]
 pub(crate) struct EntityProfile {
     pub(crate) by: FxHashMap<(EntityTypeId, ChunkPos), (Duration, u64)>,
+    pub(crate) isolation: Isolation,
     current: Option<(EntityTypeId, ChunkPos, Instant)>,
     visited: u64,
 }
@@ -246,6 +271,18 @@ impl EntityProfile {
     pub(crate) fn finish(&mut self) {
         if self.current.is_some() {
             self.close(soulshale_platform::time::now());
+        }
+    }
+
+    /// One mob tick, with whether a player or another entity is near it.
+    pub(crate) fn mob_ticked(&mut self, near_player: bool, near_entity: bool) {
+        self.isolation.ticks += 1;
+        if near_player {
+            self.isolation.near_player += 1;
+        } else if near_entity {
+            self.isolation.near_entity += 1;
+        } else {
+            self.isolation.alone += 1;
         }
     }
 
@@ -527,6 +564,8 @@ pub(crate) struct Report {
     pub(crate) unattributed: Vec<Row>,
     /// The natural spawn attempts by category.
     pub(crate) spawning: Vec<Row>,
+    /// Mob ticks by their neighbours, all worlds.
+    pub(crate) isolation: Isolation,
     pub(crate) sync_loads: (u64, Duration),
     /// Light updates after block changes, all worlds.
     pub(crate) relights: Relights,
@@ -587,7 +626,9 @@ pub(crate) fn report<S>(finished: &Finished<S>, worlds: &[(String, WorldProfile)
     let mut phase_entities = Duration::ZERO;
     let mut phase_random = Duration::ZERO;
     let mut spawning = [(Duration::ZERO, 0); 7];
+    let mut isolation = Isolation::default();
     for (dimension, world) in worlds {
+        isolation.add(world.entities.isolation);
         let short = dimension.strip_prefix("minecraft:").unwrap_or(dimension);
         for phase in Phase::ALL {
             let time = world.phases.get(phase.index()).copied().unwrap_or_default();
@@ -745,6 +786,7 @@ pub(crate) fn report<S>(finished: &Finished<S>, worlds: &[(String, WorldProfile)
         block_work,
         unattributed,
         spawning,
+        isolation,
         sync_loads,
         relights,
         waste,
@@ -780,6 +822,25 @@ pub(crate) fn report_text(report: &Report, version: &str) -> String {
         "Synchronous chunk loads that blocked the tick: {} ({} ms)",
         report.sync_loads.0,
         report.sync_loads.1.as_millis()
+    );
+    let i = report.isolation;
+    let share = |n: u64| {
+        if i.ticks > 0 {
+            n as f64 * 100.0 / i.ticks as f64
+        } else {
+            0.0
+        }
+    };
+    let _ = writeln!(
+        out,
+        "Mob ticks by neighbours (step 1 of the parallel entity tick): {} ticks, {} alone ({:.1} %), {} with a player within 16 blocks ({:.1} %), {} with another entity whose box reaches theirs ({:.1} %)",
+        i.ticks,
+        i.alone,
+        share(i.alone),
+        i.near_player,
+        share(i.near_player),
+        i.near_entity,
+        share(i.near_entity)
     );
     let _ = writeln!(
         out,
@@ -913,6 +974,33 @@ mod tests {
         let text = report_text(&report, "Soulshale test");
         assert!(text.contains("20 ticks"), "{text}");
         assert!(text.contains("zombie"), "{text}");
+        assert!(text.contains("Mob ticks by neighbours"), "{text}");
+    }
+
+    #[test]
+    fn isolation_groups_are_disjoint_and_add_up() {
+        let mut p = EntityProfile::default();
+        p.mob_ticked(false, false);
+        // A player near a mob counts as a player, not as an entity.
+        p.mob_ticked(true, true);
+        p.mob_ticked(false, true);
+        assert_eq!(
+            p.isolation,
+            Isolation {
+                ticks: 3,
+                alone: 1,
+                near_player: 1,
+                near_entity: 1,
+            }
+        );
+        let mut total = Isolation::default();
+        total.add(p.isolation);
+        total.add(p.isolation);
+        assert_eq!(total.ticks, 6);
+        assert_eq!(
+            total.alone + total.near_player + total.near_entity,
+            total.ticks
+        );
     }
 
     #[test]

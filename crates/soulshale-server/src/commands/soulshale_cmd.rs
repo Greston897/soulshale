@@ -1349,6 +1349,7 @@ mod tests {
                 count: 900,
                 chunk: None,
             }],
+            isolation: crate::profiler::Isolation::default(),
             sync_loads: (0, Duration::ZERO),
             relights: soulshale_world::chunks::Relights::default(),
             waste: soulshale_world::chunks::ChunkWaste::default(),

@@ -41,6 +41,32 @@ pub(super) struct PhaseRun<'a> {
     pub(super) profile: Option<crate::profiler::EntityProfile>,
 }
 
+/// Whether a player is within 16 blocks of entity `id`, and whether another entity's box
+/// reaches its box grown by half a block (what pushing and collisions reach). A box query
+/// over the 16-block reach: for the profile's isolation count only.
+fn isolation_neighbours(ents: &Entities, id: EntityId) -> (bool, bool) {
+    let Some(e) = ents.store.get(id) else {
+        return (false, false);
+    };
+    let aabb = e.aabb();
+    let reach = aabb.inflate(16.0, 16.0, 16.0);
+    let touch = aabb.inflate(0.5, 0.5, 0.5);
+    let (mut near_player, mut near_entity) = (false, false);
+    ents.store.for_each_in(&reach, false, |other| {
+        if other == id {
+            return;
+        }
+        if ents.player(other).is_some() {
+            near_player = true;
+        } else if let Some(o) = ents.store.get(other)
+            && o.aabb().intersects(&touch)
+        {
+            near_entity = true;
+        }
+    });
+    (near_player, near_entity)
+}
+
 impl WorldMobs {
     /// The tick of entity `id` in the walk; `ents` are the world's entities, taken out of
     /// `level` (they go back into it around the ticks that need the whole level).
@@ -250,6 +276,12 @@ impl WorldMobs {
             && portal::tick_portal(level, &mut *ents, id, in_end, &mut self.cx.travel)
         {
             return;
+        }
+        // Measurement only (docs/parallel-entity-tick.md, step 1): the mob's neighbours, counted
+        // while a profile runs. Nothing here changes the tick.
+        if is_mob && let Some(p) = profile.as_mut() {
+            let (near_player, near_entity) = isolation_neighbours(&*ents, id);
+            p.mob_ticked(near_player, near_entity);
         }
         let setup = self.cx.timing_start();
         let mut random = level.lend_random();
