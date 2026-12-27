@@ -27,16 +27,21 @@ buffer that is merged in order. Today's code has the buffers for some effects (`
 
 Counted by `profiler.rs` (`Isolation`) and `mspt-summary.py` while `soulshale profile` runs:
 
-| side | mob ticks | alone | player within 16 blocks | another entity (box reaches 0.5 block) |
+| side (same code, step 1 counter) | mob ticks | alone | player within 16 blocks | another entity (box reaches 0.5 block) |
 |---|---:|---:|---:|---:|
-| base (`2ed97f0`, no counter) | 83,077 (profile A) / 86,108 | 69.8–70.8 % | 8.4–10.8 % | 19.4–20.8 % |
-| candidate (`ce15376`) | 86,583 / 87,966 | 72.7–74.0 % | 8.2–8.5 % | 17.8–18.8 % |
+| base `e772104`, release-fast | 86,108 | 70.8 % | 8.4 % | 20.8 % |
+| base `e772104`, production | 83,077 | 69.8 % | 10.8 % | 19.4 % |
+| candidate `f93c72f` (PR merge ref), release-fast | 86,583 | 72.7 % | 8.5 % | 18.8 % |
+| candidate `f93c72f` (PR merge ref), production | 87,966 | 74.0 % | 8.2 % | 17.8 % |
+
+Both sides run the same tick code, so the spread between these rows is the sampling noise of
+the counts. The counter is the same in both builds, so the +5.5 % median MSPT delta of the run is
+noise too (per round −9 to +8 %), not the cost of the counter.
 
 So about 70–74 % of mob ticks have nothing within reach, and about 9 % have only a player near.
 That is the upper bound of step 5's share, before job overhead.
 
-The A/B delta of the counter (+5.5 % median, per round −9 to +8 %) is noise plus the counter's
-own cost: the query runs only under a profile, and the A/B always profiles. Without a profile the
+The counter runs only under a profile (`soulshale profile` in the A/B); without a profile the
 check is one `Option` test per mob tick.
 
 ## Steps (each one measured on its own, CI gate and MSPT A/B)
