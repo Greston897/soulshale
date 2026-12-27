@@ -72,7 +72,9 @@ run_profile() {
     candidate-*) extra=${MSPT_AB_CANDIDATE_ENV:-} ;;
   esac
   [ -z "$extra" ] || say "==> $label: settings $extra"
-  say "==> $label: calibration $(calibrate) ms before, load $(cut -d' ' -f1-3 /proc/loadavg), $(nproc) cores"
+  local cal_before cal_after
+  cal_before=$(calibrate)
+  say "==> $label: calibration $cal_before ms before, load $(cut -d' ' -f1-3 /proc/loadavg), $(nproc) cores"
   local console=$dir/console.fifo bot=$dir/bot.fifo
   mkdir -p "$dir"
   mkfifo "$console" "$bot"
@@ -155,7 +157,10 @@ run_profile() {
   kill -9 "$bot_pid" "$server_pid" 2>/dev/null || true
   wait "$bot_pid" "$server_pid" 2>/dev/null || true
   exec 8>&- 9>&-
-  say "==> $label: $(grep -m1 'ms per tick on average' "$out/$label-report.txt"), calibration $(calibrate) ms after"
+  cal_after=$(calibrate)
+  # The machine's speed around the run (scripts/mspt-summary.py normalises the totals by it).
+  echo "$cal_before $cal_after" >"$out/$label-machine.txt"
+  say "==> $label: $(grep -m1 'ms per tick on average' "$out/$label-report.txt"), calibration $cal_after ms after"
 }
 
 if [ "${MSPT_PHASE:-}" != "run" ]; then

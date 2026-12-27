@@ -77,6 +77,82 @@ def isolation_text(out, rounds):
     return "Mob ticks by neighbours (all rounds; the three groups are disjoint and add up to the ticks):\n" + "\n".join(lines)
 
 
+def machine(path):
+    """The calibration (ms) before and after one run, written by scripts/mspt-ab.sh; None when
+    the run has no such file."""
+    p = Path(path)
+    if not p.exists():
+        return None
+    parts = p.read_text(encoding="utf-8", errors="replace").split()
+    if len(parts) != 2:
+        return None
+    before, after = (float(x) for x in parts)
+    return (before + after) / 2.0 if before > 0 and after > 0 else None
+
+
+def top_total(rows):
+    return sum(v for n, v in rows.items() if TOP_LEVEL.match(n)
+               and "not in tick time" not in n and "(of which)" not in n)
+
+
+def bootstrap_ci(deltas, resamples=10000, seed=1):
+    """95 % percentile interval of the median of paired percent deltas (deterministic)."""
+    import random
+
+    if len(deltas) < 2:
+        return None
+    rng = random.Random(seed)
+    meds = sorted(statistics.median(rng.choice(deltas) for _ in deltas) for _ in range(resamples))
+    return meds[int(0.025 * resamples)], meds[int(0.975 * resamples) - 1]
+
+
+def machine_text(out, rounds):
+    """Totals per round, raw and normalised by the machine's calibration of the same run, with a
+    paired bootstrap interval of the median delta. A change is one whose interval excludes 0."""
+    lines = []
+    raw_d, norm_d = [], []
+    base_raw, cand_raw, base_norm, cand_norm = [], [], [], []
+    for k in range(1, rounds + 1):
+        bp = out / f"base-r{k}-report.txt"
+        cp = out / f"candidate-r{k}-report.txt"
+        if not (bp.exists() and cp.exists()):
+            continue
+        b, c = top_total(load(bp)[0]), top_total(load(cp)[0])
+        if b <= 0 or c <= 0:
+            continue
+        cb = machine(out / f"base-r{k}-machine.txt")
+        cc = machine(out / f"candidate-r{k}-machine.txt")
+        base_raw.append(b)
+        cand_raw.append(c)
+        raw_d.append((c - b) / b * 100.0)
+        if cb and cc:
+            nb, nc = b / cb, c / cc
+            base_norm.append(nb)
+            cand_norm.append(nc)
+            norm_d.append((nc - nb) / nb * 100.0)
+    if not raw_d:
+        return ""
+    lines.append(f"Machine-checked totals ({len(raw_d)} paired rounds, top-level phases):")
+    if len(raw_d) >= 2:
+        lo, hi = bootstrap_ci(raw_d)
+        lines.append(f"  raw: base {statistics.median(base_raw):.3f} ms, candidate "
+                     f"{statistics.median(cand_raw):.3f} ms, median delta "
+                     f"{statistics.median(raw_d):+.1f} % (95 % CI {lo:+.1f} to {hi:+.1f})")
+    else:
+        lines.append(f"  raw: base {base_raw[0]:.3f} ms, candidate {cand_raw[0]:.3f} ms")
+    if norm_d:
+        spread_raw = spread_percent(base_raw)
+        spread_norm = spread_percent(base_norm)
+        lines.append(f"  normalised by the calibration of each run: base spread {spread_raw:.1f} % -> "
+                     f"{spread_norm:.1f} %, median delta {statistics.median(norm_d):+.1f} % "
+                     f"(95 % CI {bootstrap_ci(norm_d)[0]:+.1f} to {bootstrap_ci(norm_d)[1]:+.1f})")
+        lo, hi = bootstrap_ci(norm_d)
+        verdict = "no change" if lo <= 0 <= hi else (
+            "candidate slower" if statistics.median(norm_d) > 0 else "candidate faster")
+        lines.append(f"  verdict (normalised, interval excludes 0 = change): {verdict}")
+    return "\n".join(lines)
+
+
 def spread_percent(values):
     """The spread of one side across the rounds, in percent of its median."""
     med = statistics.median(values)
@@ -167,6 +243,9 @@ def main():
     text = isolation_text(out, rounds)
     if text:
         print(f"\n{text}")
+    mtext = machine_text(out, rounds)
+    if mtext:
+        print(f"\n{mtext}")
     return 0
 
 
