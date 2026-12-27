@@ -112,11 +112,11 @@ jobs:
           if [ -s callgrind/mobs_mixed_1000.n40.bin ]; then
             {
               echo
-              echo "### Callers of the SipHash hot spot (mobs_mixed_1000, tree of callers, excerpt)"
+              echo "### Callers of the SipHash hot spots, string hashing and mob_ref (mobs_mixed_1000, excerpt)"
               echo '```'
               callgrind_annotate --tree=caller --inclusive=no --threshold=100 \
                 callgrind/mobs_mixed_1000.n40.bin 2>/dev/null \
-                | grep -B14 -A2 'Sip13Rounds> as core::hash::Hasher>::write' | head -90
+                | grep -B14 -A2 'Sip13Rounds> as core::hash::Hasher>::write\|hash_one::<&alloc::string::String>\|hash_one::<&str>\|Tick>::mob_ref\|apply_block_speed_factor' | head -160
               echo '```'
             } >> callgrind.md || true
           fi
