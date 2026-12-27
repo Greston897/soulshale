@@ -62,6 +62,7 @@ run_profile() {
     cd "$dir"
     exec env \
       SOULSHALE_EULA=true \
+      SOULSHALE_SPANS="${SOULSHALE_SPANS_RUN:-0}" \
       SOULSHALE_PROFILE="${MSPT_AB_PROFILE:-balanced}" \
       SOULSHALE_SERVER_IP=127.0.0.1 \
       SOULSHALE_SERVER_PORT="$port" \
@@ -153,6 +154,16 @@ if [ "${MSPT_PHASE:-}" != "build" ]; then
   table=$(python3 scripts/mspt-summary.py "$out" "$rounds")
   say ""
   say "$table"
+
+  # With MSPT_AB_SPANS=1: one more run of the candidate with the span profiler, after the
+  # comparison (its spans cost time of their own, so its numbers stay out of the table): the
+  # table of file, line and function, most self time first.
+  if [ -n "${MSPT_AB_SPANS:-}" ]; then
+    mkdir -p "$out/spans-r0"
+    cp -lf "$out/candidate/soulshale" "$out/candidate/loadbot" "$out/spans-r0/"
+    SOULSHALE_SPANS_RUN=1 run_profile spans-r0
+    say "span profile: $out/spans-r0-report.txt"
+  fi
 
   if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
     {

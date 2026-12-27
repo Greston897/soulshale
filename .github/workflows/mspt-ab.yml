@@ -103,6 +103,7 @@ jobs:
         env:
           BASE: ${{ steps.base.outputs.base }}
           PROFILE_SECONDS: ${{ inputs.seconds || '30' }}
+          MSPT_AB_SPANS: '1'
         run: |
           set +e
           MSPT_PHASE=run bash scripts/mspt-ab.sh "$BASE" "$PROFILE_SECONDS" 4 > mspt-run.log 2>&1
@@ -124,6 +125,13 @@ jobs:
             find . -maxdepth 1 | sort
             find target -maxdepth 1 2>&1 | sort
             echo '```'
+            if [ -f target/mspt-ab/spans-r0-report.txt ]; then
+              echo "### Span profile of the candidate (one run): self time by file, line and function"
+              echo '```'
+              awk '/^Span profile/{f=1} f' target/mspt-ab/spans-r0-report.txt | head -n 150
+              echo '```'
+              echo
+            fi
             for f in mspt-run.log mspt-build.log; do
               if [ -f "$f" ]; then
                 echo "### $f"
