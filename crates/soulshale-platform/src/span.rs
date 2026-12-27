@@ -131,6 +131,12 @@ pub fn stop() {
     ON.store(false, Ordering::Release);
 }
 
+/// Whether the environment asks for the span profiler (`SOULSHALE_SPANS=1`). It is read here,
+/// in the platform layer, because the core may not read the environment itself.
+pub fn requested_by_env() -> bool {
+    std::env::var("SOULSHALE_SPANS").is_ok_and(|v| v == "1")
+}
+
 /// Whether a measurement runs.
 pub fn is_on() -> bool {
     ON.load(Ordering::Acquire)

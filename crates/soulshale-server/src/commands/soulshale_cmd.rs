@@ -740,7 +740,7 @@ fn profile(
     }
     // The span profiler (file and function table) runs with the phase profile only when
     // SOULSHALE_SPANS=1: its own overhead would otherwise slow the measured ticks.
-    if std::env::var("SOULSHALE_SPANS").is_ok_and(|v| v == "1") {
+    if soulshale_platform::span::requested_by_env() {
         soulshale_platform::span::start();
     }
     global.plugin.plugins.start_timings();

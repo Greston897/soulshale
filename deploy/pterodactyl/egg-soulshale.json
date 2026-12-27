@@ -1713,6 +1713,26 @@
       "field_type": "text"
     },
     {
+      "name": "Performance: Spawning › Throttle Failed Attempts",
+      "description": "Natural spawning backs off in a chunk where the attempts of a mob category failed more than this many times in a row (Paper's throttle of failed spawn attempts): that category then tries there only on every `throttled-attempt-interval`-th game tick. Off in every preset. Deviation: the tiled spawn round (`region-threading`) does not throttle. \"disabled\" = Vanilla. Applies to every world. Range: 1 to 10000. Also accepts disabled. Empty: soulshale.toml decides, else the profile (performance profile: disabled). soulshale.toml: performance.spawning.throttle-failed-attempts.",
+      "env_variable": "SOULSHALE_PERFORMANCE__SPAWNING__THROTTLE_FAILED_ATTEMPTS",
+      "default_value": "",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|string|regex:/^(?!disabled[0-9])(disabled)?[0-9]*$/",
+      "field_type": "text"
+    },
+    {
+      "name": "Performance: Spawning › Throttled Attempt Interval",
+      "description": "Game ticks between the natural spawn attempts of a throttled category in a chunk (see `throttle-failed-attempts`). Applies to every world. Range: 1 to 24000. Empty: soulshale.toml decides, else the profile (performance profile: 400). soulshale.toml: performance.spawning.throttled-attempt-interval.",
+      "env_variable": "SOULSHALE_PERFORMANCE__SPAWNING__THROTTLED_ATTEMPT_INTERVAL",
+      "default_value": "",
+      "user_viewable": true,
+      "user_editable": true,
+      "rules": "nullable|integer|between:1,24000",
+      "field_type": "text"
+    },
+    {
       "name": "Performance: Spawning › Hard Despawn Range",
       "description": "Blocks from the nearest player beyond which a mob that may despawn is removed at once, and beyond which no mob spawns (Vanilla 128, fish 64). Fewer far mobs to tick. Deviation: mobs disappear closer to players. Applies to every world. Range: 8 to 512. Also accepts vanilla. Empty: soulshale.toml decides, else the profile (performance profile: 96). soulshale.toml: performance.spawning.hard-despawn-range.",
       "env_variable": "SOULSHALE_PERFORMANCE__SPAWNING__HARD_DESPAWN_RANGE",
