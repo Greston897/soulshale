@@ -312,6 +312,7 @@ impl ServerWorld {
             let tiles = (region.enabled && compute.phase_threads() > 1).then(|| TileRun {
                 size: i32::from(region.tile_size),
                 min_chunks: soulshale_game::level::MIN_CHUNKS,
+                tick_min_chunks: soulshale_game::level::TICK_MIN_CHUNKS,
                 fork: &fork,
                 threads: compute.phase_threads(),
                 costs: Some(&self.tile_costs),

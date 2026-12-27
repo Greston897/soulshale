@@ -57,15 +57,22 @@ pub type Fork<'a> = dyn Fn(usize, &(dyn Fn(usize) + Sync)) + Sync + 'a;
 
 /// Chunks of one player's simulation distance 10 are 441: below this, a phase is not worth
 /// the fork and stays in Vanilla's exact serial order.
-pub const MIN_CHUNKS: usize = 128;
+pub const MIN_CHUNKS: usize = 512;
+
+/// Chunks the random ticks need to run tiled. Lower than [`MIN_CHUNKS`]: a tick's tiles do
+/// not search for spawns, so the fork pays off with fewer chunks, and the benchmark world
+/// (about 289 ticking chunks) gets its random ticks in parallel.
+pub const TICK_MIN_CHUNKS: usize = 128;
 
 /// The tile region mode of one tick.
 #[derive(Clone, Copy)]
 pub struct TileRun<'a> {
     /// Tile edge in chunks.
     pub size: i32,
-    /// Chunks a phase needs to run tiled.
+    /// Chunks a spawn round needs to run tiled.
     pub min_chunks: usize,
+    /// Chunks the random ticks need to run tiled ([`TICK_MIN_CHUNKS`]).
+    pub tick_min_chunks: usize,
     /// Where the tiles' proposals run.
     pub fork: &'a Fork<'a>,
     /// Threads [`TileRun::fork`] runs jobs on (the calling one included).
@@ -237,6 +244,7 @@ impl<'a> TileRun<'a> {
         TileRun {
             size,
             min_chunks,
+            tick_min_chunks: min_chunks,
             fork,
             threads: 1,
             costs: None,
@@ -251,7 +259,7 @@ impl<'a> TileRun<'a> {
         };
         let size = self.size.max(1);
         let tile = TilePos::of(first, size);
-        chunks.len() >= self.min_chunks && chunks.iter().any(|&c| TilePos::of(c, size) != tile)
+        chunks.len() >= self.tick_min_chunks && chunks.iter().any(|&c| TilePos::of(c, size) != tile)
     }
 
     /// Every tile with its chunks, in tile order. The chunks of a tile are in the order of
