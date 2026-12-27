@@ -22,7 +22,12 @@ root=$(git rev-parse --show-toplevel)
 cd "$root"
 head_ref=$(git rev-parse HEAD)
 # Absolute: the server and the bot run in $out/<label>/run and reopen the FIFOs there.
-out=$root/target/mspt-ab
+out=${MSPT_AB_OUT:-$root/target/mspt-ab}
+# The build the servers are made with: release-fast (the default, what the benchmark has always
+# measured) or the production build (MSPT_AB_BUILD_PROFILE=release with MSPT_AB_FEATURES=
+# release-allocator: fat LTO, one codegen unit, jemalloc, as the Dockerfile builds it).
+build_profile=${MSPT_AB_BUILD_PROFILE:-release-fast}
+build_features=${MSPT_AB_FEATURES:-}
 # `run` reuses the built binaries and the reports of a previous `build` phase in $out.
 if [ "${MSPT_PHASE:-}" != "run" ]; then rm -rf "$out"; fi
 mkdir -p "$out"
@@ -36,9 +41,13 @@ say() { printf '%s\n' "$*"; }
 build() {
   local label=$1
   say "==> building $label ($(git rev-parse --short HEAD))"
-  cargo build --locked --profile release-fast -p soulshale -p loadbot
+  local features=()
+  [ -n "$build_features" ] && features=(--features "$build_features")
+  say "==> build profile $build_profile, features '${build_features:-none}'"
+  cargo build --locked --profile "$build_profile" -p soulshale "${features[@]}"
+  cargo build --locked --profile "$build_profile" -p loadbot
   mkdir -p "$out/$label"
-  cp target/release-fast/soulshale target/release-fast/loadbot "$out/$label/"
+  cp "target/$build_profile/soulshale" "target/$build_profile/loadbot" "$out/$label/"
 }
 
 # How fast this machine is right now: the time of a fixed 64 MiB hash, in ms. The runner's

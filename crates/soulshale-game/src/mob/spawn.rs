@@ -449,6 +449,9 @@ pub struct Spawner {
     reach_memo: reach::ReachMemo,
     /// The categories out of reach of each of `chunks` (bit [`Category::index`]).
     out_of_reach: Vec<u8>,
+    /// The spawning chunks with their out-of-reach bits, before they fill `chunks` (kept
+    /// between rounds so a round allocates nothing for them).
+    spawning: Vec<(ChunkPos, u8)>,
     /// The time of the chunk choice and of the mob count of each tick, while a profile asks
     /// for it (none otherwise).
     clock: Option<[std::time::Duration; 3]>,

@@ -782,12 +782,13 @@ fn collect_spawning_chunks(
     }
     let spawnable = i32::try_from(candidates.len()).unwrap_or(i32::MAX);
     spawner.reach_memo.prepare(&spawner.reach, &candidates);
-    let mut spawning = Vec::new();
+    let mut spawning = std::mem::take(&mut spawner.spawning);
+    spawning.clear();
     {
         let shared: &Level = level;
         let nearby = &spawner.nearby;
         let (reach, memo) = (&spawner.reach, &spawner.reach_memo);
-        let flags = phases.map(&candidates, crate::level::tiles::PHASE_PART, |part, out| {
+        let flags = phases.map(&candidates, FLAGS_PART, |part, out| {
             chunk_flags(shared, nearby, reach, memo, limits, part, out);
         });
         spawner.flags.reset(&candidates);
@@ -806,12 +807,20 @@ fn collect_spawning_chunks(
     }
     shuffle(&mut spawning, level.random());
     let (chunks, out_of_reach) = (&mut spawner.chunks, &mut spawner.out_of_reach);
-    for (c, mask) in spawning {
+    for &(c, mask) in &spawning {
         chunks.push(c);
         out_of_reach.push(mask);
     }
+    spawning.clear();
+    spawner.spawning = spawning;
     spawnable
 }
+
+/// Candidates per job of the flag phase. The flags only read the world, and each job's part is
+/// kept in order, so the parts give the same flags on any number of threads. Smaller than the
+/// tick phases' part: the candidates of one player are a few hundred, and one job of 1024 left
+/// the whole phase on one thread.
+const FLAGS_PART: usize = 64;
 
 /// The flag bits of a chunk the spawn round checks (see [`collect_spawning_chunks`]).
 const TICKING: u16 = 1;
