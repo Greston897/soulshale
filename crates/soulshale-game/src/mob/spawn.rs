@@ -492,6 +492,7 @@ const FLAGS_AREA: i64 = 1 << 22;
 impl SpawnFlags {
     /// An empty grid over the bounding box of `chunks` (none when it is too large).
     fn reset(&mut self, chunks: &[ChunkPos]) {
+        soulshale_platform::span!();
         for i in self.touched.drain(..) {
             self.cells[i] = 0;
         }

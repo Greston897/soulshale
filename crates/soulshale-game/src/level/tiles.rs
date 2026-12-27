@@ -169,6 +169,7 @@ impl Phases<'_> {
         min_part: usize,
         job: impl Fn(&[T], &mut Vec<R>) + Sync,
     ) -> Vec<R> {
+        soulshale_platform::span!();
         let n = items.len();
         let parts = self.threads.min(n.div_ceil(min_part.max(1))).max(1);
         let mut out = Vec::new();
