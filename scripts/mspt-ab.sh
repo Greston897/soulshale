@@ -41,9 +41,21 @@ build() {
   cp target/release-fast/soulshale target/release-fast/loadbot "$out/$label/"
 }
 
+# How fast this machine is right now: the time of a fixed 64 MiB hash, in ms. The runner's
+# speed drifts between jobs (the same code measured 0.85 ms in one job and 1.35 ms in another),
+# so each run logs it before and after: a run whose calibration moved is a noisy one.
+calibrate() {
+  local t0 t1
+  t0=$(date +%s%N)
+  head -c 67108864 /dev/zero | sha256sum >/dev/null
+  t1=$(date +%s%N)
+  echo $(((t1 - t0) / 1000000))
+}
+
 # Runs the built server with a fresh world and keeps its profile report as <label>-report.txt.
 run_profile() {
   local label=$1 dir=$out/$1/run
+  say "==> $label: calibration $(calibrate) ms before, load $(cut -d' ' -f1-3 /proc/loadavg), $(nproc) cores"
   local console=$dir/console.fifo bot=$dir/bot.fifo
   mkdir -p "$dir"
   mkfifo "$console" "$bot"
@@ -125,7 +137,7 @@ run_profile() {
   kill -9 "$bot_pid" "$server_pid" 2>/dev/null || true
   wait "$bot_pid" "$server_pid" 2>/dev/null || true
   exec 8>&- 9>&-
-  say "==> $label: $(grep -m1 'ms per tick on average' "$out/$label-report.txt")"
+  say "==> $label: $(grep -m1 'ms per tick on average' "$out/$label-report.txt"), calibration $(calibrate) ms after"
 }
 
 if [ "${MSPT_PHASE:-}" != "run" ]; then
@@ -140,7 +152,8 @@ if [ "${MSPT_PHASE:-}" != "build" ]; then
   # the drift of the machine over the run lands on both sides alike. One run per side is
   # noise (drift, the bots' random moves, a fresh world each time): scripts/mspt-summary.py
   # reports the median over the rounds and calls a row a change only when every round agrees.
-  rounds=${MSPT_AB_ROUNDS:-3}
+  say "cpu: $(grep -m1 'model name' /proc/cpuinfo | cut -d: -f2 | sed 's/^ *//'), $(nproc) cores"
+  rounds=${MSPT_AB_ROUNDS:-5}
   for ((r = 1; r <= rounds; r++)); do
     if ((r % 2 == 1)); then order="base candidate"; else order="candidate base"; fi
     for side in $order; do
