@@ -64,6 +64,14 @@ calibrate() {
 # Runs the built server with a fresh world and keeps its profile report as <label>-report.txt.
 run_profile() {
   local label=$1 dir=$out/$1/run
+  # Settings per side, as KEY=VALUE words (the server reads SOULSHALE_<KEY> from the environment):
+  # the same build can be measured with two sets of values.
+  local extra=""
+  case "$label" in
+    base-*) extra=${MSPT_AB_BASE_ENV:-} ;;
+    candidate-*) extra=${MSPT_AB_CANDIDATE_ENV:-} ;;
+  esac
+  [ -z "$extra" ] || say "==> $label: settings $extra"
   say "==> $label: calibration $(calibrate) ms before, load $(cut -d' ' -f1-3 /proc/loadavg), $(nproc) cores"
   local console=$dir/console.fifo bot=$dir/bot.fifo
   mkdir -p "$dir"
@@ -81,7 +89,8 @@ run_profile() {
   say "==> profiling $label (port $port, $bots bots, $seconds s)"
   (
     cd "$dir"
-    exec env \
+    # $extra is deliberately unquoted: KEY=VALUE words.
+    exec env $extra \
       SOULSHALE_EULA=true \
       SOULSHALE_SPANS="${SOULSHALE_SPANS_RUN:-0}" \
       SOULSHALE_PROFILE="${MSPT_AB_PROFILE:-balanced}" \
