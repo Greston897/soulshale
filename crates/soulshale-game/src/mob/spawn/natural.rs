@@ -768,10 +768,6 @@ fn collect_spawning_chunks(
     phases: &Phases<'_>,
     limits: &SpawnLimits,
 ) -> i32 {
-    const TICKING: u16 = 1;
-    const CAN_SPAWN: u16 = 2;
-    const CLOSE: u16 = 4;
-    const CAN_SPAWN_KNOWN: u16 = 8;
     soulshale_platform::span!();
     spawner.chunks.clear();
     spawner.out_of_reach.clear();
@@ -792,31 +788,7 @@ fn collect_spawning_chunks(
         let nearby = &spawner.nearby;
         let (reach, memo) = (&spawner.reach, &spawner.reach_memo);
         let flags = phases.map(&candidates, crate::level::tiles::PHASE_PART, |part, out| {
-            out.extend(part.iter().map(|&c| {
-                let ticking = shared.chunks.is_ticking_chunk(c);
-                // Only a ticking chunk's flag is read without the fallback (the spawning
-                // chunks are ticking); the others answer `None` below and are worked out
-                // where they are asked for (`TickingMemo`), so they cost nothing here.
-                let can_spawn = ticking && can_spawn_entities_in_chunk(shared, c);
-                let close = ticking && nearby.any_close_for_spawning(c);
-                let out_of_reach = if close && can_spawn && reach.on {
-                    let here = shared.chunks.chunk(c).map(|a| &**a);
-                    memo.unreachable(
-                        reach,
-                        |k| limits.despawn_distance(k),
-                        c,
-                        here,
-                        shared.min_y(),
-                    )
-                } else {
-                    0
-                };
-                (if ticking { TICKING } else { 0 })
-                    | (if can_spawn { CAN_SPAWN } else { 0 })
-                    | (if ticking { CAN_SPAWN_KNOWN } else { 0 })
-                    | (if close { CLOSE } else { 0 })
-                    | u16::from(out_of_reach) << 8
-            }));
+            chunk_flags(shared, nearby, reach, memo, limits, part, out);
         });
         spawner.flags.reset(&candidates);
         for (&c, f) in candidates.iter().zip(flags) {
@@ -839,6 +811,51 @@ fn collect_spawning_chunks(
         out_of_reach.push(mask);
     }
     spawnable
+}
+
+/// The flag bits of a chunk the spawn round checks (see [`collect_spawning_chunks`]).
+const TICKING: u16 = 1;
+const CAN_SPAWN: u16 = 2;
+const CLOSE: u16 = 4;
+const CAN_SPAWN_KNOWN: u16 = 8;
+
+/// One job of the parallel phase of [`collect_spawning_chunks`]: the flags of a part of the
+/// candidates, in order. Its span times the work of the thread that runs it.
+fn chunk_flags(
+    shared: &Level,
+    nearby: &NearbyPlayers,
+    reach: &super::reach::ReachIndex,
+    memo: &super::reach::ReachMemo,
+    limits: &SpawnLimits,
+    part: &[ChunkPos],
+    out: &mut Vec<u16>,
+) {
+    soulshale_platform::span!();
+    out.extend(part.iter().map(|&c| {
+        let ticking = shared.chunks.is_ticking_chunk(c);
+        // Only a ticking chunk's flag is read without the fallback (the spawning
+        // chunks are ticking); the others answer `None` below and are worked out
+        // where they are asked for (`TickingMemo`), so they cost nothing here.
+        let can_spawn = ticking && can_spawn_entities_in_chunk(shared, c);
+        let close = ticking && nearby.any_close_for_spawning(c);
+        let out_of_reach = if close && can_spawn && reach.on {
+            let here = shared.chunks.chunk(c).map(|a| &**a);
+            memo.unreachable(
+                reach,
+                |k| limits.despawn_distance(k),
+                c,
+                here,
+                shared.min_y(),
+            )
+        } else {
+            0
+        };
+        (if ticking { TICKING } else { 0 })
+            | (if can_spawn { CAN_SPAWN } else { 0 })
+            | (if ticking { CAN_SPAWN_KNOWN } else { 0 })
+            | (if close { CLOSE } else { 0 })
+            | u16::from(out_of_reach) << 8
+    }));
 }
 
 /// `ServerLevel.canSpawnEntitiesInChunk`: the chunk's entities tick (`canPositionTick`, its
