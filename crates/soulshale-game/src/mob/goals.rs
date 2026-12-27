@@ -433,7 +433,8 @@ fn unit_in(t: &Tick<'_, '_>, s: &GoalSelector, which: Which, n: usize, i: usize)
         flags: slot.goal.flags(),
         priority: i32::from(slot.priority),
         interruptable: slot.goal.interruptable(),
-        every_tick: slot.goal.every_tick(),
+        // Read only while the goal runs (`tick_unit`): a goal that does not run skips the match.
+        every_tick: slot.running && slot.goal.every_tick(),
     })
 }
 
