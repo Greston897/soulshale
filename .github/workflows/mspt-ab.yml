@@ -43,7 +43,8 @@ env:
   # Settings of one side only (KEY=VALUE words, e.g. SOULSHALE_PERFORMANCE__ACTIVATION_RANGE__DYNAMIC__MAX_INTERVAL=60).
   # The production build runs the performance profile (hard-wired): measure that one.
   MSPT_AB_PROFILE: "performance"
-  MSPT_AB_BASE_ENV: ""
+  # Step 2 on/off on the same build: the base turns the per-mob streams off.
+  MSPT_AB_BASE_ENV: "SOULSHALE_PERFORMANCE__MOBS__RANDOM_STREAMS=false"
   MSPT_AB_CANDIDATE_ENV: ""
   CARGO_TERM_COLOR: always
   CARGO_INCREMENTAL: "0"
