@@ -768,11 +768,11 @@ fn collect_spawning_chunks(
     phases: &Phases<'_>,
     limits: &SpawnLimits,
 ) -> i32 {
-    soulshale_platform::span!();
     const TICKING: u16 = 1;
     const CAN_SPAWN: u16 = 2;
     const CLOSE: u16 = 4;
     const CAN_SPAWN_KNOWN: u16 = 8;
+    soulshale_platform::span!();
     spawner.chunks.clear();
     spawner.out_of_reach.clear();
     let mut candidates = std::mem::take(&mut spawner.candidates);
