@@ -23,9 +23,25 @@ Running two mobs at once needs each mob to own its slice of this state, or to wr
 buffer that is merged in order. Today's code has the buffers for some effects (`cx.actions`,
 `env.out`), not for all.
 
+## Step 1 result (run 52109352092, commit ce15376, 5 interleaved rounds)
+
+Counted by `profiler.rs` (`Isolation`) and `mspt-summary.py` while `soulshale profile` runs:
+
+| side | mob ticks | alone | player within 16 blocks | another entity (box reaches 0.5 block) |
+|---|---:|---:|---:|---:|
+| base (`2ed97f0`, no counter) | 83,077 (profile A) / 86,108 | 69.8–70.8 % | 8.4–10.8 % | 19.4–20.8 % |
+| candidate (`ce15376`) | 86,583 / 87,966 | 72.7–74.0 % | 8.2–8.5 % | 17.8–18.8 % |
+
+So about 70–74 % of mob ticks have nothing within reach, and about 9 % have only a player near.
+That is the upper bound of step 5's share, before job overhead.
+
+The A/B delta of the counter (+5.5 % median, per round −9 to +8 %) is noise plus the counter's
+own cost: the query runs only under a profile, and the A/B always profiles. Without a profile the
+check is one `Option` test per mob tick.
+
 ## Steps (each one measured on its own, CI gate and MSPT A/B)
 
-1. **Isolation predicate (no behaviour change).** Count the mobs per tick that could run in
+1. **Isolation predicate (no behaviour change; done, see above).** Count the mobs per tick that could run in
    parallel: no player within the activation range, no other entity whose box reaches its push
    or collision box (`pushing.rs` takes at most `max-entity-collisions` = 8), not in a tile
    boundary. Expected: most passive mobs in a meadow; their share of the mob ticks gives the
