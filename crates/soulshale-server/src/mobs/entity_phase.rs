@@ -103,7 +103,9 @@ impl WorldMobs {
             if !level.chunks.in_entity_ticking_range(chunk) {
                 return;
             }
+            let items_start = self.cx.timing_start();
             if portal::tick_portal(level, &mut *ents, id, in_end, &mut self.cx.travel) {
+                self.cx.timing_end(MobPart::Items, items_start);
                 return;
             }
             let burn = {
@@ -135,6 +137,7 @@ impl WorldMobs {
                 std::mem::swap(&mut level.entities, ents);
             }
             portal::enter_portals(level, &mut *ents, id, &mut self.cx.gateways);
+            self.cx.timing_end(MobPart::Items, items_start);
             return;
         }
         if kind == ids::FALLING_BLOCK || kind == ids::TNT {

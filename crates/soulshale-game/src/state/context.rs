@@ -225,10 +225,12 @@ pub enum MobPart {
     Paths = 8,
     /// Taking the next entity of the walk (`walk.next`): the list and the riding order.
     Walk = 9,
+    /// The item entities' ticks (`tick_item` with the portal and the gateways).
+    Items = 10,
 }
 
 impl MobPart {
-    pub const COUNT: usize = 10;
+    pub const COUNT: usize = 11;
 }
 
 impl MobContext {

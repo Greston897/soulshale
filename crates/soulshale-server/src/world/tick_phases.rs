@@ -403,7 +403,7 @@ impl ServerWorld {
             lap!(self, Entities);
             self.part(crate::profiler::Phase::EntityWalk, walk_time);
             self.part(crate::profiler::Phase::EntityTravel, travel_time);
-            let [base, ai, moves, blocks, push, setup, dispatch, actions, paths, walk] =
+            let [base, ai, moves, blocks, push, setup, dispatch, actions, paths, walk, items] =
                 self.mobs.take_mob_parts();
             for (phase, time) in [
                 (crate::profiler::Phase::EntityBase, base),
@@ -416,6 +416,7 @@ impl ServerWorld {
                 (crate::profiler::Phase::EntityActions, actions),
                 (crate::profiler::Phase::EntityPaths, paths),
                 (crate::profiler::Phase::EntityNext, walk),
+                (crate::profiler::Phase::EntityItems, items),
             ] {
                 self.part(phase, time);
             }
