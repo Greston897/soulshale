@@ -123,7 +123,6 @@ fn mob_tick(t: &mut Tick<'_, '_>) {
     if !t.exists() {
         return;
     }
-    soulshale_platform::span!();
     let rot = t.core().rot();
     let start = (t.pos(), rot.y_rot, rot.x_rot);
     ai_step(t);
@@ -513,7 +512,6 @@ fn ai_step(t: &mut Tick<'_, '_>) {
     if !t.core().flags().contains(EntityFlags::SPEED_INSTANCE) {
         speed_instance(t);
     }
-    soulshale_platform::span!();
     // The kind's `aiStep` override before it calls `super.aiStep()`.
     if t.mob_ref().kind.family() != super::Family::Classic {
         super::fam::ai_step_start(t);
@@ -545,7 +543,6 @@ fn ai_step(t: &mut Tick<'_, '_>) {
             m.no_jump_delay -= 1;
         }
     }
-    soulshale_platform::span!();
     let mut v = t.velocity();
     if v.x.abs() < 0.003 {
         v.x = 0.0;
@@ -562,7 +559,6 @@ fn ai_step(t: &mut Tick<'_, '_>) {
         m.xxa *= 0.98;
         m.zza *= 0.98;
     }
-    soulshale_platform::span!();
     let decor = t.mob_ref().kind.family() == super::Family::Decor;
     // `isEffectiveAi`: armor stands move with physics, mannequins unless immovable; neither
     // has a `serverAiStep`.
@@ -596,7 +592,6 @@ fn ai_step(t: &mut Tick<'_, '_>) {
             return;
         }
     }
-    soulshale_platform::span!();
     // Jumping (26.4): in the fluids deeper than the threshold (on the ground) or touched at
     // all (in the air), else from the ground.
     tick_jumping(t);
@@ -610,7 +605,6 @@ fn ai_step(t: &mut Tick<'_, '_>) {
             m.fall_distance = 0.0;
         }
     }
-    soulshale_platform::span!();
     t.cx.movements.clear();
     if let Some(rider) = rider {
         // `travelRidden`: `tickRidden`, then (`canSimulateMovement` is false on the server) no
@@ -642,7 +636,6 @@ fn ai_step(t: &mut Tick<'_, '_>) {
     if !t.exists() {
         return;
     }
-    soulshale_platform::span!();
     if t.mob_ref().kind.sensitive_to_water() {
         let p = t.pos();
         let rain = (t.env.raining_at)(BlockPos::containing(p.x, p.y, p.z))
@@ -655,7 +648,6 @@ fn ai_step(t: &mut Tick<'_, '_>) {
     if !t.exists() {
         return;
     }
-    soulshale_platform::span!();
     if t.mob_ref().kind.burns_in_daylight(t.level.game_data())
         && t.mob_ref().is_alive()
         && t.ents.paper(t.id).is_none_or(|s| s.burns_in_day)
@@ -663,7 +655,6 @@ fn ai_step(t: &mut Tick<'_, '_>) {
     {
         burn_undead(t);
     }
-    soulshale_platform::span!();
     // `Mob.aiStep`'s looting.
     if t.mob_ref().kind == super::Kind::Skeleton {
         // `AbstractSkeleton`'s pickup rules and `onEquipItem` reassessment.
@@ -1167,7 +1158,6 @@ fn server_ai_step(t: &mut Tick<'_, '_>) {
     if !t.ents.aware(t.id) {
         return;
     }
-    soulshale_platform::span!();
     let id_based = t.mob_ref().tick_count + t.core().network_id().0;
     let full = id_based % 2 == 0 || t.mob_ref().tick_count <= 1;
     let without_ai = t.ents.npc_without_ai(t.id);
@@ -1185,7 +1175,6 @@ fn server_ai_step(t: &mut Tick<'_, '_>) {
     if !t.exists() || t.mob_ref().removed {
         return;
     }
-    soulshale_platform::span!();
     nav::tick(t);
     if !without_ai {
         kinds::custom_server_ai_step(t);
@@ -1193,7 +1182,6 @@ fn server_ai_step(t: &mut Tick<'_, '_>) {
     if !t.exists() || t.mob_ref().removed {
         return;
     }
-    soulshale_platform::span!();
     if !super::boss::move_control(t) {
         nav::tick_move_control(t);
     }

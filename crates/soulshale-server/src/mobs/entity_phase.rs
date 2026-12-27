@@ -243,7 +243,6 @@ impl WorldMobs {
                 }
             }
         }
-        soulshale_platform::span!();
         // Throwables handle portals inside their tick (`ThrowableProjectile.tick`).
         let throwable = is_missile && ents.missile(id).is_some_and(|d| d.kind.is_throwable());
         if !throwable
@@ -252,7 +251,6 @@ impl WorldMobs {
         {
             return;
         }
-        soulshale_platform::span!();
         let setup = self.cx.timing_start();
         let mut random = level.lend_random();
         {
