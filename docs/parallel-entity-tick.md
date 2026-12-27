@@ -56,7 +56,7 @@ check is one `Option` test per mob tick.
    stream in walk order, so a seeded world gets other draws (same rates). The tile region mode
    already makes this kind of deviation (`docs/architecture/region-threading.md`); it is named
    in the config text the same way.
-3. **Effects buffer for the isolated set.** `env.out`, `cx.actions` and the speed instances go
+3. **Effects buffer for the isolated set (done for the serial walk: each mob's effects go to a reused buffer `WorldMobs::effect_scratch` through `survival::env_over`, appended to the world's effects right after the mob's tick; `cx.actions` were already applied per mob. Behaviour unchanged: the same order, no allocation. The buffer is what a parallel job will own).** `env.out`, `cx.actions` and the speed instances go
    into a per-job buffer, applied in walk order after the job.
 4. **Split `kinds` rows.** Hand each job its mobs' rows (`split_at_mut` over the row index of
    the isolated set, or an index per job). The predicate of step 1 guarantees no job reads

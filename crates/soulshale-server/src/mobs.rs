@@ -114,6 +114,9 @@ pub(crate) struct WorldMobs {
     trader_data: Option<Arc<TraderSavedData>>,
     /// Reused buffers of the item entities' tick.
     item_scratch: crate::blocks::ItemScratch,
+    /// The effects of one mob tick, reused: appended to the world's effects after the tick
+    /// ([`entity_phase`]), so the order is the walk's order.
+    effect_scratch: Vec<soulshale_game::survival::Effect>,
     /// The entity walk's step stack, reused (`tickNonPassenger`/`tickPassenger`).
     ride_walk: riding::TickWalk,
     /// World changes entity ticks queued and that were applied after their tick, since the
@@ -155,6 +158,7 @@ impl WorldMobs {
             fight: None,
             fight_data: None,
             item_scratch: crate::blocks::ItemScratch::default(),
+            effect_scratch: Vec::new(),
             ride_walk: riding::TickWalk::default(),
             deferred_actions: 0,
             cx: MobContext::default(),

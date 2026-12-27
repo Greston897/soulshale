@@ -456,30 +456,33 @@ impl WorldSurvival {
         display_name: &'a dyn Fn(&str, u128) -> Component,
         entity_team: &'a dyn Fn(&str) -> Option<soulshale_game::scoreboard::TeamFacts>,
     ) -> Env<'a> {
-        Env {
-            types: &level.damage_types,
+        let clock = self.env_clock();
+        env_over(
+            clock,
+            &mut self.effects,
             data,
             seeds,
-            facts: &level.block_facts,
-            blocks,
-            rules,
-            difficulty: level.difficulty(),
-            game_time: self.tick_time.unwrap_or_else(|| level.game_time()),
-            min_y: self.min_y,
-            logical_height: self.logical_height,
-            dimension,
-            raining_at,
-            border: None,
-            void_damage: self.void_damage,
-            enter_gateway,
             random,
-            out: &mut self.effects,
+            level,
+            rules,
+            blocks,
+            raining_at,
+            dimension,
+            enter_gateway,
             hooks,
-            hook_world: soulshale_game::hooks::HookWorld::NONE,
             display_name,
             entity_team,
-            ahead: &[],
-            lend: None,
+        )
+    }
+
+    /// The scalars of [`Self::env`], copied out so that the effects can go to another buffer
+    /// ([`env_over`]).
+    pub(crate) fn env_clock(&self) -> EnvClock {
+        EnvClock {
+            tick_time: self.tick_time,
+            min_y: self.min_y,
+            logical_height: self.logical_height,
+            void_damage: self.void_damage,
         }
     }
 
@@ -1008,3 +1011,59 @@ mod drops;
 
 #[cfg(test)]
 mod tests;
+
+/// The scalars of the world a survival `Env` reads ([`WorldSurvival::env_clock`]).
+#[derive(Clone, Copy)]
+pub(crate) struct EnvClock {
+    tick_time: Option<i64>,
+    min_y: i32,
+    logical_height: i32,
+    void_damage: soulshale_game::level::VoidDamage,
+}
+
+/// The survival `Env` of a world state, its effects going to `out`. The entity walk gives
+/// each mob its own `out` (reused) and appends it to the world's effects after the mob's tick,
+/// so the order of the effects is the walk's order ([`WorldSurvival::effects`]).
+#[allow(clippy::too_many_arguments, reason = "split borrows of world state")]
+pub(crate) fn env_over<'a>(
+    clock: EnvClock,
+    out: &'a mut Vec<Effect>,
+    data: Option<&'a soulshale_gamedata::GameData>,
+    seeds: &'a soulshale_game::seeds::Seeds,
+    random: &'a mut LegacyRandom,
+    level: &'a LevelState,
+    rules: &'a GameRules,
+    blocks: &'a dyn BlockAccess,
+    raining_at: &'a dyn Fn(BlockPos) -> bool,
+    dimension: &'a str,
+    enter_gateway: &'a mut dyn FnMut(BlockPos) -> bool,
+    hooks: &'a dyn soulshale_game::hooks::GameHooks,
+    display_name: &'a dyn Fn(&str, u128) -> Component,
+    entity_team: &'a dyn Fn(&str) -> Option<soulshale_game::scoreboard::TeamFacts>,
+) -> Env<'a> {
+    Env {
+        types: &level.damage_types,
+        data,
+        seeds,
+        facts: &level.block_facts,
+        blocks,
+        rules,
+        difficulty: level.difficulty(),
+        game_time: clock.tick_time.unwrap_or_else(|| level.game_time()),
+        min_y: clock.min_y,
+        logical_height: clock.logical_height,
+        dimension,
+        raining_at,
+        border: None,
+        void_damage: clock.void_damage,
+        enter_gateway,
+        random,
+        out,
+        hooks,
+        hook_world: soulshale_game::hooks::HookWorld::NONE,
+        display_name,
+        entity_team,
+        ahead: &[],
+        lend: None,
+    }
+}

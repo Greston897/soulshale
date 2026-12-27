@@ -307,6 +307,10 @@ impl WorldMobs {
         });
         let lent = mob_stream.is_none();
         let mut random = mob_stream.unwrap_or_else(|| level.lend_random());
+        // The mob's effects go to a reused buffer, appended to the world's effects after the
+        // tick: the same order as writing them straight to the world, and no allocation.
+        let clock = survival.env_clock();
+        let mut effects = std::mem::take(&mut self.effect_scratch);
         {
             let blocks = WorldBlocks(&level.chunks);
             let (weather, climate) = (survival.weather, survival.climate().cloned());
@@ -316,7 +320,9 @@ impl WorldMobs {
             let names =
                 |name: &str, uuid| crate::scoreboard::display_name(&global.parts(), name, uuid);
             let teams = |holder: &str| crate::scoreboard::entity_team(&global.parts(), holder);
-            let mut env = survival.env(
+            let mut env = crate::survival::env_over(
+                clock,
+                &mut effects,
                 level.game_data(),
                 &level.seeds,
                 &mut random,
@@ -366,6 +372,8 @@ impl WorldMobs {
             }
             self.cx.timing_end(MobPart::Dispatch, dispatch);
         }
+        survival.effects.append(&mut effects);
+        self.effect_scratch = effects;
         if lent {
             level.restore_random(random);
         }
