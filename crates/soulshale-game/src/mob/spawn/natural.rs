@@ -242,6 +242,7 @@ impl CategoryTimes {
 /// `tickSpawningChunk`: inhabited time, and the thunder of entity ticking chunks (which only
 /// draws while it thunders).
 fn tick_spawning_chunk(level: &mut Level, chunk: ChunkPos, input: &SpawnInput<'_>) {
+    soulshale_platform::span!();
     level.chunks.increment_inhabited_time(chunk);
     if level.is_thundering() && level.is_raining() && level.chunks.in_entity_ticking_range(chunk) {
         Game::tick_thunder(level, chunk, input.thunder);
@@ -258,6 +259,7 @@ fn prefetch_starts(
     pos: ChunkPos,
     attempts: usize,
 ) {
+    soulshale_platform::span!();
     let mut random = random.clone();
     let min_y = level.min_y();
     let mut starts = [(0u32, 0i32, 0u32); 7];
@@ -300,6 +302,7 @@ fn create_state(
     phases: &Phases<'_>,
     spawnable: Option<i32>,
 ) -> SpawnState {
+    soulshale_platform::span!();
     let mut state = SpawnState {
         // `getNaturalSpawnChunkCount` ([`NearbyPlayers::spawn_chunk_count`]): the spawn
         // chunks [`collect_spawning_chunks`] just collected, where it ran, else the counter's
@@ -351,6 +354,7 @@ fn create_state(
 
 /// The categories that spawn this tick (`getFilteredSpawningCategories`).
 fn spawn_categories(state: &SpawnState, input: &SpawnInput<'_>) -> Vec<Category> {
+    soulshale_platform::span!();
     Category::ALL
         .into_iter()
         .filter(|c| {
@@ -764,6 +768,7 @@ fn collect_spawning_chunks(
     phases: &Phases<'_>,
     limits: &SpawnLimits,
 ) -> i32 {
+    soulshale_platform::span!();
     const TICKING: u16 = 1;
     const CAN_SPAWN: u16 = 2;
     const CLOSE: u16 = 4;
@@ -839,6 +844,7 @@ fn collect_spawning_chunks(
 /// `ServerLevel.canSpawnEntitiesInChunk`: the chunk's entities tick (`canPositionTick`, its
 /// level is entity ticking) and it is inside the world border.
 pub(super) fn can_spawn_entities_in_chunk(level: &Level, chunk: ChunkPos) -> bool {
+    soulshale_platform::span!();
     level.chunks.visibility(chunk) == soulshale_world::chunks::Visibility::Ticking
         && level.border.is_chunk_within_bounds(chunk)
 }
@@ -875,6 +881,7 @@ pub(super) fn mobs_at<'t>(
     pos: BlockPos,
     near: Option<&ProtoChunk>,
 ) -> &'t [SpawnEntry] {
+    soulshale_platform::span!();
     let mut fortress = false;
     let mut overridden: Option<&'t [SpawnEntry]> = None;
     // Only structures that can change the list are looked up: the fortress (for monsters on
@@ -1142,6 +1149,7 @@ fn random_spawn_mob_at<'t, R: Round>(
     here: Option<&ProtoChunk>,
     listed: &mut Option<(BlockPos, &'t [SpawnEntry])>,
 ) -> Option<SpawnEntry> {
+    soulshale_platform::span!();
     // `getRandomSpawnMobAt`: most water ambient spawns fail in some biomes.
     if category == Category::WaterAmbient
         && table
@@ -1171,6 +1179,7 @@ fn finalize_natural<R: Round>(
     group_index: u32,
     group: &mut GroupData,
 ) -> Vec<ExtraMob> {
+    soulshale_platform::span!();
     round.with_level_random(|level, random| {
         finalize_in_group(
             level,

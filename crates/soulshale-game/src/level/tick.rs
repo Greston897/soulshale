@@ -154,6 +154,7 @@ impl Level {
 
     /// [`Level::tick_chunks`] over its chunks, already chosen.
     pub(super) fn tick_listed_chunks(&mut self, scratch: &[ChunkPos]) {
+        soulshale_platform::span!();
         let speed = self.settings.random_tick_speed;
         for (i, &chunk) in scratch.iter().enumerate() {
             // The chunks ahead start loading into the cache while this one ticks.
