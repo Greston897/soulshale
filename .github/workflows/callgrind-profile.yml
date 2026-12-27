@@ -108,6 +108,18 @@ jobs:
             echo >> callgrind.md
             echo "No profiles were collected." >> callgrind.md
           fi
+          # The callers of the SipHash hot spot (the self table names no caller), one scene.
+          if [ -s callgrind/mobs_mixed_1000.n40.bin ]; then
+            {
+              echo
+              echo "### Callers of the SipHash hot spot (mobs_mixed_1000, tree of callers, excerpt)"
+              echo '```'
+              callgrind_annotate --tree=caller --inclusive=no --threshold=100 \
+                callgrind/mobs_mixed_1000.n40.bin 2>/dev/null \
+                | grep -B14 -A2 'Sip13Rounds> as core::hash::Hasher>::write' | head -90
+              echo '```'
+            } >> callgrind.md || true
+          fi
           cat callgrind.md
           cat callgrind.md >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
       - name: Post the profile to the pull request
