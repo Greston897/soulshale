@@ -51,7 +51,7 @@ check is one `Option` test per mob tick.
    or collision box (`pushing.rs` takes at most `max-entity-collisions` = 8), not in a tile
    boundary. Expected: most passive mobs in a meadow; their share of the mob ticks gives the
    upper bound of the gain. Measure with a span counter, not a guess.
-2. **Per-mob random stream (small deviation).** Each isolated mob draws from its own stream
+2. **Per-mob random stream (small deviation; done in dacb52b: `mob_random` in `mobs/entity_phase.rs`, seeded by level seed, game time and network id; other entities keep the level stream).** Each isolated mob draws from its own stream
    seeded by the world seed, its id and the tick. Vanilla draws the mobs' numbers from one
    stream in walk order, so a seeded world gets other draws (same rates). The tile region mode
    already makes this kind of deviation (`docs/architecture/region-threading.md`); it is named
