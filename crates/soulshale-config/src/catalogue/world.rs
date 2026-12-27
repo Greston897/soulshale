@@ -439,7 +439,7 @@ rules! {
             /// parallel entity tick needs. Same rates as Vanilla, but a seeded world gets other
             /// numbers. `false` (the `vanilla` profile) keeps Vanilla's order.
             random_streams: bool = "random-streams", Performance, vanilla = false,
-                balanced = true, performance = true;
+                balanced = false, performance = true;
             /// Multiplies the scan interval of the sensors of brain mobs (villagers, piglins,
             /// axolotls, goats, frogs, wardens, ...): with 2 they look for players, items,
             /// food and threats every 2 or 4 seconds instead of every 1 or 2. Deviation: brain
