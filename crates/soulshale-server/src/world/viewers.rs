@@ -141,6 +141,7 @@ impl ServerWorld {
     /// `ChunkMap.sendEntityChanges` after the entities ticked: what they did this tick
     /// (`ServerEntity.sendChanges`, attributes included), then the per-tick sync state resets.
     pub(super) fn send_entity_changes(&mut self, compute: &Compute, global: &Global) {
+        soulshale_platform::span!();
         let mobs = std::mem::take(&mut self.mobs.cx_mut().speed_instances);
         self.players
             .mob_speed_instances(&self.level.entities, &mobs);

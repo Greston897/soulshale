@@ -108,8 +108,27 @@ jobs:
             echo >> callgrind.md
             echo "No profiles were collected." >> callgrind.md
           fi
+          # The callers of the SipHash hot spot (the self table names no caller), one scene.
+          if [ -s callgrind/mobs_mixed_1000.n40.bin ]; then
+            {
+              echo
+              echo "### Callers of the SipHash hot spots, string hashing and mob_ref (mobs_mixed_1000, excerpt)"
+              echo '```'
+              callgrind_annotate --tree=caller --inclusive=no --threshold=100 \
+                callgrind/mobs_mixed_1000.n40.bin 2>/dev/null \
+                | grep -B14 -A2 'Sip13Rounds> as core::hash::Hasher>::write\|hash_one::<&alloc::string::String>\|hash_one::<&str>\|Tick>::mob_ref\|apply_block_speed_factor' | head -160
+              echo '```'
+            } >> callgrind.md || true
+          fi
           cat callgrind.md
           cat callgrind.md >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
+      - name: Keep the profile as an artifact
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: callgrind-profile
+          path: callgrind.md
+          if-no-files-found: ignore
       - name: Post the profile to the pull request
         if: always() && github.event.pull_request.number
         env:

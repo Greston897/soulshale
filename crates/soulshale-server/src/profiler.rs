@@ -51,6 +51,12 @@ pub(crate) enum Phase {
     Chunks,
     /// Natural spawning.
     Spawning,
+    /// Of Spawning: choosing the chunks the spawn attempts run in (the chunks around the players).
+    SpawnCollect,
+    /// Of Spawning: counting the mobs per category, chunk and player (`createState`).
+    SpawnCount,
+    /// Of Spawning: the round over the chunks (the attempts by category included).
+    SpawnChunks,
     /// Random ticks, weather ticks of the chunks.
     RandomTicks,
     /// Random ticks: choosing the chunks that tick (the chunk scan and its filter).
@@ -63,6 +69,34 @@ pub(crate) enum Phase {
     BlockEvents,
     /// Entity ticks.
     Entities,
+    /// Of Entities: the mobs, items and other entities ticking in order.
+    EntityWalk,
+    /// Of Entities: the entities' travel (vehicles, portals).
+    EntityTravel,
+    /// Of Entities: the entity manager (chunks of entities loaded since the last tick).
+    EntityManager,
+    /// Of Entities: the mobs' base tick (effects, air, fluids).
+    EntityBase,
+    /// Of Entities: the mobs' goals, target selectors and navigation.
+    EntityAi,
+    /// Of Entities: the mobs' movement and collisions.
+    EntityMove,
+    /// Of Entities: the blocks the mobs stand in.
+    EntityBlocks,
+    /// Of Entities: pushing the entities the mobs touch.
+    EntityPush,
+    /// Of Entities: the per-entity setup before the dispatch (random, environment).
+    EntitySetup,
+    /// Of Entities: the per-kind dispatch of each entity (`think` or `tick`), with the mob parts.
+    EntityDispatch,
+    /// Of Entities: applying the actions the ticks queued.
+    EntityActions,
+    /// Of Entities: the mobs' path searches (run in parallel after the walk).
+    EntityPaths,
+    /// Of Entities: taking the next entity of the walk (the list and the riding order).
+    EntityNext,
+    /// Of Entities: the item entities' ticks (merging, physics, fire, portals).
+    EntityItems,
     /// Block entity ticks (hoppers, furnaces, spawners).
     BlockEntities,
     /// The entity tracker: pairing entities with the players that see them.
@@ -85,7 +119,7 @@ pub(crate) enum Phase {
 
 impl Phase {
     /// Every phase.
-    pub(crate) const ALL: [Phase; 23] = [
+    pub(crate) const ALL: [Phase; 40] = [
         Phase::NetworkIn,
         Phase::Plugins,
         Phase::Players,
@@ -95,12 +129,29 @@ impl Phase {
         Phase::Raids,
         Phase::Chunks,
         Phase::Spawning,
+        Phase::SpawnCollect,
+        Phase::SpawnCount,
+        Phase::SpawnChunks,
         Phase::RandomTicks,
         Phase::RandomSelect,
         Phase::RandomDraw,
         Phase::RandomScan,
         Phase::BlockEvents,
         Phase::Entities,
+        Phase::EntityWalk,
+        Phase::EntityTravel,
+        Phase::EntityManager,
+        Phase::EntityBase,
+        Phase::EntityAi,
+        Phase::EntityMove,
+        Phase::EntityBlocks,
+        Phase::EntityPush,
+        Phase::EntitySetup,
+        Phase::EntityDispatch,
+        Phase::EntityActions,
+        Phase::EntityPaths,
+        Phase::EntityNext,
+        Phase::EntityItems,
         Phase::BlockEntities,
         Phase::Tracking,
         Phase::TrackingSend,
@@ -127,12 +178,29 @@ impl Phase {
             Phase::Raids => "raids",
             Phase::Chunks => "chunk system (load, light)",
             Phase::Spawning => "mob spawning",
+            Phase::SpawnCollect => "mob spawning (of which): choosing chunks",
+            Phase::SpawnCount => "mob spawning (of which): counting mobs",
+            Phase::SpawnChunks => "mob spawning (of which): round over the chunks",
             Phase::RandomTicks => "random ticks",
             Phase::RandomSelect => "random ticks: choosing chunks",
             Phase::RandomDraw => "random ticks: drawing picks (parallel)",
-            Phase::RandomScan => "random ticks: scanning sections",
+            Phase::RandomScan => "random ticks (of which): scanning sections",
             Phase::BlockEvents => "block events (pistons)",
             Phase::Entities => "entities",
+            Phase::EntityWalk => "entities (of which): mob and item ticks",
+            Phase::EntityTravel => "entities (of which): travel and portals",
+            Phase::EntityManager => "entities (of which): entity manager",
+            Phase::EntityBase => "entities (of which): mob base tick (effects, air)",
+            Phase::EntityAi => "entities (of which): mob goals and navigation",
+            Phase::EntityMove => "entities (of which): mob movement",
+            Phase::EntityBlocks => "entities (of which): mob block effects",
+            Phase::EntityPush => "entities (of which): pushing entities",
+            Phase::EntitySetup => "entities (of which): per-entity setup",
+            Phase::EntityDispatch => "entities (of which): dispatch incl. mob parts",
+            Phase::EntityActions => "entities (of which): applying actions",
+            Phase::EntityPaths => "entities (of which): mob path searches",
+            Phase::EntityNext => "entities (of which): walking the entity list",
+            Phase::EntityItems => "entities (of which): item entity ticks",
             Phase::BlockEntities => "block entities",
             Phase::Tracking => "entity tracking",
             Phase::TrackingSend => "entity tracking: sending changes",
@@ -150,10 +218,35 @@ impl Phase {
 /// measures. Phase timings remain exact; entity rows are explicitly estimates.
 const ENTITY_PROFILE_SAMPLE_EVERY: u32 = 16;
 
+/// Mob ticks by how many others are near them: the first step of the parallel entity tick
+/// (docs/parallel-entity-tick.md). Counted for every mob tick while a profile runs, not sampled.
+/// The three groups are disjoint: a player near a mob counts as `near_player` first.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Isolation {
+    /// Mob ticks counted.
+    pub(crate) ticks: u64,
+    /// Ticks with no player and no other entity near.
+    pub(crate) alone: u64,
+    /// Ticks with a player within 16 blocks.
+    pub(crate) near_player: u64,
+    /// Ticks with another entity whose box reaches the mob's push box (and no player near).
+    pub(crate) near_entity: u64,
+}
+
+impl Isolation {
+    fn add(&mut self, other: Isolation) {
+        self.ticks += other.ticks;
+        self.alone += other.alone;
+        self.near_player += other.near_player;
+        self.near_entity += other.near_entity;
+    }
+}
+
 /// The estimated time of sampled entity ticks by type and chunk.
 #[derive(Debug, Default)]
 pub(crate) struct EntityProfile {
     pub(crate) by: FxHashMap<(EntityTypeId, ChunkPos), (Duration, u64)>,
+    pub(crate) isolation: Isolation,
     current: Option<(EntityTypeId, ChunkPos, Instant)>,
     visited: u64,
 }
@@ -178,6 +271,18 @@ impl EntityProfile {
     pub(crate) fn finish(&mut self) {
         if self.current.is_some() {
             self.close(soulshale_platform::time::now());
+        }
+    }
+
+    /// One mob tick, with whether a player or another entity is near it.
+    pub(crate) fn mob_ticked(&mut self, near_player: bool, near_entity: bool) {
+        self.isolation.ticks += 1;
+        if near_player {
+            self.isolation.near_player += 1;
+        } else if near_entity {
+            self.isolation.near_entity += 1;
+        } else {
+            self.isolation.alone += 1;
         }
     }
 
@@ -459,6 +564,8 @@ pub(crate) struct Report {
     pub(crate) unattributed: Vec<Row>,
     /// The natural spawn attempts by category.
     pub(crate) spawning: Vec<Row>,
+    /// Mob ticks by their neighbours, all worlds.
+    pub(crate) isolation: Isolation,
     pub(crate) sync_loads: (u64, Duration),
     /// Light updates after block changes, all worlds.
     pub(crate) relights: Relights,
@@ -519,7 +626,9 @@ pub(crate) fn report<S>(finished: &Finished<S>, worlds: &[(String, WorldProfile)
     let mut phase_entities = Duration::ZERO;
     let mut phase_random = Duration::ZERO;
     let mut spawning = [(Duration::ZERO, 0); 7];
+    let mut isolation = Isolation::default();
     for (dimension, world) in worlds {
+        isolation.add(world.entities.isolation);
         let short = dimension.strip_prefix("minecraft:").unwrap_or(dimension);
         for phase in Phase::ALL {
             let time = world.phases.get(phase.index()).copied().unwrap_or_default();
@@ -677,6 +786,7 @@ pub(crate) fn report<S>(finished: &Finished<S>, worlds: &[(String, WorldProfile)
         block_work,
         unattributed,
         spawning,
+        isolation,
         sync_loads,
         relights,
         waste,
@@ -712,6 +822,25 @@ pub(crate) fn report_text(report: &Report, version: &str) -> String {
         "Synchronous chunk loads that blocked the tick: {} ({} ms)",
         report.sync_loads.0,
         report.sync_loads.1.as_millis()
+    );
+    let i = report.isolation;
+    let share = |n: u64| {
+        if i.ticks > 0 {
+            n as f64 * 100.0 / i.ticks as f64
+        } else {
+            0.0
+        }
+    };
+    let _ = writeln!(
+        out,
+        "Mob ticks by neighbours (step 1 of the parallel entity tick): {} ticks, {} alone ({:.1} %), {} with a player within 16 blocks ({:.1} %), {} with another entity whose box reaches theirs ({:.1} %)",
+        i.ticks,
+        i.alone,
+        share(i.alone),
+        i.near_player,
+        share(i.near_player),
+        i.near_entity,
+        share(i.near_entity)
     );
     let _ = writeln!(
         out,
@@ -845,6 +974,33 @@ mod tests {
         let text = report_text(&report, "Soulshale test");
         assert!(text.contains("20 ticks"), "{text}");
         assert!(text.contains("zombie"), "{text}");
+        assert!(text.contains("Mob ticks by neighbours"), "{text}");
+    }
+
+    #[test]
+    fn isolation_groups_are_disjoint_and_add_up() {
+        let mut p = EntityProfile::default();
+        p.mob_ticked(false, false);
+        // A player near a mob counts as a player, not as an entity.
+        p.mob_ticked(true, true);
+        p.mob_ticked(false, true);
+        assert_eq!(
+            p.isolation,
+            Isolation {
+                ticks: 3,
+                alone: 1,
+                near_player: 1,
+                near_entity: 1,
+            }
+        );
+        let mut total = Isolation::default();
+        total.add(p.isolation);
+        total.add(p.isolation);
+        assert_eq!(total.ticks, 6);
+        assert_eq!(
+            total.alone + total.near_player + total.near_entity,
+            total.ticks
+        );
     }
 
     #[test]

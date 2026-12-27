@@ -114,6 +114,9 @@ pub(crate) struct WorldMobs {
     trader_data: Option<Arc<TraderSavedData>>,
     /// Reused buffers of the item entities' tick.
     item_scratch: crate::blocks::ItemScratch,
+    /// The effects of one mob tick, reused: appended to the world's effects after the tick
+    /// ([`entity_phase`]), so the order is the walk's order.
+    effect_scratch: Vec<soulshale_game::survival::Effect>,
     /// The entity walk's step stack, reused (`tickNonPassenger`/`tickPassenger`).
     ride_walk: riding::TickWalk,
     /// World changes entity ticks queued and that were applied after their tick, since the
@@ -155,6 +158,7 @@ impl WorldMobs {
             fight: None,
             fight_data: None,
             item_scratch: crate::blocks::ItemScratch::default(),
+            effect_scratch: Vec::new(),
             ride_walk: riding::TickWalk::default(),
             deferred_actions: 0,
             cx: MobContext::default(),
@@ -192,6 +196,30 @@ impl WorldMobs {
     /// Takes the entity times of the last profile.
     pub(crate) fn take_entity_profile(&mut self) -> Option<crate::profiler::EntityProfile> {
         self.entity_profile.take()
+    }
+
+    /// Turns the timing of the spawn parts on or off (a profile only).
+    pub(crate) fn set_spawn_timing(&mut self, on: bool) {
+        self.spawner.set_timing(on);
+    }
+
+    /// The spawn parts' times since the last call: the chunk choice, the mob count and the
+    /// chunk round.
+    pub(crate) fn take_spawn_timing(&mut self) -> [std::time::Duration; 3] {
+        self.spawner.take_timing()
+    }
+
+    /// Turns the timing of the mob tick parts on or off (a profile only).
+    pub(crate) fn set_mob_timing(&mut self, on: bool) {
+        self.cx.set_clock(on);
+    }
+
+    /// The mob tick parts' times since the last call (base, AI, movement, blocks, pushing, setup,
+    /// dispatch, actions).
+    pub(crate) fn take_mob_parts(
+        &mut self,
+    ) -> [std::time::Duration; soulshale_game::mob::MobPart::COUNT] {
+        self.cx.take_clock()
     }
 
     /// Loads the dimension's raids from their saved data (`Raids.TYPE`).
@@ -768,6 +796,7 @@ impl WorldMobs {
             players,
             in_end: dimension == END_DIMENSION,
             activation: self.activation.enabled(),
+            mob_streams: self.settings.random_streams,
             tnt_left: self.settings.max_tnt_per_tick,
             profile: if self.profiling {
                 Some(self.entity_profile.take().unwrap_or_default())
@@ -777,7 +806,14 @@ impl WorldMobs {
         };
         let mut ents = std::mem::take(&mut level.entities);
         let mut walk = std::mem::take(&mut self.ride_walk);
-        while let Some(step) = walk.next(level.game_data(), &mut ents, &mut cursor) {
+        loop {
+            let start = self.cx.timing_start();
+            let next = walk.next(level.game_data(), &mut ents, &mut cursor);
+            self.cx
+                .timing_end(soulshale_game::mob::MobPart::Walk, start);
+            let Some(step) = next else {
+                break;
+            };
             match step {
                 Walk::Tick { id, .. } => {
                     let queued = self.cx.travel.len();
@@ -814,7 +850,10 @@ impl WorldMobs {
         self.ride_walk = walk;
         let mut profile = run.profile;
         self.cx.ai_throttled = false;
+        let paths = self.cx.timing_start();
         self.run_paths(level, survival, path_threads);
+        self.cx
+            .timing_end(soulshale_game::mob::MobPart::Paths, paths);
         if let Some(profile) = &mut profile {
             profile.finish();
         }

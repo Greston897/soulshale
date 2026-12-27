@@ -50,6 +50,26 @@ pub struct SpawnLimits {
     /// `performance.spawning.skip-out-of-reach`: attempts that cannot reach a player are left
     /// out ([`reach`]).
     pub skip_out_of_reach: bool,
+    /// `performance.spawning.throttle-failed-attempts`: the throttle of chunks whose attempts
+    /// keep failing ([`FailedThrottle`]). None = Vanilla.
+    pub failed_throttle: Option<FailedThrottle>,
+}
+
+/// The throttle of chunks whose spawn attempts keep failing (Paper's throttle of failed spawn
+/// attempts): a category that failed more than `threshold` times in a row in a chunk tries
+/// there only on the game ticks that are a multiple of `ticks`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct FailedThrottle {
+    pub threshold: u16,
+    pub ticks: u16,
+}
+
+/// The failed attempts of a chunk, by [`Category::index`]; `seen` is the last tick it was
+/// tried in (an entry unseen for a while is dropped).
+#[derive(Clone, Copy, Debug)]
+pub(super) struct FailedChunk {
+    seen: i64,
+    misses: [u16; 7],
 }
 
 impl Default for SpawnLimits {
@@ -58,6 +78,7 @@ impl Default for SpawnLimits {
             caps: Category::ALL.map(Category::max_per_chunk),
             despawn_distance: None,
             skip_out_of_reach: false,
+            failed_throttle: None,
         }
     }
 }
@@ -204,6 +225,47 @@ pub struct SpawnInput<'a> {
 /// category each tick.
 pub fn due_categories(intervals: [u16; 7], game_time: i64) -> [bool; 7] {
     intervals.map(|n| n <= 1 || game_time.rem_euclid(i64::from(n)) == 0)
+}
+
+/// Whether the attempts of `c` in `chunk` wait this tick under [`SpawnLimits::failed_throttle`]:
+/// more than the threshold of failures in a row, and not a multiple of the throttle's ticks.
+pub(super) fn held_back(
+    throttle: Option<FailedThrottle>,
+    failed: &FxHashMap<ChunkPos, FailedChunk>,
+    chunk: ChunkPos,
+    c: Category,
+    game_time: i64,
+) -> bool {
+    let Some(t) = throttle else {
+        return false;
+    };
+    let misses = failed.get(&chunk).map_or(0, |f| f.misses[c.index()]);
+    misses > t.threshold && game_time.rem_euclid(i64::from(t.ticks.max(1))) != 0
+}
+
+/// Counts an attempt of `c` in `chunk`: a spawn clears its misses, a failure adds one.
+pub(super) fn count_attempt(
+    failed: &mut FxHashMap<ChunkPos, FailedChunk>,
+    chunk: ChunkPos,
+    c: Category,
+    spawned: bool,
+    game_time: i64,
+) {
+    let entry = failed.entry(chunk).or_insert(FailedChunk {
+        seen: game_time,
+        misses: [0; 7],
+    });
+    entry.seen = game_time;
+    let m = &mut entry.misses[c.index()];
+    *m = if spawned { 0 } else { m.saturating_add(1) };
+}
+
+/// Ticks an entry of [`FailedChunk`] is kept unseen.
+pub(super) const FAILED_KEEP_TICKS: i64 = 64;
+
+/// Drops the failed counts of the chunks not tried for [`FAILED_KEEP_TICKS`].
+pub(super) fn forget_failed(failed: &mut FxHashMap<ChunkPos, FailedChunk>, game_time: i64) {
+    failed.retain(|_, f| game_time - f.seen <= FAILED_KEEP_TICKS);
 }
 
 /// Per-player mob counts (`LocalMobCapCalculator.MobCounts`), by [`NearbyPlayers`] slot.
@@ -387,6 +449,29 @@ pub struct Spawner {
     reach_memo: reach::ReachMemo,
     /// The categories out of reach of each of `chunks` (bit [`Category::index`]).
     out_of_reach: Vec<u8>,
+    /// The spawning chunks with their out-of-reach bits, before they fill `chunks` (kept
+    /// between rounds so a round allocates nothing for them).
+    spawning: Vec<(ChunkPos, u8)>,
+    /// The time of the chunk choice and of the mob count of each tick, while a profile asks
+    /// for it (none otherwise).
+    clock: Option<[std::time::Duration; 3]>,
+    /// The failed attempts by chunk, while [`SpawnLimits::failed_throttle`] is on.
+    failed: FxHashMap<ChunkPos, FailedChunk>,
+}
+
+impl Spawner {
+    /// Turns the timing of the chunk choice and the mob count on or off (a profile only).
+    pub fn set_timing(&mut self, on: bool) {
+        self.clock = on.then_some([std::time::Duration::ZERO; 3]);
+    }
+
+    /// The chunk choice, mob count and chunk round times since the last call (zero when the
+    /// timing is off).
+    pub fn take_timing(&mut self) -> [std::time::Duration; 3] {
+        self.clock
+            .as_mut()
+            .map_or([std::time::Duration::ZERO; 3], std::mem::take)
+    }
 }
 
 /// `canSpawnEntitiesInChunk` (ticking and inside the world border) of the chunks around the
@@ -399,6 +484,9 @@ struct SpawnFlags {
     height: i32,
     /// 0 = unknown, 1 = no, 2 = yes.
     cells: Vec<u8>,
+    /// The cells set since the last [`Self::reset`]: only these are cleared by it, so a tick
+    /// costs its own cells and not the whole box (the box can hold millions of chunks).
+    touched: Vec<usize>,
 }
 
 /// Largest grid of [`SpawnFlags`] in chunks; larger boxes go without one.
@@ -407,7 +495,10 @@ const FLAGS_AREA: i64 = 1 << 22;
 impl SpawnFlags {
     /// An empty grid over the bounding box of `chunks` (none when it is too large).
     fn reset(&mut self, chunks: &[ChunkPos]) {
-        self.cells.clear();
+        soulshale_platform::span!();
+        for i in self.touched.drain(..) {
+            self.cells[i] = 0;
+        }
         self.width = 0;
         self.height = 0;
         let Some(first) = chunks.first() else {
@@ -426,8 +517,10 @@ impl SpawnFlags {
         self.min = min;
         self.width = i32::try_from(width).unwrap_or(0);
         self.height = i32::try_from(height).unwrap_or(0);
-        self.cells
-            .resize(usize::try_from(width * height).unwrap_or(0), 0);
+        let n = usize::try_from(width * height).unwrap_or(0);
+        if self.cells.len() < n {
+            self.cells.resize(n, 0);
+        }
     }
 
     #[inline]
@@ -440,6 +533,7 @@ impl SpawnFlags {
     fn set(&mut self, c: ChunkPos, yes: bool) {
         if let Some(i) = self.cell(c) {
             self.cells[i] = 1 + u8::from(yes);
+            self.touched.push(i);
         }
     }
 

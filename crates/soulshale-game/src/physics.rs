@@ -477,6 +477,7 @@ fn scan_box(
     volume: usize,
     each: &mut impl FnMut(BlockPos, Aabb, Option<GridAt>),
 ) {
+    soulshale_platform::span!();
     let Scan {
         area,
         lava_bottom,
@@ -787,6 +788,7 @@ pub fn colliders_for(
     snow: SnowCollision,
     entity_bottom: Option<f64>,
 ) {
+    soulshale_platform::span!();
     let mut last: Option<BlockPos> = None;
     block_boxes_each(
         blocks,

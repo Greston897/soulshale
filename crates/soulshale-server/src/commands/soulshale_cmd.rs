@@ -738,6 +738,11 @@ fn profile(
     {
         return Err(err("profile.running", "A profile is already running"));
     }
+    // The span profiler (file and function table) runs with the phase profile only when
+    // SOULSHALE_SPANS=1: its own overhead would otherwise slow the measured ticks.
+    if soulshale_platform::span::requested_by_env() {
+        soulshale_platform::span::start();
+    }
     global.plugin.plugins.start_timings();
     source.send_system(
         &global.parts(),
@@ -758,7 +763,12 @@ pub(crate) fn profile_finished(
     worlds: &[(String, WorldProfile)],
 ) {
     let report = crate::profiler::report(finished, worlds);
-    let text = crate::profiler::report_text(&report, &global.edge.version);
+    let mut text = crate::profiler::report_text(&report, &global.edge.version);
+    if soulshale_platform::span::is_on() {
+        soulshale_platform::span::stop();
+        text.push('\n');
+        text.push_str(&soulshale_platform::span::report_text(finished.tick_time));
+    }
     let name = format!(
         "profile-{}.txt",
         crate::session_recording::utc_name(soulshale_platform::time::wall())
@@ -1339,6 +1349,7 @@ mod tests {
                 count: 900,
                 chunk: None,
             }],
+            isolation: crate::profiler::Isolation::default(),
             sync_loads: (0, Duration::ZERO),
             relights: soulshale_world::chunks::Relights::default(),
             waste: soulshale_world::chunks::ChunkWaste::default(),

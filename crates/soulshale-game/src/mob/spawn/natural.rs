@@ -9,8 +9,9 @@ use super::super::nearby::{NearbyPlayers, RADIUS, chunk_center_distance_sqr};
 use super::{
     AroundMemo, Category, LocalCaps, NewMob, Placed, Potential, Round, SpawnEntry, SpawnFlags,
     SpawnInput, SpawnLimits, SpawnState, SpawnTable, Spawner, TickingMemo, TileRound, WorldRound,
-    add_mob_looking, counts_for_caps, distance, finalize_in_group, natural_look, pick, spawn_cost,
-    surface_y_of, valid_position_for_mob, valid_position_for_type,
+    add_mob_looking, count_attempt, counts_for_caps, distance, finalize_in_group, forget_failed,
+    held_back, natural_look, pick, spawn_cost, surface_y_of, valid_position_for_mob,
+    valid_position_for_type,
 };
 use crate::level::tiles::{PHASE_PART, Phase, Phases, TilePos, TileRun, sort_chunks, tile_seed};
 use crate::state::Level;
@@ -87,6 +88,7 @@ fn tick_world(
     input: &SpawnInput<'_>,
     phases: &Phases<'_>,
 ) {
+    soulshale_platform::span!();
     spawner.close.clear();
     if !input.thunder.spawn_mobs || !input.due.contains(&true) {
         // No categories: only the shuffled chunks and their thunder.
@@ -100,8 +102,17 @@ fn tick_world(
     }
     // The spawn chunks are collected first: their list is also `getNaturalSpawnChunkCount`,
     // which `create_state` needs — the spawn counter is then iterated once per tick.
+    let t0 = spawner.clock.is_some().then(soulshale_platform::time::now);
     let spawnable = collect_spawning_chunks(level, spawner, phases, &input.limits);
+    let t1 = t0.map(|_| soulshale_platform::time::now());
     let mut state = create_state(level, table, spawner, input, phases, Some(spawnable));
+    if let (Some(a), Some(b)) = (t0, t1) {
+        let c = soulshale_platform::time::now();
+        if let Some(clock) = spawner.clock.as_mut() {
+            clock[0] += b.saturating_duration_since(a);
+            clock[1] += c.saturating_duration_since(b);
+        }
+    }
     let categories = spawn_categories(&state, input);
     let chunks = std::mem::take(&mut spawner.chunks);
     let out_of_reach = std::mem::take(&mut spawner.out_of_reach);
@@ -117,7 +128,12 @@ fn tick_world(
         spawns: 0,
     };
     let mut times = CategoryTimes::new(round.level.timings.is_some());
+    // A field of the spawner, not the spawner: `round` borrows its other fields.
+    let t_loop = spawner.clock.is_some().then(soulshale_platform::time::now);
     let mut wants = [false; 7];
+    // The game time of this round, for the failed-attempt throttle (off unless configured).
+    let now = round.level.game_time();
+    let throttle = input.limits.failed_throttle;
     for (i, &chunk) in chunks.iter().enumerate() {
         // The chunks ahead start loading into the cache while this one spawns.
         for (ahead, stage) in [(3, 0), (2, 3)] {
@@ -140,7 +156,8 @@ fn tick_world(
         // is added, so the answers hold until then.
         let mut attempts = 0;
         for (want, &c) in wants.iter_mut().zip(&categories) {
-            *want = !skipped(c) && round.can_spawn_local(c, &spawner.nearby, chunk);
+            let held = held_back(throttle, &spawner.failed, chunk, c, now);
+            *want = !skipped(c) && !held && round.can_spawn_local(c, &spawner.nearby, chunk);
             attempts += usize::from(*want);
         }
         if let Some(c) = &here {
@@ -148,13 +165,17 @@ fn tick_world(
         }
         let spawns = round.spawns;
         for (&want, &c) in wants.iter().zip(&categories) {
-            let want = if round.spawns == spawns || skipped(c) {
+            let held = held_back(throttle, &spawner.failed, chunk, c, now);
+            let want = if skipped(c) || held {
+                false
+            } else if round.spawns == spawns {
                 want
             } else {
                 round.can_spawn_local(c, &spawner.nearby, chunk)
             };
             if want {
                 let mark = times.start();
+                let before = round.spawns;
                 spawn_category_for_chunk(
                     &mut round,
                     table,
@@ -166,8 +187,17 @@ fn tick_world(
                     &mut here,
                 );
                 times.record(c, mark);
+                if throttle.is_some() {
+                    count_attempt(&mut spawner.failed, chunk, c, round.spawns != before, now);
+                }
             }
         }
+    }
+    if throttle.is_some() {
+        forget_failed(&mut spawner.failed, now);
+    }
+    if let (Some(start), Some(clock)) = (t_loop, spawner.clock.as_mut()) {
+        clock[2] += soulshale_platform::time::now().saturating_duration_since(start);
     }
     times.add_to(round.level);
     spawner.chunks = chunks;
@@ -211,6 +241,7 @@ impl CategoryTimes {
 
 /// `tickSpawningChunk`: inhabited time, and the thunder of entity ticking chunks (which only
 /// draws while it thunders).
+// No span: it runs for every spawning chunk (120k calls a window, ~0.03 us each).
 fn tick_spawning_chunk(level: &mut Level, chunk: ChunkPos, input: &SpawnInput<'_>) {
     level.chunks.increment_inhabited_time(chunk);
     if level.is_thundering() && level.is_raining() && level.chunks.in_entity_ticking_range(chunk) {
@@ -228,6 +259,7 @@ fn prefetch_starts(
     pos: ChunkPos,
     attempts: usize,
 ) {
+    soulshale_platform::span!();
     let mut random = random.clone();
     let min_y = level.min_y();
     let mut starts = [(0u32, 0i32, 0u32); 7];
@@ -270,6 +302,7 @@ fn create_state(
     phases: &Phases<'_>,
     spawnable: Option<i32>,
 ) -> SpawnState {
+    soulshale_platform::span!();
     let mut state = SpawnState {
         // `getNaturalSpawnChunkCount` ([`NearbyPlayers::spawn_chunk_count`]): the spawn
         // chunks [`collect_spawning_chunks`] just collected, where it ran, else the counter's
@@ -321,6 +354,7 @@ fn create_state(
 
 /// The categories that spawn this tick (`getFilteredSpawningCategories`).
 fn spawn_categories(state: &SpawnState, input: &SpawnInput<'_>) -> Vec<Category> {
+    soulshale_platform::span!();
     Category::ALL
         .into_iter()
         .filter(|c| {
@@ -347,6 +381,7 @@ pub fn tick_tiled(
     run: &TileRun<'_>,
     phases: &Phases<'_>,
 ) {
+    soulshale_platform::span!();
     if input.players.is_empty() {
         return;
     }
@@ -733,10 +768,7 @@ fn collect_spawning_chunks(
     phases: &Phases<'_>,
     limits: &SpawnLimits,
 ) -> i32 {
-    const TICKING: u16 = 1;
-    const CAN_SPAWN: u16 = 2;
-    const CLOSE: u16 = 4;
-    const CAN_SPAWN_KNOWN: u16 = 8;
+    soulshale_platform::span!();
     spawner.chunks.clear();
     spawner.out_of_reach.clear();
     let mut candidates = std::mem::take(&mut spawner.candidates);
@@ -750,37 +782,14 @@ fn collect_spawning_chunks(
     }
     let spawnable = i32::try_from(candidates.len()).unwrap_or(i32::MAX);
     spawner.reach_memo.prepare(&spawner.reach, &candidates);
-    let mut spawning = Vec::new();
+    let mut spawning = std::mem::take(&mut spawner.spawning);
+    spawning.clear();
     {
         let shared: &Level = level;
         let nearby = &spawner.nearby;
         let (reach, memo) = (&spawner.reach, &spawner.reach_memo);
-        let flags = phases.map(&candidates, crate::level::tiles::PHASE_PART, |part, out| {
-            out.extend(part.iter().map(|&c| {
-                let ticking = shared.chunks.is_ticking_chunk(c);
-                // Only a ticking chunk's flag is read without the fallback (the spawning
-                // chunks are ticking); the others answer `None` below and are worked out
-                // where they are asked for (`TickingMemo`), so they cost nothing here.
-                let can_spawn = ticking && can_spawn_entities_in_chunk(shared, c);
-                let close = ticking && nearby.any_close_for_spawning(c);
-                let out_of_reach = if close && can_spawn && reach.on {
-                    let here = shared.chunks.chunk(c).map(|a| &**a);
-                    memo.unreachable(
-                        reach,
-                        |k| limits.despawn_distance(k),
-                        c,
-                        here,
-                        shared.min_y(),
-                    )
-                } else {
-                    0
-                };
-                (if ticking { TICKING } else { 0 })
-                    | (if can_spawn { CAN_SPAWN } else { 0 })
-                    | (if ticking { CAN_SPAWN_KNOWN } else { 0 })
-                    | (if close { CLOSE } else { 0 })
-                    | u16::from(out_of_reach) << 8
-            }));
+        let flags = phases.map(&candidates, FLAGS_PART, |part, out| {
+            chunk_flags(shared, nearby, reach, memo, limits, part, out);
         });
         spawner.flags.reset(&candidates);
         for (&c, f) in candidates.iter().zip(flags) {
@@ -798,15 +807,70 @@ fn collect_spawning_chunks(
     }
     shuffle(&mut spawning, level.random());
     let (chunks, out_of_reach) = (&mut spawner.chunks, &mut spawner.out_of_reach);
-    for (c, mask) in spawning {
+    for &(c, mask) in &spawning {
         chunks.push(c);
         out_of_reach.push(mask);
     }
+    spawning.clear();
+    spawner.spawning = spawning;
     spawnable
+}
+
+/// Candidates per job of the flag phase. The flags only read the world, and each job's part is
+/// kept in order, so the parts give the same flags on any number of threads. Smaller than the
+/// tick phases' part: the candidates of one player are a few hundred, and one job of 1024 left
+/// the whole phase on one thread.
+const FLAGS_PART: usize = 64;
+
+/// The flag bits of a chunk the spawn round checks (see [`collect_spawning_chunks`]).
+const TICKING: u16 = 1;
+const CAN_SPAWN: u16 = 2;
+const CLOSE: u16 = 4;
+const CAN_SPAWN_KNOWN: u16 = 8;
+
+/// One job of the parallel phase of [`collect_spawning_chunks`]: the flags of a part of the
+/// candidates, in order. Its span times the work of the thread that runs it.
+fn chunk_flags(
+    shared: &Level,
+    nearby: &NearbyPlayers,
+    reach: &super::reach::ReachIndex,
+    memo: &super::reach::ReachMemo,
+    limits: &SpawnLimits,
+    part: &[ChunkPos],
+    out: &mut Vec<u16>,
+) {
+    soulshale_platform::span!();
+    out.extend(part.iter().map(|&c| {
+        let ticking = shared.chunks.is_ticking_chunk(c);
+        // Only a ticking chunk's flag is read without the fallback (the spawning
+        // chunks are ticking); the others answer `None` below and are worked out
+        // where they are asked for (`TickingMemo`), so they cost nothing here.
+        let can_spawn = ticking && can_spawn_entities_in_chunk(shared, c);
+        let close = ticking && nearby.any_close_for_spawning(c);
+        let out_of_reach = if close && can_spawn && reach.on {
+            let here = shared.chunks.chunk(c).map(|a| &**a);
+            memo.unreachable(
+                reach,
+                |k| limits.despawn_distance(k),
+                c,
+                here,
+                shared.min_y(),
+            )
+        } else {
+            0
+        };
+        (if ticking { TICKING } else { 0 })
+            | (if can_spawn { CAN_SPAWN } else { 0 })
+            | (if ticking { CAN_SPAWN_KNOWN } else { 0 })
+            | (if close { CLOSE } else { 0 })
+            | u16::from(out_of_reach) << 8
+    }));
 }
 
 /// `ServerLevel.canSpawnEntitiesInChunk`: the chunk's entities tick (`canPositionTick`, its
 /// level is entity ticking) and it is inside the world border.
+// No span here: it runs once per candidate chunk, and a span costs more than the lookups it times
+// (the chunk_flags span covers the whole job).
 pub(super) fn can_spawn_entities_in_chunk(level: &Level, chunk: ChunkPos) -> bool {
     level.chunks.visibility(chunk) == soulshale_world::chunks::Visibility::Ticking
         && level.border.is_chunk_within_bounds(chunk)
@@ -844,6 +908,7 @@ pub(super) fn mobs_at<'t>(
     pos: BlockPos,
     near: Option<&ProtoChunk>,
 ) -> &'t [SpawnEntry] {
+    soulshale_platform::span!();
     let mut fortress = false;
     let mut overridden: Option<&'t [SpawnEntry]> = None;
     // Only structures that can change the list are looked up: the fortress (for monsters on
@@ -933,6 +998,7 @@ fn spawn_category_for_chunk<R: Round>(
     chunk: ChunkPos,
     here: &mut Option<Arc<ProtoChunk>>,
 ) {
+    soulshale_platform::span!();
     if here.is_none() {
         *here = round.level().chunks.chunk(chunk).cloned();
     }
@@ -1110,6 +1176,7 @@ fn random_spawn_mob_at<'t, R: Round>(
     here: Option<&ProtoChunk>,
     listed: &mut Option<(BlockPos, &'t [SpawnEntry])>,
 ) -> Option<SpawnEntry> {
+    soulshale_platform::span!();
     // `getRandomSpawnMobAt`: most water ambient spawns fail in some biomes.
     if category == Category::WaterAmbient
         && table
@@ -1139,6 +1206,7 @@ fn finalize_natural<R: Round>(
     group_index: u32,
     group: &mut GroupData,
 ) -> Vec<ExtraMob> {
+    soulshale_platform::span!();
     round.with_level_random(|level, random| {
         finalize_in_group(
             level,

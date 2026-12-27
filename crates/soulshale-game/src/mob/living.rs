@@ -23,6 +23,7 @@ use super::physics::{self, Blocks};
 use super::{LOS_CACHE_LEN, LineOfSightEntry, Tick, combat, goals, kinds, nav};
 use crate::output::Effect;
 use crate::rules::Rule;
+use crate::state::context::MobPart;
 use crate::state::damage::DamageSource;
 use crate::survival::blocks::{Landing, is_in_wall};
 mod wear;
@@ -86,6 +87,7 @@ pub fn tick(t: &mut Tick<'_, '_>) {
 }
 
 fn mob_tick(t: &mut Tick<'_, '_>) {
+    soulshale_platform::span!();
     // `Entity.baseTick`: `computeSpeed`.
     let pos = t.pos();
     let m = t.mob();
@@ -95,7 +97,9 @@ fn mob_tick(t: &mut Tick<'_, '_>) {
     if t.mob_ref().removed {
         return;
     }
+    let start = t.cx.timing_start();
     base_tick(t);
+    t.cx.timing_end(MobPart::Base, start);
     if t.mob_ref().removed {
         return;
     }
@@ -498,6 +502,7 @@ fn speed_instance(t: &mut Tick<'_, '_>) {
 
 /// `LivingEntity.aiStep` with `Mob.aiStep`'s additions.
 fn ai_step(t: &mut Tick<'_, '_>) {
+    soulshale_platform::span!();
     // `EnderDragon.aiStep` replaces `LivingEntity.aiStep` entirely: no tiny-velocity cut-off,
     // no input decay, no equipment tick. `WitherBoss.aiStep` scales the velocity before
     // `super.aiStep()` cuts tiny values off.
@@ -580,7 +585,9 @@ fn ai_step(t: &mut Tick<'_, '_>) {
         m.xxa = 0.0;
         m.zza = 0.0;
     } else if effective_ai && (!decor || npc) {
+        let start = t.cx.timing_start();
         server_ai_step(t);
+        t.cx.timing_end(MobPart::Ai, start);
         if !t.exists() || t.mob_ref().removed {
             return;
         }
@@ -609,9 +616,13 @@ fn ai_step(t: &mut Tick<'_, '_>) {
     } else if effective_ai {
         let m = t.mob_ref();
         let input = Vec3::new(f64::from(m.xxa), f64::from(m.yya), f64::from(m.zza));
+        let start = t.cx.timing_start();
         travel(t, input);
+        t.cx.timing_end(MobPart::Move, start);
     }
+    let start = t.cx.timing_start();
     apply_effects_from_blocks(t);
+    t.cx.timing_end(MobPart::Blocks, start);
     if !t.exists() {
         return;
     }
@@ -619,7 +630,9 @@ fn ai_step(t: &mut Tick<'_, '_>) {
     if !t.exists() {
         return;
     }
+    let start = t.cx.timing_start();
     push_entities(t);
+    t.cx.timing_end(MobPart::Push, start);
     if !t.exists() {
         return;
     }

@@ -98,6 +98,7 @@ impl ReachMemo {
     /// Gathers, for the cells of `chunks`, the players that may be in reach of them; the
     /// cells of the last tick are forgotten. Nothing while the rule is off.
     pub(super) fn prepare(&mut self, index: &ReachIndex, chunks: &[ChunkPos]) {
+        soulshale_platform::span!();
         self.near.clear();
         if !index.on {
             return;

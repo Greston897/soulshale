@@ -433,7 +433,8 @@ fn unit_in(t: &Tick<'_, '_>, s: &GoalSelector, which: Which, n: usize, i: usize)
         flags: slot.goal.flags(),
         priority: i32::from(slot.priority),
         interruptable: slot.goal.interruptable(),
-        every_tick: slot.goal.every_tick(),
+        // Read only while the goal runs (`tick_unit`): a goal that does not run skips the match.
+        every_tick: slot.running && slot.goal.every_tick(),
     })
 }
 
@@ -484,6 +485,7 @@ fn tick_unit(t: &mut Tick<'_, '_>, which: Which, n: usize, i: usize) {
 
 /// `GoalSelector.tick`.
 pub fn tick_selector(t: &mut Tick<'_, '_>, which: Which) {
+    soulshale_platform::span!();
     removal::clear_vanilla(t, which);
     let n = selector_ref(t, which).slots.len();
     let total = n + plugin::count(t, which);
@@ -569,6 +571,7 @@ pub fn tick_selector(t: &mut Tick<'_, '_>, which: Which) {
 
 /// `GoalSelector.tickRunningGoals`.
 pub fn tick_running(t: &mut Tick<'_, '_>, which: Which, force: bool) {
+    soulshale_platform::span!();
     let n = selector_ref(t, which).slots.len();
     let total = n + plugin::count(t, which);
     for i in 0..total {

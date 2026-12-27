@@ -2,12 +2,12 @@
 //! `entityTickList.forEach`): [`WorldMobs::tick_one`], with what the walk lends every entity
 //! ([`PhaseRun`]).
 
-use soulshale_base::BlockPos;
+use soulshale_base::{BlockPos, LegacyRandom};
 use soulshale_data::entity::ids;
 use soulshale_game::entities::{Entities, is_mob_kind};
 use soulshale_game::level::Level;
 use soulshale_game::minecart::{self, MinecartKind};
-use soulshale_game::mob::{self, Decision, is_special_kind};
+use soulshale_game::mob::{self, Decision, MobPart, is_special_kind};
 use soulshale_game::portal;
 use soulshale_game::survival::GameRules;
 use soulshale_game::vehicle::{self, BoatKind};
@@ -35,10 +35,52 @@ pub(super) struct PhaseRun<'a> {
     pub(super) in_end: bool,
     /// Whether the activation range is on (`performance.activation-range`).
     pub(super) activation: bool,
+    /// Whether each mob draws from its own stream (`performance.mobs.random-streams`).
+    pub(super) mob_streams: bool,
     /// What `max-tnt-per-tick` still allows this tick.
     pub(super) tnt_left: Option<u32>,
     /// `/soulshale profile`: the time of each entity by type and chunk.
     pub(super) profile: Option<crate::profiler::EntityProfile>,
+}
+
+/// Whether a player is within 16 blocks of entity `id`, and whether another entity's box
+/// reaches its box grown by half a block (what pushing and collisions reach). A box query
+/// over the 16-block reach: for the profile's isolation count only.
+fn isolation_neighbours(ents: &Entities, id: EntityId) -> (bool, bool) {
+    let Some(e) = ents.store.get(id) else {
+        return (false, false);
+    };
+    let aabb = e.aabb();
+    let reach = aabb.inflate(16.0, 16.0, 16.0);
+    let touch = aabb.inflate(0.5, 0.5, 0.5);
+    let (mut near_player, mut near_entity) = (false, false);
+    ents.store.for_each_in(&reach, false, |other| {
+        if other == id {
+            return;
+        }
+        if ents.player(other).is_some() {
+            near_player = true;
+        } else if let Some(o) = ents.store.get(other)
+            && o.aabb().intersects(&touch)
+        {
+            near_entity = true;
+        }
+    });
+    (near_player, near_entity)
+}
+
+/// The random stream of one mob's tick (docs/parallel-entity-tick.md, step 2): seeded by the
+/// level seed, the game time and the mob's network id, so a mob's draws do not depend on the
+/// mobs ticked before it. Vanilla draws every mob from the level's one stream in walk order;
+/// this is the named deviation of the parallel entity tick.
+fn mob_random(level_seed: i64, game_time: i64, network: i32) -> LegacyRandom {
+    let mut h = u64::from_ne_bytes(level_seed.to_ne_bytes()) ^ 0x9E37_79B9_7F4A_7C15;
+    h ^= u64::from_ne_bytes(game_time.to_ne_bytes()).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    h ^= u64::from(u32::from_ne_bytes(network.to_ne_bytes())).wrapping_mul(0x94D0_49BB_1331_11EB);
+    h ^= h >> 31;
+    h = h.wrapping_mul(0xD6E8_FEB8_6659_FD93);
+    h ^= h >> 32;
+    LegacyRandom::new(i64::from_ne_bytes(h.to_ne_bytes()))
 }
 
 impl WorldMobs {
@@ -55,6 +97,7 @@ impl WorldMobs {
         ents: &mut Entities,
         id: EntityId,
     ) {
+        soulshale_platform::span!();
         let (global, frame, state, dimension, rules, hooks) = (
             run.global,
             run.frame,
@@ -103,7 +146,9 @@ impl WorldMobs {
             if !level.chunks.in_entity_ticking_range(chunk) {
                 return;
             }
+            let items_start = self.cx.timing_start();
             if portal::tick_portal(level, &mut *ents, id, in_end, &mut self.cx.travel) {
+                self.cx.timing_end(MobPart::Items, items_start);
                 return;
             }
             let burn = {
@@ -135,6 +180,7 @@ impl WorldMobs {
                 std::mem::swap(&mut level.entities, ents);
             }
             portal::enter_portals(level, &mut *ents, id, &mut self.cx.gateways);
+            self.cx.timing_end(MobPart::Items, items_start);
             return;
         }
         if kind == ids::FALLING_BLOCK || kind == ids::TNT {
@@ -247,7 +293,24 @@ impl WorldMobs {
         {
             return;
         }
-        let mut random = level.lend_random();
+        // Measurement only (docs/parallel-entity-tick.md, step 1): the mob's neighbours, counted
+        // while a profile runs. Nothing here changes the tick.
+        if is_mob && let Some(p) = profile.as_mut() {
+            let (near_player, near_entity) = isolation_neighbours(&*ents, id);
+            p.mob_ticked(near_player, near_entity);
+        }
+        let setup = self.cx.timing_start();
+        // A mob draws from its own stream (`mob_random`); the other entities from the level's.
+        let mob_stream = (is_mob && run.mob_streams).then(|| {
+            let network = ents.store.get(id).map_or(0, |e| e.network_id().0);
+            mob_random(level.seed(), level.game_time(), network)
+        });
+        let lent = mob_stream.is_none();
+        let mut random = mob_stream.unwrap_or_else(|| level.lend_random());
+        // The mob's effects go to a reused buffer, appended to the world's effects after the
+        // tick: the same order as writing them straight to the world, and no allocation.
+        let clock = survival.env_clock();
+        let mut effects = std::mem::take(&mut self.effect_scratch);
         {
             let blocks = WorldBlocks(&level.chunks);
             let (weather, climate) = (survival.weather, survival.climate().cloned());
@@ -257,7 +320,9 @@ impl WorldMobs {
             let names =
                 |name: &str, uuid| crate::scoreboard::display_name(&global.parts(), name, uuid);
             let teams = |holder: &str| crate::scoreboard::entity_team(&global.parts(), holder);
-            let mut env = survival.env(
+            let mut env = crate::survival::env_over(
+                clock,
+                &mut effects,
                 level.game_data(),
                 &level.seeds,
                 &mut random,
@@ -272,6 +337,8 @@ impl WorldMobs {
                 &teams,
             );
             let level_ref: &Level = level;
+            self.cx.timing_end(MobPart::Setup, setup);
+            let dispatch = self.cx.timing_start();
             if think {
                 mob::think(level_ref, &mut *ents, &mut env, &mut self.cx, id);
             } else if is_mob {
@@ -303,12 +370,19 @@ impl WorldMobs {
             } else if is_decor {
                 soulshale_game::decoration::tick(level_ref, &mut *ents, &mut env, &mut self.cx, id);
             }
+            self.cx.timing_end(MobPart::Dispatch, dispatch);
         }
-        level.restore_random(random);
+        survival.effects.append(&mut effects);
+        self.effect_scratch = effects;
+        if lent {
+            level.restore_random(random);
+        }
         self.cx.ai_throttled = false;
         if !self.cx.actions.is_empty() || !self.cx.dragon_events.is_empty() {
             std::mem::swap(&mut level.entities, ents);
+            let actions = self.cx.timing_start();
             self.apply_actions(level, survival, global, frame, dimension);
+            self.cx.timing_end(MobPart::Actions, actions);
             std::mem::swap(&mut level.entities, ents);
         }
         if !throwable && !think {
@@ -333,5 +407,23 @@ impl WorldMobs {
         }
         ents.despawn_removed_mob(id);
         true
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::mob_random;
+
+    #[test]
+    fn a_mobs_stream_depends_only_on_its_seed_time_and_network_id() {
+        let draws = |seed, time, net| {
+            let mut r = mob_random(seed, time, net);
+            (0..8).map(|_| r.next_bits(32)).collect::<Vec<_>>()
+        };
+        let a = draws(42, 1000, 7);
+        assert_eq!(a, draws(42, 1000, 7), "same inputs, same draws");
+        assert_ne!(a, draws(42, 1000, 8), "another mob draws another stream");
+        assert_ne!(a, draws(42, 1001, 7), "the next tick draws another stream");
+        assert_ne!(a, draws(43, 1000, 7), "another world draws another stream");
     }
 }

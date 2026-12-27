@@ -180,9 +180,10 @@ pub use projectile::{
 #[cfg(feature = "embedding")]
 pub use spawn::retire;
 pub use spawn::{
-    BiomeSpawns, CatSpawner, Category, PreparedMob, SpawnEntry, SpawnInput, SpawnLimits,
-    SpawnTable, Spawner, StructureOverride, allowed_in_peaceful, cat_spawner_tick, due_categories,
-    install_table, prepare_mob, spawn_for_chunk_generation, tick as spawn_tick, tick_tiled,
+    BiomeSpawns, CatSpawner, Category, FailedThrottle, PreparedMob, SpawnEntry, SpawnInput,
+    SpawnLimits, SpawnTable, Spawner, StructureOverride, allowed_in_peaceful, cat_spawner_tick,
+    due_categories, install_table, prepare_mob, spawn_for_chunk_generation, tick as spawn_tick,
+    tick_tiled,
 };
 pub use structures::{StructureIndex, chunk_structures};
 pub use tame::{
@@ -193,7 +194,7 @@ pub use variants::Variants;
 pub use world_action::*;
 
 pub use crate::state::callback::Tick;
-pub use crate::state::context::MobContext;
+pub use crate::state::context::{MobContext, MobPart};
 pub use crate::state::environment::Environment;
 pub use crate::state::mob::{Attrs, LOS_CACHE_LEN, LineOfSightEntry, MobData, MobSettings};
 pub use crate::state::motion::LeashRef;
@@ -628,6 +629,7 @@ impl Default for MobSettings {
         MobSettings {
             path_nodes_per_tick: 0,
             parallel_pathfinding: false,
+            random_streams: false,
             activation: activation::ActivationSettings::default(),
             max_entity_collisions: None,
             arrow_despawn_ticks: 1200,

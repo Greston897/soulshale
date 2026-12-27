@@ -239,6 +239,9 @@ pub struct MobSettings {
     /// Path searches run in the parallel path phase after the entities' tick
     /// ([`nav::PathQueue`]); off by default (Vanilla).
     pub parallel_pathfinding: bool,
+    /// Each mob ticks on its own random stream (`performance.mobs.random-streams`,
+    /// docs/parallel-entity-tick.md step 2); off by default (Vanilla).
+    pub random_streams: bool,
     /// The activation range (`performance.activation-range.*`); off by default (Vanilla).
     pub activation: activation::ActivationSettings,
     /// Entities a mob pushes per tick; `None` = all (Vanilla).
