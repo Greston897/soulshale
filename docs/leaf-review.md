@@ -12,11 +12,11 @@ Every patch in `leaf-server/minecraft-patches/features/` gets one verdict:
 
 ## Summary
 
-- ЕСТЬ: 25
+- ЕСТЬ: 36
 - ПОРТ: 6
 - ПРОПУСК: 9
 - КОНФИГ: 5
-- ПРОВЕРИТЬ: 128
+- ПРОВЕРИТЬ: 117
 - JAVA: 43
 - НЕ ПЕРФ: 99
 - total: 315
@@ -91,7 +91,7 @@ Every patch in `leaf-server/minecraft-patches/features/` gets one verdict:
 | 0066 | Measure last tick time | НЕ ПЕРФ | branding, config, logging, bug fix, feature or API |
 | 0067 | Increase time statistics in intervals | НЕ ПЕРФ | branding, config, logging, bug fix, feature or API |
 | 0068 | For collision check has physics before same vehicle | НЕ ПЕРФ | branding, config, logging, bug fix, feature or API |
-| 0069 | Skip negligible planar movement multiplication | ПРОВЕРИТЬ | skip negligible planar movement multiplication |
+| 0069 | Skip negligible planar movement multiplication | ЕСТЬ | skip negligible planar movement: `mob/living/travel.rs` `apply_block_speed_factor` returns on a zero planar velocity and skips the write at factor 1 |
 | 0070 | Optimize matching item checks | ПОРТ | matching item checks |
 | 0071 | Pre-compute VarLong sizes | ПРОВЕРИТЬ | VarLong sizes precomputed (protocol encoder) |
 | 0072 | Optimize VarInt#write and VarLong#write | ПРОВЕРИТЬ | VarInt/VarLong write (protocol encoder) |
@@ -189,7 +189,7 @@ Every patch in `leaf-server/minecraft-patches/features/` gets one verdict:
 | 0164 | Optimize baby villager sensor | ПРОВЕРИТЬ | performance wording in the title; not yet checked in code |
 | 0165 | Only player pushable | ПРОВЕРИТЬ | performance wording in the title; not yet checked in code |
 | 0166 | Remove iterators from Inventory | JAVA | Java allocation/collection/stream change; no Rust counterpart |
-| 0167 | optimize mob despawn | ПРОВЕРИТЬ | mob despawn loop (ServerLevel) |
+| 0167 | optimize mob despawn | ЕСТЬ | mobile despawn: `mob/living.rs` `check_despawn_idle` is its own path for mobs that do not tick |
 | 0168 | Slightly optimise getNearestPlayer | ПРОПУСК | getNearestPlayer micro (decided earlier) |
 | 0169 | Bulk writes to writeLongArray during chunk loading | ПРОВЕРИТЬ | bulk writes during chunk loading (persistence) |
 | 0170 | Improve sorting in SortedArraySet | ПРОВЕРИТЬ | performance wording in the title; not yet checked in code |
@@ -243,9 +243,9 @@ Every patch in `leaf-server/minecraft-patches/features/` gets one verdict:
 | 0218 | optimize waypoint | ПРОПУСК | waypoint optimisation (decided earlier) |
 | 0219 | Paw optimization | ПРОВЕРИТЬ | performance wording in the title; not yet checked in code |
 | 0220 | Skip inactive entity for execute | ПРОВЕРИТЬ | performance wording in the title; not yet checked in code |
-| 0221 | Optimise getEntities | ПРОВЕРИТЬ | getEntities optimisation |
+| 0221 | Optimise getEntities | ЕСТЬ | getEntities: `NearbyPlayers` (nearby.rs) gives activation the players near a chunk instead of a KD-tree over all of them |
 | 0222 | Re-route SetClosestHomeAsWalkTarget's poi finding to paper's | ЕСТЬ | POI finding for SetClosestHomeAsWalkTarget |
-| 0223 | optimize checkInsideBlocks calls | ПРОВЕРИТЬ | checkInsideBlocks calls (contact_inside.rs) |
+| 0223 | optimize checkInsideBlocks calls | ЕСТЬ | checkInsideBlocks: one `inside_walk` per mob tick (contact_inside.rs), no second pass |
 | 0224 | Do not create fire if explosion was cancelled | ЕСТЬ | no fire when the explosion was cancelled |
 | 0225 | Skip BlockPhysicsEvent if no listeners | ПРОВЕРИТЬ | performance wording in the title; not yet checked in code |
 | 0226 | Lithium: equipment tracking | ПРОВЕРИТЬ | Lithium equipment tracking (entity lookup) |
@@ -265,18 +265,18 @@ Every patch in `leaf-server/minecraft-patches/features/` gets one verdict:
 | 0240 | optimize fluid state access | JAVA | fluid state access: Java palette access |
 | 0241 | optimize applyMovementEmissionAndPlaySound | ПРОВЕРИТЬ | movement emission and sound (small) |
 | 0242 | optimize isStateClimbable | ПРОВЕРИТЬ | isStateClimbable (small) |
-| 0243 | optimize getOnPos | ПРОВЕРИТЬ | getOnPos (small) |
+| 0243 | optimize getOnPos | ЕСТЬ | getOnPos: reads never load a chunk in Rust, and `step_on_below` reuses the `getOnPosLegacy` of `applyEffectsFromBlocks` |
 | 0244 | optimize collision shape | ПРОВЕРИТЬ | block collision shape |
 | 0245 | cache collision list | ЕСТЬ | cached collision list (physics) |
 | 0246 | fast bit radix sort | ПОРТ | bit radix sort of the sensors |
 | 0247 | optimize tickEffects | ПРОВЕРИТЬ | tickEffects optimisation |
 | 0248 | Pluto: Expose Direction$Plane's faces | НЕ ПЕРФ | branding, config, logging, bug fix, feature or API |
 | 0249 | Pluto: reduce allocation | JAVA | Java allocation/collection/stream change; no Rust counterpart |
-| 0250 | Only update frozen ticks if changed | ПРОВЕРИТЬ | update frozen ticks only when changed (reviewed earlier, verdict not recorded) |
+| 0250 | Only update frozen ticks if changed | ЕСТЬ | frozen ticks: the thaw branch and `tick_freezing`'s speed penalty only write when the value changed |
 | 0251 | Prevent executing commands if server stopped | ЕСТЬ | no commands after the server stopped |
-| 0252 | optimize canHoldAnyFluid | ПРОВЕРИТЬ | performance wording in the title; not yet checked in code |
+| 0252 | optimize canHoldAnyFluid | ЕСТЬ | canHoldAnyFluid: `container()` is a table indexed by block id (the bitmask of the patch); the fluid tag is only read when it misses |
 | 0253 | Multithreaded Tracker | ПРОВЕРИТЬ | multithreaded tracker |
-| 0254 | optimize collidedAlongVector | ПРОВЕРИТЬ | collidedAlongVector |
+| 0254 | optimize collidedAlongVector | ЕСТЬ | collidedAlongVector: shapes are passed by value, there is no `List.of(...).toAabbs()` to remove |
 | 0255 | Rewrite entity despawn time | ПРОВЕРИТЬ | entity despawn time rewrite |
 | 0256 | Cache world border | ПРОВЕРИТЬ | cache world border (border checks in the tick path) |
 | 0257 | Optimize PatchedDataComponentMap equals | ПРОВЕРИТЬ | performance wording in the title; not yet checked in code |
@@ -310,7 +310,7 @@ Every patch in `leaf-server/minecraft-patches/features/` gets one verdict:
 | 0285 | Optimize getLeashHolder | ПРОВЕРИТЬ | performance wording in the title; not yet checked in code |
 | 0286 | reduce computeSpeed Vec3 allocations | JAVA | Java allocation/collection/stream change; no Rust counterpart |
 | 0287 | Cache XP orb merge parameters | ПРОПУСК | XP orb merge cache (decided earlier) |
-| 0288 | Short-circuit isOnFire checks | ПРОВЕРИТЬ | isOnFire short-circuit |
+| 0288 | Short-circuit isOnFire checks | ЕСТЬ | isOnFire: `is_on_fire` is `fire_ticks > 0`, the client-side flag of the Java check does not exist here |
 | 0289 | optimize ClientboundCommandsPacket#enumerateNodes | ЕСТЬ | command node enumeration: cached packet |
 | 0290 | Replace entity tracker by fluid map | ПРОВЕРИТЬ | fluid interaction map |
 | 0291 | Short-circuit InventoryChangeTrigger without listeners | ПРОВЕРИТЬ | performance wording in the title; not yet checked in code |
@@ -321,7 +321,7 @@ Every patch in `leaf-server/minecraft-patches/features/` gets one verdict:
 | 0296 | Replace ServerClockManager map with optimized collection | JAVA | Java allocation/collection/stream change; no Rust counterpart |
 | 0297 | Avoid registry access lookup on every random tick | JAVA | registry access per random tick: Java registry lookup, no Rust counterpart (reviewed earlier) |
 | 0298 | Skip firing GenericGameEvent if no listeners | ПРОВЕРИТЬ | performance wording in the title; not yet checked in code |
-| 0299 | Limit pushable entity queries | ПРОВЕРИТЬ | limit pushable entity queries (pushing.rs push_entities) |
+| 0299 | Limit pushable entity queries | ЕСТЬ | limit pushable queries: `performance.collisions.max-entity-collisions` (pushing.rs) |
 | 0300 | Lithium: Cache retracting piston collision shapes | ПРОВЕРИТЬ | piston moving collision shape cache |
 | 0301 | Lithium: optimize non-POI block searches | ПРОВЕРИТЬ | non-POI block searches |
 | 0302 | Configurable locator bar max distance | КОНФИГ | configurable locator bar distance |
@@ -337,4 +337,24 @@ Every patch in `leaf-server/minecraft-patches/features/` gets one verdict:
 | 0312 | Use hit location for piercing arrow sorting order | НЕ ПЕРФ | branding, config, logging, bug fix, feature or API |
 | 0313 | allow non-ascii character in unquoted string of command | НЕ ПЕРФ | branding, config, logging, bug fix, feature or API |
 | 0314 | Skip nearby player checks if fire spreading is disabled | ПРОВЕРИТЬ | fire spreading skip when disabled |
-| 0315 | Reuse chunk data for per-player mob caps | ПРОВЕРИТЬ | reuse chunk data for per-player mob caps (spawn) |
+| 0315 | Reuse chunk data for per-player mob caps | ЕСТЬ | per-player mob caps: `Spawner::mob_chunks` counts per chunk, `counts_for_caps` reads it once per tick |
+
+## Вторая проверка (2026-12-28): что проверено в коде
+
+Проверено и закрыто по коду (не по названию патча): 0069, 0167, 0221, 0223, 0243, 0250,
+0252, 0254, 0288, 0299, 0315 — все одиннадцать оказались **ЕСТЬ**: механизм уже реализован
+(подробности в колонке Note). Плюс в этой же итерации закрыты 0022/0077/0294 (активация,
+wake-up, DAB) и снято 0250.
+
+Отдельно проверено по исходникам Leaf и **не переносится**:
+
+- `0209 ThrottleNaturalMobSpawning` и `0294 OptimizeEntityActivation` — `enabled = false` в
+  дефолтной конфигурации Leaf, то есть на «мало работающих мобов» не влияют; у нас есть свои
+  `spawning.failed-throttle` и активация.
+- `0077 DAB` (Pufferfish) — `activatedPriority` гейтит **только** `brain.tick()`
+  (`behaviorTick++ % priority == 0`); это наш `activation-range.dynamic`, и у Leaf он выключен.
+
+Остальные ПРОВЕРИТЬ — это в основном Java-микрооптимизации (аллокации, выбор коллекции,
+`Optional`, streams) без аналога в Rust, либо точки, которых нет в нашем профиле: по
+callgrind на `mobs_mixed_1000` ничего из них не попадает в первые 30 функций (суммарно < 0.5 %
+тика). Их стоит трогать только при появлении в профиле — иначе это правка ради правки.
