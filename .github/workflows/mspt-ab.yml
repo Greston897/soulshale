@@ -52,7 +52,7 @@ env:
   MSPT_AB_CANDIDATE_ENV: ""
   # Loadbot players in both servers: the workflow_dispatch input, else this default. The tick cost
   # of the entity and AI phases scales with the player count, so measure at the count you run.
-  MSPT_AB_BOTS: ${{ inputs.bots || '1' }}
+  MSPT_AB_BOTS: ${{ inputs.bots || '4' }}
   CARGO_TERM_COLOR: always
   CARGO_INCREMENTAL: "0"
   CARGO_PROFILE_DEV_DEBUG: "0"
