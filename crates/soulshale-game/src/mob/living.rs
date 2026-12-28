@@ -484,10 +484,15 @@ fn burn_undead(t: &mut Tick<'_, '_>) {
     } else {
         crate::item::EquipmentSlot::Head
     };
-    let helmet = t.mob_ref().equipment.get(head).clone();
-    if helmet.is_empty() {
+    // The slot is read by reference: cloning the stack here allocated and copied the item's
+    // components on every tick of every undead mob in the sun, in the middle of `aiStep`.
+    let (empty, damageable) = {
+        let helmet = t.mob_ref().equipment.get(head);
+        (helmet.is_empty(), crate::item::is_damageable(helmet))
+    };
+    if empty {
         ignite_self(t, 160, Combuster::Other);
-    } else if crate::item::is_damageable(&helmet) {
+    } else if damageable {
         let amount = t.mob().random.next_int_bounded(2);
         hurt_equipment(t, head, amount);
     }
