@@ -1234,7 +1234,7 @@
     },
     {
       "name": "Performance: Activation Range › Animals",
-      "description": "Range of animals (`creature` and `ambient` mobs: cows, sheep, bats, ...). Applies to every world. Range: 0 to 128. Empty: soulshale.toml decides, else the profile (performance profile: 32). soulshale.toml: performance.activation-range.animals.",
+      "description": "Range of animals (`creature` and `ambient` mobs: cows, sheep, bats, ...). Applies to every world. Range: 0 to 128. Empty: soulshale.toml decides, else the profile (performance profile: 16). soulshale.toml: performance.activation-range.animals.",
       "env_variable": "SOULSHALE_PERFORMANCE__ACTIVATION_RANGE__ANIMALS",
       "default_value": "",
       "user_viewable": true,
@@ -1254,7 +1254,7 @@
     },
     {
       "name": "Performance: Activation Range › Raiders",
-      "description": "Range of raiders (pillagers, vindicators, evokers, illusioners, witches and ravagers). Applies to every world. Range: 0 to 128. Empty: soulshale.toml decides, else the profile (performance profile: 64). soulshale.toml: performance.activation-range.raiders.",
+      "description": "Range of raiders (pillagers, vindicators, evokers, illusioners, witches and ravagers). Applies to every world. Range: 0 to 128. Empty: soulshale.toml decides, else the profile (performance profile: 48). soulshale.toml: performance.activation-range.raiders.",
       "env_variable": "SOULSHALE_PERFORMANCE__ACTIVATION_RANGE__RAIDERS",
       "default_value": "",
       "user_viewable": true,
@@ -1264,7 +1264,7 @@
     },
     {
       "name": "Performance: Activation Range › Misc",
-      "description": "Range of the other mobs (golems, armor stands, ...). Applies to every world. Range: 0 to 128. Empty: soulshale.toml decides, else the profile (performance profile: 16). soulshale.toml: performance.activation-range.misc.",
+      "description": "Range of the other mobs (golems, armor stands, ...). Applies to every world. Range: 0 to 128. Empty: soulshale.toml decides, else the profile (performance profile: 8). soulshale.toml: performance.activation-range.misc.",
       "env_variable": "SOULSHALE_PERFORMANCE__ACTIVATION_RANGE__MISC",
       "default_value": "",
       "user_viewable": true,
@@ -1284,7 +1284,7 @@
     },
     {
       "name": "Performance: Activation Range › Villagers",
-      "description": "Range of villagers and wandering traders. Applies to every world. Range: 0 to 128. Empty: soulshale.toml decides, else the profile (performance profile: 32). soulshale.toml: performance.activation-range.villagers.",
+      "description": "Range of villagers and wandering traders. Applies to every world. Range: 0 to 128. Empty: soulshale.toml decides, else the profile (performance profile: 16). soulshale.toml: performance.activation-range.villagers.",
       "env_variable": "SOULSHALE_PERFORMANCE__ACTIVATION_RANGE__VILLAGERS",
       "default_value": "",
       "user_viewable": true,
