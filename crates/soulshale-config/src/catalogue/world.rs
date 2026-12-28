@@ -474,26 +474,28 @@ rules! {
         /// they are new (10 seconds), leashed, burning, hurt, in water, falling, riding or
         /// ridden, have a target, were attacked recently or are in love, and villagers while
         /// they panic or work (see below). Bosses always tick. 0 = the group always ticks
-        /// (Vanilla); at most 128.
+        /// (Vanilla); at most 128. The `performance` ranges are Spigot's, i.e. the numbers
+        /// Paper and Leaf run with out of the box (16/32/48/8/16/16/32): with one player only
+        /// the mobs it could actually watch are active at all.
         activation: ActivationRules = "performance.activation-range" {
             /// Range of animals (`creature` and `ambient` mobs: cows, sheep, bats, ...).
             animals: u16 = "animals", Performance, range = [0, 128], vanilla = 0,
-                balanced = 32, spigot = 32, performance = 32;
+                balanced = 16, spigot = 16, performance = 16;
             /// Range of monsters (`monster` mobs that are no raiders or flyers).
             monsters: u16 = "monsters", Performance, range = [0, 128], vanilla = 0,
                 balanced = 32, spigot = 32, performance = 32;
             /// Range of raiders (pillagers, vindicators, evokers, illusioners, witches and ravagers).
             raiders: u16 = "raiders", Performance, range = [0, 128], vanilla = 0,
-                balanced = 64, spigot = 48, performance = 64;
+                balanced = 48, spigot = 48, performance = 48;
             /// Range of the other mobs (golems, armor stands, ...).
             misc: u16 = "misc", Performance, range = [0, 128], vanilla = 0,
-                balanced = 16, spigot = 16, performance = 16;
+                balanced = 8, spigot = 8, performance = 8;
             /// Range of water mobs (fish, squid, dolphins, axolotls, ...).
             water: u16 = "water", Performance, range = [0, 128], vanilla = 0,
                 balanced = 16, spigot = 16, performance = 16;
             /// Range of villagers and wandering traders.
             villagers: u16 = "villagers", Performance, range = [0, 128], vanilla = 0,
-                balanced = 32, spigot = 32, performance = 32;
+                balanced = 16, spigot = 16, performance = 16;
             /// Range of flying monsters (ghasts, phantoms, blazes, vexes).
             flying: u16 = "flying", Performance, range = [0, 128], vanilla = 0,
                 balanced = 32, spigot = 32, performance = 32;

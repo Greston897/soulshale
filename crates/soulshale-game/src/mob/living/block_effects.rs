@@ -491,7 +491,12 @@ pub(super) fn tick_freezing(t: &mut Tick<'_, '_>) {
     use crate::effect::Operation;
     use crate::effect::attribute::Attribute;
     let effect = t.mob_ref().effects.has(MobEffect::FREEZING);
-    if (!can_freeze(t.level.game_data(), t.mob_ref()) || !t.mob_ref().in_powder_snow && !effect)
+    // Thawing: with nothing frozen there is nothing to thaw, and the two `- 2` leave zero
+    // alone, so the cost of `can_freeze` (the `#immune_to_freezing` lookup and the five
+    // equipment slots for `#freeze_immune_wearables`) is only paid by mobs that are frozen,
+    // in powder snow or under the effect - not by every mob every tick.
+    if t.mob_ref().ticks_frozen != 0
+        && (!can_freeze(t.level.game_data(), t.mob_ref()) || !t.mob_ref().in_powder_snow && !effect)
         && !freeze_locked(t)
     {
         let m = t.mob();

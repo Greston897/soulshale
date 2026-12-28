@@ -520,12 +520,12 @@ view-distance = 8
 
 | Key | Kind | Restart | `vanilla` | `balanced` | `spigot` | `performance` | `crowd` | Description |
 |---|---|---|---|---|---|---|---|---|
-| `animals` | performance |  | `0` | `32` | `32` | `32` | `32` | Range of animals (`creature` and `ambient` mobs: cows, sheep, bats, ...). Integer from 0 to 128. Environment: `SOULSHALE_PERFORMANCE__ACTIVATION_RANGE__ANIMALS`. |
+| `animals` | performance |  | `0` | `16` | `16` | `16` | `16` | Range of animals (`creature` and `ambient` mobs: cows, sheep, bats, ...). Integer from 0 to 128. Environment: `SOULSHALE_PERFORMANCE__ACTIVATION_RANGE__ANIMALS`. |
 | `monsters` | performance |  | `0` | `32` | `32` | `32` | `32` | Range of monsters (`monster` mobs that are no raiders or flyers). Integer from 0 to 128. Environment: `SOULSHALE_PERFORMANCE__ACTIVATION_RANGE__MONSTERS`. |
-| `raiders` | performance |  | `0` | `64` | `48` | `64` | `64` | Range of raiders (pillagers, vindicators, evokers, illusioners, witches and ravagers). Integer from 0 to 128. Environment: `SOULSHALE_PERFORMANCE__ACTIVATION_RANGE__RAIDERS`. |
-| `misc` | performance |  | `0` | `16` | `16` | `16` | `16` | Range of the other mobs (golems, armor stands, ...). Integer from 0 to 128. Environment: `SOULSHALE_PERFORMANCE__ACTIVATION_RANGE__MISC`. |
+| `raiders` | performance |  | `0` | `48` | `48` | `48` | `48` | Range of raiders (pillagers, vindicators, evokers, illusioners, witches and ravagers). Integer from 0 to 128. Environment: `SOULSHALE_PERFORMANCE__ACTIVATION_RANGE__RAIDERS`. |
+| `misc` | performance |  | `0` | `8` | `8` | `8` | `8` | Range of the other mobs (golems, armor stands, ...). Integer from 0 to 128. Environment: `SOULSHALE_PERFORMANCE__ACTIVATION_RANGE__MISC`. |
 | `water` | performance |  | `0` | `16` | `16` | `16` | `16` | Range of water mobs (fish, squid, dolphins, axolotls, ...). Integer from 0 to 128. Environment: `SOULSHALE_PERFORMANCE__ACTIVATION_RANGE__WATER`. |
-| `villagers` | performance |  | `0` | `32` | `32` | `32` | `32` | Range of villagers and wandering traders. Integer from 0 to 128. Environment: `SOULSHALE_PERFORMANCE__ACTIVATION_RANGE__VILLAGERS`. |
+| `villagers` | performance |  | `0` | `16` | `16` | `16` | `16` | Range of villagers and wandering traders. Integer from 0 to 128. Environment: `SOULSHALE_PERFORMANCE__ACTIVATION_RANGE__VILLAGERS`. |
 | `flying` | performance |  | `0` | `32` | `32` | `32` | `32` | Range of flying monsters (ghasts, phantoms, blazes, vexes). Integer from 0 to 128. Environment: `SOULSHALE_PERFORMANCE__ACTIVATION_RANGE__FLYING`. |
 | `villagers-work-immunity-after` | performance |  | `0` | `100` | `100` | `100` | `100` | Ticks an inactive villager must have been inactive before it becomes active while it works at its job site, so workstations keep restocking trades; 0 = never. Integer from 0 to 12000. Environment: `SOULSHALE_PERFORMANCE__ACTIVATION_RANGE__VILLAGERS_WORK_IMMUNITY_AFTER`. |
 | `villagers-work-immunity-for` | performance |  | `0` | `20` | `20` | `20` | `20` | Ticks a working villager then stays active. Integer from 0 to 12000. Environment: `SOULSHALE_PERFORMANCE__ACTIVATION_RANGE__VILLAGERS_WORK_IMMUNITY_FOR`. |
