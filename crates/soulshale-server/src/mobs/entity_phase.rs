@@ -313,11 +313,6 @@ impl WorldMobs {
         let mut effects = std::mem::take(&mut self.effect_scratch);
         {
             let blocks = WorldBlocks(&level.chunks);
-            // The block reads of this tick, remembered: the walk, the fluids, the support
-            // check and `on_pos` read the same cells of the mob's box several times, and a
-            // block cannot change while the entity ticks (its actions are queued). The stamp
-            // of the chunk system drops the cache the moment that stops being true.
-            let cached = crate::survival::CachedBlocks::new(&blocks);
             let (weather, climate) = (survival.weather, survival.climate().cloned());
             let chunks = &level.chunks;
             let raining = move |pos| raining_at(chunks, climate.as_deref(), &weather, pos);
@@ -333,7 +328,7 @@ impl WorldMobs {
                 &mut random,
                 state,
                 rules,
-                &cached,
+                &blocks,
                 &raining,
                 dimension,
                 &mut no_gateway,
