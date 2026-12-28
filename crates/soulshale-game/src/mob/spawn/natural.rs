@@ -782,17 +782,33 @@ fn collect_spawning_chunks(
     }
     let spawnable = i32::try_from(candidates.len()).unwrap_or(i32::MAX);
     spawner.reach_memo.prepare(&spawner.reach, &candidates);
+    // Whether a chunk ticks only changes when the chunk system's ticking epoch (holders,
+    // holder levels, loaded entities, simulation tickets) does, so it is kept across ticks:
+    // nine holder lookups per chunk per tick become one hash lookup.
+    let epoch = level.chunks.ticking_epoch();
+    if spawner.spawn_cache_epoch != Some(epoch) {
+        spawner.spawn_cache.clear();
+        spawner.spawn_cache_epoch = Some(epoch);
+    }
     let mut spawning = std::mem::take(&mut spawner.spawning);
     spawning.clear();
     {
         let shared: &Level = level;
         let nearby = &spawner.nearby;
         let (reach, memo) = (&spawner.reach, &spawner.reach_memo);
+        let cached = &spawner.spawn_cache;
         let flags = phases.map(&candidates, FLAGS_PART, |part, out| {
-            chunk_flags(shared, nearby, reach, memo, limits, part, out);
+            chunk_flags(shared, nearby, reach, memo, limits, cached, part, out);
         });
         spawner.flags.reset(&candidates);
+        // The chunks the cache did not know are answered now; the whole box is kept for the
+        // next tick, unless the players walked far enough for it to be a leak.
+        let cache = &mut spawner.spawn_cache;
+        if cache.len() + candidates.len() > SPAWN_CACHE_MAX {
+            cache.clear();
+        }
         for (&c, f) in candidates.iter().zip(flags) {
+            cache.insert(c, u8::from(f & TICKING != 0));
             if f & CAN_SPAWN_KNOWN != 0 {
                 spawner.flags.set(c, f & CAN_SPAWN != 0);
             }
@@ -822,6 +838,11 @@ fn collect_spawning_chunks(
 /// the whole phase on one thread.
 const FLAGS_PART: usize = 64;
 
+/// Most chunks the spawn cache keeps: a tick's candidates are a few hundred, and the cache is
+/// dropped when the ticking epoch moves, so this only guards a server whose players wander
+/// without ever changing a chunk's level.
+const SPAWN_CACHE_MAX: usize = 4096;
+
 /// The flag bits of a chunk the spawn round checks (see [`collect_spawning_chunks`]).
 const TICKING: u16 = 1;
 const CAN_SPAWN: u16 = 2;
@@ -836,15 +857,19 @@ fn chunk_flags(
     reach: &super::reach::ReachIndex,
     memo: &super::reach::ReachMemo,
     limits: &SpawnLimits,
+    cached: &FxHashMap<ChunkPos, u8>,
     part: &[ChunkPos],
     out: &mut Vec<u16>,
 ) {
     soulshale_platform::span!();
     out.extend(part.iter().map(|&c| {
-        let ticking = shared.chunks.is_ticking_chunk(c);
-        // Only a ticking chunk's flag is read without the fallback (the spawning
-        // chunks are ticking); the others answer `None` below and are worked out
-        // where they are asked for (`TickingMemo`), so they cost nothing here.
+        let ticking = match cached.get(&c) {
+            Some(&v) => v != 0,
+            None => shared.chunks.is_ticking_chunk(c),
+        };
+        // Only a ticking chunk's flag is read without the fallback (the spawning chunks are
+        // ticking); the others answer `None` below and are worked out where they are asked
+        // for (`TickingMemo`), so they cost nothing here.
         let can_spawn = ticking && can_spawn_entities_in_chunk(shared, c);
         let close = ticking && nearby.any_close_for_spawning(c);
         let out_of_reach = if close && can_spawn && reach.on {

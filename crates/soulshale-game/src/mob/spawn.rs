@@ -443,6 +443,13 @@ pub struct Spawner {
     /// The chunks around the players and their flags ([`collect_spawning_chunks`]).
     candidates: Vec<ChunkPos>,
     flags: SpawnFlags,
+    /// `is_ticking_chunk` of the candidate chunks (1 = it ticks, 0 = not), kept across ticks:
+    /// the check is nine holder lookups, and a tick's candidates are nearly the last tick's.
+    /// Valid while [`Spawner::spawn_cache_epoch`] is the chunk system's ticking epoch - the
+    /// only thing that changes the answer. `canSpawnEntitiesInChunk`'s visibility is read
+    /// every tick: it is one lookup and it is refreshed after the tick, so it is not kept.
+    spawn_cache: FxHashMap<ChunkPos, u8>,
+    spawn_cache_epoch: Option<u64>,
     /// The players by cell for `performance.spawning.skip-out-of-reach`, and the world
     /// round's memo.
     reach: reach::ReachIndex,
