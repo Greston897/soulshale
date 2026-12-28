@@ -793,12 +793,16 @@ fn collect_spawning_chunks(
     let mut spawning = std::mem::take(&mut spawner.spawning);
     spawning.clear();
     {
-        let shared: &Level = level;
-        let nearby = &spawner.nearby;
-        let (reach, memo) = (&spawner.reach, &spawner.reach_memo);
-        let cached = &spawner.spawn_cache;
+        let input = FlagsInput {
+            level,
+            nearby: &spawner.nearby,
+            reach: &spawner.reach,
+            memo: &spawner.reach_memo,
+            limits,
+            cached: &spawner.spawn_cache,
+        };
         let flags = phases.map(&candidates, FLAGS_PART, |part, out| {
-            chunk_flags(shared, nearby, reach, memo, limits, cached, part, out);
+            chunk_flags(&input, part, out);
         });
         spawner.flags.reset(&candidates);
         // The chunks the cache did not know are answered now; the whole box is kept for the
@@ -849,18 +853,28 @@ const CAN_SPAWN: u16 = 2;
 const CLOSE: u16 = 4;
 const CAN_SPAWN_KNOWN: u16 = 8;
 
+/// What one job of the flag phase reads: the same for every part.
+#[derive(Clone, Copy)]
+struct FlagsInput<'a> {
+    level: &'a Level,
+    nearby: &'a NearbyPlayers,
+    reach: &'a super::reach::ReachIndex,
+    memo: &'a super::reach::ReachMemo,
+    limits: &'a SpawnLimits,
+    cached: &'a FxHashMap<ChunkPos, u8>,
+}
+
 /// One job of the parallel phase of [`collect_spawning_chunks`]: the flags of a part of the
 /// candidates, in order. Its span times the work of the thread that runs it.
-fn chunk_flags(
-    shared: &Level,
-    nearby: &NearbyPlayers,
-    reach: &super::reach::ReachIndex,
-    memo: &super::reach::ReachMemo,
-    limits: &SpawnLimits,
-    cached: &FxHashMap<ChunkPos, u8>,
-    part: &[ChunkPos],
-    out: &mut Vec<u16>,
-) {
+fn chunk_flags(input: &FlagsInput<'_>, part: &[ChunkPos], out: &mut Vec<u16>) {
+    let FlagsInput {
+        level: shared,
+        nearby,
+        reach,
+        memo,
+        limits,
+        cached,
+    } = *input;
     soulshale_platform::span!();
     out.extend(part.iter().map(|&c| {
         let ticking = match cached.get(&c) {
