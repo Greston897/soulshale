@@ -66,6 +66,86 @@ impl BlockAccess for WorldBlocks<'_> {
     }
 }
 
+/// How many positions [`CachedBlocks`] remembers: one entity's tick reads a few dozen cells of
+/// its box, and the same handful over and over (`on_pos`, the fluids, the support check, the
+/// contact walk).
+const CACHED_BLOCKS: usize = 16;
+
+/// A [`BlockAccess`] that remembers the last positions it read for the length of one entity's
+/// tick. Nothing writes blocks while an entity ticks (its actions are queued), and the check
+/// of [`BlockAccess::stamp`] makes the cache forget everything as soon as anything does: while
+/// the stamp stands still, every block state reads the same.
+pub(crate) struct CachedBlocks<'a> {
+    inner: &'a dyn BlockAccess,
+    /// The stamp the slots were read at; `None` when the inner access cannot tell, and then
+    /// nothing is cached (the cache would be unsound).
+    stamp: std::cell::Cell<Option<u64>>,
+    slots: [std::cell::Cell<Option<(BlockPos, Option<BlockState>)>>; CACHED_BLOCKS],
+}
+
+impl<'a> CachedBlocks<'a> {
+    pub(crate) fn new(inner: &'a dyn BlockAccess) -> Self {
+        Self {
+            inner,
+            stamp: std::cell::Cell::new(inner.stamp()),
+            slots: [const { std::cell::Cell::new(None) }; CACHED_BLOCKS],
+        }
+    }
+
+    /// The slot of `pos`: a cheap mix of the three coordinates, direct-mapped (a collision only
+    /// costs one read).
+    #[inline]
+    fn slot_of(pos: BlockPos) -> usize {
+        let h = (pos.x as u32)
+            .wrapping_mul(0x9E37_79B9)
+            .wrapping_add((pos.z as u32).wrapping_mul(0x85EB_CA6B))
+            .wrapping_add((pos.y as u32).wrapping_mul(0xC2B2_AE35));
+        (h >> 13) as usize & (CACHED_BLOCKS - 1)
+    }
+}
+
+impl BlockAccess for CachedBlocks<'_> {
+    #[inline]
+    fn block_state(&self, pos: BlockPos) -> Option<BlockState> {
+        let Some(stamp) = self.inner.stamp() else {
+            return self.inner.block_state(pos);
+        };
+        if self.stamp.get() != Some(stamp) {
+            for slot in &self.slots {
+                slot.set(None);
+            }
+            self.stamp.set(Some(stamp));
+        }
+        let slot = &self.slots[Self::slot_of(pos)];
+        if let Some((at, state)) = slot.get()
+            && at == pos
+        {
+            return state;
+        }
+        let state = self.inner.block_state(pos);
+        slot.set(Some((pos, state)));
+        state
+    }
+
+    #[inline]
+    fn stamp(&self) -> Option<u64> {
+        self.inner.stamp()
+    }
+
+    /// The inner bulk read: it walks the sections, which is faster than the cells one by one.
+    fn block_states_in(&self, min: BlockPos, max: BlockPos, f: &mut dyn FnMut(Option<BlockState>)) {
+        self.inner.block_states_in(min, max, f);
+    }
+
+    fn moving_piston_boxes(
+        &self,
+        pos: BlockPos,
+        out: &mut Vec<[f64; 6]>,
+    ) -> Option<&'static soulshale_data::block::CollisionGrid> {
+        self.inner.moving_piston_boxes(pos, out)
+    }
+}
+
 /// The survival state of one world.
 pub(crate) struct WorldSurvival {
     pub(crate) weather: LevelWeather,
