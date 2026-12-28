@@ -24,8 +24,9 @@ pub(super) fn apply_effects_from_blocks(t: &mut Tick<'_, '_>) {
     // `getOnPosLegacy` before anything acts: also where the fall lands.
     let effect_pos = on_pos(t, f64::from(0.2_f32));
     let effect_state = t.level.block(effect_pos);
-    // `stepOn` of the block below (mobs are never careful).
-    step_on_below(t);
+    // `stepOn` of the block below (mobs are never careful), on the same position and state
+    // `applyEffectsFromBlocks` looked up a line above (`getOnPosLegacy` is the same call).
+    step_on_below(t, effect_pos, effect_state);
     if !t.exists() {
         return;
     }
@@ -262,11 +263,10 @@ fn fall_after_walk(
 
 /// `stepOn` of the block below (mobs are never careful).
 #[inline]
-fn step_on_below(t: &mut Tick<'_, '_>) {
+fn step_on_below(t: &mut Tick<'_, '_>, on: BlockPos, state: BlockState) {
     use soulshale_data::block::ids;
     if t.on_ground() {
-        let on = on_pos(t, f64::from(0.2_f32));
-        let block = t.level.block(on).block();
+        let block = state.block();
         if block == ids::TURTLE_EGG {
             trample_turtle_egg(t, 100);
         } else if crate::block::contact::has_step_on(block) {

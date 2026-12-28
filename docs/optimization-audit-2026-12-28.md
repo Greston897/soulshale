@@ -309,6 +309,12 @@ portability, binary size — pass на run 52206298321).
 - `performance.activation-range`: `animals` 32→**16**, `misc` 16→**8**,
   `villagers` 32→**16**, `raiders` 64→**48**. Теперь наш профиль **не отклоняется**
   от Paper/Leaf ни в одну сторону: значения взяты у них, а не придуманы.
+- `mob/living/block_effects.rs`, `step_on_below`: `on_pos(0.2)` и `level.block(...)`
+  считались дважды за тик моба (`apply_effects_from_blocks` считает их для эффекта падения,
+  `stepOn` пересчитывал то же самое: `getOnPosLegacy` — один и тот же вызов, между ними
+  ничего не меняется). Теперь `stepOn` получает уже найденные позицию и состояние: минус
+  один `getOnPos` (лукап блока + `#fences`/`#walls`/`FenceGate`) и один лукап блока на
+  каждый тик моба на земле — по аудиту `getOnPos` это 3.1% тика моба.
 - `mob/living/block_effects.rs`: `tick_freezing` больше не вызывает `can_freeze`
   (lookup `#immune_to_freezing` + пять слотов экипировки ради `#freeze_immune_wearables`)
   для мобов с `ticks_frozen == 0`. В этой ветке две `- 2` от нуля ничего не меняют,
