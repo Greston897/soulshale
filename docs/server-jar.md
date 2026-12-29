@@ -10,7 +10,7 @@ the server as usual.
 | `soulshale-<version>-mc<minecraft>-linux-x86_64.jar` | Linux x86-64 (most hosts) | about 26 MB |
 | `soulshale-<version>-mc<minecraft>-linux-aarch64.jar` | Linux ARM64 | about 15 MB |
 | `soulshale-<version>-mc<minecraft>-windows-x86_64.jar` | Windows | about 15 MB |
-| `soulshale-<version>-mc<minecraft>.jar` | every system above | about 57 MB |
+| `soulshale-<version>-mc<minecraft>.jar` | every system above | about 62 MB |
 
 Most hosts run Linux on x86-64. If you are not sure, take the jar for every system; a jar for
 another system than the host's says which one to download instead.
