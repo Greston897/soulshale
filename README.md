@@ -69,7 +69,7 @@ Or get your own free Soulshale test server at [megapanel.cloud](https://megapane
 - **Your worlds.** Vanilla, Paper and Spigot worlds open as they are.
 - **Profiles.** `balanced` (default: faster than Vanilla without changes players notice) or
   `vanilla` for the most exact Vanilla behaviour.
-- **Runs anywhere.** Windows, Linux, macOS, Docker and Pterodactyl. No Java needed.
+- **Runs anywhere.** Windows, Linux, Docker and Pterodactyl. No Java needed.
 
 ## How light is it?
 

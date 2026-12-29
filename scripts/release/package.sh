@@ -57,7 +57,7 @@ start='./soulshale'
 sed -e "s/@VERSION@/$version/g" -e "s/@MC@/$mc/g" -e "s|@START@|$start|g" \
     "$root/scripts/release/README.txt" > "$stage/$stem/README.txt"
 # Keep only the notes for this operating system.
-for other in Windows macOS; do
+for other in Windows; do
     if [[ "$(echo "$other" | tr '[:upper:]' '[:lower:]')" != "$os" ]]; then
         sed -i.bak "/^$other:\$/,/^\$/d" "$stage/$stem/README.txt" && rm "$stage/$stem/README.txt.bak"
     fi

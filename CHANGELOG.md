@@ -5,6 +5,14 @@ version shows its section.
 
 ## 0.1.0-beta.36
 
+### Downloads
+
+- The release ships Linux (x86_64, aarch64 and i686) and Windows (x86_64 and i686) again, but no
+  macOS builds: GitHub's macOS runners stayed unavailable and held every release for hours. The
+  macOS targets are unchanged in the sources, a build from source still makes them, and the
+  launcher jar now holds the Linux and Windows programs only. The embed library comes for Linux
+  (x86_64, aarch64) and Windows (x86_64).
+
 ### Performance
 
 - The `performance` profile now uses Spigot's activation ranges, the numbers Paper and Leaf run
