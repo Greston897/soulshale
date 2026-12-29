@@ -491,10 +491,11 @@ pub(super) fn tick_freezing(t: &mut Tick<'_, '_>) {
     use crate::effect::Operation;
     use crate::effect::attribute::Attribute;
     let effect = t.mob_ref().effects.has(MobEffect::FREEZING);
-    // Thawing: with nothing frozen there is nothing to thaw, and the two `- 2` leave zero
-    // alone, so the cost of `can_freeze` (the `#immune_to_freezing` lookup and the five
-    // equipment slots for `#freeze_immune_wearables`) is only paid by mobs that are frozen,
-    // in powder snow or under the effect - not by every mob every tick.
+    // Thawing (`ticksFrozen -= 2`, never below zero): with nothing frozen the branch changes
+    // nothing (zero stays zero and the "dirty" flag is not set), so the cost of `can_freeze`
+    // (the `#immune_to_freezing` lookup and five equipment slots for `#freeze_immune_wearables`)
+    // is paid by mobs with frozen ticks only, not by every mob every tick. A negative
+    // `TicksFrozen` (a hand-written save) is not zero and still runs the branch, as in Vanilla.
     if t.mob_ref().ticks_frozen != 0
         && (!can_freeze(t.level.game_data(), t.mob_ref()) || !t.mob_ref().in_powder_snow && !effect)
         && !freeze_locked(t)
