@@ -77,3 +77,35 @@ lines = [
   "* &bWorld&7: &f%world%",
   "%animation:MyAnimation1%",
 ]
+
+# TAB's layout: fixed slots at the top of the player list (columns 1 to 4, rows 1 to 20; at most
+# 80 entries). Each slot takes the next template below, row by row; a slot without one is empty.
+[layout]
+enabled = false
+columns = 4
+rows = 20
+slots = []
+
+# TAB's bossbar: one bar per player with its title. The announcement replaces the title for
+# announce-seconds after the player joins. Colours: pink, blue, red, green, yellow, purple, white.
+# Styles: solid, notched-6, notched-10, notched-12, notched-20.
+[bossbar]
+enabled = false
+title = "&6Welcome, &e%player%"
+color = "white"
+style = "solid"
+progress = 1.0
+announce-title = "&aWelcome to the server!"
+announce-seconds = 10
+
+# TAB's tablist-sorting: none (the server's order), name (A to Z), weight (the group's weight,
+# higher first, then A to Z) or placeholder (the value of placeholder, A to Z).
+[sorting]
+mode = "none"
+placeholder = "%player%"
+
+# TAB's per-world-playerlist: each player sees only the players of its own world in the list,
+# except those with the bypass permission.
+[per-world-playerlist]
+enabled = false
+bypass-permission = "tab.seeall"

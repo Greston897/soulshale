@@ -29,8 +29,12 @@
               f64, and the summary is a handful of formatted lines built once per command"
 )]
 
+mod bossbar;
 mod config;
 mod display;
+mod layout;
+mod memory;
+mod order;
 mod placeholder;
 mod text;
 
@@ -46,6 +50,7 @@ use soulshale_plugin::{Concurrent, ConcurrentPlugin, Player, Value, World};
 use crate::config::Settings;
 use crate::display::{Target, View};
 use crate::placeholder::Snap;
+use soulshale_plugin::abi::server::ServerStats;
 
 /// The node a player needs to count in `%staffonline%`.
 const STAFF_PERMISSION: &str = "tab.staff";
@@ -78,6 +83,16 @@ struct Inner {
     health_tasks: HashMap<u128, TaskId>,
     /// The name each player's list entry was last set to (see `display::list_names`).
     list_names: HashMap<u128, String>,
+    /// The place in the list each player was last set to (see `order::sort`).
+    list_orders: HashMap<u128, i32>,
+    /// Whether each (viewer, player) pair is listed as last sent (see `order::visibility`).
+    listed: HashMap<(u128, u128), bool>,
+    /// The slot texts each viewer has (see `layout`).
+    layout_shown: HashMap<u128, Vec<String>>,
+    /// The boss bar each viewer has (see `bossbar`).
+    bars: HashMap<u128, bossbar::Shown>,
+    /// Until which pass each joined player sees the announcement of its boss bar.
+    announce_until: HashMap<u128, u64>,
     /// The timer.
     task: Option<TaskId>,
 }
@@ -96,6 +111,11 @@ impl Shared {
                 health: HashMap::new(),
                 health_tasks: HashMap::new(),
                 list_names: HashMap::new(),
+                list_orders: HashMap::new(),
+                listed: HashMap::new(),
+                layout_shown: HashMap::new(),
+                bars: HashMap::new(),
+                announce_until: HashMap::new(),
                 task: None,
             }),
         }))
@@ -115,6 +135,7 @@ impl Shared {
         };
         // The first call of the timer is one tick in: it shows everything straight away.
         let elapsed = tick - 1;
+        self.inner().announce_until.retain(|_, until| *until > tick);
         if settings.header_footer.enabled && elapsed.is_multiple_of(config::HEADER_TICKS) {
             self.update_header_footer(&settings, tick);
         }
@@ -136,7 +157,17 @@ impl Shared {
             inner.staff.insert(uuid.to_u128(), staff);
         }
         let board = self.board_of(uuid);
-        let tick = self.inner().tick;
+        let tick = {
+            let mut inner = self.inner();
+            if settings.bossbar.enabled && settings.bossbar.announce_seconds > 0 {
+                // Passes per second: the boards' rate; the announcement lasts that many passes.
+                let passes = (u64::from(settings.bossbar.announce_seconds) * 20)
+                    .div_ceil(settings.fastest());
+                let until = inner.tick + passes;
+                inner.announce_until.insert(uuid.to_u128(), until);
+            }
+            inner.tick
+        };
         self.update_header_footer(&settings, tick);
         if board.is_some() {
             self.update_boards(&settings, tick);
@@ -146,19 +177,32 @@ impl Shared {
     /// A player left: its board, its task and its caches go.
     fn on_leave(&self, uuid: Uuid) {
         let key = uuid.to_u128();
-        let (board, task) = {
+        let (board, task, bar) = {
             let mut inner = self.inner();
             inner.groups.remove(&key);
             inner.staff.remove(&key);
             inner.health.remove(&key);
             inner.list_names.remove(&key);
-            (inner.boards.remove(&key), inner.health_tasks.remove(&key))
+            inner.list_orders.remove(&key);
+            inner.layout_shown.remove(&key);
+            inner.announce_until.remove(&key);
+            inner
+                .listed
+                .retain(|(viewer, player), _| *viewer != key && *player != key);
+            (
+                inner.boards.remove(&key),
+                inner.health_tasks.remove(&key),
+                inner.bars.remove(&key),
+            )
         };
         if let Some(task) = task {
             let _ = task.cancel();
         }
         if let Some(board) = board {
             let _ = raw::client::board_release(board);
+        }
+        if let Some(bar) = bar {
+            let _ = raw::client::bar_release(bar.bar);
         }
     }
 
@@ -201,6 +245,10 @@ impl Shared {
                 self.inner().staff.insert(key, staff);
                 staff
             };
+            let weight = settings.group(&group).weight();
+            let see_all = player
+                .has_permission(&settings.per_world_playerlist.bypass_permission)
+                .unwrap_or(false);
             targets.push(Target {
                 uuid,
                 name,
@@ -209,6 +257,8 @@ impl Shared {
                 group,
                 health: health.unwrap_or(DEFAULT_HEALTH),
                 staff,
+                weight,
+                see_all,
             });
         }
         targets
@@ -231,8 +281,9 @@ impl Shared {
         }
         let targets = self.targets(settings);
         let stats = soulshale_plugin::server::stats().ok();
+        let memory = memory::megabytes();
         for viewer in &targets {
-            let snap = snap(settings, tick, viewer, &targets, stats.as_ref());
+            let snap = snap(settings, tick, viewer, &targets, stats.as_ref(), memory);
             let Some(design) = settings.design(&snap) else {
                 continue;
             };
@@ -250,17 +301,26 @@ impl Shared {
             return;
         }
         let stats = soulshale_plugin::server::stats().ok();
+        let memory = memory::megabytes();
         // The names of the player list are the same for every viewer: set once per pass.
         {
             let mut names = std::mem::take(&mut self.inner().list_names);
             display::list_names(settings, &targets, &mut names);
             self.inner().list_names = names;
         }
+        self.sort_list(settings, tick, &targets, stats.as_ref(), memory);
+        {
+            let mut listed = std::mem::take(&mut self.inner().listed);
+            order::visibility(&settings.per_world_playerlist, &targets, &mut listed);
+            self.inner().listed = listed;
+        }
         for viewer in &targets {
+            let snap = snap(settings, tick, viewer, &targets, stats.as_ref(), memory);
+            self.update_layout(settings, viewer, &snap);
+            self.update_bossbar(settings, tick, viewer, &snap);
             let Some(board) = self.board_of(viewer.uuid) else {
                 continue;
             };
-            let snap = snap(settings, tick, viewer, &targets, stats.as_ref());
             let view = View {
                 board,
                 settings,
@@ -270,6 +330,108 @@ impl Shared {
             if let Err(error) = display::apply(&view) {
                 soulshale_plugin::warn!("tab: cannot update {}: {error}", viewer.name);
             }
+        }
+    }
+
+    /// The place of every player in the list by `sorting.mode`.
+    fn sort_list(
+        &self,
+        settings: &Settings,
+        tick: u64,
+        targets: &[Target],
+        stats: Option<&ServerStats>,
+        memory: (u64, Option<u64>),
+    ) {
+        let mode = settings.sorting.mode.as_str();
+        if order::key(mode, 0, "", "").is_none() {
+            return;
+        }
+        let mut keyed: Vec<(Uuid, String)> = targets
+            .iter()
+            .filter_map(|target| {
+                let placeholder = if mode == "placeholder" {
+                    let snap = snap(settings, tick, target, targets, stats, memory);
+                    placeholder::plain(&snap, &settings.sorting.placeholder)
+                } else {
+                    String::new()
+                };
+                order::key(mode, target.weight, &target.name, &placeholder)
+                    .map(|key| (target.uuid, key))
+            })
+            .collect();
+        let mut orders = std::mem::take(&mut self.inner().list_orders);
+        order::sort(&mut keyed, &mut orders);
+        self.inner().list_orders = orders;
+    }
+
+    /// The fixed slots of one viewer's list (see `layout`).
+    fn update_layout(&self, settings: &Settings, viewer: &Target, snap: &Snap<'_>) {
+        let key = viewer.uuid.to_u128();
+        if settings.layout.enabled {
+            let texts = layout::texts(&settings.layout, snap);
+            let shown = self
+                .inner()
+                .layout_shown
+                .get(&key)
+                .cloned()
+                .unwrap_or_default();
+            match layout::show(viewer.uuid, &texts, &shown) {
+                Ok(()) => {
+                    self.inner().layout_shown.insert(key, texts);
+                }
+                Err(error) => {
+                    soulshale_plugin::warn!(
+                        "tab: cannot update the layout of {}: {error}",
+                        viewer.name
+                    );
+                }
+            }
+        } else if let Some(shown) = self.inner().layout_shown.remove(&key) {
+            layout::hide(viewer.uuid, shown.len());
+        }
+    }
+
+    /// One viewer's boss bar: its title, or the announcement for a while after the join.
+    fn update_bossbar(&self, settings: &Settings, tick: u64, viewer: &Target, snap: &Snap<'_>) {
+        let key = viewer.uuid.to_u128();
+        let bossbar = &settings.bossbar;
+        let mut bars = std::mem::take(&mut self.inner().bars);
+        let announcing = self
+            .inner()
+            .announce_until
+            .get(&key)
+            .is_some_and(|until| tick < *until);
+        let template = if announcing && !bossbar.announce_title.is_empty() {
+            &bossbar.announce_title
+        } else {
+            &bossbar.title
+        };
+        if bossbar.enabled && !template.is_empty() {
+            let title = placeholder::resolve(snap, template);
+            if let Err(error) = bossbar::update(&mut bars, viewer.uuid, bossbar, &title) {
+                soulshale_plugin::warn!(
+                    "tab: cannot update the boss bar of {}: {error}",
+                    viewer.name
+                );
+            }
+        } else if let Some(shown) = bars.remove(&key) {
+            let _ = raw::client::bar_release(shown.bar);
+        }
+        self.inner().bars = bars;
+    }
+
+    /// Takes the boss bars and the slots away from every viewer (reload and disable).
+    fn clear_views(&self) {
+        let (mut bars, layouts) = {
+            let mut inner = self.inner();
+            (
+                std::mem::take(&mut inner.bars),
+                std::mem::take(&mut inner.layout_shown),
+            )
+        };
+        bossbar::release_all(&mut bars);
+        for (viewer, shown) in layouts {
+            layout::hide(Uuid::from_u128(viewer), shown.len());
         }
     }
 
@@ -283,11 +445,15 @@ impl Shared {
             inner.groups.clear();
             inner.staff.clear();
             inner.list_names.clear();
+            inner.list_orders.clear();
+            inner.listed.clear();
+            inner.announce_until.clear();
             inner.boards.values().copied().collect()
         };
         for board in boards {
             display::reset(board);
         }
+        self.clear_views();
         Ok(())
     }
 
@@ -325,6 +491,23 @@ impl Shared {
         out.push_str(&format!(
             "<gray>below name     </gray>{}\n",
             on(settings.belowname_objective.enabled)
+        ));
+        out.push_str(&format!(
+            "<gray>layout         </gray>{} <dark_gray>({} slots)</dark_gray>\n",
+            on(settings.layout.enabled),
+            settings.layout.capacity()
+        ));
+        out.push_str(&format!(
+            "<gray>boss bar       </gray>{}\n",
+            on(settings.bossbar.enabled)
+        ));
+        out.push_str(&format!(
+            "<gray>sorting        </gray>{}\n",
+            settings.sorting.mode
+        ));
+        out.push_str(&format!(
+            "<gray>per world      </gray>{}\n",
+            on(settings.per_world_playerlist.enabled)
         ));
         for target in &targets {
             out.push_str(&format!(
@@ -385,7 +568,8 @@ fn snap<'a>(
     tick: u64,
     viewer: &'a Target,
     targets: &[Target],
-    stats: Option<&'a abi::server::ServerStats>,
+    stats: Option<&'a ServerStats>,
+    memory: (u64, Option<u64>),
 ) -> Snap<'a> {
     let online = stats.map_or_else(
         || u32::try_from(targets.len()).unwrap_or(0),
@@ -394,6 +578,8 @@ fn snap<'a>(
     let world_online = targets.iter().filter(|t| t.world == viewer.world).count();
     let staff_online = targets.iter().filter(|t| t.staff).count();
     Snap {
+        memory_used: memory.0,
+        memory_max: memory.1,
         tick,
         animations: &settings.animations,
         name: &viewer.name,
@@ -508,6 +694,7 @@ impl ConcurrentPlugin for TabPlugin {
                 std::mem::take(&mut inner.health_tasks),
             )
         };
+        self.shared.clear_views();
         if let Some(task) = task {
             let _ = task.cancel();
         }

@@ -37,6 +37,10 @@ pub(crate) struct Settings {
     pub(crate) playerlist_objective: Numbers,
     pub(crate) belowname_objective: Numbers,
     pub(crate) scoreboard: Sidebar,
+    pub(crate) layout: Layout,
+    pub(crate) bossbar: Bossbar,
+    pub(crate) sorting: Sorting,
+    pub(crate) per_world_playerlist: PerWorld,
     /// `groups.toml`, by group name (`_DEFAULT_` included).
     #[serde(skip)]
     pub(crate) groups: BTreeMap<String, Group>,
@@ -83,6 +87,7 @@ impl Settings {
             tabsuffix: own.tabsuffix.or(base.tabsuffix),
             tagprefix: own.tagprefix.or(base.tagprefix),
             tagsuffix: own.tagsuffix.or(base.tagsuffix),
+            weight: own.weight.or(base.weight),
         }
     }
 
@@ -253,9 +258,15 @@ pub(crate) struct Group {
     pub(crate) tabsuffix: Option<String>,
     pub(crate) tagprefix: Option<String>,
     pub(crate) tagsuffix: Option<String>,
+    /// For `sorting.mode = "weight"`: a higher weight comes first in the player list.
+    pub(crate) weight: Option<i32>,
 }
 
 impl Group {
+    pub(crate) fn weight(&self) -> i32 {
+        self.weight.unwrap_or(0)
+    }
+
     pub(crate) fn tab_prefix(&self) -> &str {
         self.tabprefix.as_deref().unwrap_or("")
     }
@@ -340,5 +351,107 @@ mod tests {
         assert!(!settings.scoreboard_teams.enabled);
         assert!(settings.header_footer.enabled);
         assert!(settings.header_footer.designs.is_empty());
+    }
+}
+
+/// The fixed slots of the player list (TAB's `layout`): `columns` by `rows` entries above the
+/// players, each with the text of its template. Empty: no slots.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(default, rename_all = "kebab-case")]
+pub(crate) struct Layout {
+    pub(crate) enabled: bool,
+    /// Columns of the player list, 1 to 4.
+    pub(crate) columns: u32,
+    /// Rows per column, 1 to 20.
+    pub(crate) rows: u32,
+    /// One template per slot, row by row from the top left; a slot without one stays empty.
+    pub(crate) slots: Vec<String>,
+}
+
+impl Default for Layout {
+    fn default() -> Layout {
+        Layout {
+            enabled: false,
+            columns: 4,
+            rows: 20,
+            slots: Vec::new(),
+        }
+    }
+}
+
+impl Layout {
+    /// The number of slots: the columns times the rows, at most the 80 entries a list holds.
+    pub(crate) fn capacity(&self) -> u32 {
+        self.columns.clamp(1, 4) * self.rows.clamp(1, 20)
+    }
+}
+
+/// The boss bar of each player (TAB's `bossbar`): one bar with a title, and the announcement
+/// that replaces the title for `announce-seconds` after the player joins.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(default, rename_all = "kebab-case")]
+pub(crate) struct Bossbar {
+    pub(crate) enabled: bool,
+    pub(crate) title: String,
+    /// `pink`, `blue`, `red`, `green`, `yellow`, `purple` or `white`.
+    pub(crate) color: String,
+    /// `solid`, `notched-6`, `notched-10`, `notched-12` or `notched-20`.
+    pub(crate) style: String,
+    /// 0 to 1.
+    pub(crate) progress: f32,
+    pub(crate) announce_title: String,
+    pub(crate) announce_seconds: u32,
+}
+
+impl Default for Bossbar {
+    fn default() -> Bossbar {
+        Bossbar {
+            enabled: false,
+            title: String::new(),
+            color: "white".to_owned(),
+            style: "solid".to_owned(),
+            progress: 1.0,
+            announce_title: String::new(),
+            announce_seconds: 0,
+        }
+    }
+}
+
+/// The order of the player list (TAB's `tablist-sorting`).
+#[derive(Debug, Clone, Deserialize)]
+#[serde(default, rename_all = "kebab-case")]
+pub(crate) struct Sorting {
+    /// `none` (the server's order), `name` (A to Z), `weight` (the group's weight, higher
+    /// first, then A to Z) or `placeholder` (the value of `placeholder`, A to Z, like TAB's
+    /// `PLACEHOLDER_A_TO_Z`).
+    pub(crate) mode: String,
+    pub(crate) placeholder: String,
+}
+
+impl Default for Sorting {
+    fn default() -> Sorting {
+        Sorting {
+            mode: "none".to_owned(),
+            placeholder: "%player%".to_owned(),
+        }
+    }
+}
+
+/// Each player sees only the players of its own world in the list (TAB's
+/// `per-world-playerlist`).
+#[derive(Debug, Clone, Deserialize)]
+#[serde(default, rename_all = "kebab-case")]
+pub(crate) struct PerWorld {
+    pub(crate) enabled: bool,
+    /// Who sees everyone's entry in any world.
+    pub(crate) bypass_permission: String,
+}
+
+impl Default for PerWorld {
+    fn default() -> PerWorld {
+        PerWorld {
+            enabled: false,
+            bypass_permission: "tab.seeall".to_owned(),
+        }
     }
 }

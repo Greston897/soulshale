@@ -133,8 +133,12 @@ tabsuffix = "%luckperms-suffix%"
 Not read yet (TAB's keys are kept in the files, the plugin ignores them): `scoreboard-teams.sorting-types`,
 `case-sensitive-sorting`, `playerlist-objective`'s and `belowname-objective`'s `view-distance`, the
 `scoreboard` profiles other than the one board, `customtabname`, `tablist-name-formatting`, and the
-sections for bossbar, layout, proxy, MySQL and per-world lists. `%memory-used%` and `%memory-max%`
-stay as written: the server does not expose its memory.
+proxy and MySQL sections.
+
+Three sections are TAB's, in the shape TAB uses, but they are not in TAB's `config.yml`; they are
+this plugin's own keys, given here so each feature has a place: `[layout]` (TAB's `layout.yml`),
+`[bossbar]` (TAB's `bossbar.yml`), `[sorting]` (TAB's `tablist-sorting`) and
+`[per-world-playerlist]`. Their defaults are off (`sorting` is `none`).
 
 `/tab reload` reads the three files again.
 
@@ -151,6 +155,7 @@ stay as written: the server does not expose its memory.
 | `%worldonline%` | Players in the same world as the viewer. |
 | `%staffonline%` | Players with `tab.staff`. |
 | `%mspt%`, `%tps%` | The server's tick time and ticks per second. |
+| `%memory-used%`, `%memory-max%` | The memory the server uses and its limit, in megabytes (`unlimited` without one). Read from the server's cgroup (what a service manager or container limits), else the process's resident memory; Linux only, elsewhere `0`. |
 | `%time%`, `%date%` | The UTC clock (`14:03:27`) and date (`2026-12-28`). |
 | `%animation:<name>%` | The frame of that animation at this tick. |
 
@@ -168,9 +173,8 @@ These are deliberate; each comes from the server's model, not from a missing fea
   `tabprefix` and `tagprefix` cannot both win there; here they can.
 - **`%world%` is the folder's last segment**, not Bukkit's world name: one world in Soulshale is
   a folder with dimensions in it.
-- **Groups come from permissions** (`tab.group.<name>`), TAB's `groups.yml` shape. TAB's
-  sorting by weight is the config's key order today; a `weight` key and TAB's
-  `PLACEHOLDER_A_TO_Z` sorters are on the roadmap below.
+- **Groups come from permissions** (`tab.group.<name>`), TAB's `groups.yml` shape. A group's
+  `weight` (default 0) orders the list with `sorting.mode = "weight"`.
 - **No proxy anything.** TAB syncs over MySQL/Redis/RabbitMQ for a proxy network; Soulshale
   servers talk through `soulshale-proxy`, and a network-wide scoreboard is not part of this
   plugin yet.
@@ -180,15 +184,12 @@ These are deliberate; each comes from the server's model, not from a missing fea
 
 ## Not in this version
 
-TAB's remaining features, in the order they are worth adding (the API already carries all of
-them, no API change is needed):
+TAB's remaining features, in the order they are worth adding:
 
-1. `layout` (fixed slots in the player list: `set_list_order` per player, columns, `%ping%` icons).
-2. `bossbar` (TAB's `bossbar.yml`: `bar_create`/`bar_set`/`bar_show` with the announce bar).
-3. Sorting by `weight` and TAB's `PLACEHOLDER_A_TO_Z`/`%group%` sorters.
-4. `per-world-playerlist` and `globalplayerlist` (`tab_listed` per viewer, the same call TAB's
-   `unlistPlayer` ends up in).
-5. `spectator-fix` and `pingspoof` (per-viewer `tab_entry` latency and flags).
-6. `%memory-used%`/`%memory-max%` need a server rule the API does not expose; the plugin's own
-   `soulshale-tablist` shows the process's memory instead.
-7. Placeholders of other plugins (a service, see above).
+1. `spectator-fix` and `pingspoof` (per-viewer `tab_entry` latency and flags of online players).
+   The host refuses a `tab_entry` of an online player's UUID, so this needs a per-viewer call
+   for latency and game mode in the server first.
+2. `globalplayerlist`: the list of players on other servers of a proxy network. Single servers
+   have none; the proxy's player data is not in the API yet.
+3. Placeholders of other plugins (a service, see above; this is the next step, as PlaceholderAPI
+   has its own expansions).

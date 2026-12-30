@@ -10,6 +10,9 @@ use crate::text;
 /// Everything a placeholder can read: one player, one moment.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Snap<'a> {
+    /// The server's memory in megabytes (`%memory-used%`) and its limit (`%memory-max%`).
+    pub(crate) memory_used: u64,
+    pub(crate) memory_max: Option<u64>,
     /// Timer calls since the plugin was enabled (drives the animations).
     pub(crate) tick: u64,
     pub(crate) animations: &'a [Animation],
@@ -93,6 +96,10 @@ fn value(snap: &Snap<'_>, token: &str) -> Option<String> {
         "max_players" | "maxplayers" => snap.max_players.to_string(),
         "worldonline" => snap.world_online.to_string(),
         "staffonline" => snap.staff_online.to_string(),
+        "memory-used" => snap.memory_used.to_string(),
+        "memory-max" => snap
+            .memory_max
+            .map_or_else(|| "unlimited".to_owned(), |max| max.to_string()),
         "mspt" => format!("{:.1}", snap.mspt),
         "tps" => format!("{:.2}", snap.tps),
         "time" => clock().0,
@@ -196,6 +203,8 @@ mod tests {
 
     fn snap(animations: &[Animation]) -> Snap<'_> {
         Snap {
+            memory_used: 512,
+            memory_max: Some(2048),
             tick: 0,
             animations,
             name: "Steve",
@@ -224,6 +233,7 @@ mod tests {
             "world/admin 17.5"
         );
         assert_eq!(resolve(&snap, "%mspt% %tps%"), "1.2 19.98");
+        assert_eq!(resolve(&snap, "%memory-used%/%memory-max%"), "512/2048");
     }
 
     #[test]

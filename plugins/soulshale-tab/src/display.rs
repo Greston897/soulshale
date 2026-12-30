@@ -33,6 +33,10 @@ pub(crate) struct Target {
     pub(crate) health: f64,
     /// Whether the player counts as staff (`%staffonline%`).
     pub(crate) staff: bool,
+    /// The group's weight (`sorting.mode = "weight"`).
+    pub(crate) weight: i32,
+    /// Whether the player sees every player in the list (`per-world-playerlist`).
+    pub(crate) see_all: bool,
 }
 
 /// One viewer's board and the players to show on it.
@@ -195,6 +199,8 @@ fn numbers(view: &View<'_>, numbers: &Numbers, slot: u32, objective: &str) -> Re
     )?;
     for target in view.targets {
         let snap = Snap {
+            memory_used: 0,
+            memory_max: None,
             name: &target.name,
             ping: target.ping,
             world: &target.world,
