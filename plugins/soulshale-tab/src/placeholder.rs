@@ -59,14 +59,13 @@ fn expand(snap: &Snap<'_>, template: &str, markup: bool) -> String {
             return out;
         };
         let token = &after[..end];
-        match value(snap, token) {
-            Some(value) => out.push_str(&value),
+        if let Some(value) = value(snap, token) {
+            out.push_str(&value);
+        } else {
             // An unknown placeholder stays as it is written.
-            None => {
-                out.push('%');
-                out.push_str(token);
-                out.push('%');
-            }
+            out.push('%');
+            out.push_str(token);
+            out.push('%');
         }
         rest = &after[end + 1..];
     }
@@ -195,7 +194,7 @@ fn civil_from_days(days: i64) -> (i64, u32, u32) {
 mod tests {
     use super::*;
 
-    fn snap<'a>(animations: &'a [Animation]) -> Snap<'a> {
+    fn snap(animations: &[Animation]) -> Snap<'_> {
         Snap {
             tick: 0,
             animations,

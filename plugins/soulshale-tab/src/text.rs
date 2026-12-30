@@ -60,35 +60,33 @@ pub(crate) fn mini(input: &str) -> String {
                 out.push_str("<reset>");
                 rest = &after[1..];
             }
-            '#' => match hex(after) {
-                Some((hex, len)) => {
+            '#' => {
+                if let Some((hex, len)) = hex(after) {
                     out.push_str("<#");
                     out.push_str(&hex);
                     out.push('>');
                     rest = &after[len..];
-                }
-                None => {
+                } else {
                     // Not `&#RRGGBB`: keep the text.
                     out.push('&');
                     rest = after;
                 }
-            },
-            _ => match FORMATS
-                .iter()
-                .find(|(c, _)| *c == code.to_ascii_lowercase())
-            {
-                Some((_, tag)) => {
+            }
+            _ => {
+                if let Some((_, tag)) = FORMATS
+                    .iter()
+                    .find(|(c, _)| *c == code.to_ascii_lowercase())
+                {
                     out.push('<');
                     out.push_str(tag);
                     out.push('>');
                     rest = &after[1..];
-                }
-                None => {
+                } else {
                     // `&` before anything else (`&7 &8`) is a plain ampersand.
                     out.push('&');
                     rest = after;
                 }
-            },
+            }
         }
     }
     out.push_str(rest);

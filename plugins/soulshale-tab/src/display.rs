@@ -14,6 +14,9 @@ use crate::config::{Group, Numbers, Settings};
 use crate::placeholder::{self, Snap};
 use crate::text;
 
+/// The teams a board can hold: one per group, so at most this many groups get their own team.
+const MAX_GROUPS: usize = 16;
+
 /// The objective names on a board.
 const SIDEBAR: &str = "tab_sidebar";
 const LIST: &str = "tab_list";
@@ -73,6 +76,22 @@ pub(crate) fn apply(view: &View<'_>) -> Result<()> {
     Ok(())
 }
 
+/// Forgets everything this plugin put on `board`: its teams and its objectives. The next
+/// [`apply`] builds them again, so a player who changed group leaves its old team.
+pub(crate) fn reset(board: u64) {
+    for index in 0..MAX_GROUPS {
+        let _ = raw::client::board_team_remove(board, &team_name(index));
+    }
+    for (objective, slot) in [
+        (SIDEBAR, display_slot::SIDEBAR),
+        (LIST, display_slot::LIST),
+        (BELOW, display_slot::BELOW_NAME),
+    ] {
+        let _ = raw::client::board_display(board, slot, "");
+        let _ = raw::client::board_objective_remove(board, objective);
+    }
+}
+
 /// The player list names, latency and game modes; every viewer gets the same entries, with the
 /// prefix and the suffix of each player's group.
 fn tab_entries(view: &View<'_>) -> Result<()> {
@@ -94,7 +113,7 @@ fn tab_entries(view: &View<'_>) -> Result<()> {
             uuid: target.uuid,
             name: abi::Str::new(&target.name),
             properties: abi::Str::new(""),
-            flags: abi::tab_flag::LISTED | abi::tab_flag::SHOW_HAT,
+            flags: abi::client::tab_flag::LISTED | abi::client::tab_flag::SHOW_HAT,
             latency: target.ping,
             game_mode: target.game_mode,
             display_name: display_text.raw(),
@@ -290,8 +309,12 @@ mod tests {
 
     #[test]
     fn empty_texts_stay_empty() {
-        assert_eq!(decorated("").raw().text.len, 0);
+        let empty = decorated("");
+        assert_eq!(empty.raw().text.len, 0);
+        assert!(!empty.is_json());
         let gold = decorated("&6Admin");
-        assert_eq!(gold.raw().text.len, "<gold>Admin".len());
+        assert!(gold.is_json());
+        assert!(gold.as_str().contains("Admin"));
+        assert!(gold.as_str().contains("gold"));
     }
 }

@@ -39,6 +39,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use soulshale_plugin::abi;
 use soulshale_plugin::prelude::*;
+use soulshale_plugin::raw;
 use soulshale_plugin::scheduler::{self, TaskId};
 use soulshale_plugin::{Concurrent, ConcurrentPlugin, Player, Value, World};
 
@@ -66,15 +67,15 @@ struct Inner {
     /// Timer calls since `enable`; drives the animations and the update rates.
     tick: u64,
     /// One board per online player (its view of the server).
-    boards: HashMap<Uuid, u64>,
+    boards: HashMap<u128, u64>,
     /// The group of each online player (its `tab.group.<name>` permission).
-    groups: HashMap<Uuid, String>,
+    groups: HashMap<u128, String>,
     /// Whether each online player counts as staff.
-    staff: HashMap<Uuid, bool>,
+    staff: HashMap<u128, bool>,
     /// The last health read for each online player.
-    health: HashMap<Uuid, f64>,
+    health: HashMap<u128, f64>,
     /// The health task of each online player.
-    health_tasks: HashMap<Uuid, TaskId>,
+    health_tasks: HashMap<u128, TaskId>,
     /// The timer.
     task: Option<TaskId>,
 }
@@ -102,7 +103,7 @@ impl Shared {
     }
 
     /// Counts a tick and updates the parts that are due.
-    fn pass(&self) -> Result<()> {
+    fn pass(&self) {
         let settings = self.inner().settings.clone();
         let tick = {
             let mut inner = self.inner();
@@ -119,20 +120,19 @@ impl Shared {
         if elapsed.is_multiple_of(settings.board_interval()) {
             self.update_boards(&settings, tick);
         }
-        Ok(())
     }
 
     /// A player joined: its caches, its board and one update for everyone (the health task is
     /// [`start_health`]'s, which has the `Arc`).
-    fn on_join(&self, uuid: Uuid) -> Result<()> {
+    fn on_join(&self, uuid: Uuid) {
         let settings = self.inner().settings.clone();
         let player = Player::new(uuid);
         let group = group_of(&settings, &player);
         let staff = player.has_permission(STAFF_PERMISSION).unwrap_or(false);
         {
             let mut inner = self.inner();
-            inner.groups.insert(uuid, group);
-            inner.staff.insert(uuid, staff);
+            inner.groups.insert(uuid.to_u128(), group);
+            inner.staff.insert(uuid.to_u128(), staff);
         }
         let board = self.board_of(uuid);
         let tick = self.inner().tick;
@@ -140,17 +140,17 @@ impl Shared {
         if board.is_some() {
             self.update_boards(&settings, tick);
         }
-        Ok(())
     }
 
     /// A player left: its board, its task and its caches go.
     fn on_leave(&self, uuid: Uuid) {
+        let key = uuid.to_u128();
         let (board, task) = {
             let mut inner = self.inner();
-            inner.groups.remove(&uuid);
-            inner.staff.remove(&uuid);
-            inner.health.remove(&uuid);
-            (inner.boards.remove(&uuid), inner.health_tasks.remove(&uuid))
+            inner.groups.remove(&key);
+            inner.staff.remove(&key);
+            inner.health.remove(&key);
+            (inner.boards.remove(&key), inner.health_tasks.remove(&key))
         };
         if let Some(task) = task {
             let _ = task.cancel();
@@ -162,12 +162,13 @@ impl Shared {
 
     /// The board of a player, created (and shown) the first time.
     fn board_of(&self, uuid: Uuid) -> Option<u64> {
-        if let Some(board) = self.inner().boards.get(&uuid) {
+        let key = uuid.to_u128();
+        if let Some(board) = self.inner().boards.get(&key) {
             return Some(*board);
         }
         let board = raw::client::board_create().ok()?;
         raw::client::board_show(uuid, board).ok()?;
-        self.inner().boards.insert(uuid, board);
+        self.inner().boards.insert(key, board);
         Some(board)
     }
 
@@ -182,22 +183,21 @@ impl Shared {
                 continue;
             };
             let uuid = player.uuid();
-            let (group, staff, health) = self.cached(uuid);
-            let group = match group {
-                Some(group) => group,
-                None => {
-                    let group = group_of(settings, &player);
-                    self.inner().groups.insert(uuid, group.clone());
-                    group
-                }
+            let key = uuid.to_u128();
+            let (group, staff, health) = self.cached(key);
+            let group = if let Some(group) = group {
+                group
+            } else {
+                let group = group_of(settings, &player);
+                self.inner().groups.insert(key, group.clone());
+                group
             };
-            let staff = match staff {
-                Some(staff) => staff,
-                None => {
-                    let staff = player.has_permission(STAFF_PERMISSION).unwrap_or(false);
-                    self.inner().staff.insert(uuid, staff);
-                    staff
-                }
+            let staff = if let Some(staff) = staff {
+                staff
+            } else {
+                let staff = player.has_permission(STAFF_PERMISSION).unwrap_or(false);
+                self.inner().staff.insert(key, staff);
+                staff
             };
             targets.push(Target {
                 uuid,
@@ -214,12 +214,12 @@ impl Shared {
     }
 
     /// The caches of one player: `(group, staff, health)`.
-    fn cached(&self, uuid: Uuid) -> (Option<String>, Option<bool>, Option<f64>) {
+    fn cached(&self, key: u128) -> (Option<String>, Option<bool>, Option<f64>) {
         let inner = self.inner();
         (
-            inner.groups.get(&uuid).cloned(),
-            inner.staff.get(&uuid).copied(),
-            inner.health.get(&uuid).copied(),
+            inner.groups.get(&key).cloned(),
+            inner.staff.get(&key).copied(),
+            inner.health.get(&key).copied(),
         )
     }
 
@@ -268,10 +268,20 @@ impl Shared {
         }
     }
 
-    /// Re-reads `config.toml`; the next pass uses it.
+    /// Re-reads `config.toml`; the next pass uses it. Every board forgets its teams and its
+    /// objectives, so a player whose group or design changed starts from a clean board.
     fn reload(&self) -> Result<()> {
         let settings = Settings::load()?;
-        self.inner().settings = settings;
+        let boards: Vec<u64> = {
+            let mut inner = self.inner();
+            inner.settings = settings;
+            inner.groups.clear();
+            inner.staff.clear();
+            inner.boards.values().copied().collect()
+        };
+        for board in boards {
+            display::reset(board);
+        }
         Ok(())
     }
 
@@ -339,14 +349,7 @@ fn group_of(settings: &Settings, player: &Player) -> String {
 
 /// The world's name: the last segment of its folder (`world`, `overworld`, `the_end`).
 fn world_name(world: abi::WorldHandle) -> String {
-    let mut folder = String::new();
-    let _ = World(world).info(|info| {
-        // SAFETY: the record's strings are valid for the duration of this call.
-        folder = unsafe { info.folder.to_str() }
-            .unwrap_or_default()
-            .to_owned();
-    });
-    folder.rsplit('/').next().unwrap_or_default().to_owned()
+    World(world).short_name().unwrap_or_default()
 }
 
 /// The health a player has before its task read it once.
@@ -362,11 +365,14 @@ fn start_health(shared: &Arc<Shared>, uuid: Uuid) {
             // A player who left, or a server without the property: keep the last value.
             _ => return Ok(()),
         };
-        writer.inner().health.insert(uuid, health);
+        writer.inner().health.insert(uuid.to_u128(), health);
         Ok(())
     });
     if let Ok(task) = task {
-        shared.inner().health_tasks.insert(uuid, task);
+        // A player who is still listed from an earlier task: stop that one first.
+        if let Some(old) = shared.inner().health_tasks.insert(uuid.to_u128(), task) {
+            let _ = old.cancel();
+        }
     }
 }
 
@@ -423,35 +429,29 @@ impl ConcurrentPlugin for TabPlugin {
         load.permission(ADMIN_PERMISSION, PermissionDefault::Op)?;
         // Writes `plugins/tab/config.toml` with the shipped default the first time.
         load.config(config::DEFAULT)?;
-        // Without the client views there is nothing to show: say so instead of failing per player.
-        let probe = raw::client::board_create().map_err(|error| {
-            Error::msg(format!(
-                "TAB needs the server's client views (soulshale.client): {error}"
-            ))
-        })?;
-        let _ = raw::client::board_release(probe);
         let shared = Shared::new()?;
         load.on::<event::PlayerJoin>().handle(|this, _ctx, e| {
             start_health(&this.shared, e.player());
-            this.shared.on_join(e.player())
+            this.shared.on_join(e.player());
+            Ok(())
         })?;
         load.on::<event::PlayerLeave>().handle(|this, _ctx, e| {
             this.shared.on_leave(e.player());
             Ok(())
         })?;
         load.command(
-            Command::literal("tab")
+            Command::<Self, Concurrent>::literal("tab")
                 .requires(ADMIN_PERMISSION)
                 .then(
-                    Command::<Self>::literal("reload").executes(|this, _ctx, inv| {
+                    Command::<Self, Concurrent>::literal("reload").executes(|this, _ctx, inv| {
                         this.shared.reload()?;
-                        this.shared.pass()?;
+                        this.shared.pass();
                         inv.reply(&text!("<green>TAB reloaded from config.toml"))?;
                         Ok(1)
                     }),
                 )
                 .then(
-                    Command::<Self>::literal("info").executes(|this, _ctx, inv| {
+                    Command::<Self, Concurrent>::literal("info").executes(|this, _ctx, inv| {
                         inv.reply(&this.shared.summary())?;
                         Ok(1)
                     }),
@@ -461,16 +461,24 @@ impl ConcurrentPlugin for TabPlugin {
     }
 
     fn enable(&self, _ctx: &Ctx<'_>) -> Result<()> {
+        // Without the client views there is nothing to show: say so instead of failing per player.
+        let probe = raw::client::board_create().map_err(|error| {
+            Error::msg(format!(
+                "TAB needs the server's client views (soulshale.client): {error}"
+            ))
+        })?;
+        let _ = raw::client::board_release(probe);
         let interval = self.shared.inner().settings.fastest();
         let shared = Arc::clone(&self.shared);
-        let task = scheduler::every(Owner::Global, 1, interval, move |_ctx| shared.pass())?;
+        let task = scheduler::every(Owner::Global, 1, interval, move |_ctx| {
+            shared.pass();
+            Ok(())
+        })?;
         self.shared.inner().task = Some(task);
         // Players who were online before the plugin loaded get their boards now.
         for player in Player::online().unwrap_or_default() {
             start_health(&self.shared, player.uuid());
-            if let Err(error) = self.shared.on_join(player.uuid()) {
-                soulshale_plugin::warn!("tab: cannot show {}: {error}", player.uuid().hi);
-            }
+            self.shared.on_join(player.uuid());
         }
         Ok(())
     }

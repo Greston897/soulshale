@@ -14,7 +14,7 @@ use crate::placeholder::{self, Snap};
 pub(crate) const DEFAULT: &str = include_str!("../config.toml");
 
 /// The whole file.
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Debug, Clone, Default, Deserialize)]
 #[serde(default, rename_all = "kebab-case")]
 pub(crate) struct Settings {
     pub(crate) header_footer: HeaderFooter,
@@ -24,20 +24,6 @@ pub(crate) struct Settings {
     pub(crate) sidebar: Sidebar,
     pub(crate) groups: BTreeMap<String, Group>,
     pub(crate) animations: Vec<Animation>,
-}
-
-impl Default for Settings {
-    fn default() -> Settings {
-        Settings {
-            header_footer: HeaderFooter::default(),
-            teams: Teams::default(),
-            playerlist_objective: Numbers::default(),
-            belowname_objective: Numbers::default(),
-            sidebar: Sidebar::default(),
-            groups: BTreeMap::new(),
-            animations: Vec::new(),
-        }
-    }
 }
 
 impl Settings {

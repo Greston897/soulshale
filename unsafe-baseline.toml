@@ -33,9 +33,10 @@
 # `thread::Inbox`: threads at the idle priority must never hold a lock a tick thread waits for
 # (priority inversion), and std offers neither a futex nor a lock-free list.
 "crates/soulshale-platform" = 98
-# 125: + the SDK's player data store (`slots::player_data`): its five C callbacks and the
-# reads of the host's records and sinks in them.
-"crates/soulshale-plugin" = 125
+# 126: + `World::name`, the safe read of a world's folder (`World::info` lends an `abi::Str`, which
+# a plugin cannot read without `unsafe`); the SDK's player data store (`slots::player_data`) is
+# its five C callbacks and the reads of the host's records and sinks in them.
+"crates/soulshale-plugin" = 126
 # 27: the plugin bridge's calls into the host's C views and buffers, moved from soulshale-server.
 "crates/soulshale-plugin-bridge" = 27
 # 157: + the calls into a plugin's player data store and the push of its player list

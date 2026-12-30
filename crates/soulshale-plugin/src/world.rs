@@ -76,6 +76,24 @@ impl World {
         raw::worlds::create(&spec).map(World)
     }
 
+    /// Its name: the last segment of its folder (`world`, `world_nether`, `the_end`).
+    pub fn name(&self) -> Result<String> {
+        let mut folder = String::new();
+        self.info(|info| {
+            // SAFETY: the host's string is valid during the call.
+            unsafe { info.folder.to_str() }
+                .unwrap_or_default()
+                .clone_into(&mut folder);
+        })?;
+        Ok(folder)
+    }
+
+    /// The last segment of its folder, without the path around it (`world/DIM-1` is `DIM-1`).
+    pub fn short_name(&self) -> Result<String> {
+        let folder = self.name()?;
+        Ok(folder.rsplit('/').next().unwrap_or_default().to_owned())
+    }
+
     /// Its dimension, folder, seed and height.
     pub fn info(&self, f: impl FnOnce(&WorldInfo)) -> Result<()> {
         let mut f = Some(f);
