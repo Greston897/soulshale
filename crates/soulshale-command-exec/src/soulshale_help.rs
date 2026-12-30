@@ -5,7 +5,7 @@
 
 use std::sync::{Arc, PoisonError};
 
-use crate::syntax::{SoulshaleOp, suggest};
+use crate::syntax::{CommandId, SoulshaleOp, suggest};
 use soulshale_command::{Requirement, Source as _};
 use soulshale_protocol::text::style;
 use soulshale_protocol::text::{Arg, Component, NamedColor};
@@ -265,10 +265,10 @@ pub fn send_usage_hint(source: &CommandSource, global: &Parts<'_>, command: &str
     true
 }
 
-/// Below the error of any other command that stopped before a command ran (a missing argument,
+/// Below the error of a plugin's command that stopped before a command ran (a missing argument,
 /// a literal that is no subcommand): the usages that follow the last word that names a node, as
-/// `/help <command>` lists them (`help_lines`). Covers the trees of plugins too; command blocks
-/// get nothing.
+/// `/help <command>` lists them (`help_lines`). Only plugin trees get it: the vanilla commands'
+/// errors are the vanilla ones (the parity scenarios compare them). Command blocks get nothing.
 pub fn send_subcommand_usage(source: &CommandSource, global: &Parts<'_>, command: &str) {
     if matches!(
         source.kind,
@@ -278,6 +278,12 @@ pub fn send_subcommand_usage(source: &CommandSource, global: &Parts<'_>, command
     }
     let commands = global.systems.commands();
     let words: Vec<&str> = command.trim_start_matches('/').split_whitespace().collect();
+    let Some(root) = words.first().and_then(|word| commands.find(&[*word])) else {
+        return;
+    };
+    if !is_plugin_tree(&commands, root) {
+        return;
+    }
     // The typed words up to the last one that names a node: `/tab reload x` lists after `tab`.
     let mut named = 0;
     while named < words.len() && commands.find(&words[..=named]).is_some() {
@@ -299,6 +305,17 @@ pub fn send_subcommand_usage(source: &CommandSource, global: &Parts<'_>, command
     for line in lines {
         source.send_system(global, Component::text(line.as_str()));
     }
+}
+
+/// Whether a node or one of its descendants runs a plugin's command.
+fn is_plugin_tree(commands: &crate::CommandDispatcher, node: soulshale_command::NodeId) -> bool {
+    let Some(n) = commands.node(node) else {
+        return false;
+    };
+    matches!(n.command, Some(CommandId::Plugin(_)))
+        || n.children
+            .iter()
+            .any(|&child| is_plugin_tree(commands, child))
 }
 
 fn usage_hint(allowed: &[(&Sub, &str)], command: &str) -> Vec<Component> {
