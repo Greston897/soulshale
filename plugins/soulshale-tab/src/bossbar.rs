@@ -36,7 +36,7 @@ pub(crate) fn update(
     if let Some(shown) = bars.get_mut(&key) {
         if shown.title != title {
             raw::client::bar_set(shown.bar, &spec)?;
-            shown.title = title.to_owned();
+            title.clone_into(&mut shown.title);
         }
         return Ok(());
     }
