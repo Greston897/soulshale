@@ -3,6 +3,19 @@
 The changes of each Soulshale release for players and server owners; the GitHub release of a
 version shows its section.
 
+## Unreleased
+
+### Plugins
+
+- New first-party plugin `soulshale-tab`, a native port of TAB, shipped as
+  `soulshale-<version>-mc<version>-tab.soul` next to the other plugins. It covers the tab-list
+  header and footer (designs, display conditions and animations), the names, sorting by group,
+  latency and game mode of the player list, nametags above the head (prefix, suffix, colour,
+  collision and visibility through teams), the below-name and player-list numbers and a sidebar
+  scoreboard, with `/tab reload` and `/tab info`. Its `config.toml` mirrors TAB's `config.yml`,
+  `animations.yml` and `groups.yml`. Everything a client only sees goes through the client views,
+  so no player's world changes and a session replay compares.
+
 ## 0.1.0-beta.36
 
 ### Downloads
