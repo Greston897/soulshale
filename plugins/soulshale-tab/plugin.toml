@@ -1,0 +1,11 @@
+# The package description the server reads before it loads the library.
+id = "soulshale-tab"
+name = "TAB"
+version = "1.0.0"
+api = "1.0"
+library = "soulshale_tab"
+# The timer and the join handlers share their state behind a mutex.
+threading = "concurrent"
+# Nothing runs between two updates, so the server may sleep with it loaded.
+sleep-safe = true
+description = "Tab-list header and footer, player-list names, nametags above the head, below-name and player-list numbers and a sidebar scoreboard, configured like TAB."

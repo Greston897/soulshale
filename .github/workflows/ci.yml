@@ -693,7 +693,7 @@ jobs:
                 nice -n 19 cargo build --locked --profile release-fast -p soulshale-proxy
                 nice -n 19 cargo build --locked --profile release-fast \
                   -p soulshale-example-hello -p soulshale-example-packets \
-                  -p soulshale-tablist -p soulshale-voice -p soulshale-distant
+                  -p soulshale-tablist -p soulshale-tab -p soulshale-voice -p soulshale-distant
               fi
             )
             echo $? > "$side/status"
@@ -735,7 +735,7 @@ jobs:
           done
           mkdir -p "$out/plugins"
           target=$(rustc -vV | sed -n 's/^host: //p')
-          for name in tablist voice distant; do
+          for name in tablist tab voice distant; do
             pkg="$RUNNER_TEMP/soul-$name"
             mkdir -p "$pkg/native/$target"
             cp "plugins/soulshale-$name/plugin.toml" LICENSE NOTICE "$pkg/"

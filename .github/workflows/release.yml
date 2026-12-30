@@ -302,7 +302,7 @@ jobs:
           build=build
           [[ "${{ matrix.zig }}" == true ]] && build=zigbuild
           [[ -n "$EXTRA_RUSTFLAGS" ]] && export RUSTFLAGS="$EXTRA_RUSTFLAGS"
-          for name in trim voice tablist distant; do
+          for name in trim voice tablist tab distant; do
             cargo "$build" --release --locked -p "soulshale-$name" \
                 --target "${{ matrix.target }}${{ matrix.glibc }}"
             case "${{ matrix.os }}" in
@@ -320,7 +320,8 @@ jobs:
           if-no-files-found: error
 
   # The first-party plugins (trim: docs/worlds.md#trimming-barely-visited-chunks, voice:
-  # docs/voice.md, tablist: docs/tablist.md, distant: docs/distant.md), each as one package for
+  # docs/voice.md, tablist: docs/tablist.md, tab: docs/tab.md, distant: docs/distant.md), each
+  # as one package for
   # every system: plugin.toml,
   # LICENSE, NOTICE, THIRD-PARTY-LICENSES and each platform's library in native/<target>/ of a
   # zip, released as
@@ -347,7 +348,7 @@ jobs:
           NAME: ${{ needs.meta.outputs.name }}
         run: |
           mkdir dist
-          for name in trim voice tablist distant; do
+          for name in trim voice tablist tab distant; do
             out="plugins-out/$name"
             for target in x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu x86_64-pc-windows-msvc; do
               ls "$out/native/$target/"* > /dev/null
@@ -891,7 +892,7 @@ jobs:
             fi
             echo "**32-bit x86** requires a Pentium 4 compatible CPU with SSE2. Choose \`linux-i686\` for 32-bit glibc 2.28+ (including distributions labelled \`i386\`) or \`windows-i686\` for Windows 10 / Server 2016 or newer. An actual 80386 cannot run these builds. Launcher jars and plugin downloads are for 64-bit systems only."
             echo
-            echo "Download the archive for your system, unpack it (Linux: \`tar -xf <file>.tar.xz\`) and start \`soulshale\` (\`soulshale.exe\` on Windows); the README.txt inside explains the first start. Or download only the program without unpacking (\`${NAME}-<os>-<arch>\`, Windows: \`${NAME}-windows-<arch>.exe\`), put it into its own folder and start it there; the first start writes LICENSE, NOTICE, THIRD-PARTY-LICENSES and README.txt next to it, \`--license\` prints the licence and \`--license --third-party\` the licences of the third-party software in it. On Linux make it executable once with \`chmod +x <file>\`. Plugins on 64-bit Linux run on \`soulshale-gnu\`: the archive holds it; the single program downloads \`${NAME}-linux-<arch>-gnu\` of this release next to itself as \`soulshale-gnu\` when \`plugins/\` holds plugins (offline: put it there yourself). Hosts that only start a jar: \`${NAME}-<os>-<arch>.jar\` for the host's system or \`${NAME}.jar\` for every system (\`java -jar <file>.jar nogui\` starts the program for the machine; [docs](https://github.com/${REPO}/blob/${TAG}/docs/server-jar.md)). Licence: [LICENSE](https://github.com/${REPO}/blob/${TAG}/LICENSE), [NOTICE](https://github.com/${REPO}/blob/${TAG}/NOTICE). Docker: \`docker pull thoenehannes/soulshale:${VERSION}-mc${MC}\`. Trimming barely visited chunks (\`/trim\`): put \`${NAME}-trim.soul\` into \`plugins/\` ([docs](https://github.com/${REPO}/blob/${TAG}/docs/worlds.md#trimming-barely-visited-chunks)). Live RAM and CPU numbers in the tab list: \`${NAME}-tablist.soul\` ([docs](https://github.com/${REPO}/blob/${TAG}/docs/tablist.md)). Voice chat for the Simple Voice Chat mod: put \`${NAME}-voice.soul\` into \`plugins/\` ([docs](https://github.com/${REPO}/blob/${TAG}/docs/voice.md)). Distant terrain for the Distant Horizons mod: \`${NAME}-distant.soul\` ([docs](https://github.com/${REPO}/blob/${TAG}/docs/distant.md)). The server in a browser tab: \`${NAME}-web.tar.gz\` (the web bundle; \`${NAME}-web.json\` is its manifest with the SHA-256 of every file; [docs](https://github.com/${REPO}/blob/${TAG}/docs/browser.md)). Checksums: SHA256SUMS (signed with Sigstore: SHA256SUMS.sigstore.json; build provenance: \`gh attestation verify <file> --repo ${REPO}\`). $signature"
+            echo "Download the archive for your system, unpack it (Linux: \`tar -xf <file>.tar.xz\`) and start \`soulshale\` (\`soulshale.exe\` on Windows); the README.txt inside explains the first start. Or download only the program without unpacking (\`${NAME}-<os>-<arch>\`, Windows: \`${NAME}-windows-<arch>.exe\`), put it into its own folder and start it there; the first start writes LICENSE, NOTICE, THIRD-PARTY-LICENSES and README.txt next to it, \`--license\` prints the licence and \`--license --third-party\` the licences of the third-party software in it. On Linux make it executable once with \`chmod +x <file>\`. Plugins on 64-bit Linux run on \`soulshale-gnu\`: the archive holds it; the single program downloads \`${NAME}-linux-<arch>-gnu\` of this release next to itself as \`soulshale-gnu\` when \`plugins/\` holds plugins (offline: put it there yourself). Hosts that only start a jar: \`${NAME}-<os>-<arch>.jar\` for the host's system or \`${NAME}.jar\` for every system (\`java -jar <file>.jar nogui\` starts the program for the machine; [docs](https://github.com/${REPO}/blob/${TAG}/docs/server-jar.md)). Licence: [LICENSE](https://github.com/${REPO}/blob/${TAG}/LICENSE), [NOTICE](https://github.com/${REPO}/blob/${TAG}/NOTICE). Docker: \`docker pull thoenehannes/soulshale:${VERSION}-mc${MC}\`. Trimming barely visited chunks (\`/trim\`): put \`${NAME}-trim.soul\` into \`plugins/\` ([docs](https://github.com/${REPO}/blob/${TAG}/docs/worlds.md#trimming-barely-visited-chunks)). Live RAM and CPU numbers in the tab list: \`${NAME}-tablist.soul\` ([docs](https://github.com/${REPO}/blob/${TAG}/docs/tablist.md)). TAB's tab list, nametags and scoreboard: \`${NAME}-tab.soul\` ([docs](https://github.com/${REPO}/blob/${TAG}/docs/tab.md)). Voice chat for the Simple Voice Chat mod: put \`${NAME}-voice.soul\` into \`plugins/\` ([docs](https://github.com/${REPO}/blob/${TAG}/docs/voice.md)). Distant terrain for the Distant Horizons mod: \`${NAME}-distant.soul\` ([docs](https://github.com/${REPO}/blob/${TAG}/docs/distant.md)). The server in a browser tab: \`${NAME}-web.tar.gz\` (the web bundle; \`${NAME}-web.json\` is its manifest with the SHA-256 of every file; [docs](https://github.com/${REPO}/blob/${TAG}/docs/browser.md)). Checksums: SHA256SUMS (signed with Sigstore: SHA256SUMS.sigstore.json; build provenance: \`gh attestation verify <file> --repo ${REPO}\`). $signature"
             # The version's section of CHANGELOG.md, without its heading.
             changes="$(awk -v v="## $VERSION" '$0 == v { on = 1; next } on && /^## / { exit } on' CHANGELOG.md)"
             if [[ -n "${changes//[[:space:]]/}" ]]; then

@@ -15,6 +15,7 @@ kept with the code:
 | [Voice chat](voice.md) | The voice chat plugin `soulshale-voice` for the Simple Voice Chat mod: installing it, its settings, who hears whom, proxies and the tunnel. |
 | [Distant terrain](distant.md) | The plugin `soulshale-distant`: far-away terrain for players with the Distant Horizons mod, from the chunks the world has; its limits and what it never does. |
 | [Tab-list numbers](tablist.md) | The plugin `soulshale-tablist`: live RAM and CPU of the server (and tick time) in the footer of every player's tab list. |
+| [TAB](tab.md) | The plugin `soulshale-tab`: TAB 6.3.0's header and footer, player-list names, nametags, below-name and player-list numbers and a sidebar scoreboard, configured like TAB. |
 | [Proxy](proxy.md) | `soulshale-proxy` servers and starting them on demand when a player joins (command, Docker, HTTP). |
 | [Scheduled tasks](schedule.md) | Restarts, backups, announcements and commands at fixed times (`[schedule]`, `/soulshale schedule`), time zones and daylight saving, missed runs. |
 | [Updating without downtime](updating.md) | Restarting and updating the server while the players stay connected (`restart.keep-players`). |

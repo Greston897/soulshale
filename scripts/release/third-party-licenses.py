@@ -4,7 +4,7 @@ from besides Soulshale itself, for the release archives, the bare binaries (embe
 SOULSHALE_THIRD_PARTY_LICENSES, see crates/soulshale/build.rs) and the Docker images.
 
     scripts/release/third-party-licenses.py
-        [--crate soulshale|soulshale-proxy|soulshale-web|soulshale-trim|soulshale-voice|soulshale-tablist|soulshale-distant]
+        [--crate soulshale|soulshale-proxy|soulshale-web|soulshale-trim|soulshale-voice|soulshale-tablist|soulshale-tab|soulshale-distant]
         [--target <triple>]... [--output <file>]
 
 The crates come from the dependency graph of `soulshale` (all release features; with --crate
@@ -59,6 +59,7 @@ BINARIES = {
     "soulshale-trim": ("plugins/soulshale-trim/Cargo.toml", [], "trim plugin"),
     "soulshale-voice": ("plugins/soulshale-voice/Cargo.toml", [], "voice chat plugin"),
     "soulshale-tablist": ("plugins/soulshale-tablist/Cargo.toml", [], "tab-list numbers plugin"),
+    "soulshale-tab": ("plugins/soulshale-tab/Cargo.toml", [], "TAB plugin"),
     "soulshale-distant": ("plugins/soulshale-distant/Cargo.toml", [], "distant terrain plugin"),
 }
 
