@@ -20,7 +20,7 @@ fn slot_uuid(index: usize) -> Uuid {
     Uuid::from_u128(SLOT_BASE | u128::try_from(index).unwrap_or(0))
 }
 
-/// The text of every slot for a viewer, as MiniMessage; a slot without a template is empty.
+/// The text of every slot for a viewer, as `MiniMessage`; a slot without a template is empty.
 pub(crate) fn texts(layout: &Layout, snap: &Snap<'_>) -> Vec<String> {
     (0..usize::try_from(layout.capacity()).unwrap_or(0))
         .map(|index| {

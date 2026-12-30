@@ -15,7 +15,7 @@ pub(crate) struct Shown {
     pub(crate) title: String,
 }
 
-/// Shows the bar to a viewer with `title` (MiniMessage), creating it the first time and setting
+/// Shows the bar to a viewer with `title` (`MiniMessage`), creating it the first time and setting
 /// it again when the title changed.
 pub(crate) fn update(
     bars: &mut HashMap<u128, Shown>,

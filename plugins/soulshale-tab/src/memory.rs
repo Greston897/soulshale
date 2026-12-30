@@ -19,17 +19,17 @@ pub(crate) fn megabytes() -> (u64, Option<u64>) {
 
 /// The used and the limit in bytes (both 0 when unknown).
 fn bytes() -> (u64, Option<u64>) {
-    if let Some(dir) = own_cgroup() {
-        if let Some(current) = read_u64(&dir.join("memory.current")) {
-            let inactive = std::fs::read_to_string(dir.join("memory.stat"))
-                .ok()
-                .and_then(|text| stat(&text, "inactive_file"))
-                .unwrap_or(0);
-            let limit = ancestors(&dir)
-                .filter_map(|d| read_u64(&d.join("memory.max")))
-                .min();
-            return (current.saturating_sub(inactive), limit);
-        }
+    if let Some(dir) = own_cgroup()
+        && let Some(current) = read_u64(&dir.join("memory.current"))
+    {
+        let inactive = std::fs::read_to_string(dir.join("memory.stat"))
+            .ok()
+            .and_then(|text| stat(&text, "inactive_file"))
+            .unwrap_or(0);
+        let limit = ancestors(&dir)
+            .filter_map(|d| read_u64(&d.join("memory.max")))
+            .min();
+        return (current.saturating_sub(inactive), limit);
     }
     // Without a group: the resident memory of the process.
     let rss = std::fs::read_to_string("/proc/self/status")
@@ -66,10 +66,12 @@ fn read_u64(path: &Path) -> Option<u64> {
 /// The value of `key` in a `key value` per line file (`memory.stat`).
 fn stat(text: &str, key: &str) -> Option<u64> {
     text.lines().find_map(|line| {
-        let mut parts = line.split_whitespace();
-        (parts.next()? == key)
-            .then(|| parts.next()?.parse().ok())
-            .flatten()
+        let (name, value) = line.split_once(' ')?;
+        if name == key {
+            value.trim().parse().ok()
+        } else {
+            None
+        }
     })
 }
 
