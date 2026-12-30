@@ -1,4 +1,4 @@
-name: Debug output (temporary)
+name: Debug output (temporary)  # removed after use
 
 on:
   push:
