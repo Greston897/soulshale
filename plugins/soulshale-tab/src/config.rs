@@ -1,67 +1,89 @@
-//! `config.toml`: TAB's keys in TOML, read with `serde` so that the nested designs and boards
-//! keep TAB's shape. A missing key takes the value of [`Default`], so a config written for an
-//! older version keeps working.
+//! The configuration, in the three files TAB has, in TOML with TAB's keys and values:
+//! `config.toml` (TAB's `config.yml`), `animations.toml` (`animations.yml`) and `groups.toml`
+//! (`groups.yml`). A file that is missing is written with the shipped default. A missing key
+//! takes the value of [`Default`], so a file written for an older version keeps working.
 
 use std::collections::BTreeMap;
 use std::io::ErrorKind;
+use std::path::Path;
 
 use serde::Deserialize;
+use serde::de::DeserializeOwned;
 use soulshale_plugin::{Error, Result, data_dir};
 
 use crate::placeholder::{self, Snap};
 
-/// What the plugin writes when `config.toml` is missing (the file next to this crate).
-pub(crate) const DEFAULT: &str = include_str!("../config.toml");
+/// The shipped files, written when a file is missing (they sit next to this crate).
+pub(crate) const CONFIG: &str = include_str!("../config.toml");
+pub(crate) const ANIMATIONS: &str = include_str!("../animations.toml");
+pub(crate) const GROUPS: &str = include_str!("../groups.toml");
 
-/// The whole file.
+/// Ticks between two header and footer updates.
+pub(crate) const HEADER_TICKS: u64 = 4;
+/// Ticks between two updates of the boards (teams, numbers, sidebar).
+pub(crate) const BOARD_TICKS: u64 = 20;
+/// A server tick is 50 milliseconds; TAB's animation intervals are in milliseconds.
+const MS_PER_TICK: u64 = 50;
+
+/// The group that every other group takes its values from (TAB's `_DEFAULT_`).
+pub(crate) const DEFAULT_GROUP: &str = "_DEFAULT_";
+
+/// `config.toml`: the sections the plugin runs.
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(default, rename_all = "kebab-case")]
 pub(crate) struct Settings {
     pub(crate) header_footer: HeaderFooter,
-    pub(crate) teams: Teams,
+    pub(crate) scoreboard_teams: Teams,
     pub(crate) playerlist_objective: Numbers,
     pub(crate) belowname_objective: Numbers,
-    pub(crate) sidebar: Sidebar,
+    pub(crate) scoreboard: Sidebar,
+    /// `groups.toml`, by group name (`_DEFAULT_` included).
+    #[serde(skip)]
     pub(crate) groups: BTreeMap<String, Group>,
+    /// `animations.toml`, in file order.
+    #[serde(skip)]
     pub(crate) animations: Vec<Animation>,
 }
 
 impl Settings {
-    /// Reads `config.toml` from the plugin's data folder, writing the default file first if the
-    /// folder holds none.
+    /// Reads the three files from the plugin's data folder, writing the shipped default of
+    /// each one that is missing.
     pub(crate) fn load() -> Result<Settings> {
         let folder = data_dir()?;
-        let path = folder.join("config.toml");
-        let text = match std::fs::read_to_string(&path) {
-            Ok(text) => text,
-            Err(error) if error.kind() == ErrorKind::NotFound => {
-                let write =
-                    std::fs::create_dir_all(&folder).and_then(|()| std::fs::write(&path, DEFAULT));
-                if let Err(error) = write {
-                    return Err(Error::msg(format!(
-                        "cannot write {}: {error}",
-                        path.display()
-                    )));
-                }
-                DEFAULT.to_owned()
-            }
-            Err(error) => {
-                return Err(Error::msg(format!(
-                    "cannot read {}: {error}",
-                    path.display()
-                )));
-            }
-        };
-        toml::from_str(&text).map_err(|error| Error::msg(format!("{}: {error}", path.display())))
+        let mut settings: Settings = read(&folder, "config.toml", CONFIG)?;
+        let animations: BTreeMap<String, AnimationSpec> =
+            read(&folder, "animations.toml", ANIMATIONS)?;
+        settings.animations = animations
+            .into_iter()
+            .map(|(name, spec)| Animation {
+                name,
+                interval_ticks: (spec.change_interval / MS_PER_TICK).max(1),
+                frames: spec.texts,
+            })
+            .collect();
+        settings.groups = read(&folder, "groups.toml", GROUPS)?;
+        Ok(settings)
     }
 
-    /// The settings of a group; an unknown one takes `default`'s (or none).
-    pub(crate) fn group(&self, name: &str) -> Group {
+    /// The names of the groups a player can be in (every group but `_DEFAULT_`), in file order.
+    pub(crate) fn group_names(&self) -> impl Iterator<Item = &str> {
         self.groups
-            .get(name)
-            .or_else(|| self.groups.get("default"))
-            .cloned()
-            .unwrap_or_default()
+            .keys()
+            .map(String::as_str)
+            .filter(|name| *name != DEFAULT_GROUP)
+    }
+
+    /// The values of a group: its own, and for each value it does not set, the one of
+    /// `_DEFAULT_`.
+    pub(crate) fn group(&self, name: &str) -> Group {
+        let base = self.groups.get(DEFAULT_GROUP).cloned().unwrap_or_default();
+        let own = self.groups.get(name).cloned().unwrap_or_default();
+        Group {
+            tabprefix: own.tabprefix.or(base.tabprefix),
+            tabsuffix: own.tabsuffix.or(base.tabsuffix),
+            tagprefix: own.tagprefix.or(base.tagprefix),
+            tagsuffix: own.tagsuffix.or(base.tagsuffix),
+        }
     }
 
     /// The header and footer design to show, if any: the first whose condition holds.
@@ -72,41 +94,49 @@ impl Settings {
             .find(|design| placeholder::matches(snap, &design.condition))
     }
 
-    /// Ticks between two updates of the boards (the most frequent of the enabled parts).
-    pub(crate) fn board_interval(&self) -> u64 {
-        let mut interval = 20;
-        if self.teams.enabled {
-            interval = interval.min(self.teams.refresh_ticks.max(1));
-        }
-        if self.sidebar.enabled {
-            interval = interval.min(self.sidebar.refresh_ticks.max(1));
-        }
-        if self.playerlist_objective.enabled {
-            interval = interval.min(self.playerlist_objective.refresh_ticks.max(1));
-        }
-        if self.belowname_objective.enabled {
-            interval = interval.min(self.belowname_objective.refresh_ticks.max(1));
-        }
-        interval.max(1)
-    }
-
     /// Ticks between two timer calls: as often as the header, the footer or a board needs.
     pub(crate) fn fastest(&self) -> u64 {
         let header = if self.header_footer.enabled {
-            self.header_footer.refresh_ticks.max(1)
+            HEADER_TICKS
         } else {
             u64::MAX
         };
-        header.min(self.board_interval()).max(1)
+        header.clamp(1, BOARD_TICKS)
     }
 }
 
-/// The tab-list header and footer.
+/// Reads a file of the data folder; a missing one is written with `default` first.
+fn read<T: DeserializeOwned>(folder: &Path, file: &str, default: &str) -> Result<T> {
+    let path = folder.join(file);
+    let text = match std::fs::read_to_string(&path) {
+        Ok(text) => text,
+        Err(error) if error.kind() == ErrorKind::NotFound => {
+            let write =
+                std::fs::create_dir_all(folder).and_then(|()| std::fs::write(&path, default));
+            if let Err(error) = write {
+                return Err(Error::msg(format!(
+                    "cannot write {}: {error}",
+                    path.display()
+                )));
+            }
+            default.to_owned()
+        }
+        Err(error) => {
+            return Err(Error::msg(format!(
+                "cannot read {}: {error}",
+                path.display()
+            )));
+        }
+    };
+    toml::from_str(&text).map_err(|error| Error::msg(format!("{}: {error}", path.display())))
+}
+
+/// The header and the footer (TAB's `header-footer`).
 #[derive(Debug, Clone, Deserialize)]
 #[serde(default, rename_all = "kebab-case")]
 pub(crate) struct HeaderFooter {
     pub(crate) enabled: bool,
-    pub(crate) refresh_ticks: u64,
+    /// The designs in file order; the first whose `display-condition` holds is shown.
     pub(crate) designs: Vec<Design>,
 }
 
@@ -114,31 +144,33 @@ impl Default for HeaderFooter {
     fn default() -> HeaderFooter {
         HeaderFooter {
             enabled: true,
-            refresh_ticks: 4,
-            designs: vec![Design::default()],
+            designs: Vec::new(),
         }
     }
 }
 
-/// One header and footer design with the condition that shows it.
+/// One header and footer design, with the condition that shows it (an empty one always does).
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(default, rename_all = "kebab-case")]
 pub(crate) struct Design {
     pub(crate) name: String,
+    #[serde(rename = "display-condition")]
     pub(crate) condition: String,
     pub(crate) header: Vec<String>,
     pub(crate) footer: Vec<String>,
 }
 
-/// Nametags, prefixes and colours in the player list (TAB's `scoreboard-teams`).
+/// The nametags, the team options and the collision (TAB's `scoreboard-teams`).
 #[derive(Debug, Clone, Deserialize)]
 #[serde(default, rename_all = "kebab-case")]
 pub(crate) struct Teams {
     pub(crate) enabled: bool,
     pub(crate) enable_collision: bool,
-    pub(crate) nametag_visibility: String,
-    pub(crate) see_friendly_invisibles: bool,
-    pub(crate) refresh_ticks: u64,
+    /// Hides the nametags (`true`) or shows them (`false`).
+    pub(crate) invisible_nametags: bool,
+    pub(crate) can_see_friendly_invisibles: bool,
+    /// The players whose board does not get the teams (a placeholder condition).
+    pub(crate) disable_condition: String,
 }
 
 impl Default for Teams {
@@ -146,26 +178,26 @@ impl Default for Teams {
         Teams {
             enabled: true,
             enable_collision: true,
-            nametag_visibility: "always".to_owned(),
-            see_friendly_invisibles: false,
-            refresh_ticks: 20,
+            invisible_nametags: false,
+            can_see_friendly_invisibles: false,
+            disable_condition: String::new(),
         }
     }
 }
 
 impl Teams {
-    /// The `nametagVisibility` team option for the configured name.
+    /// The `nametagVisibility` team option.
     pub(crate) fn visibility(&self) -> &'static str {
-        match self.nametag_visibility.as_str() {
-            "never" => "never",
-            "hide-for-other-teams" | "hideForOtherTeams" => "hideForOtherTeams",
-            "hide-for-own-team" | "hideForOwnTeam" => "hideForOwnTeam",
-            _ => "always",
+        if self.invisible_nametags {
+            "never"
+        } else {
+            "always"
         }
     }
 }
 
-/// A numbered display: the player list and the below-name objective.
+/// A numbered display: the player list (`playerlist-objective`) and the below-name one
+/// (`belowname-objective`).
 #[derive(Debug, Clone, Deserialize)]
 #[serde(default, rename_all = "kebab-case")]
 pub(crate) struct Numbers {
@@ -175,7 +207,7 @@ pub(crate) struct Numbers {
     pub(crate) fancy_value_default: String,
     pub(crate) title: String,
     pub(crate) render_type: String,
-    pub(crate) refresh_ticks: u64,
+    pub(crate) disable_condition: String,
 }
 
 impl Default for Numbers {
@@ -186,8 +218,8 @@ impl Default for Numbers {
             fancy_value: String::new(),
             fancy_value_default: String::new(),
             title: String::new(),
-            render_type: "integer".to_owned(),
-            refresh_ticks: 20,
+            render_type: "INTEGER".to_owned(),
+            disable_condition: String::new(),
         }
     }
 }
@@ -203,83 +235,110 @@ impl Numbers {
     }
 }
 
-/// The sidebar scoreboard.
-#[derive(Debug, Clone, Deserialize)]
+/// The sidebar scoreboard (TAB's `scoreboard`, its one board).
+#[derive(Debug, Clone, Default, Deserialize)]
 #[serde(default, rename_all = "kebab-case")]
 pub(crate) struct Sidebar {
     pub(crate) enabled: bool,
     pub(crate) title: String,
     pub(crate) lines: Vec<String>,
-    pub(crate) refresh_ticks: u64,
 }
 
-impl Default for Sidebar {
-    fn default() -> Sidebar {
-        Sidebar {
-            enabled: false,
-            title: String::new(),
-            lines: Vec::new(),
-            refresh_ticks: 20,
-        }
-    }
-}
-
-/// The prefix and suffix of a group, in the player list and above the head.
+/// A group of `groups.toml`: the prefixes and suffixes in the player list (`tabprefix`,
+/// `tabsuffix`) and above the head (`tagprefix`, `tagsuffix`). `None` is not set.
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(default, rename_all = "kebab-case")]
 pub(crate) struct Group {
-    pub(crate) tab_prefix: String,
-    pub(crate) tab_suffix: String,
-    pub(crate) tag_prefix: String,
-    pub(crate) tag_suffix: String,
-    pub(crate) color: String,
+    pub(crate) tabprefix: Option<String>,
+    pub(crate) tabsuffix: Option<String>,
+    pub(crate) tagprefix: Option<String>,
+    pub(crate) tagsuffix: Option<String>,
 }
 
-/// A text that steps through its frames (TAB's `animations.yml`).
-#[derive(Debug, Clone, Deserialize)]
+impl Group {
+    pub(crate) fn tab_prefix(&self) -> &str {
+        self.tabprefix.as_deref().unwrap_or("")
+    }
+
+    pub(crate) fn tab_suffix(&self) -> &str {
+        self.tabsuffix.as_deref().unwrap_or("")
+    }
+
+    pub(crate) fn tag_prefix(&self) -> &str {
+        self.tagprefix.as_deref().unwrap_or("")
+    }
+
+    pub(crate) fn tag_suffix(&self) -> &str {
+        self.tagsuffix.as_deref().unwrap_or("")
+    }
+}
+
+/// An animation of `animations.toml` as it is written.
+#[derive(Debug, Clone, Default, Deserialize)]
 #[serde(default, rename_all = "kebab-case")]
+struct AnimationSpec {
+    change_interval: u64,
+    texts: Vec<String>,
+}
+
+/// A text that steps through its frames.
+#[derive(Debug, Clone)]
 pub(crate) struct Animation {
     pub(crate) name: String,
     pub(crate) interval_ticks: u64,
     pub(crate) frames: Vec<String>,
 }
 
-impl Default for Animation {
-    fn default() -> Animation {
-        Animation {
-            name: String::new(),
-            interval_ticks: 1,
-            frames: Vec::new(),
-        }
-    }
-}
-
-/// TAB's default config for comparison in tests: every section parses and is present.
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
-    fn the_default_file_parses() {
-        let settings: Settings = toml::from_str(DEFAULT).expect("the shipped config parses");
+    fn the_shipped_files_parse() {
+        let settings: Settings = toml::from_str(CONFIG).expect("config.toml parses");
         assert!(settings.header_footer.enabled);
-        assert_eq!(settings.header_footer.refresh_ticks, 4);
         assert_eq!(settings.header_footer.designs.len(), 2);
-        assert_eq!(settings.header_footer.designs[1].condition, "%world%=test");
-        assert!(settings.teams.enabled);
-        assert_eq!(settings.teams.visibility(), "always");
-        assert!(settings.groups.contains_key("admin"));
-        assert_eq!(settings.sidebar.lines.len(), 11);
-        assert_eq!(settings.animations.len(), 3);
-        assert_eq!(settings.fastest(), 4);
-        assert_eq!(settings.board_interval(), 20);
+        assert_eq!(settings.header_footer.designs[0].name, "world-test");
+        assert_eq!(settings.header_footer.designs[0].condition, "%world%=test");
+        assert_eq!(settings.header_footer.designs[1].condition, "");
+        assert!(settings.scoreboard_teams.enabled);
+        assert_eq!(settings.scoreboard_teams.visibility(), "always");
+        assert_eq!(
+            settings.playerlist_objective.render(),
+            soulshale_plugin::abi::scoreboard::render_type::INTEGER
+        );
+        assert_eq!(settings.scoreboard.lines.len(), 12);
+        assert_eq!(settings.fastest(), HEADER_TICKS);
+        let groups: BTreeMap<String, Group> = toml::from_str(GROUPS).expect("groups.toml parses");
+        assert!(groups.contains_key(DEFAULT_GROUP));
+        assert!(groups.contains_key("Player"));
+        let animations: BTreeMap<String, AnimationSpec> =
+            toml::from_str(ANIMATIONS).expect("animations.toml parses");
+        assert_eq!(animations.len(), 7);
+        assert_eq!(animations["Welcome"].change_interval, 400);
+    }
+
+    #[test]
+    fn a_group_takes_the_default_values_it_does_not_set() {
+        let settings = Settings {
+            groups: toml::from_str(GROUPS).expect("groups.toml parses"),
+            ..Settings::default()
+        };
+        let player = settings.group("Player");
+        assert_eq!(player.tab_prefix(), "&0&l[&7&lPlayer&0&l] &3");
+        // Not set by `Player`: the `_DEFAULT_` suffix.
+        assert_eq!(player.tab_suffix(), "%luckperms-suffix%");
+        let unknown = settings.group("nobody");
+        assert_eq!(unknown.tab_prefix(), "%luckperms-prefix%");
+        assert!(!settings.group_names().any(|name| name == DEFAULT_GROUP));
     }
 
     #[test]
     fn a_missing_section_takes_the_defaults() {
-        let settings: Settings = toml::from_str("[teams]\nenabled = false\n").expect("parses");
-        assert!(!settings.teams.enabled);
+        let settings: Settings =
+            toml::from_str("[scoreboard-teams]\nenabled = false\n").expect("parses");
+        assert!(!settings.scoreboard_teams.enabled);
         assert!(settings.header_footer.enabled);
-        assert_eq!(settings.header_footer.designs.len(), 1);
+        assert!(settings.header_footer.designs.is_empty());
     }
 }

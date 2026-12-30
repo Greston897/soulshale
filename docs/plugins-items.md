@@ -107,7 +107,8 @@ real change, or the chunk sent again, shows the world's state again.
 - `push_resource_pack` and `pop_resource_pack` load and unload resource packs; the client's
   answers arrive as `PLAYER_RESOURCE_PACK` events.
 - `set_list_name` and `set_list_order` change the player's entry in everyone's player list,
-  also for players that join later. A player hidden with `set_entity_hidden` also leaves the
+  also for players that join later; `set_display_name` changes the name chat and the team
+  messages show for the player (`Player.displayName`). Only the player's own entry is changed, never a fake UUID. A player hidden with `set_entity_hidden` also leaves the
   viewer's player list.
 - `cooldown` and `set_cooldown` read and set item cooldowns by group (the `use_cooldown`
   group or the item id, e.g. `minecraft:ender_pearl`).

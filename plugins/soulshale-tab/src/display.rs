@@ -6,7 +6,7 @@
 use std::collections::BTreeSet;
 
 use soulshale_plugin::abi;
-use soulshale_plugin::abi::client::{ObjectiveSpec, ScoreSpec, TabEntry, TeamSpec};
+use soulshale_plugin::abi::client::{ObjectiveSpec, ScoreSpec, TeamSpec};
 use soulshale_plugin::abi::scoreboard::{display_slot, number_format};
 use soulshale_plugin::{Result, Text, Uuid, raw};
 
@@ -28,7 +28,6 @@ pub(crate) struct Target {
     pub(crate) uuid: Uuid,
     pub(crate) name: String,
     pub(crate) ping: i32,
-    pub(crate) game_mode: u32,
     pub(crate) world: String,
     pub(crate) group: String,
     pub(crate) health: f64,
@@ -41,7 +40,6 @@ pub(crate) struct Target {
 pub(crate) struct View<'a> {
     pub(crate) board: u64,
     pub(crate) settings: &'a Settings,
-    pub(crate) viewers: &'a [Uuid],
     pub(crate) targets: &'a [Target],
     pub(crate) snap: &'a Snap<'a>,
 }
@@ -49,12 +47,14 @@ pub(crate) struct View<'a> {
 /// Sends the board of one viewer: teams, the player list, the numbers and the sidebar.
 pub(crate) fn apply(view: &View<'_>) -> Result<()> {
     let settings = view.settings;
-    // The names in the list first: a team prefix and suffix are shown on top of them.
-    tab_entries(view)?;
-    if settings.teams.enabled {
+    // A `disable-condition` that holds for this viewer leaves that part off its board.
+    let off = |condition: &str| !condition.is_empty() && placeholder::matches(view.snap, condition);
+    if settings.scoreboard_teams.enabled && !off(&settings.scoreboard_teams.disable_condition) {
         teams(view)?;
     }
-    if settings.playerlist_objective.enabled {
+    if settings.playerlist_objective.enabled
+        && !off(&settings.playerlist_objective.disable_condition)
+    {
         numbers(
             view,
             &settings.playerlist_objective,
@@ -62,7 +62,8 @@ pub(crate) fn apply(view: &View<'_>) -> Result<()> {
             LIST,
         )?;
     }
-    if settings.belowname_objective.enabled {
+    if settings.belowname_objective.enabled && !off(&settings.belowname_objective.disable_condition)
+    {
         numbers(
             view,
             &settings.belowname_objective,
@@ -70,7 +71,7 @@ pub(crate) fn apply(view: &View<'_>) -> Result<()> {
             BELOW,
         )?;
     }
-    if settings.sidebar.enabled {
+    if settings.scoreboard.enabled {
         sidebar(view)?;
     }
     Ok(())
@@ -92,36 +93,47 @@ pub(crate) fn reset(board: u64) {
     }
 }
 
-/// The player list names, latency and game modes; every viewer gets the same entries, with the
-/// prefix and the suffix of each player's group.
-fn tab_entries(view: &View<'_>) -> Result<()> {
-    for target in view.targets {
-        let group = view.settings.group(&target.group);
-        let display = if group.tab_prefix.is_empty() && group.tab_suffix.is_empty() {
+/// The names of the player list: each player's name with its group's prefix and suffix. The
+/// name is the player's own entry, so it is set with `set_list_name` (for everyone, once per
+/// change), never a fake entry of its UUID. `cache` holds what each player was last set to.
+pub(crate) fn list_names(
+    settings: &Settings,
+    targets: &[Target],
+    cache: &mut std::collections::HashMap<u128, String>,
+) {
+    for target in targets {
+        let group = settings.group(&target.group);
+        let markup = if group.tab_prefix().is_empty() && group.tab_suffix().is_empty() {
             String::new()
         } else {
             format!(
                 "{}{}{}",
-                text::mini(&group.tab_prefix),
+                group.tab_prefix(),
                 target.name,
-                text::mini(&group.tab_suffix)
+                group.tab_suffix()
             )
         };
-        let display_text = Text::mini(&display);
-        let entry = TabEntry {
-            size: abi::size_of::<TabEntry>(),
-            uuid: target.uuid,
-            name: abi::Str::new(&target.name),
-            properties: abi::Str::new(""),
-            flags: abi::client::tab_flag::LISTED | abi::client::tab_flag::SHOW_HAT,
-            latency: target.ping,
-            game_mode: target.game_mode,
-            display_name: display_text.raw(),
-            order: 0,
+        let key = target.uuid.to_u128();
+        // Nothing to show and nothing shown: the name stays as the server has it.
+        if markup.is_empty() && !cache.contains_key(&key) {
+            continue;
+        }
+        if cache.get(&key) == Some(&markup) {
+            continue;
+        }
+        // An empty text shows the player's own name again.
+        let text = if markup.is_empty() {
+            Text::default()
+        } else {
+            Text::mini(&text::mini(&markup))
         };
-        raw::client::tab_entry(&entry, view.viewers)?;
+        if soulshale_plugin::Player::new(target.uuid)
+            .set_list_name(&text)
+            .is_ok()
+        {
+            cache.insert(key, markup);
+        }
     }
-    Ok(())
 }
 
 /// One team per group, in the order of the config's keys: the prefix and suffix above the head,
@@ -146,8 +158,8 @@ fn teams(view: &View<'_>) -> Result<()> {
 /// The sidebar: the title, then one score per line (its number hidden).
 fn sidebar(view: &View<'_>) -> Result<()> {
     let settings = view.settings;
-    let lines = &settings.sidebar.lines;
-    let title = placeholder::resolve(view.snap, &settings.sidebar.title);
+    let lines = &settings.scoreboard.lines;
+    let title = placeholder::resolve(view.snap, &settings.scoreboard.title);
     send_objective(
         view.board,
         SIDEBAR,
@@ -224,10 +236,10 @@ fn send_team(
     settings: &Settings,
 ) -> Result<()> {
     let display_text = Text::plain(display);
-    let prefix = decorated(&group.tag_prefix);
-    let suffix = decorated(&group.tag_suffix);
+    let prefix = decorated(group.tag_prefix());
+    let suffix = decorated(group.tag_suffix());
     let mut flags = 0;
-    if settings.teams.see_friendly_invisibles {
+    if settings.scoreboard_teams.can_see_friendly_invisibles {
         flags |= abi::client::team_flag::SEE_FRIENDLY_INVISIBLES;
     }
     let spec = TeamSpec {
@@ -236,11 +248,11 @@ fn send_team(
         display: display_text.raw(),
         prefix: prefix.raw(),
         suffix: suffix.raw(),
-        color: abi::Str::new(&group.color),
+        color: abi::Str::new(""),
         flags,
-        nametag_visibility: abi::Str::new(settings.teams.visibility()),
+        nametag_visibility: abi::Str::new(settings.scoreboard_teams.visibility()),
         death_message_visibility: abi::Str::new(""),
-        collision_rule: abi::Str::new(if settings.teams.enable_collision {
+        collision_rule: abi::Str::new(if settings.scoreboard_teams.enable_collision {
             "always"
         } else {
             "never"

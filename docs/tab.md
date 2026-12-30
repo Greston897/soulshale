@@ -15,10 +15,11 @@ without it shows the vanilla list and spends nothing on it.
    version (it holds the plugin for every system) and put it into the server's `plugins/`
    folder. Plugins need `plugins.enabled` (on by default); on Linux the server starts
    `soulshale-gnu` for them, which the release archive holds.
-2. Restart the server. The first start writes `plugins/soulshale-tab/config.toml` with the shipped
-   default and shows it: a header with the server name, the player and the online and staff
-   counts, a footer with the ping, and nametag prefixes for the `admin` and `vip` groups.
-3. Edit `plugins/soulshale-tab/config.toml` and run `/tab reload` (permission `tab.reload`).
+2. Restart the server. The first start writes `config.toml`, `animations.toml` and `groups.toml`
+   into `plugins/soulshale-tab/` with TAB's defaults, and shows them: the header and footer, the
+   ping in the player list and the group prefixes.
+3. Edit those files and run `/tab reload` (permission `tab.reload`). `/tab` alone lists the
+   subcommands.
 
 To build it yourself: `cargo build --release -p soulshale-tab`, then put
 `plugins/soulshale-tab/plugin.toml`, `config.toml` and the library (`libsoulshale_tab.so`,
@@ -46,76 +47,96 @@ one server, and it is how TAB does it on Bukkit (a scoreboard per player there t
 
 A timer on the global owner counts ticks and runs the parts that are due:
 
-- the header and the footer every `header-footer.refresh-ticks` (default 4: 5 times a second, so
-  the animations step), two packets per player per pass;
-- the boards every `teams`/`sidebar`/`*-objective` `refresh-ticks` (default 20: once a second),
+- the header and the footer every 4 ticks (5 times a second, so the animations step), two packets
+  per player per pass;
+- the boards every 20 ticks (once a second),
   which is one pass over every player per viewer, so a server with many players pays
   `players²` packets a second for its boards — TAB pays the same. Raise the intervals on a big
-  server: 40 or 60 ticks for the boards is unremarkable.
+  server: the rate is fixed for now.
 
 Each player also has a task on its own entity that reads its health every 10 ticks for
 `%health%`; it ends with the player, like every entity task.
 
-Everything a client only sees goes through the client views (`board_*`, `tab_entry`,
-`set_tab_list`): no world changes, no session replay, no packet is hand-written.
+Everything a client only sees goes through the client views (`board_*`, `set_list_name`,
+`set_tab_list`): no world changes, no session replay, no packet is hand-written. The names of the
+player list are the players' own entries, so they change with `set_list_name`, never with a fake
+entry of their UUID.
 
 ## The config
 
-`plugins/soulshale-tab/config.toml` follows TAB's `config.yml`: the same sections, the same meanings, in
-TOML. Lines take TAB's `&` codes (`&3`, `&l`, `&r`) or MiniMessage (`<gold>`, `<#E0B11E>`).
+Three files in `plugins/soulshale-tab/`, each the TAB file of the same name in TOML, with TAB's
+keys and values (the shipped files are TAB 6.3.0's `config.yml`, `animations.yml` and
+`groups.yml`, copied over):
+
+- `config.toml` (TAB's `config.yml`): `header-footer`, `scoreboard-teams`, `playerlist-objective`,
+  `belowname-objective` and `scoreboard`;
+- `animations.toml` (TAB's `animations.yml`): one table per animation, `change-interval` in
+  milliseconds and the `texts` it steps through;
+- `groups.toml` (TAB's `groups.yml`): one table per group; `_DEFAULT_` gives the values a group
+  does not set.
+
+Lists are written one item per line. Lines take TAB's `&` codes (`&3`, `&l`, `&r`, `&#E0B11E`)
+or MiniMessage (`<gold>`, `<#E0B11E>`, `<reset>`). A missing file is written with the shipped one.
 
 ```toml
 [header-footer]
 enabled = true
-refresh-ticks = 4
 
-[[header-footer.designs]]
+[[header-footer.designs]]          # the first design whose display-condition holds is shown
 name = "default"
-condition = ""                 # empty: always; `%world%=test` only in that world
-header = ["&3&lSoulshale", "&7%player%"]
-footer = ["&2Ping: %ping%"]
+# no display-condition: always
+header = [
+  "&3&lServer name",
+  "&r&7Online players: &f%online%",
+]
+footer = [
+  "&2Ping: %ping%",
+]
 
-[teams]                        # TAB's `scoreboard-teams`
+[scoreboard-teams]                 # nametags and the team options
 enabled = true
-enable-collision = true        # `enable-collision`
-nametag-visibility = "always"  # always | never | hide-for-other-teams | hide-for-own-team
-see-friendly-invisibles = false
-refresh-ticks = 20
+enable-collision = true
+invisible-nametags = false         # true hides the nametags
+can-see-friendly-invisibles = false
+disable-condition = "%world%=disabledworld"
 
-[playerlist-objective]         # numbers next to the names
-enabled = false
+[playerlist-objective]             # numbers next to the names
+enabled = true
 value = "%ping%"
-fancy-value = ""
+fancy-value = "&7Ping: %ping%"
 title = "TAB"
-render-type = "integer"        # integer | hearts
-refresh-ticks = 20
-
-[belowname-objective]          # numbers below the name
-enabled = false
-value = "%health%"
-fancy-value = "&c%health%"
-fancy-value-default = "NPC"
-title = "&cHealth"
-refresh-ticks = 20
-
-[sidebar]                      # TAB's `scoreboard`
-enabled = false
-title = "<#E0B11E>MyServer"
-lines = ["&6Online:", "* &e%online%", "", "&bPing: &f%ping%"]
-refresh-ticks = 20
-
-[[animations]]                 # TAB's `animations.yml`
-name = "Welcome"
-interval-ticks = 10
-frames = ["&eWelcome", "&6Welcome", "&cWelcome"]
-
-[groups.admin]                 # TAB's `groups.yml`
-tab-prefix = "&4&l[Admin] &c"  # the name in the player list
-tab-suffix = ""
-tag-prefix = "&4&l[Admin] &c"  # above the head
-tag-suffix = ""
-color = "dark_red"             # the name's colour (a team colour name)
+render-type = "INTEGER"            # INTEGER | HEARTS
+disable-condition = "%world%=disabledworld"
 ```
+
+```toml
+# animations.toml
+[Welcome]
+change-interval = 400              # milliseconds
+texts = [
+  "&7&lW_",
+  "&7&lWe_",
+]
+```
+
+```toml
+# groups.toml
+[Player]
+tabprefix = "&0&l[&7&lPlayer&0&l] &3"
+tagprefix = "&2&lPlayer &3"
+
+[_DEFAULT_]
+tabprefix = "%luckperms-prefix%"
+tabsuffix = "%luckperms-suffix%"
+```
+
+Not read yet (TAB's keys are kept in the files, the plugin ignores them): `scoreboard-teams.sorting-types`,
+`case-sensitive-sorting`, `playerlist-objective`'s and `belowname-objective`'s `view-distance`, the
+`scoreboard` profiles other than the one board, `customtabname`, `tablist-name-formatting`, and the
+sections for bossbar, layout, proxy, MySQL and per-world lists. `%memory-used%` and `%memory-max%`
+stay as written: the server does not expose its memory.
+
+`/tab reload` reads the three files again.
 
 ### Placeholders
 
@@ -141,9 +162,9 @@ and `||` for *or*.
 
 These are deliberate; each comes from the server's model, not from a missing feature:
 
-- **Tab-list name and nametag prefix are separate.** The name in the player list is the profile
-  plus `tab-prefix`/`tab-suffix` (`tab_entry`'s display name), the nametag above the head is the
-  team's `tag-prefix`/`tag-suffix`. On Bukkit both come from one team prefix, which is why TAB's
+- **Tab-list name and nametag prefix are separate.** The name in the player list is the player's
+  own entry with `tabprefix`/`tabsuffix` (`set_list_name`), the nametag above the head is the
+  team's `tagprefix`/`tagsuffix`. On Bukkit both come from one team prefix, which is why TAB's
   `tabprefix` and `tagprefix` cannot both win there; here they can.
 - **`%world%` is the folder's last segment**, not Bukkit's world name: one world in Soulshale is
   a folder with dimensions in it.
@@ -162,7 +183,7 @@ These are deliberate; each comes from the server's model, not from a missing fea
 TAB's remaining features, in the order they are worth adding (the API already carries all of
 them, no API change is needed):
 
-1. `layout` (fixed slots in the player list: `tab_entry.order`, columns, `%ping%` icons).
+1. `layout` (fixed slots in the player list: `set_list_order` per player, columns, `%ping%` icons).
 2. `bossbar` (TAB's `bossbar.yml`: `bar_create`/`bar_set`/`bar_show` with the announce bar).
 3. Sorting by `weight` and TAB's `PLACEHOLDER_A_TO_Z`/`%group%` sorters.
 4. `per-world-playerlist` and `globalplayerlist` (`tab_listed` per viewer, the same call TAB's

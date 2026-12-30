@@ -1,27 +1,29 @@
-# TAB for Soulshale: the layout of this file follows TAB's config.yml.
+# TAB's config.yml, in TOML with TAB's keys and values. Sections the plugin runs: header-footer,
+# scoreboard-teams, playerlist-objective, belowname-objective and scoreboard. The animations are
+# in animations.toml, the groups in groups.toml. Lists are written one item per line.
 #
-# Colours are TAB's `&` codes (`&3`, `&l`, `&r`) or MiniMessage (`<gold>`, `<#RRGGBB>`); a line
-# may hold placeholders in `%name%` form:
-#
-#   %player% %displayname% %world% %group% %ping% %health% %online% %max_players%
-#   %worldonline% %staffonline% %tps% %mspt% %time% %date% %animation:<name>%
-#
-# `%staffonline%` counts players with the permission `tab.staff`. An unknown placeholder stays
-# as it is written.
+# Placeholders: %player% %world% %group% %ping% %health% %online% %staffonline% %worldonline%
+# %date% %time% %animation:<name>%. Colours: TAB's & codes (&7, &l, &r, &#RRGGBB) or MiniMessage.
 
 [header-footer]
-# The header and the footer above the player list.
 enabled = true
-# Ticks between two updates (20 = one second). Animations step at this rate too.
-refresh-ticks = 4
 
-# The first design whose `condition` matches is shown; an empty condition always matches.
+[[header-footer.designs]]
+name = "world-test"
+display-condition = "%world%=test"
+header = [
+  "Test header in world 'test'",
+]
+footer = [
+  "Test footer in world 'test'",
+]
+
 [[header-footer.designs]]
 name = "default"
-condition = ""
 header = [
-  "&3&lSoulshale",
-  "&7&l>> %animation:Welcome%&3 &l%player%&7&l! &7&l<<",
+  "<#FFFFFF>&m                                                </#FFFF00>",
+  "&3&lServer name",
+  "&r&7&l>> %animation:Welcome%&3 &l%player%&7&l! &7&l<<",
   "&r&7Online players: &f%online%",
   "&6Online staff: &e%staffonline%",
   "",
@@ -29,52 +31,36 @@ header = [
 footer = [
   "%animation:time%",
   "&2Ping: %ping%",
+  "&7&l Used memory: %memory-used% MB / %memory-max% MB",
   "",
+  "&r&7Visit our webpage %animation:web%",
+  "<#FFFFFF>&m                                                </#FFFF00>",
 ]
 
-[[header-footer.designs]]
-name = "world-test"
-condition = "%world%=test"
-header = ["Test header in world 'test'"]
-footer = ["Test footer in world 'test'"]
-
-[teams]
-# Nametags above the head, the prefix and the suffix of a name in the player list and the team
-# colour of that name; TAB calls this `scoreboard-teams`.
+[scoreboard-teams]
 enabled = true
-# Players of a team push each other (`enable-collision`).
 enable-collision = true
-# `always`, `never`, `hide-for-other-teams` or `hide-for-own-team`.
-nametag-visibility = "always"
-# Members of a team see its invisible members (`can-see-friendly-invisibles`).
-see-friendly-invisibles = false
-# Ticks between two updates.
-refresh-ticks = 20
+invisible-nametags = false
+can-see-friendly-invisibles = false
+disable-condition = "%world%=disabledworld"
 
 [playerlist-objective]
-# The numbers in the player list (TAB's `playerlist-objective`).
-enabled = false
-# `value` is the number, `fancy-value` the text shown instead (empty: the number).
+enabled = true
 value = "%ping%"
-fancy-value = ""
-# Only Bedrock clients show the title.
+fancy-value = "&7Ping: %ping%"
 title = "TAB"
-# `integer` or `hearts`.
-render-type = "integer"
-refresh-ticks = 20
+render-type = "INTEGER"
+disable-condition = "%world%=disabledworld"
 
 [belowname-objective]
-# The numbers below the name (TAB's `belowname-objective`).
 enabled = false
 value = "%health%"
 fancy-value = "&c%health%"
-# Shown for players that are not alive (`fancy-value-default`).
 fancy-value-default = "NPC"
 title = "&cHealth"
-refresh-ticks = 20
+disable-condition = "%world%=disabledworld"
 
-[sidebar]
-# The scoreboard at the side (TAB's `scoreboard`).
+[scoreboard]
 enabled = false
 title = "<#E0B11E>MyServer</#FF0000>"
 lines = [
@@ -82,50 +68,12 @@ lines = [
   "%animation:MyAnimation1%",
   "&6Online:",
   "* &eOnline&7: &f%online%",
-  "* &eWorld&7: &f%worldonline%",
+  "* &eCurrent World&7: &f%worldonline%",
   "* &eStaff&7: &f%staffonline%",
   "",
-  "&6Personal:",
+  "&6Personal Info:",
+  "* &bRank&7: &f%group%",
   "* &bPing&7: &f%ping%&8ms",
   "* &bWorld&7: &f%world%",
   "%animation:MyAnimation1%",
 ]
-refresh-ticks = 20
-
-[[animations]]
-name = "Welcome"
-interval-ticks = 10
-frames = ["&eWelcome", "&6Welcome", "&cWelcome"]
-
-[[animations]]
-name = "time"
-interval-ticks = 20
-frames = ["&7%time%"]
-
-[[animations]]
-name = "MyAnimation1"
-interval-ticks = 10
-frames = ["&e● &6● &c●", "&6● &c● &e●", "&c● &e● &6●"]
-
-# Groups, in the order TAB's `sorting-types` names them (the first match wins). A player is in the
-# group whose permission `tab.group.<name>` it holds, else in `default`.
-[groups.default]
-tab-prefix = "&7"
-tab-suffix = ""
-tag-prefix = ""
-tag-suffix = ""
-color = "gray"
-
-[groups.admin]
-tab-prefix = "&4&l[Admin] &c"
-tab-suffix = ""
-tag-prefix = "&4&l[Admin] &c"
-tag-suffix = ""
-color = "dark_red"
-
-[groups.vip]
-tab-prefix = "&6&l[VIP] &e"
-tab-suffix = ""
-tag-prefix = "&6&l[VIP] &e"
-tag-suffix = ""
-color = "gold"

@@ -76,6 +76,8 @@ struct Inner {
     health: HashMap<u128, f64>,
     /// The health task of each online player.
     health_tasks: HashMap<u128, TaskId>,
+    /// The name each player's list entry was last set to (see `display::list_names`).
+    list_names: HashMap<u128, String>,
     /// The timer.
     task: Option<TaskId>,
 }
@@ -93,6 +95,7 @@ impl Shared {
                 staff: HashMap::new(),
                 health: HashMap::new(),
                 health_tasks: HashMap::new(),
+                list_names: HashMap::new(),
                 task: None,
             }),
         }))
@@ -112,12 +115,10 @@ impl Shared {
         };
         // The first call of the timer is one tick in: it shows everything straight away.
         let elapsed = tick - 1;
-        if settings.header_footer.enabled
-            && elapsed.is_multiple_of(settings.header_footer.refresh_ticks.max(1))
-        {
+        if settings.header_footer.enabled && elapsed.is_multiple_of(config::HEADER_TICKS) {
             self.update_header_footer(&settings, tick);
         }
-        if elapsed.is_multiple_of(settings.board_interval()) {
+        if elapsed.is_multiple_of(config::BOARD_TICKS) {
             self.update_boards(&settings, tick);
         }
     }
@@ -150,6 +151,7 @@ impl Shared {
             inner.groups.remove(&key);
             inner.staff.remove(&key);
             inner.health.remove(&key);
+            inner.list_names.remove(&key);
             (inner.boards.remove(&key), inner.health_tasks.remove(&key))
         };
         if let Some(task) = task {
@@ -203,7 +205,6 @@ impl Shared {
                 uuid,
                 name,
                 ping: info.ping,
-                game_mode: info.game_mode,
                 world: world_name(info.world),
                 group,
                 health: health.unwrap_or(DEFAULT_HEALTH),
@@ -249,7 +250,12 @@ impl Shared {
             return;
         }
         let stats = soulshale_plugin::server::stats().ok();
-        let viewers: Vec<Uuid> = targets.iter().map(|t| t.uuid).collect();
+        // The names of the player list are the same for every viewer: set once per pass.
+        {
+            let mut names = std::mem::take(&mut self.inner().list_names);
+            display::list_names(settings, &targets, &mut names);
+            self.inner().list_names = names;
+        }
         for viewer in &targets {
             let Some(board) = self.board_of(viewer.uuid) else {
                 continue;
@@ -258,7 +264,6 @@ impl Shared {
             let view = View {
                 board,
                 settings,
-                viewers: &viewers,
                 targets: &targets,
                 snap: &snap,
             };
@@ -277,6 +282,7 @@ impl Shared {
             inner.settings = settings;
             inner.groups.clear();
             inner.staff.clear();
+            inner.list_names.clear();
             inner.boards.values().copied().collect()
         };
         for board in boards {
@@ -299,18 +305,18 @@ impl Shared {
             "<gray>header/footer </gray>{} <dark_gray>({} designs, every {} ticks)</dark_gray>\n",
             on(settings.header_footer.enabled),
             settings.header_footer.designs.len(),
-            settings.header_footer.refresh_ticks
+            config::HEADER_TICKS
         ));
         out.push_str(&format!(
             "<gray>teams          </gray>{} <dark_gray>({} groups, every {} ticks)</dark_gray>\n",
-            on(settings.teams.enabled),
-            settings.groups.len(),
-            settings.teams.refresh_ticks
+            on(settings.scoreboard_teams.enabled),
+            settings.group_names().count(),
+            config::BOARD_TICKS
         ));
         out.push_str(&format!(
             "<gray>sidebar        </gray>{} <dark_gray>({} lines)</dark_gray>\n",
-            on(settings.sidebar.enabled),
-            settings.sidebar.lines.len()
+            on(settings.scoreboard.enabled),
+            settings.scoreboard.lines.len()
         ));
         out.push_str(&format!(
             "<gray>player list    </gray>{}\n",
@@ -333,15 +339,12 @@ impl Shared {
 /// A player's group: the first group (in config order) whose `tab.group.<name>` permission it
 /// holds, else `default`.
 fn group_of(settings: &Settings, player: &Player) -> String {
-    for name in settings.groups.keys() {
-        if name == "default" {
-            continue;
-        }
+    for name in settings.group_names() {
         if player
             .has_permission(&format!("tab.group.{name}"))
             .unwrap_or(false)
         {
-            return name.clone();
+            return name.to_owned();
         }
     }
     "default".to_owned()
@@ -407,6 +410,15 @@ fn snap<'a>(
     }
 }
 
+/// What `/tab` alone shows: the subcommands, as TAB's own help does.
+fn help() -> Text {
+    Text::mini(
+        "<gold>TAB for Soulshale</gold>\n\
+         <gray>/tab reload</gray> <dark_gray>-</dark_gray> <white>reload config.toml</white>\n\
+         <gray>/tab info</gray> <dark_gray>-</dark_gray> <white>players, designs and the settings in use</white>",
+    )
+}
+
 /// Lines of a design, resolved and joined for the tab list.
 fn lines(snap: &Snap<'_>, lines: &[String]) -> Text {
     let mut out = String::new();
@@ -428,7 +440,7 @@ impl ConcurrentPlugin for TabPlugin {
         load.permission(STAFF_PERMISSION, PermissionDefault::Op)?;
         load.permission(ADMIN_PERMISSION, PermissionDefault::Op)?;
         // Writes `plugins/tab/config.toml` with the shipped default the first time.
-        load.config(config::DEFAULT)?;
+        load.config(config::CONFIG)?;
         let shared = Shared::new()?;
         load.on::<event::PlayerJoin>().handle(|this, _ctx, e| {
             start_health(&this.shared, e.player());
@@ -442,6 +454,10 @@ impl ConcurrentPlugin for TabPlugin {
         load.command(
             Command::<Self, Concurrent>::literal("tab")
                 .requires(ADMIN_PERMISSION)
+                .executes(|_this, _ctx, inv| {
+                    inv.reply(&help())?;
+                    Ok(1)
+                })
                 .then(
                     Command::<Self, Concurrent>::literal("reload").executes(|this, _ctx, inv| {
                         this.shared.reload()?;

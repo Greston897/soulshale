@@ -707,7 +707,11 @@ pub fn sync_rate_exempt(
 /// `commands.joined-parse-error` both go out as one message.
 pub fn send_error(source: &CommandSource, global: &Parts<'_>, error: &CommandError, command: &str) {
     send_vanilla_error(source, global, error, command);
-    soulshale_help::send_usage_hint(source, global, command);
+    // `/soulshale` has its own hint (where its help is); every other command gets the usage of
+    // the subcommands it stopped before.
+    if !soulshale_help::send_usage_hint(source, global, command) {
+        soulshale_help::send_subcommand_usage(source, global, command);
+    }
 }
 
 fn send_vanilla_error(

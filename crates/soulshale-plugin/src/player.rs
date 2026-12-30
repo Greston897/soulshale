@@ -110,6 +110,24 @@ impl Player {
         raw::players::set_tab_list(self.0, header, footer)
     }
 
+    /// The name the player list shows for it, for everyone (also those who join later); an
+    /// empty text shows its name again. Its entry is the player's own, so this is the way to
+    /// change it: a fake entry of the player's UUID is refused.
+    pub fn set_list_name(&self, name: &Text) -> Result<()> {
+        raw::players::set_list_name(self.0, name)
+    }
+
+    /// Its place in the player list: higher numbers come first, 0 by default.
+    pub fn set_list_order(&self, order: i32) -> Result<()> {
+        raw::players::set_list_order(self.0, order)
+    }
+
+    /// The name chat shows for it (`/msg`, chat and the team formats bind it); an empty text
+    /// shows its name again.
+    pub fn set_display_name(&self, name: &Text) -> Result<()> {
+        raw::players::set_display_name(self.0, name)
+    }
+
     /// Plays a sound for it (`source` from [`abi::players::sound_source`]).
     pub fn sound(
         &self,
