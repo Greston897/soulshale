@@ -59,7 +59,7 @@ pub(crate) fn visibility(
     }
     for viewer in targets {
         for player in targets {
-            if viewer.uuid == player.uuid {
+            if viewer.uuid.to_u128() == player.uuid.to_u128() {
                 continue;
             }
             let wanted = viewer.see_all || viewer.world == player.world;
