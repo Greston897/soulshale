@@ -18,6 +18,18 @@ on:
         description: Profile length in seconds (20 ticks per second)
         required: true
         default: "30"
+      bots:
+        description: tools/loadbot players on both sides
+        required: false
+        default: "4"
+      base_env:
+        description: KEY=VALUE settings of the base side only (empty = the default below)
+        required: false
+        default: ""
+      candidate_env:
+        description: KEY=VALUE settings of the candidate side only
+        required: false
+        default: ""
   pull_request:
     paths:
       - "crates/soulshale/**"
@@ -44,8 +56,9 @@ env:
   # The production build runs the performance profile (hard-wired): measure that one.
   MSPT_AB_PROFILE: "performance"
   # Step 2 on/off on the same build: the base turns the per-mob streams off.
-  MSPT_AB_BASE_ENV: "SOULSHALE_PERFORMANCE__MOBS__RANDOM_STREAMS=false"
-  MSPT_AB_CANDIDATE_ENV: ""
+  MSPT_AB_BASE_ENV: "${{ inputs.base_env || 'SOULSHALE_PERFORMANCE__MOBS__RANDOM_STREAMS=false' }}"
+  MSPT_AB_CANDIDATE_ENV: "${{ inputs.candidate_env || '' }}"
+  MSPT_AB_BOTS: "${{ inputs.bots || '4' }}"
   CARGO_TERM_COLOR: always
   CARGO_INCREMENTAL: "0"
   CARGO_PROFILE_DEV_DEBUG: "0"
@@ -100,7 +113,7 @@ jobs:
           BASE: ${{ steps.base.outputs.base }}
         run: |
           set +e
-          MSPT_PHASE=build bash scripts/mspt-ab.sh "$BASE" 30 4 > mspt-build.log 2>&1
+          MSPT_PHASE=build bash scripts/mspt-ab.sh "$BASE" 30 "$MSPT_AB_BOTS" > mspt-build.log 2>&1
           code=$?
           set -e
           tail -n 40 mspt-build.log || true
@@ -113,7 +126,7 @@ jobs:
           MSPT_AB_SPANS: '1'
         run: |
           set +e
-          MSPT_PHASE=run bash scripts/mspt-ab.sh "$BASE" "$PROFILE_SECONDS" 4 > mspt-run.log 2>&1
+          MSPT_PHASE=run bash scripts/mspt-ab.sh "$BASE" "$PROFILE_SECONDS" "$MSPT_AB_BOTS" > mspt-run.log 2>&1
           code=$?
           set -e
           tail -n 60 mspt-run.log || true
@@ -217,7 +230,7 @@ jobs:
           MSPT_AB_OUT: ${{ github.workspace }}/target/mspt-ab-prod
         run: |
           set +e
-          MSPT_PHASE=build bash scripts/mspt-ab.sh "$BASE" 30 4 > mspt-build.log 2>&1
+          MSPT_PHASE=build bash scripts/mspt-ab.sh "$BASE" 30 "$MSPT_AB_BOTS" > mspt-build.log 2>&1
           code=$?
           set -e
           tail -n 40 mspt-build.log || true
@@ -233,7 +246,7 @@ jobs:
           MSPT_AB_OUT: ${{ github.workspace }}/target/mspt-ab-prod
         run: |
           set +e
-          MSPT_PHASE=run bash scripts/mspt-ab.sh "$BASE" "$PROFILE_SECONDS" 4 > mspt-run.log 2>&1
+          MSPT_PHASE=run bash scripts/mspt-ab.sh "$BASE" "$PROFILE_SECONDS" "$MSPT_AB_BOTS" > mspt-run.log 2>&1
           code=$?
           set -e
           tail -n 60 mspt-run.log || true
