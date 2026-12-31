@@ -527,15 +527,15 @@ To release: set the workspace version (and the `version` of every internal crate
 
 - It builds the release profile for Linux (static musl, x86_64 and aarch64, cargo-zigbuild on a
   runner of each architecture, plus `soulshale-x86-64-v3` and `soulshale-gnu` for plugins),
-  Windows (x86_64, static C runtime) and macOS (aarch64 and x86_64), one job per binary, packs
+  Windows (x86_64, static C runtime), one job per binary, packs
   each platform's binaries with LICENSE, NOTICE, THIRD-PARTY-LICENSES and a README.txt
   (`scripts/release/package.sh`, template `scripts/release/README.txt`) and creates the GitHub
   release with SHA256SUMS and generated notes. Every build job stops after 45 minutes; the jar
   and the release are only made when every platform was built (the `Server jar` job names what is
-  missing). A job that GitHub cancels because no runner took it (short macOS arm64 pool) is
+  missing). A job that GitHub cancels because no runner took it (a short arm64 pool) is
   started again by `.github/workflows/release-retry.yml` (up to three more attempts); a job that
   ran and failed is not.
-- The archives: `.tar.xz` for Linux and macOS (`xz -9e`, files in name order: its 64 MiB
+- The archives: `.tar.xz` for Linux (`xz -9e`, files in name order: its 64 MiB
   dictionary reaches back over one binary, so the three Linux x86_64 builds, which share most of
   their bytes, pack to about 24 MB together; 64 MiB is the most BusyBox's tar unpacks),
   `.zip` for Windows (7-Zip Deflate at its strongest, which Windows' own extractor opens).

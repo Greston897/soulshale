@@ -3,6 +3,53 @@
 The changes of each Soulshale release for players and server owners; the GitHub release of a
 version shows its section.
 
+## Unreleased
+
+### Plugins
+
+- New first-party plugin `soulshale-tab`, a native port of TAB, shipped as
+  `soulshale-<version>-mc<version>-tab.soul` next to the other plugins. It covers the tab-list
+  header and footer (designs, display conditions and animations), the names, sorting by group,
+  latency and game mode of the player list, nametags above the head (prefix, suffix, colour,
+  collision and visibility through teams), the below-name and player-list numbers and a sidebar
+  scoreboard, with `/tab reload` and `/tab info`. Its `config.toml` mirrors TAB's `config.yml`,
+  `animations.yml` and `groups.yml`. Everything a client only sees goes through the client views,
+  so no player's world changes and a session replay compares.
+
+## 0.1.0-beta.36
+
+### Downloads
+
+- The release ships Linux (x86_64, aarch64 and i686) and Windows (x86_64 and i686) again, but no
+  macOS builds: GitHub's macOS runners stayed unavailable and held every release for hours. The
+  macOS targets are unchanged in the sources, a build from source still makes them, and the
+  launcher jar now holds the Linux and Windows programs only. The embed library comes for Linux
+  (x86_64, aarch64) and Windows (x86_64).
+
+### Performance
+
+- The `performance` profile now uses Spigot's activation ranges, the numbers Paper and Leaf run
+  with out of the box: animals and villagers 16 blocks instead of 32, other mobs (golems, armor
+  stands, ...) 8 instead of 16 and raiders 48 instead of 64. With one player only the mobs it
+  could watch are active at all; the others keep their slow wake-up, so they are still there when
+  a player comes closer. `balanced` and `spigot` got the same numbers (both already follow Spigot),
+  `vanilla` is unchanged (0, every mob ticks). The area in which animals, other mobs and villagers
+  tick drops to a quarter and the raiders' to 56 %.
+- Natural mob spawning reads a chunk's ticking state where it needs a spawn position and reuses it
+  while the set of ticking chunks has not changed, instead of reading it again for every attempt.
+  It pays off when players stand still; while chunks load every tick the cache is cleared and
+  costs one lookup.
+- A mob no longer clones its helmet stack for the damage and freeze checks, and a player's line of
+  sight is worked out once per tick instead of once per mob and check.
+- A mob standing on a block reads the block below it once instead of once per effect step, and a
+  mob that is not freezing skips the thaw branch.
+
+### Development
+
+- `docs/optimization-audit-2026-12-28.md` records what the mob hot path costs, the deviation and
+  the A/B runs behind these numbers, including the two changes that were measured and dropped
+  (a per-tick cell cache and a spawn-visibility cache).
+
 ## 0.1.0-beta.35
 
 ### Server and diagnostics

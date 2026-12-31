@@ -681,6 +681,7 @@ pub fn tick_item(
     scratch: &mut ItemScratch,
     fire: &item_entity::FireWorld<'_>,
 ) -> item_entity::Burn {
+    soulshale_platform::span!();
     let mut burn = item_entity::Burn::default();
     let lifetime = settings.lifetime;
     let view = level.view();

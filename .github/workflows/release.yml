@@ -1,6 +1,6 @@
 name: Release
 
-# Builds the server for Windows, Linux and macOS and publishes a GitHub release for a version
+# Builds the server for Linux and Windows and publishes a GitHub release for a version
 # tag v<version>+mc<minecraft version> (e.g. v0.1.0-beta.1+mc26.4; docs/development.md,
 # "Releases"). Pre-release versions become GitHub pre-releases. A manual run is a dry run: it
 # builds and uploads the archives as workflow artifacts and publishes nothing. The Docker Hub
@@ -153,11 +153,7 @@ jobs:
           - { os: linux, arch: x86_64, file: libsoulshale.so, package: soulshale-embed, runner: ubuntu-latest, target: x86_64-unknown-linux-gnu, glibc: ".2.28", zig: true, smoke: true, licences: x86_64-unknown-linux-gnu }
           - { os: linux, arch: aarch64, file: libsoulshale.so, package: soulshale-embed, runner: ubuntu-24.04-arm, target: aarch64-unknown-linux-gnu, glibc: ".2.28", zig: true, smoke: true, licences: aarch64-unknown-linux-gnu }
           - { os: windows, arch: x86_64, file: soulshale.dll, package: soulshale-embed, runner: windows-latest, target: x86_64-pc-windows-msvc, smoke: true, licences: x86_64-pc-windows-msvc }
-          - { os: macos, arch: aarch64, file: libsoulshale.dylib, package: soulshale-embed, runner: macos-latest, target: aarch64-apple-darwin, smoke: true, licences: aarch64-apple-darwin x86_64-apple-darwin }
-          - { os: macos, arch: x86_64, file: libsoulshale.dylib, package: soulshale-embed, runner: macos-latest, target: x86_64-apple-darwin, licences: aarch64-apple-darwin x86_64-apple-darwin }
           - { os: windows, arch: x86_64, file: soulshale.exe, runner: windows-latest, target: x86_64-pc-windows-msvc, smoke: true, plugins: true, licences: x86_64-pc-windows-msvc }
-          - { os: macos, arch: aarch64, file: soulshale, runner: macos-latest, target: aarch64-apple-darwin, smoke: true, plugins: true, licences: aarch64-apple-darwin }
-          - { os: macos, arch: x86_64, file: soulshale, runner: macos-latest, target: x86_64-apple-darwin, plugins: true, licences: x86_64-apple-darwin }
     defaults:
       run:
         shell: bash
@@ -306,12 +302,11 @@ jobs:
           build=build
           [[ "${{ matrix.zig }}" == true ]] && build=zigbuild
           [[ -n "$EXTRA_RUSTFLAGS" ]] && export RUSTFLAGS="$EXTRA_RUSTFLAGS"
-          for name in trim voice tablist distant; do
+          for name in trim voice tablist tab distant; do
             cargo "$build" --release --locked -p "soulshale-$name" \
                 --target "${{ matrix.target }}${{ matrix.glibc }}"
             case "${{ matrix.os }}" in
               windows) lib="soulshale_$name.dll" ;;
-              macos) lib="libsoulshale_$name.dylib" ;;
               *) lib="libsoulshale_$name.so" ;;
             esac
             mkdir -p "plugins-out/$name/native/${{ matrix.target }}"
@@ -325,7 +320,8 @@ jobs:
           if-no-files-found: error
 
   # The first-party plugins (trim: docs/worlds.md#trimming-barely-visited-chunks, voice:
-  # docs/voice.md, tablist: docs/tablist.md, distant: docs/distant.md), each as one package for
+  # docs/voice.md, tablist: docs/tablist.md, tab: docs/tab.md, distant: docs/distant.md), each
+  # as one package for
   # every system: plugin.toml,
   # LICENSE, NOTICE, THIRD-PARTY-LICENSES and each platform's library in native/<target>/ of a
   # zip, released as
@@ -352,17 +348,15 @@ jobs:
           NAME: ${{ needs.meta.outputs.name }}
         run: |
           mkdir dist
-          for name in trim voice tablist distant; do
+          for name in trim voice tablist tab distant; do
             out="plugins-out/$name"
-            for target in x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu x86_64-pc-windows-msvc \
-                aarch64-apple-darwin x86_64-apple-darwin; do
+            for target in x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu x86_64-pc-windows-msvc; do
               ls "$out/native/$target/"* > /dev/null
             done
             cp "plugins/soulshale-$name/plugin.toml" LICENSE NOTICE "$out/"
             scripts/release/third-party-licenses.py --crate "soulshale-$name" \
                 --target x86_64-unknown-linux-gnu --target aarch64-unknown-linux-gnu \
-                --target x86_64-pc-windows-msvc --target aarch64-apple-darwin \
-                --target x86_64-apple-darwin --output "$out/THIRD-PARTY-LICENSES"
+                --target x86_64-pc-windows-msvc --output "$out/THIRD-PARTY-LICENSES"
             (cd "$out" && zip -X -r -9 "../../dist/$NAME-$name.soul" .)
             unzip -l "dist/$NAME-$name.soul"
           done
@@ -426,12 +420,11 @@ jobs:
           if-no-files-found: error
 
   # Packs each platform's binaries into its archive and bare binary (scripts/release/package.sh):
-  # .tar.xz for Linux and macOS (one dictionary over all binaries of the archive), .zip for
-  # Windows.
+  # .tar.xz for Linux (one dictionary over all binaries of the archive), .zip for Windows.
   package:
     name: Package ${{ matrix.os }}-${{ matrix.arch }}
     needs: build
-    runs-on: ${{ matrix.os == 'macos' && matrix.arch == 'aarch64' && 'macos-latest' || 'ubuntu-latest' }}
+    runs-on: ubuntu-latest
     # xz -9e and 7-Zip's strongest Deflate take one to two minutes per archive.
     timeout-minutes: 20
     strategy:
@@ -443,8 +436,6 @@ jobs:
           - { os: linux, arch: x86_64, main: soulshale }
           - { os: linux, arch: aarch64, main: soulshale }
           - { os: windows, arch: x86_64, main: soulshale.exe }
-          - { os: macos, arch: aarch64, main: soulshale }
-          - { os: macos, arch: x86_64, main: soulshale }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -452,31 +443,19 @@ jobs:
           pattern: bin-${{ matrix.os }}-${{ matrix.arch }}-*
           path: bin
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        if: matrix.arch == 'aarch64' || (matrix.arch == 'x86_64' && matrix.os != 'macos')
+        if: matrix.arch == 'aarch64' || matrix.arch == 'x86_64'
         with:
           name: embed-${{ matrix.os }}-${{ matrix.arch }}
           path: library
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        if: matrix.os == 'macos' && matrix.arch == 'aarch64'
-        with:
-          name: embed-macos-x86_64
-          path: intel
       - name: Package embedded server
-        if: matrix.arch == 'aarch64' || (matrix.arch == 'x86_64' && matrix.os != 'macos')
+        if: matrix.arch == 'aarch64' || matrix.arch == 'x86_64'
         run: |
-          arch="${{ matrix.arch }}"
           case "${{ matrix.os }}" in
             windows) lib=soulshale.dll ;;
             linux) lib=libsoulshale.so ;;
-            macos)
-              lib=libsoulshale.dylib
-              cmp library/THIRD-PARTY-LICENSES intel/THIRD-PARTY-LICENSES
-              lipo -create "library/$lib" "intel/$lib" -output universal
-              mv universal "library/$lib"
-              arch=universal ;;
           esac
           SOULSHALE_THIRD_PARTY_LICENSES=library/THIRD-PARTY-LICENSES scripts/release/package.sh \
-              --library "library/$lib" "${{ matrix.os }}" "$arch" dist
+              --library "library/$lib" ${{ matrix.os }} ${{ matrix.arch }} dist
       - name: Package
         env:
           PLATFORM: ${{ matrix.os }}-${{ matrix.arch }}
@@ -484,7 +463,7 @@ jobs:
         run: |
           main="bin/bin-$PLATFORM-$MAIN_FILE"
           # download-artifact extracts into bin/<artifact name>/ only when the pattern matches
-          # several artifacts; a single one (macOS, Windows) lands in bin/ itself.
+          # several artifacts; a single one (Windows) lands in bin/ itself.
           if [[ ! -d "$main" ]]; then
             single="$(mktemp -d)"
             mv bin/* "$single/"
@@ -913,7 +892,7 @@ jobs:
             fi
             echo "**32-bit x86** requires a Pentium 4 compatible CPU with SSE2. Choose \`linux-i686\` for 32-bit glibc 2.28+ (including distributions labelled \`i386\`) or \`windows-i686\` for Windows 10 / Server 2016 or newer. An actual 80386 cannot run these builds. Launcher jars and plugin downloads are for 64-bit systems only."
             echo
-            echo "Download the archive for your system, unpack it (Linux and macOS: \`tar -xf <file>.tar.xz\`) and start \`soulshale\` (\`soulshale.exe\` on Windows); the README.txt inside explains the first start. Or download only the program without unpacking (\`${NAME}-<os>-<arch>\`, Windows: \`${NAME}-windows-<arch>.exe\`), put it into its own folder and start it there; the first start writes LICENSE, NOTICE, THIRD-PARTY-LICENSES and README.txt next to it, \`--license\` prints the licence and \`--license --third-party\` the licences of the third-party software in it. On Linux and macOS make it executable once with \`chmod +x <file>\`; on macOS the binary is not signed, so also run \`xattr -d com.apple.quarantine <file>\` (or open it once with right-click > Open). Plugins on 64-bit Linux run on \`soulshale-gnu\`: the archive holds it; the single program downloads \`${NAME}-linux-<arch>-gnu\` of this release next to itself as \`soulshale-gnu\` when \`plugins/\` holds plugins (offline: put it there yourself). Hosts that only start a jar: \`${NAME}-<os>-<arch>.jar\` for the host's system or \`${NAME}.jar\` for every system (\`java -jar <file>.jar nogui\` starts the program for the machine; [docs](https://github.com/${REPO}/blob/${TAG}/docs/server-jar.md)). Licence: [LICENSE](https://github.com/${REPO}/blob/${TAG}/LICENSE), [NOTICE](https://github.com/${REPO}/blob/${TAG}/NOTICE). Docker: \`docker pull thoenehannes/soulshale:${VERSION}-mc${MC}\`. Trimming barely visited chunks (\`/trim\`): put \`${NAME}-trim.soul\` into \`plugins/\` ([docs](https://github.com/${REPO}/blob/${TAG}/docs/worlds.md#trimming-barely-visited-chunks)). Live RAM and CPU numbers in the tab list: \`${NAME}-tablist.soul\` ([docs](https://github.com/${REPO}/blob/${TAG}/docs/tablist.md)). Voice chat for the Simple Voice Chat mod: put \`${NAME}-voice.soul\` into \`plugins/\` ([docs](https://github.com/${REPO}/blob/${TAG}/docs/voice.md)). Distant terrain for the Distant Horizons mod: \`${NAME}-distant.soul\` ([docs](https://github.com/${REPO}/blob/${TAG}/docs/distant.md)). The server in a browser tab: \`${NAME}-web.tar.gz\` (the web bundle; \`${NAME}-web.json\` is its manifest with the SHA-256 of every file; [docs](https://github.com/${REPO}/blob/${TAG}/docs/browser.md)). Checksums: SHA256SUMS (signed with Sigstore: SHA256SUMS.sigstore.json; build provenance: \`gh attestation verify <file> --repo ${REPO}\`). $signature"
+            echo "Download the archive for your system, unpack it (Linux: \`tar -xf <file>.tar.xz\`) and start \`soulshale\` (\`soulshale.exe\` on Windows); the README.txt inside explains the first start. Or download only the program without unpacking (\`${NAME}-<os>-<arch>\`, Windows: \`${NAME}-windows-<arch>.exe\`), put it into its own folder and start it there; the first start writes LICENSE, NOTICE, THIRD-PARTY-LICENSES and README.txt next to it, \`--license\` prints the licence and \`--license --third-party\` the licences of the third-party software in it. On Linux make it executable once with \`chmod +x <file>\`. Plugins on 64-bit Linux run on \`soulshale-gnu\`: the archive holds it; the single program downloads \`${NAME}-linux-<arch>-gnu\` of this release next to itself as \`soulshale-gnu\` when \`plugins/\` holds plugins (offline: put it there yourself). Hosts that only start a jar: \`${NAME}-<os>-<arch>.jar\` for the host's system or \`${NAME}.jar\` for every system (\`java -jar <file>.jar nogui\` starts the program for the machine; [docs](https://github.com/${REPO}/blob/${TAG}/docs/server-jar.md)). Licence: [LICENSE](https://github.com/${REPO}/blob/${TAG}/LICENSE), [NOTICE](https://github.com/${REPO}/blob/${TAG}/NOTICE). Docker: \`docker pull thoenehannes/soulshale:${VERSION}-mc${MC}\`. Trimming barely visited chunks (\`/trim\`): put \`${NAME}-trim.soul\` into \`plugins/\` ([docs](https://github.com/${REPO}/blob/${TAG}/docs/worlds.md#trimming-barely-visited-chunks)). Live RAM and CPU numbers in the tab list: \`${NAME}-tablist.soul\` ([docs](https://github.com/${REPO}/blob/${TAG}/docs/tablist.md)). TAB's tab list, nametags and scoreboard: \`${NAME}-tab.soul\` ([docs](https://github.com/${REPO}/blob/${TAG}/docs/tab.md)). Voice chat for the Simple Voice Chat mod: put \`${NAME}-voice.soul\` into \`plugins/\` ([docs](https://github.com/${REPO}/blob/${TAG}/docs/voice.md)). Distant terrain for the Distant Horizons mod: \`${NAME}-distant.soul\` ([docs](https://github.com/${REPO}/blob/${TAG}/docs/distant.md)). The server in a browser tab: \`${NAME}-web.tar.gz\` (the web bundle; \`${NAME}-web.json\` is its manifest with the SHA-256 of every file; [docs](https://github.com/${REPO}/blob/${TAG}/docs/browser.md)). Checksums: SHA256SUMS (signed with Sigstore: SHA256SUMS.sigstore.json; build provenance: \`gh attestation verify <file> --repo ${REPO}\`). $signature"
             # The version's section of CHANGELOG.md, without its heading.
             changes="$(awk -v v="## $VERSION" '$0 == v { on = 1; next } on && /^## / { exit } on' CHANGELOG.md)"
             if [[ -n "${changes//[[:space:]]/}" ]]; then

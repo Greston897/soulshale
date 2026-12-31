@@ -18,6 +18,18 @@ on:
         description: Profile length in seconds (20 ticks per second)
         required: true
         default: "30"
+      bots:
+        description: tools/loadbot players on both sides
+        required: false
+        default: "4"
+      base_env:
+        description: KEY=VALUE settings of the base side only (empty = the default below)
+        required: false
+        default: ""
+      candidate_env:
+        description: KEY=VALUE settings of the candidate side only
+        required: false
+        default: ""
   pull_request:
     paths:
       - "crates/soulshale/**"
@@ -26,6 +38,7 @@ on:
       - "crates/soulshale-world/**"
       - "tools/loadbot/**"
       - "scripts/mspt-ab.sh"
+      - "scripts/mspt-summary.py"
       - ".github/workflows/mspt-ab.yml"
 
 permissions:
@@ -39,6 +52,13 @@ concurrency:
   cancel-in-progress: false
 
 env:
+  # Settings of one side only (KEY=VALUE words, e.g. SOULSHALE_PERFORMANCE__ACTIVATION_RANGE__DYNAMIC__MAX_INTERVAL=60).
+  # The production build runs the performance profile (hard-wired): measure that one.
+  MSPT_AB_PROFILE: "performance"
+  # Step 2 on/off on the same build: the base turns the per-mob streams off.
+  MSPT_AB_BASE_ENV: "${{ inputs.base_env || 'SOULSHALE_PERFORMANCE__MOBS__RANDOM_STREAMS=false' }}"
+  MSPT_AB_CANDIDATE_ENV: "${{ inputs.candidate_env || '' }}"
+  MSPT_AB_BOTS: "${{ inputs.bots || '4' }}"
   CARGO_TERM_COLOR: always
   CARGO_INCREMENTAL: "0"
   CARGO_PROFILE_DEV_DEBUG: "0"
@@ -49,13 +69,16 @@ env:
 
 jobs:
   profile:
-    name: Live server tick profile (base vs candidate)
+    name: Live server tick profile (base vs candidate, release-fast)
     runs-on: ubuntu-latest
     timeout-minutes: 240
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          # The pull request head, not the merge commit with the base branch (its code differs
+          # from the parent this run compares with). Other events: the triggering commit.
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -93,7 +116,7 @@ jobs:
           BASE: ${{ steps.base.outputs.base }}
         run: |
           set +e
-          MSPT_PHASE=build bash scripts/mspt-ab.sh "$BASE" 30 4 > mspt-build.log 2>&1
+          MSPT_PHASE=build bash scripts/mspt-ab.sh "$BASE" 30 "$MSPT_AB_BOTS" > mspt-build.log 2>&1
           code=$?
           set -e
           tail -n 40 mspt-build.log || true
@@ -103,9 +126,10 @@ jobs:
         env:
           BASE: ${{ steps.base.outputs.base }}
           PROFILE_SECONDS: ${{ inputs.seconds || '30' }}
+          MSPT_AB_SPANS: '1'
         run: |
           set +e
-          MSPT_PHASE=run bash scripts/mspt-ab.sh "$BASE" "$PROFILE_SECONDS" 4 > mspt-run.log 2>&1
+          MSPT_PHASE=run bash scripts/mspt-ab.sh "$BASE" "$PROFILE_SECONDS" "$MSPT_AB_BOTS" > mspt-run.log 2>&1
           code=$?
           set -e
           tail -n 60 mspt-run.log || true
@@ -124,6 +148,13 @@ jobs:
             find . -maxdepth 1 | sort
             find target -maxdepth 1 2>&1 | sort
             echo '```'
+            if [ -f target/mspt-ab/spans-r0-report.txt ]; then
+              echo "### Span profile of the candidate (one run): self time by file, line and function"
+              echo '```'
+              awk '/^Span profile/{f=1} f' target/mspt-ab/spans-r0-report.txt | head -n 150
+              echo '```'
+              echo
+            fi
             for f in mspt-run.log mspt-build.log; do
               if [ -f "$f" ]; then
                 echo "### $f"
@@ -152,4 +183,127 @@ jobs:
             target/mspt-ab/*-report.txt
             target/mspt-ab/*/run/run.log
             target/mspt-ab/*/run/bot.log
+          if-no-files-found: warn
+
+  profile-production:
+    name: Live server tick profile (base vs candidate, production build)
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          # The pull request head, not the merge commit with the base branch (its code differs
+          # from the parent this run compares with). Other events: the triggering commit.
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.rustup/toolchains/1.*
+            ~/.rustup/update-hashes/1.*
+          key: rustup-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml') }}
+      - run: rustup toolchain install --profile minimal
+      # No sccache in this workflow: its S3-backed cache errors stall release builds.
+      # The Vanilla data the build extracts from Mojang's server jars (#213); restored from
+      # the cache ci.yml fills, else extracted here on the first build.
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/soulshale/vanilla-data
+          key: vanilla-data-v2-${{ hashFiles('data/**/version.toml', 'tools/extractor/src/**/*.java', '!tools/extractor/src/**/golden/**', 'crates/soulshale-datagen/src/cache.rs', 'crates/soulshale-datagen/src/vanilla.rs', 'crates/soulshale-datagen/src/normalize.rs', 'crates/soulshale-datagen/src/keep.rs') }}
+          restore-keys: vanilla-data-v2-
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: Pick the base (the parent of the PR head, or the input)
+        id: base
+        env:
+          INPUT_BASE: ${{ inputs.base }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          # The parallel base: the commit before the pull request head, so each push is
+          # measured against its own predecessor (the same base as the Performance A/B job).
+          if [[ -n "$INPUT_BASE" ]]; then
+            base="$INPUT_BASE"
+          else
+            base=$(git rev-parse --verify "${HEAD_SHA}^")
+          fi
+          echo "base=$base" >> "$GITHUB_OUTPUT"
+          echo "base ${base}"
+      - name: Build the base revision and this checkout
+        env:
+          BASE: ${{ steps.base.outputs.base }}
+          MSPT_AB_BUILD_PROFILE: release
+          MSPT_AB_FEATURES: release-allocator
+          MSPT_AB_OUT: ${{ github.workspace }}/target/mspt-ab-prod
+        run: |
+          set +e
+          MSPT_PHASE=build bash scripts/mspt-ab.sh "$BASE" 30 "$MSPT_AB_BOTS" > mspt-build.log 2>&1
+          code=$?
+          set -e
+          tail -n 40 mspt-build.log || true
+          exit "$code"
+      - name: Profile both servers and compare
+        timeout-minutes: 120
+        env:
+          BASE: ${{ steps.base.outputs.base }}
+          PROFILE_SECONDS: ${{ inputs.seconds || '30' }}
+          MSPT_AB_SPANS: '1'
+          MSPT_AB_BUILD_PROFILE: release
+          MSPT_AB_FEATURES: release-allocator
+          MSPT_AB_OUT: ${{ github.workspace }}/target/mspt-ab-prod
+        run: |
+          set +e
+          MSPT_PHASE=run bash scripts/mspt-ab.sh "$BASE" "$PROFILE_SECONDS" "$MSPT_AB_BOTS" > mspt-run.log 2>&1
+          code=$?
+          set -e
+          tail -n 60 mspt-run.log || true
+          exit "$code"
+      - name: Post the outcome to the pull request
+        if: always() && github.event.pull_request.number
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          {
+            echo "## MSPT profile A/B, production build (run ${{ github.run_id }})"
+            echo
+            echo '```'
+            pwd
+            find . -maxdepth 1 | sort
+            find target -maxdepth 1 2>&1 | sort
+            echo '```'
+            if [ -f target/mspt-ab-prod/spans-r0-report.txt ]; then
+              echo "### Span profile of the candidate (one run): self time by file, line and function"
+              echo '```'
+              awk '/^Span profile/{f=1} f' target/mspt-ab-prod/spans-r0-report.txt | head -n 150
+              echo '```'
+              echo
+            fi
+            for f in mspt-run.log mspt-build.log; do
+              if [ -f "$f" ]; then
+                echo "### $f"
+                echo '```'
+                # The comparison table is the end of the run log: keep all of it (the head of
+                # the table holds the overworld rows); other logs keep their tail.
+                if [ "$f" = mspt-run.log ] && grep -q '^| Row |' "$f"; then
+                  awk '/^\| Row \|/{f=1} f' "$f" | head -n 300
+                else
+                  tail -n 100 "$f"
+                fi
+                echo '```'
+                echo
+              else
+                echo "### $f is missing"
+              fi
+            done
+          } > mspt-comment.md
+          gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" -f body="$(cat mspt-comment.md)" > /dev/null
+      - name: Upload profile reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mspt-profile-prod-${{ github.run_id }}
+          path: |
+            target/mspt-ab-prod/*-report.txt
+            target/mspt-ab-prod/*/run/run.log
+            target/mspt-ab-prod/*/run/bot.log
           if-no-files-found: warn

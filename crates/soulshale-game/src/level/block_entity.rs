@@ -786,6 +786,7 @@ impl Level {
     /// `tickBlockEntities`: pending tickers join, then every live ticker in a block ticking
     /// chunk runs if its block still fits its block entity; removed ones leave the list.
     pub fn tick_block_entities(&mut self) {
+        soulshale_platform::span!();
         match self.timings.take() {
             Some(mut timings) => {
                 self.tick_block_entities_with(&mut *timings);

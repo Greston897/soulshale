@@ -99,7 +99,7 @@ pub use locate::{
 pub use particles::LevelParticles;
 pub use place::PlaceArea;
 pub use structure_refs::{SAVED_DATA as STRUCTURE_REFS_SAVED_DATA, StructureReferences};
-pub use tiles::{MIN_CHUNKS, Phases, TileCosts, TileRun};
+pub use tiles::{MIN_CHUNKS, Phases, TICK_MIN_CHUNKS, TileCosts, TileRun};
 pub use timings::{BlockCost, BlockTimings};
 
 pub use generation::Generation;

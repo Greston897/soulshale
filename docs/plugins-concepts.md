@@ -78,7 +78,9 @@ through `Arc` and atomics.
 - Item stacks are `ItemStack` handles the server keeps for the plugin; dropping one releases it.
   SNBT is for import and export only ([Items](plugins-items.md)).
 - Text for players is `Text`: plain, a JSON text component, or markup (`text!("<gold>Hi {}",
-  name)`).
+  name)`). `Text::mini` also reads legacy `&` codes (`&0`-`&9`, `&a`-`&f`, `&k`-`&o`, `&r`,
+  `&#rrggbb`, `&&` for a literal `&`): a colour code clears the styles before it, `<reset>`
+  clears all of them. Plain `&` followed by anything else stays text.
 
 ## Errors
 

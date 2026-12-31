@@ -1,6 +1,6 @@
 name: Release retry
 
-# A short pool of hosted runners (macOS arm64 above all) can leave a release job without a
+# A short pool of hosted runners (the arm64 runners above all) can leave a release job without a
 # runner: GitHub cancels it after about 15 minutes ("The job was not acquired by Runner of type
 # hosted even after multiple attempts") and the release stops. Such a job never ran a step, so
 # starting it again hides no failure: when a Release run ends unsuccessfully, the jobs of its last

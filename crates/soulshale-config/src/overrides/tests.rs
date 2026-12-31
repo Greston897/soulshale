@@ -255,7 +255,7 @@ fn the_performance_mode_sets_its_values() {
         crate::RedstoneImplementation::Vanilla
     );
     let world = |c: &Config| c.world_rules("minecraft:overworld");
-    assert_eq!(world(&performance).activation.animals, 32);
+    assert_eq!(world(&performance).activation.animals, 16);
     assert_eq!(world(&vanilla).activation.animals, 0);
     // Dynamic activation: off in Vanilla and balanced, on in performance.
     assert_eq!(

@@ -605,7 +605,7 @@ dependencies = [
 
 [[package]]
 name = "soulshale-base"
-version = "0.1.0-beta.35"
+version = "0.1.0-beta.36"
 dependencies = [
  "bumpalo",
  "libm",
@@ -618,7 +618,7 @@ dependencies = [
 
 [[package]]
 name = "soulshale-data"
-version = "0.1.0-beta.35"
+version = "0.1.0-beta.36"
 dependencies = [
  "soulshale-base",
  "soulshale-datagen",
@@ -626,7 +626,7 @@ dependencies = [
 
 [[package]]
 name = "soulshale-datagen"
-version = "0.1.0-beta.35"
+version = "0.1.0-beta.36"
 dependencies = [
  "serde_json",
  "sha1",
@@ -646,7 +646,7 @@ dependencies = [
 
 [[package]]
 name = "soulshale-macros"
-version = "0.1.0-beta.35"
+version = "0.1.0-beta.36"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -655,14 +655,14 @@ dependencies = [
 
 [[package]]
 name = "soulshale-nbt"
-version = "0.1.0-beta.35"
+version = "0.1.0-beta.36"
 dependencies = [
  "serde_json",
 ]
 
 [[package]]
 name = "soulshale-platform"
-version = "0.1.0-beta.35"
+version = "0.1.0-beta.36"
 dependencies = [
  "getrandom 0.4.3",
  "libc",
@@ -678,7 +678,7 @@ dependencies = [
 
 [[package]]
 name = "soulshale-protocol"
-version = "0.1.0-beta.35"
+version = "0.1.0-beta.36"
 dependencies = [
  "aes",
  "libdeflater",

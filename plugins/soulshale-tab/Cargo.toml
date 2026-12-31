@@ -1,0 +1,22 @@
+[package]
+name = "soulshale-tab"
+description = "TAB for Soulshale as a native plugin: tab-list header and footer, player-list names, nametags, below-name and player-list numbers and a sidebar scoreboard."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+serde = { workspace = true, features = ["derive"] }
+soulshale-plugin.workspace = true
+toml.workspace = true
+
+[lints]
+workspace = true

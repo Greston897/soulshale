@@ -5,7 +5,7 @@
 
 use std::sync::{Arc, PoisonError};
 
-use crate::syntax::{SoulshaleOp, suggest};
+use crate::syntax::{CommandId, SoulshaleOp, suggest};
 use soulshale_command::{Requirement, Source as _};
 use soulshale_protocol::text::style;
 use soulshale_protocol::text::{Arg, Component, NamedColor};
@@ -246,17 +246,76 @@ fn help_page(allowed: &[(&Sub, &str)], page: usize) -> Vec<Component> {
 }
 
 /// Below the error of a `soulshale` line that does not parse: the usage of its subcommand, or
-/// where the help is. Nothing for other commands and for command blocks.
-pub fn send_usage_hint(source: &CommandSource, global: &Parts<'_>, command: &str) {
+/// where the help is. Returns whether the command is `soulshale`'s (which has this hint, and
+/// no other); nothing is sent for command blocks.
+pub fn send_usage_hint(source: &CommandSource, global: &Parts<'_>, command: &str) -> bool {
+    let root = command.trim_start_matches('/').split_whitespace().next();
+    if !root.is_some_and(|label| LABELS.contains(&label)) {
+        return false;
+    }
+    if matches!(
+        source.kind,
+        SourceKind::CommandBlock(_) | SourceKind::Server
+    ) {
+        return true;
+    }
+    for line in usage_hint(&allowed(source), command) {
+        source.send_system(global, line);
+    }
+    true
+}
+
+/// Below the error of a plugin's command that stopped before a command ran (a missing argument,
+/// a literal that is no subcommand): the usages that follow the last word that names a node, as
+/// `/help <command>` lists them (`help_lines`). Only plugin trees get it: the vanilla commands'
+/// errors are the vanilla ones (the parity scenarios compare them). Command blocks get nothing.
+pub fn send_subcommand_usage(source: &CommandSource, global: &Parts<'_>, command: &str) {
     if matches!(
         source.kind,
         SourceKind::CommandBlock(_) | SourceKind::Server
     ) {
         return;
     }
-    for line in usage_hint(&allowed(source), command) {
-        source.send_system(global, line);
+    let commands = global.systems.commands();
+    let words: Vec<&str> = command.trim_start_matches('/').split_whitespace().collect();
+    let Some(root) = words.first().and_then(|word| commands.find(&[*word])) else {
+        return;
+    };
+    if !is_plugin_tree(&commands, root) {
+        return;
     }
+    // The typed words up to the last one that names a node: `/tab reload x` lists after `tab`.
+    let mut named = 0;
+    while named < words.len() && commands.find(&words[..=named]).is_some() {
+        named += 1;
+    }
+    if named == 0 {
+        return;
+    }
+    let Ok(lines) = commands.help_lines(Some(&words[..named].join(" ")), source) else {
+        return;
+    };
+    if lines.is_empty() {
+        return;
+    }
+    source.send_system(
+        global,
+        Component::text("Usage:").color(soulshale_protocol::text::Color::Named(NamedColor::Gray)),
+    );
+    for line in lines {
+        source.send_system(global, Component::text(line.as_str()));
+    }
+}
+
+/// Whether a node or one of its descendants runs a plugin's command.
+fn is_plugin_tree(commands: &crate::CommandDispatcher, node: soulshale_command::NodeId) -> bool {
+    let Some(n) = commands.node(node) else {
+        return false;
+    };
+    matches!(n.command, Some(CommandId::Plugin(_)))
+        || n.children
+            .iter()
+            .any(|&child| is_plugin_tree(commands, child))
 }
 
 fn usage_hint(allowed: &[(&Sub, &str)], command: &str) -> Vec<Component> {

@@ -143,8 +143,10 @@ pub struct Activation {
     nearby: NearbyPlayers,
     budget: [u16; Group::COUNT],
     now: u64,
-    /// The players' positions and rotations of the tick for `freeze-unseen`, reused.
-    views: Vec<(Vec3, Rotation)>,
+    /// The players' sight of the tick for `freeze-unseen` (eye and look vector), reused:
+    /// the trig of the look vector is worked out once per player and tick, not once per mob
+    /// the sight check asks about.
+    sights: Vec<(Vec3, Vec3)>,
 }
 
 impl Default for Activation {
@@ -154,7 +156,7 @@ impl Default for Activation {
             nearby: NearbyPlayers::new(0, false),
             budget: [0; Group::COUNT],
             now: 0,
-            views: Vec::new(),
+            sights: Vec::new(),
         }
     }
 }
@@ -172,9 +174,14 @@ impl Activation {
     ) {
         self.settings = settings;
         self.now = now;
-        self.views.clear();
+        self.sights.clear();
         if settings.freeze_unseen {
-            self.views.extend_from_slice(views);
+            self.sights.extend(views.iter().map(|&(p, rot)| {
+                (
+                    Vec3::new(p.x, p.y + 1.62, p.z),
+                    view_vector(rot.x_rot, rot.y_rot),
+                )
+            }));
         }
         if !settings.enabled() {
             if !self.nearby.is_empty() {
@@ -331,8 +338,7 @@ impl Activation {
     /// the player's 75° view cone from their eyes (1.62 up), or within 1 block of the eye at
     /// any angle (a player standing on it sees it).
     fn seen_by(&self, pos: Vec3) -> bool {
-        for &(p, rot) in &self.views {
-            let eye = Vec3::new(p.x, p.y + 1.62, p.z);
+        for &(eye, look) in &self.sights {
             let d = Vec3::new(pos.x - eye.x, pos.y - eye.y, pos.z - eye.z);
             let distance_sqr = d.x * d.x + d.y * d.y + d.z * d.z;
             if distance_sqr < 1.0 {
@@ -341,7 +347,6 @@ impl Activation {
             if distance_sqr > SIGHT_RANGE * SIGHT_RANGE {
                 continue;
             }
-            let look = view_vector(rot.x_rot, rot.y_rot);
             let dot = d.x * look.x + d.y * look.y + d.z * look.z;
             if dot > 0.0 && dot * dot >= COS_VIEW * COS_VIEW * distance_sqr {
                 return true;

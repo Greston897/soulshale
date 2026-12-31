@@ -30,7 +30,9 @@ impl Text {
 
     /// Text with markup: colour tags (`<gold>`, `<#ff8800>`), `<bold>`/`<b>`, `<italic>`/`<i>`,
     /// `<underlined>`/`<u>`, `<strikethrough>`/`<st>`, `<obfuscated>`/`<obf>`, closing tags
-    /// (`</gold>`) and `<reset>`. Unknown tags stay as they are; `\<` is a literal `<`.
+    /// (`</gold>`) and `<reset>`. Also Minecraft's `&` codes (`&7`, `&l`, `&r`, `&#ff8800`), which
+    /// a configuration written for TAB uses; `&&` is a literal `&`. Unknown tags stay as they are;
+    /// `\<` is a literal `<`.
     pub fn mini(markup: &str) -> Text {
         Text::json(mini_to_json(markup))
     }
@@ -182,14 +184,83 @@ fn style_of(tag: &str) -> Option<Style> {
         .map(|(_, d)| Style::Decoration(d))
 }
 
+/// A Minecraft `&` code: a colour, a decoration or the reset.
+enum Legacy {
+    Color(String),
+    Decoration(&'static str),
+    Reset,
+}
+
+/// The `&` code at the start of `s` (the text after the `&`) and its length in bytes: `0`-`9`,
+/// `a`-`f` (colours), `k`-`o` (decorations), `r` (reset), `#rrggbb` (a hex colour).
+fn legacy_code(s: &str) -> Option<(Legacy, usize)> {
+    if let Some(hex) = s.strip_prefix('#')
+        && hex.len() >= 6
+        && hex.as_bytes()[..6].iter().all(u8::is_ascii_hexdigit)
+    {
+        return Some((Legacy::Color(format!("#{}", &hex[..6])), 7));
+    }
+    let code = s.chars().next()?.to_ascii_lowercase();
+    let color = match code {
+        '0' => "black",
+        '1' => "dark_blue",
+        '2' => "dark_green",
+        '3' => "dark_aqua",
+        '4' => "dark_red",
+        '5' => "dark_purple",
+        '6' => "gold",
+        '7' => "gray",
+        '8' => "dark_gray",
+        '9' => "blue",
+        'a' => "green",
+        'b' => "aqua",
+        'c' => "red",
+        'd' => "light_purple",
+        'e' => "yellow",
+        'f' => "white",
+        'k' => return Some((Legacy::Decoration("obfuscated"), 1)),
+        'l' => return Some((Legacy::Decoration("bold"), 1)),
+        'm' => return Some((Legacy::Decoration("strikethrough"), 1)),
+        'n' => return Some((Legacy::Decoration("underlined"), 1)),
+        'o' => return Some((Legacy::Decoration("italic"), 1)),
+        'r' => return Some((Legacy::Reset, 1)),
+        _ => return None,
+    };
+    Some((Legacy::Color(color.to_owned()), 1))
+}
+
 fn mini_to_json(markup: &str) -> String {
     let mut parts = String::from("[\"\"");
     let mut stack: Vec<Style> = Vec::new();
     let mut run = String::new();
     let mut rest = markup;
-    while let Some(i) = rest.find(['<', '\\']) {
+    while let Some(i) = rest.find(['<', '\\', '&']) {
         run.push_str(&rest[..i]);
         rest = &rest[i..];
+        if let Some(after) = rest.strip_prefix("&&") {
+            run.push('&');
+            rest = after;
+            continue;
+        }
+        if rest.starts_with('&') {
+            if let Some((code, len)) = legacy_code(&rest[1..]) {
+                flush(&mut parts, &mut run, &stack);
+                match code {
+                    Legacy::Reset => stack.clear(),
+                    // A colour code ends the decorations before it, as in Minecraft.
+                    Legacy::Color(color) => {
+                        stack.clear();
+                        stack.push(Style::Color(color));
+                    }
+                    Legacy::Decoration(name) => stack.push(Style::Decoration(name)),
+                }
+                rest = &rest[1 + len..];
+            } else {
+                run.push('&');
+                rest = &rest[1..];
+            }
+            continue;
+        }
         if let Some(after) = rest.strip_prefix("\\<") {
             run.push('<');
             rest = after;
@@ -279,6 +350,37 @@ mod tests {
         assert_eq!(
             Text::mini("a \\<b> <nope>").as_str(),
             r#"["",{"text":"a <b> <nope>"}]"#
+        );
+    }
+
+    #[test]
+    fn legacy_codes_become_components() {
+        // TAB's own lines: colour codes, a reset and a hex colour.
+        assert_eq!(
+            Text::mini("&7Ping: &f&l5ms&r!").as_str(),
+            r#"["",{"text":"Ping: ","color":"gray"},{"text":"5ms","color":"white","bold":true},{"text":"!"}]"#
+        );
+        assert_eq!(
+            Text::mini("&#ff8800x&&y").as_str(),
+            r##"["",{"text":"x&y","color":"#ff8800"}]"##
+        );
+        // Not a code: kept as written.
+        assert_eq!(
+            Text::mini("a & b &z").as_str(),
+            r#"["",{"text":"a & b &z"}]"#
+        );
+    }
+
+    #[test]
+    fn reset_tag_clears_every_style() {
+        assert_eq!(
+            Text::mini("<gold><b>x<reset>y").as_str(),
+            r#"["",{"text":"x","color":"gold","bold":true},{"text":"y"}]"#
+        );
+        // A colour code after a decoration drops the decoration (Minecraft's rule).
+        assert_eq!(
+            Text::mini("&l&cx").as_str(),
+            r#"["",{"text":"x","color":"red"}]"#
         );
     }
 

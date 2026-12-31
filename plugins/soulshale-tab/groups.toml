@@ -1,0 +1,13 @@
+# TAB's groups.yml, in TOML. A player's group is the first tab.group.<name> permission it has,
+# else the one of _DEFAULT_. A group takes the values of _DEFAULT_ it does not set.
+
+[Player]
+tabprefix = "&0&l[&7&lPlayer&0&l] &3"
+tagprefix = "&2&lPlayer &3"
+
+[_DEFAULT_]
+tabprefix = "%luckperms-prefix%"
+tagprefix = "%luckperms-prefix%"
+customtabname = "%player%"
+tabsuffix = "%luckperms-suffix%"
+tagsuffix = "%luckperms-suffix%"

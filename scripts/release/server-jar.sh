@@ -20,7 +20,7 @@ set -euo pipefail
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 check=false
 [[ "${1:-}" == --check ]] && { check=true; shift; }
-platforms=(linux-x86_64 linux-aarch64 windows-x86_64 macos-aarch64 macos-x86_64)
+platforms=(linux-x86_64 linux-aarch64 windows-x86_64)
 # XZ for Java from Maven Central (or its mirror), checked against this SHA-256.
 xz_jar="org/tukaani/xz/1.12/xz-1.12.jar"
 xz_sha256=3e158a87bd73d8afb4b6e8239c013b7d049c48563f45860ce99cd2e448cf4a6b

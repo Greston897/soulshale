@@ -51,12 +51,6 @@ A double click on soulshale.exe starts it in its own folder. Official Windows bu
 are code-signed by Open Source Developer Hannes Thöne; check Properties > Digital
 Signatures.
 
-macOS:
-The program is not signed. The first time, open it with a right click (Control-click)
-on soulshale > Open, and confirm. Or allow it in Terminal once:
-    xattr -d com.apple.quarantine soulshale
-Then start it from Terminal in its folder as shown above.
-
 Licensed under the Apache License 2.0 (LICENSE, NOTICE; `@START@ --license`
 prints both). THIRD-PARTY-LICENSES lists the third-party software in the program
 with its licences (`@START@ --license --third-party` prints it). What the server

@@ -986,6 +986,7 @@ pub fn tick(
     scratch: &mut Vec<Aabb>,
     burn: &mut Burn,
 ) -> Ticked {
+    soulshale_platform::span!();
     let mut out = Ticked {
         pos: input.pos,
         velocity: input.velocity,

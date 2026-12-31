@@ -433,6 +433,13 @@ rules! {
             /// move counts as started before its search ran.
             parallel_pathfinding: bool = "parallel-pathfinding", Performance, vanilla = false,
                 balanced = true, performance = true;
+            /// Each mob draws its random numbers from a stream of its own, seeded by the level
+            /// seed, the game time and its network id, instead of the level's one stream in walk
+            /// order. A mob's numbers then do not depend on the mobs ticked before it, which the
+            /// parallel entity tick needs. Same rates as Vanilla, but a seeded world gets other
+            /// numbers. `false` (the `vanilla` profile) keeps Vanilla's order.
+            random_streams: bool = "random-streams", Performance, vanilla = false,
+                balanced = false, performance = true;
             /// Multiplies the scan interval of the sensors of brain mobs (villagers, piglins,
             /// axolotls, goats, frogs, wardens, ...): with 2 they look for players, items,
             /// food and threats every 2 or 4 seconds instead of every 1 or 2. Deviation: brain
@@ -467,26 +474,28 @@ rules! {
         /// they are new (10 seconds), leashed, burning, hurt, in water, falling, riding or
         /// ridden, have a target, were attacked recently or are in love, and villagers while
         /// they panic or work (see below). Bosses always tick. 0 = the group always ticks
-        /// (Vanilla); at most 128.
+        /// (Vanilla); at most 128. The `performance` ranges are Spigot's, i.e. the numbers
+        /// Paper and Leaf run with out of the box (16/32/48/8/16/16/32): with one player only
+        /// the mobs it could actually watch are active at all.
         activation: ActivationRules = "performance.activation-range" {
             /// Range of animals (`creature` and `ambient` mobs: cows, sheep, bats, ...).
             animals: u16 = "animals", Performance, range = [0, 128], vanilla = 0,
-                balanced = 32, spigot = 32, performance = 32;
+                balanced = 16, spigot = 16, performance = 16;
             /// Range of monsters (`monster` mobs that are no raiders or flyers).
             monsters: u16 = "monsters", Performance, range = [0, 128], vanilla = 0,
                 balanced = 32, spigot = 32, performance = 32;
             /// Range of raiders (pillagers, vindicators, evokers, illusioners, witches and ravagers).
             raiders: u16 = "raiders", Performance, range = [0, 128], vanilla = 0,
-                balanced = 64, spigot = 48, performance = 64;
+                balanced = 48, spigot = 48, performance = 48;
             /// Range of the other mobs (golems, armor stands, ...).
             misc: u16 = "misc", Performance, range = [0, 128], vanilla = 0,
-                balanced = 16, spigot = 16, performance = 16;
+                balanced = 8, spigot = 8, performance = 8;
             /// Range of water mobs (fish, squid, dolphins, axolotls, ...).
             water: u16 = "water", Performance, range = [0, 128], vanilla = 0,
                 balanced = 16, spigot = 16, performance = 16;
             /// Range of villagers and wandering traders.
             villagers: u16 = "villagers", Performance, range = [0, 128], vanilla = 0,
-                balanced = 32, spigot = 32, performance = 32;
+                balanced = 16, spigot = 16, performance = 16;
             /// Range of flying monsters (ghasts, phantoms, blazes, vexes).
             flying: u16 = "flying", Performance, range = [0, 128], vanilla = 0,
                 balanced = 32, spigot = 32, performance = 32;
@@ -685,6 +694,18 @@ rules! {
             /// rarely places that far from players, do not spawn there.
             skip_out_of_reach: bool = "skip-out-of-reach", Performance, vanilla = false,
                 balanced = true, performance = true;
+            /// Natural spawning backs off in a chunk where the attempts of a mob category failed
+            /// more than this many times in a row (Paper's throttle of failed spawn attempts):
+            /// that category then tries there only on every `throttled-attempt-interval`-th game
+            /// tick. Off in every preset. Deviation: the tiled spawn round (`region-threading`)
+            /// does not throttle. "disabled" = Vanilla.
+            throttle_failed_attempts: DisabledOr<u16> = "throttle-failed-attempts", Performance,
+                range = [1, 10000], vanilla = DisabledOr::Disabled,
+                balanced = DisabledOr::Disabled, performance = DisabledOr::Disabled;
+            /// Game ticks between the natural spawn attempts of a throttled category in a chunk
+            /// (see `throttle-failed-attempts`).
+            throttled_attempt_interval: u16 = "throttled-attempt-interval", Performance,
+                range = [1, 24000], vanilla = 400;
             /// Blocks from the nearest player beyond which a mob that may despawn is removed at
             /// once, and beyond which no mob spawns (Vanilla 128, fish 64). Fewer far mobs to
             /// tick. Deviation: mobs disappear closer to players.
