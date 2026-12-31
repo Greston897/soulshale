@@ -56,9 +56,9 @@ env:
   # The production build runs the performance profile (hard-wired): measure that one.
   MSPT_AB_PROFILE: "performance"
   # Step 2 on/off on the same build: the base turns the per-mob streams off.
-  MSPT_AB_BASE_ENV: "SOULSHALE_PERFORMANCE__CHUNKS__UNLOAD_DELAY=100"  # TEMP A/B: Vanilla delay
-  MSPT_AB_CANDIDATE_ENV: "SOULSHALE_PERFORMANCE__CHUNKS__UNLOAD_DELAY=40"  # TEMP A/B: balanced/performance delay
-  MSPT_AB_BOTS: "1"  # TEMP A/B: the profile of 1 player, 60 s
+  MSPT_AB_BASE_ENV: "${{ inputs.base_env || 'SOULSHALE_PERFORMANCE__MOBS__RANDOM_STREAMS=false' }}"
+  MSPT_AB_CANDIDATE_ENV: "${{ inputs.candidate_env || '' }}"
+  MSPT_AB_BOTS: "${{ inputs.bots || '4' }}"
   CARGO_TERM_COLOR: always
   CARGO_INCREMENTAL: "0"
   CARGO_PROFILE_DEV_DEBUG: "0"
@@ -125,7 +125,7 @@ jobs:
         timeout-minutes: 120
         env:
           BASE: ${{ steps.base.outputs.base }}
-          PROFILE_SECONDS: "60"
+          PROFILE_SECONDS: ${{ inputs.seconds || '30' }}
           MSPT_AB_SPANS: '1'
         run: |
           set +e
@@ -245,7 +245,7 @@ jobs:
         timeout-minutes: 120
         env:
           BASE: ${{ steps.base.outputs.base }}
-          PROFILE_SECONDS: "60"
+          PROFILE_SECONDS: ${{ inputs.seconds || '30' }}
           MSPT_AB_SPANS: '1'
           MSPT_AB_BUILD_PROFILE: release
           MSPT_AB_FEATURES: release-allocator
